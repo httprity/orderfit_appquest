@@ -7,11 +7,15 @@ name: deploy-backend
 #              set; otherwise Neon's point-in-time history is the restore path) and runs Alembic once
 #   deploy  -> swaps the image, waits for /ready, rolls back automatically if no migration ran
 # The VM is reached with short-lived Azure OIDC tokens and Run Command; SSH stays closed.
+#
+# AppQuest repo: manual-only. This repo has no Azure secrets yet, and an automatic run would
+# publish an image to this account's GitHub Packages. Re-enable the workflow_run trigger
+# below once the hackathon deployment target and secrets are set up (task SD-04).
 on:
-  workflow_run:
-    workflows: [tests]
-    types: [completed]
-    branches: [main]
+  # workflow_run:
+  #   workflows: [tests]
+  #   types: [completed]
+  #   branches: [main]
   workflow_dispatch:
 
 permissions: {}
