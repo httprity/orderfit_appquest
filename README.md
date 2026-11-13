@@ -1,3 +1,5 @@
+> **AppQuest 2.0 team:** start with [`TASKS.html`](TASKS.html) (your tasks and deadlines) and [`docs/appquest`](docs/appquest/README.md) (roles, Applink integration, system design).
+
 <div align="center">
 
 # OrderFit

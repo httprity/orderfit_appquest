@@ -2,6 +2,12 @@
 
 These instructions apply throughout the repository. Read additional `AGENTS.md` files in the directories you change: `backend/AGENTS.md` supplements this file for backend work; `web/AGENTS.md` contains the frontend's version-specific instructions. Follow the user's current request over repository guidance when they conflict.
 
+## AppQuest 2.0 (mobile + Applink)
+
+Branch `appquest/scaffold` adds a React Native app in `mobile/` (read `mobile/AGENTS.md`) and an Applink telco integration in `backend/orderfit/applink/`. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
+
+Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json` and `TASKS.html` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` by hand.
+
 ## Development context and maintenance
 
 Start with [Development](docs/development.md), [Workflows](docs/workflows.md), and
