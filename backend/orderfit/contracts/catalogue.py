@@ -1,0 +1,1403 @@
+"""Target API inventory, not deployed routes. Every operation has an implementation owner."""
+
+from dataclasses import dataclass, replace
+
+from . import account_access as aa
+from . import admin as ad
+from . import advisory as a
+from . import preparation as p
+from . import resources as r
+from . import workflow as w
+from .primitives import (
+    DTO,
+    Acknowledgement,
+    EmptyRequest,
+    ExpectedVersions,
+    Page,
+    ReasonCommand,
+    RevisionReason,
+)
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    method: str
+    path: str
+    operation_id: str
+    request: type[DTO] | None
+    response: type[DTO]
+    status: int
+    permission: str
+    service: str
+    storage: str
+    phase: str
+    verification: str
+    collection: bool = False
+    multipart: bool = False
+    # The body may be absent, JSON null or the request model (used for EmptyRequest commands).
+    optional_body: bool = False
+
+
+ROOT = "/api/v1/businesses/{business_id}"
+ENDPOINTS: list[Endpoint] = []
+
+
+def add(
+    method,
+    path,
+    name,
+    request,
+    response,
+    permission,
+    service,
+    storage,
+    phase,
+    verification,
+    *,
+    status=200,
+    collection=False,
+    multipart=False,
+    optional_body=False,
+):
+    ENDPOINTS.append(
+        Endpoint(
+            method,
+            path if path.startswith("/") else ROOT + "/" + path,
+            name,
+            request,
+            response,
+            status,
+            permission,
+            service,
+            storage,
+            phase,
+            verification,
+            collection,
+            multipart,
+            optional_body,
+        )
+    )
+
+
+add(
+    "GET", "overview", "business_overview_get", None, r.BusinessOverviewView,
+    "read", "overview.get", "business,owner_constraints,cash_event,evaluation,evaluation_option,deal,customer,deal_flag,commitment_projection",
+    "P7", "V03,V04",
+)
+
+add(
+    "POST",
+    "/api/v1/auth/signup",
+    "signup",
+    r.SignUp,
+    r.SessionView,
+    "public",
+    "identity.signup",
+    "app_user,business,membership,owner_constraints,auth_session",
+    "P1",
+    "V04",
+    status=201,
+)
+add(
+    "POST",
+    "/api/v1/auth/signin",
+    "signin",
+    r.SignIn,
+    r.SessionView,
+    "public",
+    "identity.signin",
+    "app_user,auth_session",
+    "P1",
+    "V04",
+)
+add(
+    "POST",
+    "/api/v1/auth/signout",
+    "signout",
+    None,
+    Acknowledgement,
+    "self",
+    "identity.signout",
+    "auth_session",
+    "P1",
+    "V04",
+)
+add(
+    "GET",
+    "/api/v1/auth/me",
+    "session",
+    None,
+    r.SessionView,
+    "self",
+    "identity.session",
+    "auth_session,membership",
+    "P1",
+    "V04",
+)
+add(
+    "PATCH",
+    "/api/v1/auth/profile",
+    "own_profile",
+    r.ProfileWrite,
+    r.SessionView,
+    "self",
+    "identity.profile",
+    "app_user",
+    "P7",
+    "V04",
+)
+add(
+    "POST",
+    "/api/v1/auth/password",
+    "password_change",
+    r.PasswordChange,
+    Acknowledgement,
+    "self",
+    "identity.password",
+    "app_user,auth_session",
+    "P1",
+    "V04",
+)
+add(
+    "POST",
+    "/api/v1/auth/step-up",
+    "step_up",
+    r.StepUp,
+    r.StepUpView,
+    "execute",
+    "identity.step_up",
+    "auth_session,step_up_grant,action_bundle",
+    "P6",
+    "V11",
+    status=201,
+)
+add(
+    "POST",
+    "/api/v1/auth/invitations/accept",
+    "invitation_accept",
+    r.InvitationAccept,
+    r.SessionView,
+    "self",
+    "identity.accept_invitation",
+    "membership_invitation,membership",
+    "P7",
+    "V04",
+)
+add(
+    "GET",
+    "profile",
+    "business_profile",
+    None,
+    r.BusinessView,
+    "read",
+    "business.profile",
+    "business",
+    "P3",
+    "V03",
+)
+add(
+    "PATCH",
+    "profile",
+    "business_profile_update",
+    r.BusinessProfileWrite,
+    r.BusinessView,
+    "manage_members",
+    "business.update",
+    "business,operation_log",
+    "P7",
+    "V09",
+)
+add(
+    "GET",
+    "capabilities",
+    "capabilities",
+    None,
+    r.Capabilities,
+    "read",
+    "business.capabilities",
+    "membership",
+    "P1",
+    "V03",
+)
+add(
+    "GET",
+    "members",
+    "members",
+    None,
+    Page[r.Member],
+    "manage_members",
+    "membership.list",
+    "membership,app_user",
+    "P7",
+    "V03",
+    collection=True,
+)
+add(
+    "PATCH",
+    "members/{user_id}",
+    "member_role",
+    r.MembershipWrite,
+    r.Member,
+    "manage_members",
+    "membership.change_role",
+    "membership,operation_log",
+    "P7",
+    "V04",
+)
+add(
+    "POST",
+    "members/{user_id}/revoke",
+    "member_revoke",
+    RevisionReason,
+    r.Member,
+    "manage_members",
+    "membership.revoke",
+    "membership,operation_log",
+    "P7",
+    "V04",
+)
+add(
+    "POST",
+    "invitations",
+    "invitation_create",
+    r.InvitationCreate,
+    r.InvitationView,
+    "manage_members",
+    "membership.invite",
+    "membership_invitation",
+    "P7",
+    "V04",
+    status=201,
+)
+add(
+    "POST",
+    "invitations/{invitation_id}/revoke",
+    "invitation_revoke",
+    RevisionReason,
+    r.InvitationView,
+    "manage_members",
+    "membership.revoke_invitation",
+    "membership_invitation",
+    "P7",
+    "V04",
+)
+add(
+    "GET",
+    "constraints",
+    "constraints_list",
+    None,
+    Page[r.ConstraintsView],
+    "read",
+    "constraints.list",
+    "owner_constraints",
+    "P3",
+    "V09",
+    collection=True,
+)
+add(
+    "GET",
+    "constraints/{constraints_id}",
+    "constraints_get",
+    None,
+    r.ConstraintsView,
+    "read",
+    "constraints.get",
+    "owner_constraints",
+    "P3",
+    "V03",
+)
+add(
+    "POST",
+    "constraints",
+    "constraints_create",
+    r.ConstraintWrite,
+    r.ConstraintsView,
+    "manage_finance",
+    "constraints.create_version",
+    "owner_constraints,business",
+    "P3",
+    "V09",
+    status=201,
+)
+add(
+    "GET",
+    "cash-events",
+    "cash_events",
+    None,
+    Page[r.CashEventView],
+    "read",
+    "baseline.list",
+    "cash_event",
+    "P3",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "cash-events",
+    "cash_event_create",
+    r.CashEventCreate,
+    r.CashEventView,
+    "manage_finance",
+    "baseline.create",
+    "cash_event,business,operation_log",
+    "P3",
+    "V09",
+    status=200,
+)
+add(
+    "PATCH",
+    "cash-events/{event_id}",
+    "cash_event_update",
+    r.CashEventWrite,
+    r.CashEventView,
+    "manage_finance",
+    "baseline.revise",
+    "cash_event,business,operation_log",
+    "P3",
+    "V09",
+)
+add(
+    "POST",
+    "cash-events/{event_id}/void",
+    "cash_event_void",
+    RevisionReason,
+    r.CashEventView,
+    "manage_finance",
+    "baseline.void",
+    "cash_event,business,operation_log",
+    "P3",
+    "V09",
+)
+add(
+    "GET",
+    "cash-flow",
+    "cash_flow",
+    None,
+    w.Series,
+    "read",
+    "baseline.series",
+    "cash_event,business",
+    "P3",
+    "V06",
+)
+add("GET", "cash-events/{event_id}/duplicates", "cash_event_duplicates", None,
+    r.CashEventDuplicates, "read", "baseline.duplicates", "cash_event,cash_event_duplicate_review",
+    "P3", "V09")
+add("POST", "cash-events/{event_id}/duplicate-review", "cash_event_duplicate_review",
+    r.CashEventDuplicateReview, r.CashEventDuplicates, "manage_finance", "baseline.review_duplicates",
+    "cash_event_duplicate_review,business,operation_log", "P3", "V09")
+add(
+    "POST",
+    "cash-events/csv-preview",
+    "csv_preview_create",
+    r.CSVPreviewRequest,
+    w.OperationAccepted,
+    "manage_finance",
+    "imports.preview",
+    "document,operation",
+    "P4",
+    "V07",
+    status=202,
+)
+add(
+    "GET",
+    "cash-events/csv-previews/{preview_id}",
+    "csv_preview_get",
+    None,
+    r.CSVPreview,
+    "manage_finance",
+    "imports.get_preview",
+    "operation",
+    "P4",
+    "V07",
+)
+add(
+    "POST",
+    "cash-events/csv-confirm",
+    "csv_confirm",
+    r.CSVConfirm,
+    Page[r.CashEventView],
+    "manage_finance",
+    "imports.confirm",
+    "cash_event,business,idempotency_key",
+    "P4",
+    "V12",
+    status=201,
+)
+add(
+    "POST",
+    "cash-events/export",
+    "cash_export",
+    EmptyRequest,
+    r.ExportView,
+    "read",
+    "exports.cash_csv",
+    "cash_event",
+    "P7",
+    "V03",
+    status=201,
+    optional_body=True,
+)
+add(
+    "GET",
+    "customers",
+    "customers",
+    None,
+    Page[r.CustomerView],
+    "read",
+    "customers.list",
+    "customer",
+    "P3",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "customers",
+    "customer_create",
+    r.CustomerCreate,
+    r.CustomerView,
+    "prepare",
+    "customers.create",
+    "customer,business",
+    "P3",
+    "V09",
+    status=201,
+)
+add(
+    "PATCH",
+    "customers/{customer_id}",
+    "customer_update",
+    r.CustomerWrite,
+    r.CustomerView,
+    "prepare",
+    "customers.update",
+    "customer,business",
+    "P3",
+    "V09",
+)
+add(
+    "POST",
+    "customers/{customer_id}/archive",
+    "customer_archive",
+    RevisionReason,
+    r.CustomerView,
+    "prepare",
+    "customers.archive",
+    "customer,business",
+    "P3",
+    "V09",
+)
+add(
+    "GET",
+    "customers/{customer_id}/invoices",
+    "invoices",
+    None,
+    Page[r.InvoiceView],
+    "read",
+    "customers.invoices",
+    "customer_invoice",
+    "P7",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "customers/{customer_id}/invoices/import",
+    "invoices_import",
+    r.InvoiceImport,
+    Page[r.InvoiceView],
+    "prepare",
+    "customers.import_invoices",
+    "customer_invoice,business",
+    "P7",
+    "V09",
+    status=201,
+)
+add(
+    "GET",
+    "customers/{customer_id}/history",
+    "customer_history",
+    None,
+    r.CustomerHistory,
+    "read",
+    "customers.history_as_of",
+    "customer_invoice",
+    "P7",
+    "V06",
+)
+add(
+    "GET",
+    "payees",
+    "payees",
+    None,
+    Page[r.PayeeView],
+    "read",
+    "payees.list",
+    "payee",
+    "P3",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "payees",
+    "payee_create",
+    r.PayeeCreate,
+    r.PayeeView,
+    "manage_finance",
+    "payees.create",
+    "payee,business",
+    "P3",
+    "V09",
+    status=201,
+)
+add(
+    "PATCH",
+    "payees/{payee_id}",
+    "payee_update",
+    r.PayeeWrite,
+    r.PayeeView,
+    "manage_finance",
+    "payees.update",
+    "payee,business",
+    "P3",
+    "V09",
+)
+add(
+    "POST",
+    "payees/{payee_id}/archive",
+    "payee_archive",
+    RevisionReason,
+    r.PayeeView,
+    "manage_finance",
+    "payees.archive",
+    "payee,business",
+    "P3",
+    "V09",
+)
+add(
+    "GET",
+    "payees/{payee_id}/accounts",
+    "accounts",
+    None,
+    Page[r.AccountView],
+    "read",
+    "payees.accounts",
+    "payee_bank_account",
+    "P7",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "payees/{payee_id}/accounts",
+    "account_create",
+    r.AccountCreate,
+    r.AccountView,
+    "manage_finance",
+    "payees.add_account",
+    "payee_bank_account,business",
+    "P7",
+    "V09",
+    status=201,
+)
+add(
+    "POST",
+    "payees/{payee_id}/accounts/{account_id}/verify",
+    "account_verify",
+    r.AccountVerification,
+    r.AccountView,
+    "manage_finance",
+    "payees.verify_account",
+    "payee_bank_account,business,operation_log",
+    "P7",
+    "V11",
+)
+add(
+    "POST",
+    "payees/{payee_id}/accounts/{account_id}/revoke",
+    "account_revoke",
+    RevisionReason,
+    r.AccountView,
+    "manage_finance",
+    "payees.revoke_account",
+    "payee_bank_account,business,operation_log",
+    "P7",
+    "V11",
+)
+add(
+    "GET",
+    "financing-offers",
+    "offers",
+    None,
+    Page[r.OfferView],
+    "read",
+    "offers.list",
+    "financing_offer",
+    "P3",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "financing-offers",
+    "offer_create",
+    r.OfferCreate,
+    r.OfferView,
+    "manage_finance",
+    "offers.create",
+    "financing_offer,business",
+    "P3",
+    "V09",
+    status=201,
+)
+add(
+    "PATCH",
+    "financing-offers/{offer_id}",
+    "offer_update",
+    r.OfferWrite,
+    r.OfferView,
+    "manage_finance",
+    "offers.update",
+    "financing_offer,business",
+    "P3",
+    "V09",
+)
+add(
+    "POST",
+    "financing-offers/{offer_id}/archive",
+    "offer_archive",
+    RevisionReason,
+    r.OfferView,
+    "manage_finance",
+    "offers.archive",
+    "financing_offer,business",
+    "P3",
+    "V09",
+)
+add(
+    "GET",
+    "deals",
+    "deals",
+    None,
+    Page[r.DealView],
+    "read",
+    "deals.list",
+    "deal,deal_pipeline",
+    "P3",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "deals",
+    "deal_create",
+    w.CreateDeal,
+    r.DealView,
+    "prepare",
+    "deals.create",
+    "deal,idempotency_key,operation_log",
+    "P3",
+    "V12",
+    status=201,
+)
+add(
+    "GET",
+    "deals/{deal_id}",
+    "deal_get",
+    None,
+    r.DealView,
+    "read",
+    "deals.get",
+    "deal,evaluation,deal_flag",
+    "P3",
+    "V03",
+)
+add(
+    "PATCH",
+    "deals/{deal_id}",
+    "deal_update",
+    r.DealWrite,
+    r.DealView,
+    "prepare",
+    "deals.update_inputs",
+    "deal,cash_event,operation_log",
+    "P3",
+    "V09",
+)
+for command in ("close", "reopen-for-review", "hold"):
+    add(
+        "POST",
+        "deals/{deal_id}/" + command,
+        "deal_" + command.replace("-", "_"),
+        ReasonCommand,
+        r.DealView,
+        "prepare",
+        "deals." + command.replace("-", "_"),
+        "deal,deal_flag,operation_log",
+        "P3",
+        "V09",
+    )
+add(
+    "POST",
+    "deals/{deal_id}/flags/{flag_id}/resolve",
+    "flag_resolve",
+    r.FlagResolution,
+    r.DealView,
+    "prepare",
+    "review.resolve_flag",
+    "deal_flag,operation_log",
+    "P3",
+    "V11",
+)
+add(
+    "POST",
+    "deals/{deal_id}/documents",
+    "document_upload",
+    r.DocumentUpload,
+    r.DocumentView,
+    "prepare",
+    "documents.upload",
+    "document,private_files",
+    "P4",
+    "V07",
+    status=201,
+    multipart=True,
+)
+add(
+    "GET",
+    "deals/{deal_id}/documents",
+    "documents",
+    None,
+    Page[r.DocumentView],
+    "read",
+    "documents.list",
+    "document",
+    "P4",
+    "V07",
+    collection=True,
+)
+add(
+    "GET",
+    "deals/{deal_id}/documents/{document_id}",
+    "document_get",
+    None,
+    r.DocumentView,
+    "read",
+    "documents.get",
+    "document",
+    "P4",
+    "V07",
+)
+add(
+    "GET",
+    "deals/{deal_id}/documents/{document_id}/download",
+    "document_download",
+    None,
+    DTO,
+    "read",
+    "documents.download",
+    "document,private_files",
+    "P4",
+    "V07",
+)
+add(
+    "POST",
+    "deals/{deal_id}/documents/{document_id}/extract",
+    "document_extract",
+    ExpectedVersions,
+    w.OperationAccepted,
+    "prepare",
+    "documents.extract",
+    "document,document_parse,extraction_candidate,operation",
+    "P4",
+    "V08",
+    status=202,
+)
+add(
+    "GET",
+    "deals/{deal_id}/fields",
+    "deal_fields",
+    None,
+    Page[r.ExtractedFieldView],
+    "read",
+    "review.fields",
+    "extracted_field,extraction_candidate",
+    "P4",
+    "V07",
+    collection=True,
+)
+add(
+    "GET",
+    "deals/{deal_id}/review",
+    "review",
+    None,
+    w.Review,
+    "prepare",
+    "review.build",
+    "deal,extracted_field,cash_event",
+    "P3",
+    "V09",
+)
+add(
+    "POST",
+    "deals/{deal_id}/fields/resolve",
+    "field_resolve",
+    r.FieldResolution,
+    w.Review,
+    "prepare",
+    "review.resolve",
+    "extracted_field,extraction_candidate,operation_log",
+    "P4",
+    "V07",
+)
+add(
+    "POST",
+    "deals/{deal_id}/confirm",
+    "confirm",
+    w.ConfirmInputs,
+    w.SnapshotConfirmed,
+    "prepare",
+    "review.confirm",
+    "input_snapshot,approval,deal,operation_log",
+    "P3",
+    "V09",
+    status=201,
+)
+add(
+    "POST",
+    "deals/{deal_id}/evaluations",
+    "evaluate",
+    w.EvaluateRequest,
+    w.OperationAccepted,
+    "prepare",
+    "evaluations.admit",
+    "input_snapshot,operation,deal,idempotency_key",
+    "P3",
+    "V10",
+    status=202,
+)
+add(
+    "GET",
+    "deals/{deal_id}/evaluations",
+    "evaluations",
+    None,
+    Page[w.EvaluationResultV1],
+    "read",
+    "evaluations.list",
+    "evaluation,evaluation_option",
+    "P3",
+    "V09",
+    collection=True,
+)
+add(
+    "GET",
+    "evaluations/{evaluation_id}",
+    "evaluation_get",
+    None,
+    w.EvaluationResultV1,
+    "read",
+    "evaluations.get",
+    "evaluation,evaluation_option",
+    "P3",
+    "V05",
+)
+add(
+    "GET",
+    "evaluations/{evaluation_id}/series",
+    "evaluation_series",
+    None,
+    w.Series,
+    "read",
+    "evaluations.series",
+    "evaluation",
+    "P3",
+    "V06",
+)
+add(
+    "GET",
+    "operations/{operation_id}",
+    "operation_get",
+    None,
+    w.Operation,
+    "read",
+    "operations.get",
+    "operation",
+    "P1",
+    "V10",
+)
+add(
+    "POST",
+    "operations/{operation_id}/cancel",
+    "operation_cancel",
+    w.CancelOperation,
+    w.Operation,
+    "prepare",
+    "operations.request_cancel",
+    "operation",
+    "P1",
+    "V10",
+)
+add(
+    "POST",
+    "deals/{deal_id}/whatifs",
+    "whatif_create",
+    w.WhatIfRequest,
+    w.OperationAccepted,
+    "prepare",
+    "whatifs.admit",
+    "whatif_run,operation,input_snapshot",
+    "P5",
+    "V09",
+    status=202,
+)
+add(
+    "GET",
+    "whatifs/{whatif_id}",
+    "whatif_get",
+    None,
+    w.WhatIfResult,
+    "read",
+    "whatifs.get",
+    "whatif_run",
+    "P5",
+    "V09",
+)
+add(
+    "POST",
+    "whatifs/{whatif_id}/apply",
+    "whatif_apply",
+    ExpectedVersions,
+    r.DealView,
+    "prepare",
+    "whatifs.apply",
+    "whatif_run,deal,cash_event,operation_log",
+    "P5",
+    "V09",
+)
+add(
+    "POST",
+    "deals/{deal_id}/drafts",
+    "draft_create",
+    r.DraftRequest,
+    w.OperationAccepted,
+    "prepare",
+    "negotiation.draft",
+    "negotiation_message,operation",
+    "P5",
+    "V08",
+    status=202,
+)
+add(
+    "GET",
+    "deals/{deal_id}/messages",
+    "messages",
+    None,
+    Page[r.MessageView],
+    "read",
+    "negotiation.list",
+    "negotiation_message",
+    "P5",
+    "V03",
+    collection=True,
+)
+add(
+    "GET",
+    "messages/{message_id}",
+    "message_get",
+    None,
+    r.MessageView,
+    "read",
+    "negotiation.get",
+    "negotiation_message",
+    "P5",
+    "V03",
+)
+add(
+    "PATCH",
+    "messages/{message_id}",
+    "draft_edit",
+    r.DraftEdit,
+    r.MessageView,
+    "prepare",
+    "negotiation.revise_draft",
+    "negotiation_message,action_bundle",
+    "P5",
+    "V11",
+)
+add(
+    "POST",
+    "deals/{deal_id}/replies",
+    "reply_create",
+    r.ReplyRequest,
+    w.OperationAccepted,
+    "prepare",
+    "negotiation.parse_reply",
+    "negotiation_message,document,operation",
+    "P5",
+    "V08",
+    status=202,
+)
+add(
+    "POST",
+    "deals/{deal_id}/replies/{message_id}/review",
+    "reply_review",
+    r.ReplyReview,
+    w.Review,
+    "prepare",
+    "negotiation.review_reply",
+    "extraction_candidate,deal,operation_log",
+    "P5",
+    "V09",
+)
+add(
+    "POST",
+    "deals/{deal_id}/bundles",
+    "bundle_prepare",
+    r.PrepareBundle,
+    w.BundleView,
+    "prepare",
+    "bundles.prepare",
+    "action_bundle,action_bundle_item,negotiation_message",
+    "P6",
+    "V11",
+    status=201,
+)
+add(
+    "GET",
+    "bundles/{bundle_id}",
+    "bundle_get",
+    None,
+    w.BundleView,
+    "read",
+    "bundles.get",
+    "action_bundle,action_bundle_item",
+    "P6",
+    "V11",
+)
+add(
+    "GET",
+    "deals/{deal_id}/acceptances",
+    "acceptances",
+    None,
+    Page[r.AcceptanceView],
+    "read",
+    "acceptances.list",
+    "party_acceptance",
+    "P5",
+    "V11",
+    collection=True,
+)
+add(
+    "POST",
+    "deals/{deal_id}/acceptances",
+    "acceptance_create",
+    w.AcceptanceRequest,
+    r.AcceptanceView,
+    "prepare",
+    "acceptances.record",
+    "party_acceptance,operation_log",
+    "P5",
+    "V11",
+    status=201,
+)
+add(
+    "POST",
+    "bundles/{bundle_id}/approvals",
+    "approval_create",
+    w.ApprovalRequest,
+    w.ApprovalView,
+    "execute",
+    "approvals.create",
+    "approval,step_up_grant,action_bundle,operation_log",
+    "P6",
+    "V11",
+    status=201,
+)
+add(
+    "GET",
+    "approvals/{approval_id}",
+    "approval_get",
+    None,
+    w.ApprovalView,
+    "read",
+    "approvals.get",
+    "approval,approval_revocation",
+    "P6",
+    "V11",
+)
+add(
+    "POST",
+    "approvals/{approval_id}/revoke",
+    "approval_revoke",
+    ReasonCommand,
+    w.ApprovalView,
+    "execute",
+    "approvals.revoke",
+    "approval_revocation,operation_log",
+    "P6",
+    "V11",
+)
+add(
+    "POST",
+    "bundles/{bundle_id}/execute",
+    "bundle_execute",
+    w.ExecuteRequest,
+    w.OperationAccepted,
+    "execute",
+    "execution.admit",
+    "execution_run,execution_action,operation,commitment_gate,idempotency_key,operation_log",
+    "P6",
+    "V13",
+    status=202,
+)
+add(
+    "GET",
+    "execution-runs/{run_id}",
+    "execution_get",
+    None,
+    w.ExecutionRun,
+    "read",
+    "execution.get",
+    "execution_run,execution_action,sandbox_effect,commitment_settlement",
+    "P6",
+    "V13",
+)
+add(
+    "GET",
+    "deals/{deal_id}/actions",
+    "actions",
+    None,
+    Page[w.ActionView],
+    "read",
+    "execution.actions",
+    "execution_action,sandbox_effect",
+    "P6",
+    "V13",
+    collection=True,
+)
+add(
+    "POST",
+    "deals/{deal_id}/compensation-bundles",
+    "compensation_prepare",
+    r.CompensationRequest,
+    w.BundleView,
+    "execute",
+    "execution.prepare_compensation",
+    "action_bundle,action_bundle_item,execution_action,sandbox_effect,operation_log",
+    "P6",
+    "V13",
+    status=201,
+)
+add(
+    "GET",
+    "notifications",
+    "notifications",
+    None,
+    Page[r.Notification],
+    "read",
+    "notifications.list_own",
+    "notification",
+    "P7",
+    "V03",
+    collection=True,
+)
+add(
+    "POST",
+    "notifications/{notification_id}/read",
+    "notification_read",
+    EmptyRequest,
+    r.Notification,
+    "read",
+    "notifications.read_own",
+    "notification",
+    "P7",
+    "V03",
+    optional_body=True,
+)
+add(
+    "POST",
+    "notifications/read",
+    "notifications_read",
+    r.NotificationsRead,
+    Acknowledgement,
+    "read",
+    "notifications.read_through",
+    "notification",
+    "P7",
+    "V03",
+)
+add(
+    "GET",
+    "audit",
+    "audit_list",
+    None,
+    Page[r.AuditRow],
+    "audit",
+    "audit.list",
+    "operation_log",
+    "P7",
+    "V14",
+    collection=True,
+)
+add(
+    "GET",
+    "audit/export",
+    "audit_export",
+    None,
+    r.AuditExport,
+    "audit",
+    "audit.export",
+    "operation_log,operation_log_canonical",
+    "P3",
+    "V14",
+)
+add(
+    "POST",
+    "deals/{deal_id}/decision-export",
+    "decision_export",
+    EmptyRequest,
+    r.ExportView,
+    "audit",
+    "exports.decision",
+    "decision_export,input_snapshot,evaluation,operation_log",
+    "P3",
+    "V14",
+    status=201,
+    optional_body=True,
+)
+add(
+    "GET",
+    "exports/{export_id}/download",
+    "export_download",
+    None,
+    DTO,
+    # Tenant read; a decision export additionally requires the audit permission.
+    "read",
+    "exports.download",
+    "decision_export,cash_export",
+    "P3",
+    "V03",
+)
+add(
+    "GET",
+    "/api/v1/auth/csrf",
+    "csrf_challenge",
+    None,
+    r.CSRFChallenge,
+    "public",
+    "identity.csrf_challenge",
+    "auth_session",
+    "P1",
+    "V04",
+)
+add(
+    "GET",
+    "baseline",
+    "baseline_get",
+    None,
+    r.BaselineView,
+    "read",
+    "baseline.balance",
+    "business",
+    "P3",
+    "V09",
+)
+add(
+    "PATCH",
+    "baseline",
+    "baseline_update",
+    r.BaselineWrite,
+    r.BaselineView,
+    "manage_finance",
+    "baseline.update_balance",
+    "business,operation_log",
+    "P3",
+    "V09",
+)
+add("GET", "/health", "health", None, r.Health, "public", "health.liveness", "none", "P0", "V16")
+add(
+    "GET",
+    "/ready",
+    "ready",
+    None,
+    r.Readiness,
+    "public",
+    "health.readiness",
+    "schema,private_files,operation",
+    "P8",
+    "V16",
+)
+
+# P5 replaces preparation-time target DTOs with the implemented strict contracts.
+_p5_shapes = {
+    "whatif_create": (p.ForkRequest, w.OperationAccepted),
+    "whatif_get": (None, p.ForkView),
+    "draft_create": (p.DraftPreparationRequest, w.OperationAccepted),
+    "messages": (None, Page[p.PreparedMessage]),
+    "message_get": (None, p.PreparedMessage),
+    "draft_edit": (p.DraftRevisionRequest, p.PreparedMessage),
+    "reply_create": (p.ReplyIntake, w.OperationAccepted),
+    "reply_review": (p.ReplyDecision, w.Review),
+    "acceptance_create": (p.RecordAcceptance, p.AcceptanceEvidence),
+    "acceptances": (None, Page[p.AcceptanceEvidence]),
+}
+ENDPOINTS[:] = [replace(e, request=_p5_shapes[e.operation_id][0], response=_p5_shapes[e.operation_id][1])
+               if e.operation_id in _p5_shapes else e for e in ENDPOINTS]
+for method, path, name, req, response, permission, storage in [
+    ("GET", "evaluations/{evaluation_id}/catalogue", "evaluation_catalogue", None, p.OptionCatalogue, "read", "evaluation,evaluation_option"),
+    ("GET", "evaluations/{evaluation_id}/explanation", "evaluation_explanation", None, p.Explanation, "read", "evaluation"),
+    ("GET", "deals/{deal_id}/preparation", "preparation_state", None, p.PreparationState, "read", "whatif_run,prepared_message,reply_candidate_set,party_acceptance"),
+    ("POST", "messages/{message_id}/review", "preparation_review", p.PreparationReview, p.PreparedMessage, "prepare", "preparation_review"),
+    ("GET", "replies/{reply_id}", "reply_get", None, p.ReplyView, "read", "reply_candidate_set"),
+]:
+    add(method, path, name, req, response, permission, "preparation", storage, "P5", "V09")
+for method, path, name, req, response, permission, storage in [
+    ("POST", "deals/{deal_id}/explanations", "explanation_create", a.AdvisoryExplainRequest, w.OperationAccepted, "prepare", "operation,ai_advisory"),
+    ("POST", "deals/{deal_id}/clause-assessments", "clause_assessment_create", a.ClauseRequest, w.OperationAccepted, "prepare", "operation,ai_advisory"),
+    ("GET", "clause-assessments/{assessment_id}", "clause_assessment_get", None, a.ClauseAssessment, "read", "ai_advisory"),
+]:
+    add(method, path, name, req, response, permission, "preparation", storage, "P5", "V09")
+add("POST", "deals/{deal_id}/preparation-settings/reset", "preparation_settings_reset", ExpectedVersions, w.Review,
+    "prepare", "preparation.reset_settings", "deal,operation_log", "P5", "V09")
+
+for suffix, name, request, response, permission in [
+    ("enroll/options", "passkey_enroll_options", r.PasskeyPassword, r.PasskeyOptions, "self"),
+    ("enroll/verify", "passkey_enroll_verify", r.PasskeyResponse, Acknowledgement, "self"),
+    ("login/options", "passkey_login_options", r.SignIn, r.PasskeyOptions, "public"),
+    ("login/verify", "passkey_login_verify", r.PasskeyResponse, r.SessionView, "public"),
+]:
+    add("POST", "/api/v1/auth/passkeys/" + suffix, name, request, response, permission,
+        "identity.passkeys", "auth_passkey,auth_passkey_challenge,auth_session", "P1", "V04")
+
+for suffix, response, collection in [
+    ("capabilities", ad.AdminCapabilities, False),
+    ("overview", ad.AdminOverview, False),
+    ("users", Page[ad.AdminUser], True),
+    ("tenants", Page[ad.AdminTenant], True),
+    ("orders", Page[ad.AdminOrder], True),
+    ("system", ad.AdminSystem, False),
+]:
+    add("GET", "/api/v1/admin/" + suffix, "admin_" + suffix, None, response, "platform_admin",
+        "admin." + suffix, "app_user,auth_session,business,deal", "P8", "admin restricted-role gate",
+        collection=collection)
+add("GET", "/api/v1/admin/logs", "admin_logs", None, w.ErrorEnvelope, "platform_admin",
+    "admin.logs_unavailable", "none", "P8", "admin unavailable gate", status=503)
+add("PATCH", "/api/v1/admin/users/{user_id}/role", "admin_user_role", ad.AdminUserRoleUpdate,
+    ad.AdminUser, "platform_admin", "admin.user_role", "app_user,auth_session,security_event",
+    "P8", "admin role mutation gate")
+
+for method, path, name, req, response, permission, status in [
+    ("GET", "/auth/account-access", "account_access_capabilities", None, aa.AccountAccessCapabilities, "public", 200),
+    ("POST", "/auth/email-verification/request", "email_verification_request", aa.VerificationRequest, Acknowledgement, "self", 202),
+    ("POST", "/auth/email-verification/confirm", "email_verification_confirm", aa.TokenConfirm, Acknowledgement, "self", 200),
+    ("POST", "/auth/password-reset/request", "password_reset_request", aa.PasswordResetRequest, Acknowledgement, "public", 202),
+    ("POST", "/auth/password-reset/confirm", "password_reset_confirm", aa.PasswordResetConfirm, Acknowledgement, "public", 200),
+    ("POST", "/auth/invitations/register", "invitation_register", aa.InvitationRegister, Acknowledgement, "public", 201),
+    ("POST", "/webhooks/resend", "resend_webhook", None, Acknowledgement, "provider_signature", 200),
+]:
+    add(method, "/api/v1" + path, name, req, response, permission, "account_access", "account_access_token,account_mail_outbox", "P7", "V04,V12", status=status)
+add("GET", "invitations", "invitations", None, Page[r.InvitationView], "manage_members", "membership", "membership_invitation", "P7", "V04", collection=True)
+add("POST", "invitations/{invitation_id}/reissue", "invitation_reissue", RevisionReason, r.InvitationView, "manage_members", "membership", "membership_invitation,account_mail_outbox", "P7", "V04,V12", status=201)
