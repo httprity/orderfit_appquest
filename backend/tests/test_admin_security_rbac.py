@@ -351,6 +351,7 @@ def test_admin_update_user_role_success():
 def test_admin_update_user_role_error_mappings():
     """DB errors OA404 and OA492 are correctly mapped to NOT_FOUND and LAST_ADMIN."""
     from sqlalchemy.exc import DBAPIError
+
     from orderfit.services import admin
 
     mock_identity = MagicMock()
