@@ -1,8 +1,7 @@
 # Roles and ownership
 
 **The task list lives in [`tasks.json`](tasks.json) and is shown in [`TASKS.html`](../../TASKS.html)**
-(open it in a browser; the always-current copy is published to GitHub Pages on every push to
-`main`). This file covers who owns what and how to work.
+(open it in a browser after pulling the latest `main`). This file covers who owns what and how to work.
 
 Four roles. Each owns directories, so two people rarely edit the same files. Task IDs appear
 in the code (`TODO(BE-03)`, screen placeholders) so anyone can find the owner.

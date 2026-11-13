@@ -21,4 +21,4 @@ Start with **[AppQuest 2.0](appquest/README.md)** and the task tracker **[TASKS.
 | [AI evaluation](evaluation.md) | Synthetic corpus and replay/live distinctions |
 
 Do not move financial fixtures in `architecture/orderfit/fixtures/` or regenerate their
-goldens: backend tests and CI read them.
+goldens: backend tests read them.

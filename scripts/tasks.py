@@ -16,7 +16,7 @@ Every status change regenerates TASKS.html. Commit both files with your work.
 Commit-message tags also update status, without running anything:
     git commit -m "feat(mobile): sign-in screen [done FE-02]"
 Tags: [start ID] [review ID] [block ID] [done ID]. `render` replays them from git history
-(newest event wins over an older JSON status), and CI publishes the result.
+(newest event wins over an older JSON status).
 
 Standard library only. Exit code 1 on bad input.
 """

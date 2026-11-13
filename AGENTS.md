@@ -42,7 +42,7 @@ When sources disagree, separate the current implementation from the intended beh
 - `docs/architecture/orderfit/fixtures/`: executable reference calculator, cases and expected results.
 - `docs/database/`: database design.
 - `data/` and `scripts/`: synthetic/demo inputs and helper scripts; inspect for stubs before relying on them.
-- `docker-compose.yml` and `.github/workflows/`: runtime/build/CI integration.
+- `docker-compose.yml`: local runtime. CI is switched off for now; run the checks in `README.md` locally before pushing.
 
 ## Shared development rules
 

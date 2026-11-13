@@ -2,16 +2,44 @@
   "project": "OrderFit Mobile — AppQuest 2.0",
   "repo_url": "https://github.com/httprity/orderfit_appquest",
   "deadlines": [
-    {"date": "2026-11-18", "label": "Team registration closes (grace to 20 Nov)"},
-    {"date": "2026-11-22", "label": "Applink approval emails sent (to integrate from 24 Nov)"},
-    {"date": "2026-11-30", "label": "Submission: PDF, GitHub link, 2-min demo video (11:59 PM BST)"},
-    {"date": "2026-12-16", "label": "If shortlisted: production-ready app on live Applink APIs"}
+    {
+      "date": "2026-11-18",
+      "label": "Team registration closes (grace to 20 Nov)"
+    },
+    {
+      "date": "2026-11-22",
+      "label": "Applink approval emails sent (to integrate from 24 Nov)"
+    },
+    {
+      "date": "2026-11-30",
+      "label": "Submission: PDF, GitHub link, 2-min demo video (11:59 PM BST)"
+    },
+    {
+      "date": "2026-12-16",
+      "label": "If shortlisted: production-ready app on live Applink APIs"
+    }
   ],
   "people": [
-    {"name": "Tayeb", "role": "Frontend", "prefix": "FE"},
-    {"name": "Pantha", "role": "Backend + AI/ML", "prefix": "BE"},
-    {"name": "Sazid", "role": "QA", "prefix": "QA"},
-    {"name": "Samprity", "role": "System Design", "prefix": "SD"}
+    {
+      "name": "Tayeb",
+      "role": "Frontend",
+      "prefix": "FE"
+    },
+    {
+      "name": "Pantha",
+      "role": "Backend + AI/ML",
+      "prefix": "BE"
+    },
+    {
+      "name": "Sazid",
+      "role": "QA",
+      "prefix": "QA"
+    },
+    {
+      "name": "Samprity",
+      "role": "System Design",
+      "prefix": "SD"
+    }
   ],
   "tasks": [
     {
@@ -22,7 +50,9 @@
       "due": "2026-11-13",
       "depends_on": [],
       "status": "done",
-      "evidence": ["mobile lint + typecheck clean; 198 backend tests pass; sign-in → tabs → order → plan verified in browser preview"],
+      "evidence": [
+        "mobile lint + typecheck clean; 198 backend tests pass; sign-in → tabs → order → plan verified in browser preview"
+      ],
       "notes": "",
       "updated_at": "2026-11-13T18:00:00+06:00"
     },
@@ -44,7 +74,9 @@
       "title": "Freeze the app-facing Applink contract",
       "done_when": "mobile/src/lib/api/applink.ts and APPLINK-INTEGRATION.md agreed by Pantha and Tayeb",
       "due": "2026-11-19",
-      "depends_on": ["SD-01"],
+      "depends_on": [
+        "SD-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -56,7 +88,9 @@
       "title": "Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)",
       "done_when": "Both pages drafted, with the operational-contract table for OTP, SMS, USSD and CaaS",
       "due": "2026-11-27",
-      "depends_on": ["SD-02"],
+      "depends_on": [
+        "SD-02"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -80,7 +114,9 @@
       "title": "Revenue model, 6-month plan, promotion (P7) and Blank Page (P8)",
       "done_when": "Pages P7 and P8 drafted",
       "due": "2026-11-28",
-      "depends_on": ["SD-01"],
+      "depends_on": [
+        "SD-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -92,7 +128,11 @@
       "title": "Prior-work, open-source and AI-tool disclosure; assemble and submit the proposal PDF",
       "done_when": "8-page English PDF, GitHub link and video submitted on the portal before 30 Nov 11:59 PM BST",
       "due": "2026-11-30",
-      "depends_on": ["SD-03", "SD-05", "QA-06"],
+      "depends_on": [
+        "SD-03",
+        "SD-05",
+        "QA-06"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -116,7 +156,9 @@
       "title": "Password step-up and bundle approval with Bearer sessions",
       "done_when": "The app can approve a bundle after password step-up",
       "due": "2026-11-21",
-      "depends_on": ["BE-01"],
+      "depends_on": [
+        "BE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -140,7 +182,9 @@
       "title": "Mount Applink callbacks as durable worker jobs",
       "done_when": "Callbacks ACK fast, replays are idempotent, the subscriber-notification password is never stored or logged",
       "due": "2026-11-23",
-      "depends_on": ["BE-03"],
+      "depends_on": [
+        "BE-03"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -152,7 +196,12 @@
       "title": "Subscription + OTP: consent record, /applink/subscription routes, local mirror",
       "done_when": "Link number → OTP → REGISTERED works with a whitelisted number in Limited Production",
       "due": "2026-11-25",
-      "depends_on": ["BE-01", "BE-04", "SD-02", "SD-04"],
+      "depends_on": [
+        "BE-01",
+        "BE-04",
+        "SD-02",
+        "SD-04"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "Prove this API end to end first: it is the eligibility requirement.",
@@ -164,7 +213,10 @@
       "title": "CaaS charge ledger and /applink/charges routes",
       "done_when": "A charge is PAID only after the charging notification; a timeout never re-runs step 1",
       "due": "2026-11-26",
-      "depends_on": ["BE-04", "SD-02"],
+      "depends_on": [
+        "BE-04",
+        "SD-02"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -176,7 +228,9 @@
       "title": "SMS alerts and MO keywords (STATUS, STOP/UNSUB)",
       "done_when": "Reserve-breach alert reaches a whitelisted phone; STOP unsubscribes immediately",
       "due": "2026-11-27",
-      "depends_on": ["BE-05"],
+      "depends_on": [
+        "BE-05"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -188,7 +242,9 @@
       "title": "USSD menu (session store, mt-cont / mt-fin)",
       "done_when": "The menu in APPLINK-INTEGRATION.md works on a feature phone in Limited Production",
       "due": "2026-11-28",
-      "depends_on": ["BE-04"],
+      "depends_on": [
+        "BE-04"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -200,7 +256,9 @@
       "title": "AI live mode for the demo (what-if from the app)",
       "done_when": "A what-if from the app shows the 'AI live' provenance badge",
       "due": "2026-11-27",
-      "depends_on": ["BE-01"],
+      "depends_on": [
+        "BE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -224,7 +282,9 @@
       "title": "Sign-in and sign-up screens with real error states",
       "done_when": "Works in mock mode, and in live mode once BE-01 lands",
       "due": "2026-11-19",
-      "depends_on": ["FE-01"],
+      "depends_on": [
+        "FE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -248,7 +308,9 @@
       "title": "Overview tab",
       "done_when": "Shows engine figures with as-of date and currency; no app-side arithmetic",
       "due": "2026-11-23",
-      "depends_on": ["FE-03"],
+      "depends_on": [
+        "FE-03"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -260,7 +322,10 @@
       "title": "Orders: list, manual new-order form, detail (review, confirm, evaluate)",
       "done_when": "A deal can be created and evaluated in live mode",
       "due": "2026-11-24",
-      "depends_on": ["FE-03", "BE-01"],
+      "depends_on": [
+        "FE-03",
+        "BE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
@@ -272,7 +337,10 @@
       "title": "Cash tab: baseline, cash events, reserve constraints",
       "done_when": "Edits round-trip with idempotency keys",
       "due": "2026-11-25",
-      "depends_on": ["FE-03", "BE-01"],
+      "depends_on": [
+        "FE-03",
+        "BE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -284,7 +352,9 @@
       "title": "More: customers, payees, financing offers, audit trail, team, settings",
       "done_when": "Read views at least",
       "due": "2026-11-27",
-      "depends_on": ["FE-03"],
+      "depends_on": [
+        "FE-03"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -296,7 +366,10 @@
       "title": "Evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute)",
       "done_when": "The full demo journey runs on a phone",
       "due": "2026-11-27",
-      "depends_on": ["FE-05", "BE-02"],
+      "depends_on": [
+        "FE-05",
+        "BE-02"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -308,7 +381,9 @@
       "title": "Plan screens: subscription state, link number (OTP), unsubscribe, one-off CaaS payment",
       "done_when": "Price disclosed before consent; 'paid' shown only after the backend reports PAID",
       "due": "2026-11-26",
-      "depends_on": ["SD-02"],
+      "depends_on": [
+        "SD-02"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
@@ -320,7 +395,9 @@
       "title": "Bengali strings for core screens",
       "done_when": "Language toggle works with no truncation",
       "due": "2026-11-28",
-      "depends_on": ["FE-01"],
+      "depends_on": [
+        "FE-01"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -342,9 +419,11 @@
       "id": "QA-02",
       "owner": "Sazid",
       "title": "Backend Applink tests against the mock server",
-      "done_when": "Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs in CI",
+      "done_when": "Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command",
       "due": "2026-11-24",
-      "depends_on": ["BE-03"],
+      "depends_on": [
+        "BE-03"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -353,13 +432,13 @@
     {
       "id": "QA-03",
       "owner": "Sazid",
-      "title": "Mobile CI checks and a device test checklist (Android + iOS)",
-      "done_when": "Lint and typecheck run in CI; checklist passes on both platforms",
+      "title": "Mobile checks and a device test checklist (Android + iOS)",
+      "done_when": "npm run lint and npm run typecheck pass; checklist passes on both platforms",
       "due": "2026-11-21",
       "depends_on": [],
       "status": "todo",
       "evidence": [],
-      "notes": "",
+      "notes": "CI is switched off for now; re-adding it later is part of this task if the team wants it.",
       "updated_at": "2026-11-13T18:00:00+06:00"
     },
     {
@@ -368,7 +447,10 @@
       "title": "Limited Production run with whitelisted test numbers",
       "done_when": "Each Applink flow exercised on real phones; evidence in docs/appquest/evidence/",
       "due": "2026-11-28",
-      "depends_on": ["BE-05", "SD-04"],
+      "depends_on": [
+        "BE-05",
+        "SD-04"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "Test data only: no real subscriber data.",
@@ -380,7 +462,10 @@
       "title": "Security review of the Applink and mobile paths",
       "done_when": "No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present",
       "due": "2026-11-28",
-      "depends_on": ["BE-05", "BE-06"],
+      "depends_on": [
+        "BE-05",
+        "BE-06"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",
@@ -392,7 +477,11 @@
       "title": "Record the 2-minute English demo video showing Applink working",
       "done_when": "Video under 2 minutes, English, shows at least one Applink API end to end",
       "due": "2026-11-29",
-      "depends_on": ["QA-04", "FE-08", "FE-09"],
+      "depends_on": [
+        "QA-04",
+        "FE-08",
+        "FE-09"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "",

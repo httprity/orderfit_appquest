@@ -121,7 +121,7 @@ them for synthetic-only content before publishing; do not substitute a real acco
 
 ## Contributing
 
-Work on a branch and use a reviewed pull request. CI must pass before merging.
+Work on a branch and use a reviewed pull request. Run the local checks before merging (CI is switched off for now).
 Preserve current changes, source documents, migrations, and immutable financial evidence.
 Keep one confirmed-input pipeline and one deterministic calculation boundary.
 Changes that alter financial output require an engine version decision, independent
