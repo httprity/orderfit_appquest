@@ -111,7 +111,7 @@ To reproduce the README's four synthetic screenshots, set an absolute output pat
 and run the persisted sandbox journey:
 
 ```powershell
-$env:E2E_SCREENSHOT_DIRECTORY = Join-Path (Get-Location) 'docs/assets/screenshots'
+$env:E2E_SCREENSHOT_DIRECTORY = Join-Path (Get-Location) 'var/screenshots'
 ./scripts/run-e2e.ps1 -TestPattern 'an owner evaluates, approves, commits and compensates'
 Remove-Item Env:E2E_SCREENSHOT_DIRECTORY
 ```

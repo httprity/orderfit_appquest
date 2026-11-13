@@ -4,7 +4,7 @@ These instructions apply throughout the repository. Read additional `AGENTS.md` 
 
 ## AppQuest 2.0 (mobile + Applink)
 
-Branch `appquest/scaffold` adds a React Native app in `mobile/` (read `mobile/AGENTS.md`) and an Applink telco integration in `backend/orderfit/applink/`. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
+This repository converts the OrderFit web app into a React Native app in `mobile/` (read `mobile/AGENTS.md`) with an Applink telco integration in `backend/orderfit/applink/`. `web/` is kept as the reference the mobile screens are ported from. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
 
 Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json` and `TASKS.html` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` by hand.
 
@@ -13,10 +13,8 @@ Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html`.
 Start with [Development](docs/development.md), [Workflows](docs/workflows.md), and
 the relevant current contract. For continuation work, read the concise
 [development context skill](.agents/skills/orderfit-development-context/SKILL.md).
-Reconcile its snapshot with the checkout. Update it when phase status, material
-decisions, schema/paths or verified blockers change; put detailed evidence in
-`docs/backend_implementation_progress.md`. Avoid duplicating these instructions
-or updating the handoff for routine edits.
+Reconcile its snapshot with the checkout; it describes the pre-AppQuest web project.
+AppQuest progress is tracked only in `docs/appquest/tasks.json` / `TASKS.html`.
 
 ## Purpose and working style
 
@@ -29,22 +27,20 @@ Prefer small, cohesive modules and explicit interfaces. Avoid speculative abstra
 ## Read before backend implementation
 
 1. Inspect the current branch, HEAD, working-tree changes and applicable scoped instructions. Preserve existing user changes; do not switch branches, reset, clean or overwrite work to match a document.
-2. When changing a phase contract or reconciling an unresolved requirement, read [the backend implementation plan](docs/initial_backend_implementation_plan.md), especially its source map, database gap register, contracts, phases and acceptance gates.
-3. Read `docs/backend_implementation_progress.md` if it exists. Create/update it when implementing backend phases, recording actual files, decisions, checks, limitations and next steps. Do not create a fictional history of completed work.
-4. Inspect the current files for the capability you are changing, including its producers, consumers, database rules and tests. Historical documentation is evidence to reconcile, not proof of current implementation.
+2. When changing a contract, read the relevant file in `docs/contracts/` and `docs/architecture/orderfit/`, and the AppQuest task in `docs/appquest/tasks.json`. Record progress there; do not create a fictional history of completed work.
+3. Inspect the current files for the capability you are changing, including its producers, consumers, database rules and tests. Historical documentation is evidence to reconcile, not proof of current implementation.
 
-The plan's audited commit, branch, test results and statements about missing files describe its preparation-time snapshot. Verify them against the current checkout. Reuse recovered work only after inspecting and testing it. The plan defines proposed implementation decisions; do not describe its proposed tables, endpoints or modules as already present.
-
-When sources disagree, separate the current implementation from the intended behavior. Use the plan's explicit resolutions, revised architecture and reference fixtures to establish intent; use current SQL/code for actual constraints. Resolve discrepancies with a documented decision, forward migration and tests where needed. Never silently change financial meaning to fit a column or UI mock.
+When sources disagree, separate the current implementation from the intended behavior. Use the architecture docs, ADRs and reference fixtures to establish intent; use current SQL/code for actual constraints. Resolve discrepancies with a documented decision, forward migration and tests where needed. Never silently change financial meaning to fit a column or UI mock.
 
 ## Repository map
 
 - `backend/`: Python application, PostgreSQL migrations and backend tests.
-- `web/`: Next.js application; this is the current frontend directory.
-- `docs/initial_backend_implementation_plan.md`: backend implementation handoff and phase gates.
+- `mobile/`: React Native (Expo) app for iOS and Android; the AppQuest deliverable.
+- `web/`: Next.js web app; the reference the mobile screens are ported from.
+- `docs/appquest/` and `TASKS.html`: AppQuest roles, tasks, Applink integration and system design.
 - `docs/architecture/orderfit/`: revised requirements, architecture, ADRs and financial contracts.
 - `docs/architecture/orderfit/fixtures/`: executable reference calculator, cases and expected results.
-- `docs/database/` and `docs/evidence/reports/database-verification-report.md`: database design and historical verification evidence.
+- `docs/database/`: database design.
 - `data/` and `scripts/`: synthetic/demo inputs and helper scripts; inspect for stubs before relying on them.
 - `docker-compose.yml` and `.github/workflows/`: runtime/build/CI integration.
 

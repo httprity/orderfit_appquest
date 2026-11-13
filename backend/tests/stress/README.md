@@ -6,7 +6,7 @@ or provider credentials and accepts no external target. Run from `backend/` with
 locked dev dependencies and Docker access:
 
 ```powershell
-uv run --frozen python -m tests.stress.run_plan2 --output ../docs/backend-stress-2/<run-id>/http --stage-seconds 60 --soak-seconds 7200
+uv run --frozen python -m tests.stress.run_plan2 --output ../var/stress/<run-id>/http --stage-seconds 60 --soak-seconds 7200
 ```
 
 The output directory must not already exist. The runner seeds 100 deals in each

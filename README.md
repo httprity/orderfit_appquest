@@ -1,170 +1,79 @@
-> **AppQuest 2.0 team:** start with [`TASKS.html`](TASKS.html) (your tasks and deadlines) and [`docs/appquest`](docs/appquest/README.md) (roles, Applink integration, system design).
-
 <div align="center">
 
-# OrderFit
+# OrderFit Mobile
 
-**Understand whether an order fits your cash position—and which terms make it safer.**
+**Know whether an order fits your cash, before you accept it. On iOS and Android, with Banglalink Applink.**
 
-AI proposes facts and language. A deterministic engine calculates.
-A person confirms inputs and approves every sandbox action.
+AppQuest 2.0 · Team: Tayeb (Frontend), Pantha (Backend + AI/ML), Sazid (QA), Samprity (System Design)
 
-[![tests](https://github.com/md-sazid9089/Order_Fit/actions/workflows/tests.yml/badge.svg)](https://github.com/md-sazid9089/Order_Fit/actions/workflows/tests.yml)
-![Python](https://img.shields.io/badge/Python-3.12-3776AB)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000)
-
-[GitHub repository](https://github.com/md-sazid9089/Order_Fit) · [Deployment instructions](docs/deployment/README.md) · [Test cases](docs/test-cases.md)
-
-[Preview](#preview) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Verification](#verification) · [Documentation](#documentation)
+[Task tracker](TASKS.html) · [AppQuest docs](docs/appquest/README.md) · [Mobile app](mobile/README.md)
 
 </div>
 
-## What it does
+> **Team:** open [`TASKS.html`](TASKS.html) for your tasks and deadlines, or run
+> `python scripts/tasks.py mine <your name>`.
 
-A profitable order can still leave a business short of cash before the customer
-pays. OrderFit compares the dated baseline with the order, evaluates supported
-changes to deposits, supplier terms and fixed-term financing, and explains the
-profit/resilience trade-off without inventing missing facts.
+## The idea
 
-- **Saved review:** manual input and private documents, quoted extraction candidates,
-  explicit missing/conflicting fields, and immutable confirmed snapshots.
-- **Deterministic evaluation:** daily cash troughs, baseline-relative reserve checks,
-  ranked options, delay scenarios, sensitivity, and analysis bounds.
-- **Reviewed negotiation:** separate what-if forks, exact draft revisions, incoming
-  reply review, and recorded party acceptances.
-- **Sandbox execution:** exact-bundle approval, session-bound step-up, durable recovery,
-  serialized commitments, compensation, and tenant audit exports.
+A small business gets a large customer order. A profitable order can still leave it short of
+cash before the customer pays. OrderFit's deterministic engine compares the dated cash baseline
+with the order and shows whether accepting it as offered breaks the safe cash reserve on any
+day, and which change makes it safe: a customer deposit, longer supplier terms, or financing.
+AI only proposes extracted facts and wording; it never calculates or approves. A person
+confirms inputs and approves every action. Actions run in a sandbox and land in an audit trail.
 
-## Preview
+For AppQuest 2.0 the OrderFit web app becomes a React Native app, connected to Applink:
 
-These are authentic browser captures from a disposable PostgreSQL/API/worker/web
-stack using synthetic data and `LLM_MODE=off`. They demonstrate local persisted
-workflows and sandbox effects, not live AI quality or real payments.
-
-[![Saved deterministic evaluation and daily cash series](docs/assets/screenshots/financial-evaluation.jpg)](docs/assets/screenshots/financial-evaluation.jpg)
-
-<details>
-<summary>Manual intake, negotiation preparation, and audit history</summary>
-
-| Saved-input intake | Reviewed sandbox preparation |
+| Applink API | Use in OrderFit |
 |---|---|
-| [![Manual order entry with explicit dates and integer minor units](docs/assets/screenshots/manual-order.jpg)](docs/assets/screenshots/manual-order.jpg) | [![Engine-backed negotiation preparation and separate sandbox approval panels](docs/assets/screenshots/negotiation-preparation.jpg)](docs/assets/screenshots/negotiation-preparation.jpg) |
+| OTP | Link the owner's Banglalink number; activates the subscription |
+| Subscription | Monthly OrderFit Pro plan |
+| CaaS | One-off paid actions, confirmed by OTP |
+| SMS | Reserve-breach and approval alerts; STATUS / STOP keywords |
+| USSD | Feature-phone menu: latest order verdict, cash today, plan |
 
-[![Tenant audit history after sandbox commitment and compensation](docs/assets/screenshots/audit-trail.jpg)](docs/assets/screenshots/audit-trail.jpg)
+Details and rules: [docs/appquest/APPLINK-INTEGRATION.md](docs/appquest/APPLINK-INTEGRATION.md).
 
-</details>
+## Repository
 
-## How it works
-
-```mermaid
-flowchart LR
-    Input[Manual inputs or private documents] --> Review[Human review]
-    Review --> Snapshot[Immutable confirmed snapshot]
-    Snapshot --> Engine[Deterministic evaluation]
-    Engine --> Explore[What-if and negotiation]
-    Explore --> Review
-    Engine --> Approval[Exact human approval]
-    Approval --> Sandbox[Sandbox execution]
-    Sandbox --> Audit[Persisted effects and audit]
-```
-
-The API checks current identity, business membership, versions, and freshness.
-A failed read remains an error; the UI does not substitute synthetic results or
-owner authority. Confirmation and outgoing approval are separate persisted boundaries.
-Changing approved content requires a new bundle and approval.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    Web[Next.js web] --> API[FastAPI API]
-    API --> DB[(PostgreSQL)]
-    DB --> Worker[Durable worker]
-    Worker --> Compute[compute.py]
-    Compute --> Engine[Pure financial engine]
-    Worker --> LLM[llm.py proposals]
-    API --> Store[(Private document storage)]
-    Worker --> Store
-```
-
-| Component | Technology / responsibility |
+| Path | What |
 |---|---|
-| Web | Next.js 16, React 19, TypeScript, Tailwind CSS 4, React Query |
-| API and worker | Python 3.12, FastAPI, Pydantic v2; separate processes |
-| Financial engine | Pure Python, integer minor units, explicit calendar dates |
-| Persistence | PostgreSQL, SQLAlchemy/Core, psycopg 3, manual Alembic/SQL migrations |
-| AI boundary | Bounded OpenAI Responses proposals; explicit off/recorded/live modes |
-| Verification | pytest, Ruff, TypeScript, ESLint, Node tests, Playwright, Docker |
-
-See [architecture and financial contracts](docs/architecture/orderfit/README.md)
-for versioned semantics, ADRs, reference fixtures, and historical design evidence.
+| `mobile/` | React Native (Expo) app for iOS and Android: the AppQuest deliverable |
+| `backend/` | FastAPI API, durable worker, pure financial engine, AI boundary, Applink integration (`orderfit/applink/`) |
+| `web/` | Original Next.js web app: the reference the mobile screens are ported from |
+| `docs/appquest/` | Requirements, roles, tasks (`tasks.json`), Applink integration, system design |
+| `docs/` | Contracts, architecture, database and workflow docs the backend relies on |
+| `TASKS.html` | Team task tracker, generated by `scripts/tasks.py` |
 
 ## Quick start
 
-Use Docker Compose, or Python 3.12 and Node.js 22 for host development.
-For a **new local database**, copy `.env.example` to an ignored `.env` and configure
-separate migration/API/worker credentials and distinct application secrets.
+Mobile (mock data, no backend needed):
 
 ```sh
-git clone https://github.com/md-sazid9089/Order_Fit.git
-cd Order_Fit
-cp .env.example .env
-# Fill the required local credentials before continuing.
-docker compose build api
-docker compose --profile setup run --rm provision
-docker compose up --build
+cd mobile
+npm install
+cp .env.example .env.local
+npm start
 ```
 
-Open [localhost:3000](http://localhost:3000). API and PostgreSQL remain internal.
-Provisioning refuses existing roles; ordinary restarts omit that command.
-The web proxies API calls on the same origin. No AI key is needed for manual operation.
+Backend: see [docs/development.md](docs/development.md) (Docker Compose or Python 3.12 + uv).
 
-[Development](docs/development.md) covers host setup, environment settings, commands,
-and safe disposable testing. Do not point migration tests at an existing application DB.
+## Checks
 
-## Verification
-
-The [test-case catalog](docs/test-cases.md) describes the 22 checked-in synthetic
-financial cases and edge conditions, with expected outcomes and commands to run
-them. These reference cases complement the API, database, unit, and browser suites.
-
-| Directory | Commands |
+| Where | Commands |
 |---|---|
-| `backend/` | `uv sync --frozen --extra dev`; `uv run --frozen ruff check .`; `uv run --frozen python -m orderfit.contracts.export --check`; `uv run --frozen pytest -q` |
-| `web/` | `npm ci`; `npm run lint`; `npm run typecheck`; `npm run test`; `npm run build` |
-| Repository root | `./scripts/run-e2e.ps1` (PowerShell; disposable Compose stack) |
+| `mobile/` | `npm run lint`, `npm run typecheck` |
+| `backend/` | `uv sync --frozen --extra dev`, `uv run --frozen ruff check .`, `uv run --frozen pytest -q` |
+| repo root | `python scripts/tasks.py check` |
 
-Financial reference cases and AI recording evaluations are separate from API,
-DB, browser, hosted-provider, and restore acceptance. See the exact
-[verification procedures](docs/development.md#verification) and [AI evaluation limits](docs/evaluation.md).
+## Prior work
 
-## Safety and limitations
+OrderFit's backend, engine, AI boundary and web app were built before AppQuest 2.0 and are
+declared as prior work: they arrive in this repository's first commit. Everything after that
+commit is hackathon work. See [docs/appquest/README.md](docs/appquest/README.md).
 
-Commercial email, banking, payments, and lender execution are **sandbox-only**.
-There is no real-money adapter. Models cannot calculate authoritative figures,
-confirm facts, choose trusted recipients, or approve effects. Missing or stale
-inputs remain explicit. Supported financial inputs use one currency; no automatic
-FX, APR conversion, tax calculation, OCR, or portfolio optimization is supplied.
+## Safety
 
-Live-model quality and multilingual qualification require independent provider
-acceptance; authored recordings prove pipeline behavior only. Account-mail features
-have a separate default-off backend rollout. Admin reads are capability-gated;
-global logs and platform mutations are unavailable. Historical credential rotation,
-production storage privileges, durable backup/restore, and hosted acceptance remain
-operational gates. The audit chain is tamper-evident, with explicit anchoring limits.
-
-[Deployment options](docs/deployment/README.md) cover local Compose, Azure/Neon,
-Vercel, and a Render Blueprint that requires external private object storage and
-environment-specific acceptance. This repository does not claim production readiness.
-
-## Documentation
-
-[Technical documentation](technical_document.md) ·
-[Development](docs/development.md) · [Workflows](docs/workflows.md) ·
-[Architecture](docs/architecture/orderfit/README.md) · [API contracts](docs/contracts/README.md) ·
-[Security](docs/security/README.md) · [Deployment](docs/deployment/README.md) ·
-[Full index](docs/README.md)
-
-Contribute through a reviewed branch and preserve the financial/security boundaries;
-see [contribution rules](docs/development.md#contributing). No application-level license
-is declared in this checkout. Bundled third-party skills retain their own licenses.
+Order actions (messages, commitments, payments to suppliers or lenders) are sandbox-only. The
+only real money is the Applink subscription and CaaS charges, both disclosed and authorised by
+the user with an OTP. Applink credentials live only on the backend.

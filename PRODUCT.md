@@ -2,11 +2,11 @@
 
 <!-- impeccable:product-schema 1 -->
 
-> Provenance: written without an interview at the user's request ("no further questions"). Facts are taken from `docs/qa_frontend_workflow_handoff.md`, `docs/ai_capability_status.md`, `docs/account_access_frontend_handoff.md`, `AGENTS.md` and `FINTECHATHON_CONTEXT.md`. Items marked **[inferred]** are not confirmed by the user and should be treated as assumptions.
+> Provenance: written without an interview at the user's request ("no further questions"). Facts were taken from the original OrderFit project documentation and `AGENTS.md`. Items marked **[inferred]** are not confirmed by the user and should be treated as assumptions.
 
 ## Platform
 
-web
+mobile (iOS and Android, React Native) for AppQuest 2.0; the original web app in `web/` is the reference
 
 ## Users
 

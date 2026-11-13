@@ -58,7 +58,7 @@ The database-owned chain is tamper-evident, not proof against a privileged opera
 rewriting its tail. Admin global logs and platform mutations remain unavailable.
 
 See [contracts](contracts/README.md), [security](security/README.md), and the
-[manual acceptance guide](manual_stress_testing_guide.md) for detailed cases.
+the test-case catalog in [test-cases.md](test-cases.md) for detailed cases.
 
 ## Roles and scope
 

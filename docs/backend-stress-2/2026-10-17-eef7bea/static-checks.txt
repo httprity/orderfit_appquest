@@ -1,3 +1,0 @@
-All checks passed!
-contracts=checked operations=112
-0019_merge_passkey_roles (head)

@@ -1,6 +1,6 @@
 # OrderFit backend instructions
 
-Applies to `backend/` and its descendants, together with the repository-root `AGENTS.md`. Start with [Development](../docs/development.md) and current contracts. Read [the implementation plan](../docs/initial_backend_implementation_plan.md) for phase-contract changes or unresolved requirements. Use its DB-01–DB-30 gap register and V01–V16 verification matrix as implementation checklists; verify the current source rather than assuming the plan's historical snapshot is current.
+Applies to `backend/` and its descendants, together with the repository-root `AGENTS.md`. Start with [Development](../docs/development.md) and current contracts. For AppQuest work, read your task in `../docs/appquest/tasks.json` and `../docs/appquest/APPLINK-INTEGRATION.md`; verify the current source rather than assuming any document's snapshot is current.
 
 ## Stack and architecture
 
@@ -101,4 +101,4 @@ Run relevant API/DB/workflow/contract suites as implemented. Default pytest excl
 
 Before SQL tests or migrations, verify a disposable target and separate migrator/runtime logins. Run existing schema/concurrency suites plus applicable new non-owner isolation/recovery tests. Never run destructive downgrade/CASCADE against a configured/shared database. If Docker, PostgreSQL or a provider is unavailable, report the unrun gate and continue independent work without fabricating a pass.
 
-Update `../docs/backend_implementation_progress.md` during implementation with phase scope, actual changes, test evidence and remaining gaps. Make no claim of backend completion from reference fixtures, schema reports, stub-free imports or `/health` alone.
+Record progress and test evidence on the AppQuest task (`python ../scripts/tasks.py done <ID> --evidence "..."`). Make no claim of backend completion from reference fixtures, schema reports, stub-free imports or `/health` alone.

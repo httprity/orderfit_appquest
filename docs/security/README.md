@@ -45,11 +45,7 @@ privileged-tail protection are separate operational concerns. Never claim tamper
 - [Runtime roles and sessions](../architecture/orderfit/adrs/0009-runtime-roles-and-sessions.md)
 - [Passkey contract](../contracts/passkey-mfa.md)
 - [Account-access contract](../contracts/account-access-v1.md)
-- [2026-10-16 audit](security_audit_2026-10-16.md)
-- [2026-10-17 continuation](security_audit_2026-10-17.md)
-- [Local acceptance update](security_acceptance_2026-10-17.md)
-- [Isolated Neon drill and remaining controls](neon_acceptance_2026-10-17.md)
 - [Controlled external acceptance](../deployment/external-acceptance.md)
 
-These dated records retain their tested revisions and limitations. Their presence is
-not evidence that the current deployment or credentials were verified.
+The original team's dated audit records are not carried into this repository. Nothing
+here is evidence that a current deployment or credentials were verified.

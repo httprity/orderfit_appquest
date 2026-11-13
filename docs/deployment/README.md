@@ -21,8 +21,7 @@ processes use the same private object store; separate persistent disks do not sh
 Readiness checks database, schema, worker, and storage; liveness alone is insufficient.
 
 Feature-specific procedures remain separate because they carry distinct privileges
-and failure recovery: [admin reads](admin-reads.md), [account access/mail](account-access.md),
-and [local FreeLLMPool testing](freellmpool.md). No configuration switch grants
+and failure recovery: [admin reads](admin-reads.md), and [account access/mail](account-access.md). No configuration switch grants
 authorization to enable an unverified external integration.
 
 Use [external acceptance](external-acceptance.md) for separately authorized hosted,
