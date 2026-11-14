@@ -23,6 +23,7 @@ import type { ChargeView, SubscriptionView } from '@/lib/api/applink';
 
 export const mockSession = { email: 'rafiq@rahmantraders.example', businessId: '00000000-0000-4000-8000-000000000001' };
 export const mockRole = 'owner' as const;
+export const mockAdvanceTerms = { dep_40: { amountMinor: '12000000', day: 1 }, dep_40_day8: { amountMinor: '12000000', day: 8 } } as const;
 
 const taka = (n: number) => String(n * 100);
 const cast = <T,>(v: unknown) => v as T;

@@ -42,6 +42,11 @@ export function canPrepareTerms(deal: DealView | undefined) {
   return !!deal?.live_evaluation_id && ['awaiting_approval', 'awaiting_reply'].includes(deal.status) && !deal.is_stale && !deal.findings.some((f) => f.blocking);
 }
 
+export function demoAdvanceTerms(evaluationId: string | undefined, optionKey: string | undefined) {
+  if (!isMock || evaluationId !== 'ev-a104') return undefined;
+  return optionKey === 'dep_40' || optionKey === 'dep_40_day8' ? mock.mockAdvanceTerms[optionKey] : undefined;
+}
+
 export const useOverview = () => {
   const b = useBusinessId();
   return useQuery({ queryKey: ['overview', b], queryFn: () => (isMock ? wait(mock.mockOverview) : orderfitApi.overview(b)) });

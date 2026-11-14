@@ -6,7 +6,7 @@ import { CashChart } from '@/components/CashChart';
 import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import { canApprove, canPrepare, canPrepareTerms, useDeal, useDraftTerms, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
+import { canApprove, canPrepare, canPrepareTerms, demoAdvanceTerms, useDeal, useDraftTerms, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
@@ -33,9 +33,10 @@ export default function Negotiate() {
   const matchingMessage = messages.data?.items.some((m) => m.identity.option.option_key === option?.option_key && !m.is_stale && !m.blockers.length);
   const exactMessage = matchingMessage && (config.dataMode === 'live' || deal.data?.status === 'awaiting_approval');
   const currency = deal.data?.currency;
+  const advance = demoAdvanceTerms(ev.data?.id, option?.option_key);
   const label = (key: string, pct: number, extension: number, financed: boolean) => {
-    if (config.dataMode === 'mock' && key === 'dep_40') return t('advanceDayOne');
-    if (config.dataMode === 'mock' && key === 'dep_40_day8') return t('advanceDayEight');
+    const terms = demoAdvanceTerms(ev.data?.id, key);
+    if (terms) return t(terms.day === 1 ? 'advanceDayOne' : 'advanceDayEight');
     if (financed) return t('financingOption');
     if (extension) return t('supplierTerms');
     return formatPercent(pct);
@@ -89,8 +90,8 @@ export default function Negotiate() {
                   <T style={{ fontFamily: fonts.textBold, fontSize: 16, flex: 1 }}>{t('paymentTerms')}</T>
                   <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold }}>{label(option.option_key, option.parameters.deposit_pct, option.parameters.extension.days, !!option.parameters.offer_id)}</T>
                 </View>
-                {config.dataMode === 'mock' && ['dep_40', 'dep_40_day8'].includes(option.option_key) ? (
-                  <T>{t('plannedAdvance')}: {formatMoney(ev.data?.id === 'ev-a104' ? '12000000' : null, currency)}</T>
+                {advance ? (
+                  <T>{t('plannedAdvance')}: {formatMoney(advance.amountMinor, currency)}</T>
                 ) : null}
                 {option.parameters.extension.days > 0 ? <T>{t('supplierTerms')}: {option.parameters.extension.days} {t('day')}</T> : null}
                 {option.parameters.offer_id ? <T>{t('financingOption')}: {formatMoney(option.borrowed_minor, currency)} · {t('costAmount')}: {formatMoney(option.financing_cost_minor, currency)}</T> : null}

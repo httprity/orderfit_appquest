@@ -9,7 +9,7 @@ import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCashEvents, useDeal, useEvaluation, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
+import { canWrite, demoAdvanceTerms, useCashEvents, useDeal, useEvaluation, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -49,6 +49,7 @@ export default function Verdict() {
   const points = series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
   const minValue = base?.lowest_balance_minor;
   const currency = deal.data?.currency;
+  const advance = tab === 'none' ? undefined : demoAdvanceTerms(evaluation?.id, option?.option_key);
   const reserve = points[0]?.reserve_minor;
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
@@ -119,7 +120,8 @@ export default function Verdict() {
                   `OrderFit · ${d.public_ref}`,
                   `${t('savedAt')}: ${formatDay(saved.evaluated_at, lang, true)} · ${d.currency}`,
                   `${t('orderValue')}: ${formatMoney(d.order_value_minor, currency)}`,
-                  tab !== 'none' && option?.parameters.deposit_pct ? `${t('advance')}: ${option.parameters.deposit_pct}%` : null,
+                  advance ? `${t(advance.day === 1 ? 'advanceDayOne' : 'advanceDayEight')}: ${formatMoney(advance.amountMinor, currency)}` :
+                    tab !== 'none' && option?.parameters.deposit_pct ? `${t('advance')}: ${option.parameters.deposit_pct}%` : null,
                   `${t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew')}: ${t(unsafe ? 'unsafe' : 'safe')}`,
                   `${t('minCash')}: ${formatMoney(minValue, currency)}`,
                   reserve ? `${t('reserveLabel')}: ${formatMoney(reserve, currency)}` : null,
