@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">4 / 32</div>
-      <div class="muted">tasks done (12%)</div>
-      <span class="bar"><span style="width:12%"></span></span>
+      <div class="big">5 / 32</div>
+      <div class="muted">tasks done (16%)</div>
+      <span class="bar"><span style="width:16%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -97,9 +97,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
   <div class="people">
       <button class="person" data-person="Tayeb" aria-pressed="false">
         <span class="person-head"><strong>Tayeb</strong><span class="muted">Frontend</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="3"><span style="width:30%"></span></span>
-        <span class="small">3 of 10 done</span>
-        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-07 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="4"><span style="width:40%"></span></span>
+        <span class="small">4 of 10 done</span>
+        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
         <span class="small"><span class="muted">Next:</span> all picked up</span>
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
@@ -181,18 +181,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p class="note">Build against mock mode first; switch to live when BE-05/BE-06 land.</p>
         <details><summary>Evidence (2)</summary><ul><li>Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.</li><li>Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.</li></ul></details>
       </article>
-      <article class="task" id="FE-07" data-owner="Tayeb" data-status="review" data-due="2026-11-27" data-text="fe-07 more: customers, payees, financing offers, audit trail, team, settings tayeb read views at least ">
-        <header>
-          <span class="id">FE-07</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
-        </header>
-        <h3>More: customers, payees, financing offers, audit trail, team, settings</h3>
-        <p><span class="muted">Done when:</span> Read views at least</p>
-        <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
-        <details><summary>Evidence (2)</summary><ul><li>Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.</li><li>Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.</li></ul></details>
-      </article>
       <article class="task" id="FE-08" data-owner="Tayeb" data-status="review" data-due="2026-11-27" data-text="fe-08 evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute) tayeb the full demo journey runs on a phone ">
         <header>
           <span class="id">FE-08</span>
@@ -250,6 +238,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
         <details><summary>Evidence (2)</summary><ul><li>Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800.</li><li>At 360 × 800 Overview displayed the supplied ৳1,80,000 cash balance, ৳1,30,000 headroom, currency, date and recent verdicts in both themes. Figures are formatted from the query response.</li></ul></details>
+      </article>
+      <article class="task" id="FE-07" data-owner="Tayeb" data-status="done" data-due="2026-11-27" data-text="fe-07 more: customers, payees, financing offers, audit trail, team, settings tayeb read views at least ">
+        <header>
+          <span class="id">FE-07</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
+        </header>
+        <h3>More: customers, payees, financing offers, audit trail, team, settings</h3>
+        <p><span class="muted">Done when:</span> Read views at least</p>
+        <div class="row"><span class="muted">Owner</span> Tayeb</div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
+        <details><summary>Evidence (3)</summary><ul><li>Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.</li><li>Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.</li><li>At 360 x 800 Expo web, opened customer, payee, financing, team and audit read views with their mock fixtures, the notification empty state, and Settings. Verified viewer restrictions on team and audit.</li></ul></details>
       </article></section><section class="group" data-group="Pantha"><h2>Backend + AI/ML · Pantha</h2>
       <article class="task" id="BE-01" data-owner="Pantha" data-status="todo" data-due="2026-11-19" data-text="be-01 mobile auth: token sign-in and bearer writes without csrf pantha post /api/v1/auth/mobile/signin returns {token, session}; bearer mutations skip the csrf/origin check; web cookie flow and its tests unchanged unblocks every live write from the app.">
         <header>
@@ -504,7 +504,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-14T16:21:13+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-14T16:23:50+06:00.</footer>
 </main>
 <script>
 (() => {

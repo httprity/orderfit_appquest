@@ -374,13 +374,14 @@
       "depends_on": [
         "FE-03"
       ],
-      "status": "review",
+      "status": "done",
       "evidence": [
         "Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.",
-        "Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data."
+        "Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.",
+        "At 360 x 800 Expo web, opened customer, payee, financing, team and audit read views with their mock fixtures, the notification empty state, and Settings. Verified viewer restrictions on team and audit."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:12+06:00"
+      "updated_at": "2026-11-14T16:23:50+06:00"
     },
     {
       "id": "FE-08",
