@@ -337,7 +337,7 @@ export const mockPayees = cast<Page_PayeeView_>({
   next_cursor: null,
 });
 export const mockOffers = cast<Page_OfferView_>({
-  items: [{ id: 'of-1', version: 1, name: 'Term loan (pre-approved)', kind: 'term_loan', status: 'pre_approved', terms: null, supported: true, unavailable_reason: null, financial_revision: 1, archived_at: null }],
+  items: [{ id: 'of-1', version: 1, name: 'Illustrative term loan', kind: 'term_loan', status: 'indicative', terms: null, supported: true, unavailable_reason: null, financial_revision: 1, archived_at: null }],
   next_cursor: null,
 });
 export const mockAudit = cast<Page_AuditRow_>({

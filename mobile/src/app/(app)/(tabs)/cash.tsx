@@ -25,14 +25,14 @@ export default function Cash() {
         {(o) => (
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Card style={{ flex: 1 }}>
-              <T style={{ color: colors.muted, fontSize: 12 }}>{t('verifiedCash')}</T>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20 }}>{formatMoney(o.kpis.total_balance_minor)}</T>
+              <T style={{ color: colors.muted, fontSize: 12 }}>{t('cashNow')}</T>
+              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</T>
               <T style={{ color: colors.muted, fontSize: 11 }}>{t('lastUpdated')}: {formatDay(o.as_of, lang)}</T>
             </Card>
             <Card tone="soft" style={{ flex: 1 }}>
               <T style={{ color: colors.muted, fontSize: 12 }}>{t('netCashFlow')}</T>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.tealDark }}>{formatMoney(o.cashflow.total_net_minor)}</T>
-              <T style={{ color: colors.muted, fontSize: 11 }}>{t('events30')}</T>
+              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.tealDark }}>{formatMoney(o.cashflow.total_net_minor, o.primary_currency)}</T>
+              <T style={{ color: colors.muted, fontSize: 11 }}>{t('events30')} · {o.primary_currency}</T>
             </Card>
           </View>
         )}
@@ -41,7 +41,7 @@ export default function Cash() {
       <QueryBoundary q={flow}>
         {(s) => (
           <Card style={{ padding: 14, paddingBottom: 8, borderRadius: 18 }}>
-            <CashChart points={s.points} breachDate={null} unsafe={false} minLabel={formatMoney(ov.data?.delay_sensitivity[0]?.projected_trough_minor)} reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor)}`} markers={markers} showBaseline={false} />
+            <CashChart points={s.points} breachDate={null} unsafe={false} minLabel={formatMoney(ov.data?.delay_sensitivity[0]?.projected_trough_minor, s.currency)} reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor, s.currency)}`} markers={markers} showBaseline={false} />
             <Banner tone="warn">{t('rule2B')}</Banner>
           </Card>
         )}
@@ -54,8 +54,8 @@ export default function Cash() {
             <Empty title={t('emptyGeneric')} icon="cash" />
           ) : (
             <List>
-              {p.items.map((e) => (
-                <Row key={e.id} icon="cash" title={e.event.description ?? e.event.invoice_ref ?? t(e.event.direction === 'in' ? 'inflow' : 'outflow')} sub={`${formatDay(e.event.event_date, lang)} · ${formatMoney(e.event.amount_minor)}`} right={<Pill tone={e.event.direction === 'in' ? 'good' : 'bad'}>{t(e.event.direction === 'in' ? 'inflow' : 'outflow')}</Pill>} />
+              {p.items.filter((e) => !e.voided_at).map((e) => (
+                <Row key={e.id} icon="cash" title={e.event.description ?? e.event.invoice_ref ?? t(e.event.direction === 'in' ? 'inflow' : 'outflow')} sub={`${formatDay(e.event.event_date, lang)} · ${formatMoney(e.event.amount_minor, ov.data?.primary_currency)}`} right={<Pill tone={e.event.direction === 'in' ? 'good' : 'bad'}>{t(e.event.direction === 'in' ? 'inflow' : 'outflow')}</Pill>} />
               ))}
             </List>
           )

@@ -282,14 +282,16 @@ export function Sheet({ open, onClose, title, children, closeLabel }: { open: bo
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel={closeLabel} style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }} onPress={onClose}>
-        <Pressable onPress={() => undefined} style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
+      <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
+          contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
           <View style={{ alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: colors.line }} />
           <Text style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 20 }}>{title}</Text>
           {children}
           <Button label={closeLabel} onPress={onClose} />
-        </Pressable>
-      </Pressable>
+        </ScrollView>
+      </View>
     </Modal>
   );
 }
@@ -357,7 +359,7 @@ export function Banner({ tone, children }: { tone: 'warn' | 'bad' | 'soft' | 'go
 /** Wraps a query: loading / error / (empty handled by caller) / content. */
 export function QueryBoundary<D>({ q, children }: { q: { isLoading: boolean; error: unknown; data: D | undefined; refetch: () => unknown }; children: (d: D) => ReactNode }) {
   if (q.isLoading) return <Loading />;
-  if (q.data === undefined) return <ErrorView error={q.error} onRetry={() => void q.refetch()} />;
+  if (q.data === undefined || (q.error && !(q.error instanceof NetworkError))) return <ErrorView error={q.error} onRetry={() => void q.refetch()} />;
   return <>{children(q.data)}</>;
 }
 

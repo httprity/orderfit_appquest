@@ -15,6 +15,7 @@ const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const mockDrafts = new Map<string, DealView>();
 const mockRecordedEvents = new Map<string, CashEventView>();
 const mockDispatches = new Map<string, string>();
+const mockResults = new Map<string, EvaluationResultV1>();
 const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
 export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | 'owner';
@@ -43,7 +44,7 @@ export const useOverview = () => {
 
 export const useDeals = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['deals', b], queryFn: () => (isMock ? wait(page([...mockDrafts.values(), ...mock.mockDeals])) : orderfitApi.deals(b)) });
+  return useQuery({ queryKey: ['deals', b], queryFn: () => (isMock ? wait(page([...mockDrafts.values(), ...mock.mockDeals.filter((d) => !mockDrafts.has(d.id))])) : orderfitApi.deals(b)) });
 };
 
 export const useDeal = (id: string) => {
@@ -59,7 +60,7 @@ export const useEvaluation = (evaluationId: string | null | undefined, dealId: s
   return useQuery({
     queryKey: ['evaluation', b, evaluationId],
     enabled: !!evaluationId,
-    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockDrafts.get(dealId)?.id.startsWith('demo-') ? mock.evaluateDraft(mockDrafts.get(dealId)!) : mock.mockEvaluation(dealId)) : orderfitApi.evaluation(b, evaluationId as string)),
+    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockResults.get(dealId) ?? mock.mockEvaluation(dealId)) : orderfitApi.evaluation(b, evaluationId as string)),
   });
 };
 
@@ -68,7 +69,7 @@ export const useSeries = (evaluationId: string | null | undefined, optionKey: st
   return useQuery({
     queryKey: ['series', b, evaluationId, optionKey, scenario],
     enabled: !!evaluationId,
-    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId?.startsWith('ev-demo-') ? mock.draftSeries(mockDrafts.get(evaluationId.slice(3))!) : mock.mockSeriesFor(optionKey, scenario), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
+    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId && mockResults.has(evaluationId.slice(3)) ? mock.draftSeries(mockDrafts.get(evaluationId.slice(3))!) : mock.mockSeriesFor(optionKey, scenario), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
   });
 };
 
@@ -211,7 +212,9 @@ export function useConfirmEvaluation(deal: DealView | undefined) {
       if (!deal || !review.snapshot_hash || deal.id !== review.deal_id || review.findings.some((f) => f.blocking)) throw new Error('Review incomplete');
       if (isMock) {
         await wait(null);
-        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_approval', live_evaluation_id: deal.id.startsWith('demo-') ? `ev-${deal.id}` : 'ev-a104', allowed_actions: ['whatif'], findings: [] });
+        const updated = { ...deal, status: 'awaiting_approval', live_evaluation_id: `ev-${deal.id}`, allowed_actions: ['whatif'], findings: [] } as const;
+        mockDrafts.set(deal.id, updated);
+        mockResults.set(deal.id, mock.evaluateDraft(updated));
         return;
       }
       const confirmed = await orderfitApi.confirm(b, deal.id, { ...orderVersions(review), snapshot_hash: review.snapshot_hash, confirmed_field_ids: review.required_field_ids, acknowledged_warning_codes: review.findings.map((f) => f.code) }, { idempotencyKey: confirmKey });

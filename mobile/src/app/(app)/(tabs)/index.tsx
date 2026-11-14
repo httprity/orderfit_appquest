@@ -53,7 +53,7 @@ export default function Overview() {
               <Text style={{ color: 'rgba(255,255,255,0.85)', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
               <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
-                {t('asOf')}: {formatDay(o.as_of, lang)} · {o.primary_currency}
+                {t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}
               </Text>
               <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 14, marginTop: 8 }}>
                 {t('reserveHeadroom')}: {formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}

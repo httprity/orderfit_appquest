@@ -38,8 +38,7 @@ export default function Approve() {
       <Screen title={t('sendTitle')} bar={<StickyBar><Button label={t('done')} onPress={() => router.replace({ pathname: '/deals/[id]/thread', params: { id } })} /></StickyBar>}>
         <View style={{ alignItems: 'center', gap: 12, paddingVertical: 40 }}>
           <SuccessCheck />
-          <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-      <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('sandboxSuccess')}</T>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('sandboxSuccess')}</T>
           <Pill tone="neutral">{t('sandboxBadge')}</Pill>
         </View>
       </Screen>
