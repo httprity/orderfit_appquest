@@ -260,7 +260,7 @@ export const mockOverview = cast<BusinessOverviewView>({
   ],
   verdict_distribution: { feasible_as_is_pct: 25, deposit_required_pct: 50, split_milestones_pct: 0, financing_needed_pct: 25, feasible_as_is_count: 1, deposit_required_count: 2, split_milestones_count: 0, financing_needed_count: 1 },
   recent_settlements: [
-    { id: 's1', deal_id: 'deal-a104', customer_name: customerNames['cu-1'], public_ref: 'A104', order_no: null, amount_minor: taka(300000), terms: '', status: 'review', status_label: 'Checking', evaluated_at: `${START}T10:30:00Z` },
+    { id: 's1', deal_id: 'deal-a104', customer_name: customerNames['cu-1'], public_ref: 'A104', order_no: null, amount_minor: taka(300000), terms: '', status: 'deposit', status_label: 'Accept with changes', evaluated_at: `${START}T10:30:00Z` },
     { id: 's2', deal_id: 'deal-a102', customer_name: customerNames['cu-2'], public_ref: 'A102', order_no: null, amount_minor: taka(185000), terms: '', status: 'deposit', status_label: 'Offer sent', evaluated_at: `${START}T09:00:00Z` },
     { id: 's3', deal_id: 'deal-a098', customer_name: customerNames['cu-3'], public_ref: 'A098', order_no: null, amount_minor: taka(240000), terms: '', status: 'safe', status_label: 'Acknowledged', evaluated_at: `${START}T08:00:00Z` },
     { id: 's4', deal_id: 'deal-a091', customer_name: customerNames['cu-4'], public_ref: 'A091', order_no: null, amount_minor: taka(90000), terms: '', status: 'declined', status_label: 'Needs review', evaluated_at: `${START}T07:00:00Z` },
@@ -337,7 +337,7 @@ export const mockPayees = cast<Page_PayeeView_>({
   next_cursor: null,
 });
 export const mockOffers = cast<Page_OfferView_>({
-  items: [{ id: 'of-1', version: 1, name: 'Illustrative term loan', kind: 'term_loan', status: 'indicative', terms: null, supported: true, unavailable_reason: null, financial_revision: 1, archived_at: null }],
+  items: [{ id: 'of-1', version: 1, name: 'Illustrative term loan', kind: 'term_loan', status: 'active', terms: null, supported: false, unavailable_reason: 'Synthetic illustration', financial_revision: 1, archived_at: null }],
   next_cursor: null,
 });
 export const mockAudit = cast<Page_AuditRow_>({

@@ -219,7 +219,7 @@ export function Segmented<K extends string>({ value, onChange, items }: { value:
         const on = it.key === value;
         return (
           <Pressable key={it.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.surface : 'transparent', paddingHorizontal: 4 }}>
-            <Text style={{ fontSize: 11, textAlign: 'center', color: on ? colors.tealDark : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
+            <Text style={{ fontSize: 13, textAlign: 'center', color: on ? colors.tealDark : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
             {it.sub ? <Text style={{ fontSize: 8, color: colors.muted, fontFamily: fonts.figSemi }}>{it.sub}</Text> : null}
           </Pressable>
         );
@@ -271,7 +271,7 @@ export function SmsBubble({ label, body }: { label: string; body: string }) {
   const { colors } = usePrefs();
   return (
     <View style={{ backgroundColor: colors.smsOut, padding: 15, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 4 }}>
-      <Text style={{ color: colors.teal, fontFamily: fonts.figBold, fontSize: 9, letterSpacing: 1, marginBottom: 6 }}>{label}</Text>
+      <Text style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12, letterSpacing: 1, marginBottom: 6 }}>{label}</Text>
       <Text style={{ color: colors.ink, fontFamily: fonts.text, fontSize: 13, lineHeight: 20 }}>{body}</Text>
     </View>
   );

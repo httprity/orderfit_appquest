@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
-import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
@@ -351,8 +351,8 @@ export const hasDisclosedPrice = (amount: string | undefined) => !!amount && /^\
 
 export function useRequestLinkOtp() {
   return useMutation({
-    mutationFn: (v: { msisdn: string; consent: string }) =>
-      isMock ? wait({ attempt_id: 'att-1', expires_at: '' }) : applinkApi.requestSubscriptionOtp(v.msisdn, v.consent, { idempotencyKey: newIdempotencyKey() }),
+    mutationFn: (v: { msisdn: string; consent: string; key: string }) =>
+      isMock ? wait({ attempt_id: 'att-1', expires_at: '' }) : applinkApi.requestSubscriptionOtp(v.msisdn, v.consent, { idempotencyKey: v.key }),
   });
 }
 export function useVerifyLinkOtp() {

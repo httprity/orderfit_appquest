@@ -27,10 +27,11 @@ export default function Verdict() {
   const ev = useEvaluation(evalId, id);
   const events = useCashEvents();
   const names = useCustomerNames();
-  const [tab, setTab] = useState<Tab>('new');
+  const [selectedTab, setTab] = useState<Tab | null>(null);
   const [sheet, setSheet] = useState(false);
 
   const evaluation = ev.data;
+  const tab = selectedTab ?? (evaluation?.recommended_option_key ? 'new' : 'asis');
   const recommended = evaluation?.recommended_option_key ?? evaluation?.ranked_candidates[0]?.option_key ?? 'as_is';
   const optionKey = tab === 'new' ? recommended : 'as_is';
   const series = useSeries(evalId, optionKey);
@@ -46,7 +47,6 @@ export default function Verdict() {
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
   const canNegotiate = !!evaluation && (evaluation.option_catalogue?.length ?? evaluation.ranked_candidates.length) > 0;
-  const canSend = !!deal.data?.live_evaluation_id;
 
   const bar = deal.data ? (
     <StickyBar>
@@ -85,7 +85,7 @@ export default function Verdict() {
                   items={[
                     { key: 'none', label: t('tabNoOrder') },
                     { key: 'asis', label: t('tabAsIs') },
-                    { key: 'new', label: t('tabNew') },
+                    ...(saved.recommended_option_key || saved.ranked_candidates.length ? [{ key: 'new' as const, label: t('tabNew') }] : []),
                   ]}
                 />
                 {base ? <Card tone={unsafe ? 'bad' : 'good'}>
@@ -112,6 +112,7 @@ export default function Verdict() {
                   `OrderFit · ${d.public_ref}`,
                   `${t('savedAt')}: ${formatDay(saved.evaluated_at, lang, true)} · ${d.currency}`,
                   `${t('orderValue')}: ${formatMoney(d.order_value_minor, currency)}`,
+                  tab !== 'none' && option?.parameters.deposit_pct ? `${t('advance')}: ${option.parameters.deposit_pct}%` : null,
                   `${t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew')}: ${t(unsafe ? 'unsafe' : 'safe')}`,
                   `${t('minCash')}: ${formatMoney(minValue, currency)}`,
                   reserve ? `${t('reserveLabel')}: ${formatMoney(reserve, currency)}` : null,
@@ -121,7 +122,6 @@ export default function Verdict() {
                 ].filter(Boolean).join('\n')} /> : null}
                 {unsafe ? <Banner tone="bad">{t('whyProblem')}</Banner> : null}
                 <Button variant="outline" label={t('howCalc')} onPress={() => setSheet(true)} />
-                {!canSend && d.status === 'awaiting_approval' ? <Banner tone="soft">{t('noPermission')}</Banner> : null}
                 </>}
               </QueryBoundary>
             )}

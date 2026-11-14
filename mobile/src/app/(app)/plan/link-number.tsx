@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Banner, Button, Card, Field, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { newIdempotencyKey } from '@/lib/api/client';
 import { canApprove, hasDisclosedPrice, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 import { frequencyKey } from '@/lib/status';
@@ -17,11 +18,13 @@ export default function LinkNumber() {
   const req = useRequestLinkOtp();
   const ver = useVerifyLinkOtp();
   const [msisdn, setMsisdn] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState<string | null>(null);
+  const attemptKey = useRef<{ terms: string; key: string } | null>(null);
   const [otp, setOtp] = useState('');
   const plan = sub.data?.plan;
   const amount = plan ? (plan.amount_bdt === 'TBD' ? t('priceTbd') : `৳${plan.amount_bdt}`) : '—';
   const consentText = `${t('consentText')}: ${plan?.name ?? ''} / ${amount} / ${plan?.frequency ?? ''}`;
+  const consent = acceptedTerms === consentText;
   const attempt = req.data?.attempt_id;
   const phone = msisdn.replace(/\s/g, '');
   const priced = hasDisclosedPrice(plan?.amount_bdt);
@@ -41,14 +44,18 @@ export default function LinkNumber() {
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
           {!priced ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
-          {priced ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          {priced ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setAcceptedTerms(consent ? null : consentText)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: consent ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {consent ? <Icon name="check" size={16} color={colors.onTeal} /> : null}
             </View>
             <T style={{ flex: 1, fontSize: 13 }}>{t('consentText')}</T>
           </Pressable> : null}
           {req.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
-          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !priced} onPress={() => req.mutate({ msisdn: phone, consent: consentText })} />
+          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !priced} onPress={() => {
+            const terms = JSON.stringify([phone, consentText]);
+            if (attemptKey.current?.terms !== terms) attemptKey.current = { terms, key: newIdempotencyKey() };
+            req.mutate({ msisdn: phone, consent: consentText, key: attemptKey.current.key });
+          }} />
         </>
       ) : (
         <>
