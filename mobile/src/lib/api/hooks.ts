@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
-import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
+import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import * as mock from '@/lib/mock/data';
@@ -14,6 +14,7 @@ const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v)
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const mockDrafts = new Map<string, DealView>();
 const mockRecordedEvents = new Map<string, CashEventView>();
+const mockDispatches = new Map<string, string>();
 const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
 export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | 'owner';
@@ -89,11 +90,26 @@ export const useMessages = (dealId: string) => {
   });
 };
 
+export function usePreparation(id: string) {
+  const b = useBusinessId();
+  return useQuery({ queryKey: ['preparation', b, id], queryFn: () => isMock
+    ? wait<PreparationState>({ deal_id: id, messages: mock.mockMessages.filter((m) => m.identity.deal_id === id), replies: [], acceptances: [], forks: [], operations: [], has_more: false })
+    : orderfitApi.preparation(b, id),
+  });
+}
+
+export function useMockDispatch(id: string) {
+  const q = usePreparation(id);
+  return q.isSuccess && isMock ? mockDispatches.get(id) : undefined;
+}
+
 export type RecordKind = 'customers' | 'payees' | 'offers' | 'audit' | 'members' | 'notifications';
 export const useRecords = (kind: RecordKind) => {
   const b = useBusinessId();
+  const role = useRole();
   return useQuery({
     queryKey: ['records', kind, b],
+    enabled: (kind !== 'audit' || canAudit(role)) && (kind !== 'members' || role === 'owner'),
     queryFn: async () => {
       if (isMock) {
         const m = { customers: mock.mockCustomers, payees: mock.mockPayees, offers: mock.mockOffers, audit: mock.mockAudit, members: page(mock.mockMembers), notifications: page([]) };
@@ -216,7 +232,10 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
       if (!strategy || !deal || !evaluationId || !messages.length) throw new Error('Missing approval evidence');
       if (isMock) {
         if (password.length < 1) throw new ApiError('Password required', 'STEP_UP_REQUIRED', 0);
-        return wait('sent', 900);
+        await wait(null, 900);
+        mockDispatches.set(deal.id, new Date().toISOString());
+        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_reply', allowed_actions: ['whatif'] });
+        return 'sent';
       }
       const ev = { expected_version: deal.version, expected_input_version: deal.input_version, expected_financial_revision: deal.financial_revision };
       // The "I have checked the terms" tick is the human review attestation for each prepared message.
@@ -242,6 +261,7 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['deal'] });
       qc.invalidateQueries({ queryKey: ['messages'] });
+      qc.invalidateQueries({ queryKey: ['preparation', b, deal?.id] });
       qc.invalidateQueries({ queryKey: ['deals', b] });
     },
   });

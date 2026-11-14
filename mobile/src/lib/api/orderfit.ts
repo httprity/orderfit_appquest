@@ -40,6 +40,7 @@ import type {
   Page_PreparedMessage_,
   PrepareBundle,
   PreparationReview,
+  PreparationState,
   PreparedMessage,
   Review,
   Series,
@@ -89,6 +90,7 @@ export const orderfitApi = {
     mutate<ApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
   execute: (b: string, bundleId: string, body: ExecuteRequest, o?: WriteOptions) =>
     mutate<OperationAccepted>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
+  preparation: (b: string, id: string) => get<PreparationState>(`/businesses/${b}/deals/${id}/preparation`),
   messages: (b: string, id: string) => get<Page_PreparedMessage_>(`/businesses/${b}/deals/${id}/messages`),
   reviewMessage: (b: string, messageId: string, body: PreparationReview, o?: WriteOptions) =>
     mutate<PreparedMessage>(`/businesses/${b}/messages/${messageId}/review`, 'POST', body, o),

@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { Empty, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
-import { useRecords, type RecordKind } from '@/lib/api/hooks';
+import { Banner, Empty, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { canAudit, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
 import { usePrefs } from '@/lib/i18n';
 import { roleKey } from '@/lib/status';
 
@@ -14,6 +14,8 @@ export default function RecordsScreen() {
   const k = (KINDS as string[]).includes(kind) ? (kind as RecordKind) : 'customers';
   const { t } = usePrefs();
   const q = useRecords(k);
+  const role = useRole();
+  if ((k === 'audit' && !canAudit(role)) || (k === 'members' && role !== 'owner')) return <Screen title={t(k)} back><Banner tone="warn">{t('riskOnly')}</Banner></Screen>;
 
   const view = (r: Rec) => {
     const o = r as Record<string, any>;

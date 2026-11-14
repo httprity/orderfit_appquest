@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Button, Card, Pill, Screen, SmsBubble, T } from '@/components/ui';
+import { Button, Card, Pill, Screen, Sheet, SmsBubble, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { usePrefs } from '@/lib/i18n';
 
 export default function DesignSystem() {
   const { colors, t } = usePrefs();
+  const [preview, setPreview] = useState(false);
   const swatches = ['teal', 'tealDark', 'tealSoft', 'paper', 'ink', 'muted', 'line', 'red', 'amber', 'green'] as const;
   return (
     <Screen title={t('designSystem')} back>
@@ -28,10 +30,12 @@ export default function DesignSystem() {
           <Pill tone="bad">{t('unsafe')}</Pill>
           <Pill tone="neutral">{t('sandboxBadge')}</Pill>
         </View>
-        <Button label={t('next')} onPress={() => undefined} />
-        <Button variant="outline" label={t('back')} onPress={() => undefined} />
+        <Button label={t('messagePreview')} onPress={() => setPreview(true)} />
         <SmsBubble label={t('smsPreview')} body={t('customerGetsSms')} />
       </Card>
+      <Sheet title={t('messagePreview')} closeLabel={t('gotIt')} open={preview} onClose={() => setPreview(false)}>
+        <SmsBubble label={t('sandboxBadge')} body={t('mockReply')} />
+      </Sheet>
     </Screen>
   );
 }

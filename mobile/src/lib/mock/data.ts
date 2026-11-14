@@ -287,7 +287,7 @@ export const mockMessages: PreparedMessage[] = [
       recipient: 'Rahman Traders',
       channel: 'email',
       subject: 'A104',
-      body: 'OrderFit: A104-এর শর্ত: অগ্রিম ৪০%, বাকি দিন ৩০-এ। Reply ACK A104V2.',
+      body: 'OrderFit A104: ১ম দিনে ৳1,20,000 অগ্রিম ও ৩০তম দিনে বাকি ৳1,80,000। নমুনা উত্তর: ACK A104V2।',
       terms_hash: 'mock',
       previous_message_id: null,
       revision: 2,
