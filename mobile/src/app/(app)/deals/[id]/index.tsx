@@ -44,6 +44,7 @@ export default function Verdict() {
   const unsafe = base?.hard_feasible === false;
   const datedEvents = (events.data?.items ?? []).filter((e) => !e.voided_at && (tab === 'none' ? !e.event.deal_id : e.event.deal_id === id || !e.event.deal_id))
     .filter((e) => series.data?.points.some((point) => point.date === e.event.event_date))
+    .filter((e) => config.dataMode !== 'mock' || id !== 'deal-a104' || tab !== 'asis' || !['order_deposit', 'order_final_receipt'].includes(e.event.kind))
     .sort((a, b) => a.event.event_date.localeCompare(b.event.event_date));
   const markers: ChartMarker[] = datedEvents.map((e) => ({ date: e.event.event_date, tone: e.event.direction === 'in' ? 'in' : 'out' }));
   const points = series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
@@ -113,7 +114,7 @@ export default function Verdict() {
                 </QueryBoundary>
                 {datedEvents.length > 0 ? (
                   <List>
-                    {datedEvents.map(({ id: eventId, event }) => <Row key={eventId} icon={event.direction === 'in' ? 'wallet' : 'receipt'} title={event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow')} sub={formatDay(event.event_date, lang)} right={<T fig>{formatMoney(event.amount_minor, currency)}</T>} />)}
+                    {datedEvents.map(({ id: eventId, event }) => <Row key={eventId} icon={event.direction === 'in' ? 'wallet' : 'receipt'} title={event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow')} sub={formatDay(event.event_date, lang)} right={<T fig>{event.direction === 'out' ? '−' : '+'}{formatMoney(event.amount_minor, currency)}</T>} />)}
                   </List>
                 ) : null}
                 {base ? <ResultSummary text={[

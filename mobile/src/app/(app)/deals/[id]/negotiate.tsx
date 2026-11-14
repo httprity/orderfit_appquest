@@ -7,13 +7,13 @@ import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, Sticky
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { canApprove, canPrepare, canPrepareTerms, demoAdvanceTerms, useDeal, useDraftTerms, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
-import { formatMoney, formatPercent } from '@/lib/format';
+import { formatDay, formatMoney, formatPercent } from '@/lib/format';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Negotiate() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, colors } = usePrefs();
+  const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const role = useRole();
   const deal = useDeal(id);
@@ -82,6 +82,7 @@ export default function Negotiate() {
                     </Card>
                   )}
                 </QueryBoundary>
+                {base.first_breach_date ? <T style={{ color: colors.muted }}>{t('firstShortfall')}: {formatDay(base.first_breach_date, lang, true)}</T> : null}
               </>
             ) : null}
             {option ? (
