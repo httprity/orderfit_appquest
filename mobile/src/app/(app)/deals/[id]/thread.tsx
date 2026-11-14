@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
-import { Banner, Button, Card, Empty, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, SmsBubble, StickyBar } from '@/components/ui';
+import { Banner, Button, Card, Empty, Field, IconTile, List, Pill, QueryBoundary, Row, Screen, Segmented, SmsBubble, StickyBar, T } from '@/components/ui';
+import { fonts } from '@/constants/theme';
 import { canApprove, canPrepare, canPrepareTerms, useDeal, useMockDispatch, usePreparation, useReplyWorkflow, useRole } from '@/lib/api/hooks';
 import { formatDay } from '@/lib/format';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -14,7 +16,7 @@ type Filter = 'all' | 'needs' | 'failed';
 
 export default function Thread() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, lang } = usePrefs();
+  const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const role = useRole();
   const deal = useDeal(id);
@@ -44,10 +46,18 @@ export default function Thread() {
       back
       bar={canSend ? <StickyBar><Button label={t('sendTerms')} onPress={() => router.push({ pathname: '/deals/[id]/approve', params: { id } })} /></StickyBar> : undefined}
     >
-      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <IconTile name="message" size={42} />
+        <View style={{ flex: 1, gap: 5 }}>
+          <T style={{ fontFamily: fonts.textBold }}>{deal.data?.public_ref ?? t('messages')}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+            <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+            {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
+          </View>
+        </View>
+      </Card>
       {config.dataMode === 'mock' ? <Banner tone="soft">{t('mockReply')}</Banner> : null}
-      {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
-      <Segmented value={f} onChange={setF} items={[{ key: 'all', label: t('all') }, { key: 'needs', label: t('review') }, { key: 'failed', label: t('messageIssues') }]} />
+      <Segmented variant="filters" value={f} onChange={setF} items={[{ key: 'all', label: t('all') }, { key: 'needs', label: t('review') }, { key: 'failed', label: t('messageIssues') }]} />
       <QueryBoundary q={q}>
         {() =>
           items.length === 0 ? (
@@ -55,16 +65,16 @@ export default function Thread() {
           ) : (
             <>
               {items.map((m) => (
-                <List key={m.identity.message_id}>
+                <Card key={m.identity.message_id} style={{ gap: 9, padding: 10 }}>
+                  <View style={{ alignSelf: 'center' }}><Pill tone="neutral">{formatDay(m.identity.created_at, lang, true)}</Pill></View>
                   <Row
                     icon="send"
                     title={m.identity.recipient}
-                    sub={formatDay(m.identity.created_at, lang)}
                     right={m.is_stale ? <Pill tone="warn">{t('stale')}</Pill> : m.identity.sandbox ? <Pill tone="neutral">{t('sandboxBadge')}</Pill> : undefined}
                   />
                   <SmsBubble label={t('messagePreview')} body={m.identity.body} />
                   {canRecord && !m.is_stale && m.reviewed ? <Button variant="outline" label={t('recordReply')} onPress={() => { setMessage(m); setReview(null); }} /> : null}
-                </List>
+                </Card>
               ))}
               {items.some((m) => m.blockers.length > 0) ? <Banner tone="warn">{t('messageBlocked')}</Banner> : null}
             </>
@@ -79,7 +89,15 @@ export default function Thread() {
         }} />
       </Card> : null}
       {replyCommand.error ? <Banner tone="bad">{t(replyCommand.error instanceof ApiError && replyCommand.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
-      {mockSentAt ? <Row icon="check" title={t('sandboxSuccess')} sub={formatDay(mockSentAt, lang, true)} /> : null}
+      {mockSentAt ? (
+        <Card tone="soft" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <IconTile name="check" />
+          <View style={{ flex: 1 }}>
+            <T style={{ fontFamily: fonts.textBold, color: colors.tealDark }}>{t('sandboxSuccess')}</T>
+            <T style={{ color: colors.muted, fontSize: 12 }}>{formatDay(mockSentAt, lang, true)}</T>
+          </View>
+        </Card>
+      ) : null}
       {q.data?.operations.filter((operation) => operation.kind === 'execute' || operation.kind === 'reply').map((operation) => (
         <Row key={operation.operation_id} icon={operation.kind === 'execute' ? 'send' : 'message'}
           title={t(operation.kind === 'execute' ? 'sandboxDispatch' : 'replyReview')}
@@ -89,7 +107,7 @@ export default function Thread() {
       {q.data?.replies.map((reply) => (
         <List key={reply.id}>
           <Row icon="message" title={t('buyerReply')} right={<Pill tone="neutral">{t(reply.reviewed ? 'reviewed' : 'review')}</Pill>} />
-          <SmsBubble label={t('buyerReply')} body={reply.body} />
+          <SmsBubble label={t('buyerReply')} body={reply.body} incoming />
           {canPrepare(role) && !reply.reviewed && config.dataMode === 'live' ? <Button variant="outline" label={t('replyReview')} onPress={() => { setReview(reply); setMessage(null); setCandidateIds([]); setReason(''); }} /> : null}
         </List>
       ))}

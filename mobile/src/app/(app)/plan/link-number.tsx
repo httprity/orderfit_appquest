@@ -1,9 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Icon } from '@/components/Icon';
-import { Banner, Button, Card, Field, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, CheckboxCard, Field, Heading, IconTile, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { canApprove, hasDisclosedPrice, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
@@ -12,7 +11,7 @@ import { usePrefs, type StringKey } from '@/lib/i18n';
 import { frequencyKey } from '@/lib/status';
 
 export default function LinkNumber() {
-  const { t, colors } = usePrefs();
+  const { t } = usePrefs();
   const router = useRouter();
   const sub = useSubscription();
   const role = useRole();
@@ -33,8 +32,11 @@ export default function LinkNumber() {
 
   return (
     <Screen title={t('linkTitle')} back>
-      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-      <T style={{ color: colors.muted }}>{t('linkSub')}</T>
+      <View style={{ alignItems: 'center', gap: 8 }}>
+        <IconTile name="phone" size={52} />
+        <Heading title={t('linkNumber')} subtitle={t('linkSub')} centered />
+        <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+      </View>
       {!attempt ? (
         <>
           <Field label={t('phone')} value={msisdn} onChangeText={(value) => setMsisdn(asciiDigits(value))} keyboardType="phone-pad" autoComplete="tel" placeholder="01XXXXXXXXX" />
@@ -45,12 +47,7 @@ export default function LinkNumber() {
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
           {!priced ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
-          {priced ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setAcceptedTerms(consent ? null : consentText)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-            <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: consent ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {consent ? <Icon name="check" size={16} color={colors.onTeal} /> : null}
-            </View>
-            <T style={{ flex: 1, fontSize: 13 }}>{t('consentText')}</T>
-          </Pressable> : null}
+          {priced ? <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : consentText)} title={t('consentText')} /> : null}
           {req.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
           <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !priced} onPress={() => {
             const terms = JSON.stringify([phone, consentText]);

@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { Banner, Button, Field, Screen } from '@/components/ui';
+import { View } from 'react-native';
+
+import { Banner, Button, Card, Field, Heading, IconTile, Screen } from '@/components/ui';
 import { ApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { useSession } from '@/lib/auth/session';
@@ -41,11 +43,16 @@ export default function SignUp() {
         <Banner tone="good">{t('signupSaved')}</Banner>
         <Button label={t('signInCta')} onPress={() => router.replace('/sign-in')} />
       </> : <>
-        <Banner tone="soft">{t('demoData')}</Banner>
-        <Field label={t('fullName')} value={name} onChangeText={setName} />
-        <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
-        <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-        <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+        <View style={{ gap: 8, alignItems: 'center' }}>
+          <IconTile name="store" size={56} />
+          <Heading title={t('signUp')} subtitle={t('demoData')} centered />
+        </View>
+        <Card style={{ gap: 12 }}>
+          <Field label={t('fullName')} value={name} onChangeText={setName} />
+          <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
+          <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+          <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+        </Card>
         {error ? <Banner tone="bad">{t(error)}</Banner> : null}
         <Button label={t('signUp')} busy={busy} disabled={!valid} onPress={() => void submit()} />
       </>}

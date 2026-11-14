@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { palettes } from '../src/constants/theme.ts';
+import { light, palettes } from '../src/constants/theme.ts';
 import { mockAdvanceTerms, mockOptions, mockOverview, mockSeriesFor } from '../src/lib/mock/data.ts';
 import { asciiDigits, formatMoney } from '../src/lib/format.ts';
 
@@ -9,6 +9,9 @@ const textPairs = [
   ['navInactive', 'surface'], ['ink', 'tipIcon'], ['tealDark', 'smsOut'],
   ['tealDark', 'tealSoft'], ['onTeal', 'teal'], ['redInk', 'redSoft'],
   ['green', 'greenSoft'], ['amber', 'amberSoft'], ['neutralText', 'neutralBg'],
+  ['ink', 'surface'], ['tealDark', 'surface'], ['redInk', 'surface'],
+  ['green', 'surface'], ['amber', 'surface'], ['muted', 'tipBg'],
+  ['white', 'heroFrom'], ['white', 'heroTo'], ['white', 'profileInk'],
 ];
 
 function luminance(hex) {
@@ -18,9 +21,10 @@ function luminance(hex) {
 }
 
 for (const [theme, palette] of Object.entries(palettes)) {
+  const colors = { ...palette, white: '#ffffff', profileInk: light.ink };
   for (const [foreground, background] of textPairs) {
-    const primary = luminance(palette[foreground]);
-    const secondary = luminance(palette[background]);
+    const primary = luminance(colors[foreground]);
+    const secondary = luminance(colors[background]);
     const ratio = (Math.max(primary, secondary) + 0.05) / (Math.min(primary, secondary) + 0.05);
     assert.ok(ratio >= 4.5, theme + ' ' + foreground + '/' + background + ' contrast ' + ratio.toFixed(2));
   }

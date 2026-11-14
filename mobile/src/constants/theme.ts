@@ -21,6 +21,7 @@ export type Palette = {
   amberSoft: string;
   green: string;
   greenSoft: string;
+  greenBorder: string;
   neutralBg: string;
   neutralText: string;
   nav: string;
@@ -61,6 +62,7 @@ export const light: Palette = {
   amberSoft: '#fff4d6',
   green: '#16704e',
   greenSoft: '#e8f5ed',
+  greenBorder: '#acd5c1',
   neutralBg: '#edf1f2',
   neutralText: '#526a70',
   nav: 'rgba(255,255,255,0.97)',
@@ -101,6 +103,7 @@ export const dark: Palette = {
   amberSoft: '#3a2e12',
   green: '#6fcf9f',
   greenSoft: '#143527',
+  greenBorder: '#376952',
   neutralBg: '#1d3436',
   neutralText: '#a6bfc4',
   nav: 'rgba(20,41,42,0.97)',
@@ -141,6 +144,9 @@ export const fonts = {
 export const layout = { topbar: 64, bottomNav: 76, fabBottom: 12, gutter: 18, scrollBottom: 110 } as const;
 
 export const shadow = {
+  segment: { boxShadow: '0 2px 7px rgba(22,50,46,0.09)' },
+  chart: { boxShadow: '0 8px 24px rgba(23,51,47,0.08)' },
+  message: { boxShadow: '0 3px 10px rgba(20,80,66,0.08)' },
   signInLogo: { boxShadow: '0 8px 24px rgba(15,118,110,0.25)' },
   signInCard: { boxShadow: '0 8px 32px rgba(22,54,49,0.09)' },
   card: { shadowColor: '#1b3833', shadowOpacity: 0.06, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 },

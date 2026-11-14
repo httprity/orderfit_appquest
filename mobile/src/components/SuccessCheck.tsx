@@ -22,8 +22,8 @@ export function SuccessCheck() {
 
   return (
     <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenSoft, transform: [{ scale }] }}>
-      <Icon name="check" color={colors.green} size={32} />
+      style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenSoft, transform: [{ scale }] }}>
+      <Icon name="check" color={colors.green} size={28} />
     </Animated.View>
   );
 }

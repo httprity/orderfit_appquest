@@ -1,12 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { SuccessCheck } from '@/components/SuccessCheck';
 import { config } from '@/lib/config';
-import { Icon } from '@/components/Icon';
-import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, SmsBubble, StickyBar, SummaryRow, T } from '@/components/ui';
-import { fonts } from '@/constants/theme';
+import { OrderRef } from '@/components/CashResult';
+import { Banner, Button, Card, CheckboxCard, Empty, Field, Heading, Pill, QueryBoundary, Screen, SmsBubble, StickyBar, SummaryRow } from '@/components/ui';
 import { canApprove, canPrepareTerms, useApproveAndSend, useDeal, useEvaluation, useMessages, useRole } from '@/lib/api/hooks';
 import { ApiError } from '@/lib/api/client';
 import { formatMoney, formatPercent } from '@/lib/format';
@@ -14,7 +13,7 @@ import { usePrefs } from '@/lib/i18n';
 
 export default function Approve() {
   const { id, optionKey } = useLocalSearchParams<{ id: string; optionKey?: string }>();
-  const { t, colors } = usePrefs();
+  const { t } = usePrefs();
   const router = useRouter();
   const role = useRole();
   const deal = useDeal(id);
@@ -38,7 +37,7 @@ export default function Approve() {
       <Screen title={t('sendTitle')} bar={<StickyBar><Button label={t('done')} onPress={() => router.replace({ pathname: '/deals/[id]/thread', params: { id } })} /></StickyBar>}>
         <View style={{ alignItems: 'center', gap: 12, paddingVertical: 40 }}>
           <SuccessCheck />
-          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('sandboxSuccess')}</T>
+          <Heading title={t('sandboxSuccess')} centered />
           <Pill tone="neutral">{t('sandboxBadge')}</Pill>
         </View>
       </Screen>
@@ -52,8 +51,8 @@ export default function Approve() {
   );
 
   return (
-    <Screen title={t('sendTitle')} back bar={bar}>
-      <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('checkBeforeSend')}</T>
+    <Screen title={t('sendTitle')} back bar={bar} right={deal.data ? <OrderRef value={deal.data.public_ref} /> : undefined}>
+      <Heading title={t('checkBeforeSend')} centered />
       <QueryBoundary q={deal}>
         {(d) => (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -81,15 +80,7 @@ export default function Approve() {
         <Banner key={b} tone="bad">{b}</Banner>
       ))}
       {!allowed ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => setChecked(!checked)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: checked ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-          {checked ? <Icon name="check" size={16} color={colors.onTeal} /> : null}
-        </View>
-        <View style={{ flex: 1 }}>
-          <T style={{ fontFamily: fonts.textBold }}>{t('verified')}</T>
-          <T style={{ color: colors.muted, fontSize: 12 }}>{t('verifiedSub')}</T>
-        </View>
-      </Pressable>
+      <CheckboxCard checked={checked} onPress={() => setChecked(!checked)} title={t('verified')} subtitle={t('verifiedSub')} />
       <Field label={t('passwordStepUp')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" />
       <Banner tone="soft">{t('sandboxNote')}</Banner>
       {send.isError ? <Banner tone="bad">{conflict ? t('conflict') : send.error instanceof ApiError && send.error.code === 'STEP_UP_REQUIRED' ? t('wrongCredentials') : t('errorGeneric')}</Banner> : null}

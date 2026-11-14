@@ -6,8 +6,9 @@ import { OrderReview } from '@/components/OrderReview';
 import { ResultSummary } from '@/components/ResultSummary';
 import { config } from '@/lib/config';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { CashChart, type ChartMarker } from '@/components/CashChart';
-import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
+import type { ChartMarker } from '@/components/CashChart';
+import { CalculationDetails, CashResult, ResultChart } from '@/components/CashResult';
+import { Banner, Button, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canWrite, demoAdvanceTerms, useCashEvents, useDeal, useEvaluation, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
@@ -32,7 +33,6 @@ export default function Verdict() {
   const events = useCashEvents();
   const names = useCustomerNames();
   const [selectedTab, setTab] = useState<Tab | null>(null);
-  const [sheet, setSheet] = useState(false);
 
   const evaluation = ev.data;
   const tab = selectedTab ?? (evaluation?.recommended_option_key ? 'new' : 'asis');
@@ -58,24 +58,24 @@ export default function Verdict() {
 
   const bar = deal.data ? (
     <StickyBar>
-      {canNegotiate ? <Button label={t('fixTerms')} onPress={() => router.push({ pathname: '/deals/[id]/negotiate', params: { id } })} /> : null}
-      <Button variant="outline" label={t('smsThread')} onPress={() => router.push({ pathname: '/deals/[id]/thread', params: { id } })} />
+      {canNegotiate ? <Button trailingIcon="chevron" label={t('fixTerms')} onPress={() => router.push({ pathname: '/deals/[id]/negotiate', params: { id } })} /> : null}
+      <Button variant="outline" trailingIcon="message" label={t('smsThread')} onPress={() => router.push({ pathname: '/deals/[id]/thread', params: { id } })} />
     </StickyBar>
   ) : undefined;
 
   return (
-    <Screen title={deal.data ? `${t('cashCheck')} · ${deal.data.public_ref}` : t('cashCheck')} back bar={bar}>
+    <Screen title={t('cashCheck')} back bar={bar}>
       <QueryBoundary q={deal}>
         {(d) => (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                {d.inputs.customer_id && names[d.inputs.customer_id] ? <T style={{ fontFamily: fonts.textBold }}>{names[d.inputs.customer_id]}</T> : null}
-                <T fig style={{ color: colors.muted }}>{formatMoney(d.order_value_minor, d.currency)}</T>
-              </View>
-              {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
+              <T style={{ flex: 1, color: colors.muted, paddingRight: 10 }}>{[d.public_ref, names[d.inputs.customer_id ?? '']].filter(Boolean).join(' · ')}</T>
+              <T fig style={{ fontFamily: fonts.figBold, fontSize: 16 }}>{formatMoney(d.order_value_minor, d.currency)}</T>
             </View>
-            {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
+              {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+            </View>
             {ev.error instanceof NetworkError && evaluation ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             {d.is_stale || evaluation?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
             {canWrite(role) && d.allowed_actions.includes('reopen_for_review') ? <Button variant="outline" label={t('reopenOrder')} onPress={() => setReopenOpen(true)} /> : null}
@@ -87,33 +87,24 @@ export default function Verdict() {
             ) : (
               <QueryBoundary q={ev}>
                 {(saved) => <>
-                <T style={{ color: colors.muted }}>{t('savedAt')}: {formatDay(saved.evaluated_at, lang, true)} · {d.currency}</T>
                 <Segmented
                   value={tab}
                   onChange={setTab}
                   items={[
-                    { key: 'none', label: t('tabNoOrder') },
+                    { key: 'none', label: t('tabNoOrder'), sub: saved.baseline[0] ? formatMoney(saved.baseline.find((s) => s.scenario === 'base')?.lowest_balance_minor, currency) : undefined },
                     { key: 'asis', label: t('tabAsIs') },
                     ...(saved.recommended_option_key || saved.ranked_candidates.length ? [{ key: 'new' as const, label: t('tabNew') }] : []),
                   ]}
                 />
-                {base ? <Card tone={unsafe ? 'bad' : 'good'}>
-                  <Pill tone={unsafe ? 'bad' : 'good'}>{unsafe ? t('unsafe') : t('safe')}</Pill>
-                  <T style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{t('minCash')}</T>
-                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 26, color: unsafe ? colors.red : colors.green }}>{formatMoney(minValue, currency)}</T>
-                  {unsafe && base?.first_breach_date ? (
-                    <T style={{ color: colors.muted }}>{`${t('firstShortfall')}: ${formatDay(base.first_breach_date, lang)}`}</T>
-                  ) : null}
-                </Card> : null}
-                <QueryBoundary q={series}>
-                  {() => (
-                    <Card style={{ padding: 14, paddingBottom: 8, borderRadius: 18 }}>
-                      <CashChart points={points} breachDate={unsafe ? base?.first_breach_date ?? null : null} unsafe={unsafe} minLabel={formatMoney(minValue, currency)} reserveLabel={`${t('reserveLabel')} ${formatMoney(reserve, currency)}`} markers={markers} showBaseline={tab !== 'none'} />
-                    </Card>
-                  )}
-                </QueryBoundary>
+                <CashResult minimum={minValue} firstBreach={base?.first_breach_date} unsafe={unsafe} currency={currency}>
+                  <QueryBoundary q={series}>
+                    {() => <ResultChart points={points} firstBreach={base?.first_breach_date} unsafe={unsafe} minimum={minValue} currency={currency} markers={markers} showBaseline={tab !== 'none'} />}
+                  </QueryBoundary>
+                </CashResult>
+                <CalculationDetails />
                 {datedEvents.length > 0 ? (
                   <List>
+                    {unsafe ? <T style={{ padding: 12, fontFamily: fonts.textBold }}>{t('whyProblem')}</T> : null}
                     {datedEvents.map(({ id: eventId, event }) => <Row key={eventId} icon={event.direction === 'in' ? 'wallet' : 'receipt'} title={event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow')} sub={formatDay(event.event_date, lang)} right={<T fig>{event.direction === 'out' ? '−' : '+'}{formatMoney(event.amount_minor, currency)}</T>} />)}
                   </List>
                 ) : null}
@@ -130,8 +121,7 @@ export default function Verdict() {
                   d.is_stale || saved.is_stale ? t('stale') : null,
                   config.dataMode === 'mock' ? t('demoData') : null,
                 ].filter(Boolean).join('\n')} /> : null}
-                {unsafe ? <Banner tone="bad">{t('whyProblem')}</Banner> : null}
-                <Button variant="outline" label={t('howCalc')} onPress={() => setSheet(true)} />
+                <T style={{ color: colors.muted, fontSize: 12 }}>{t('savedAt')} · {formatDay(saved.evaluated_at, lang, true)} · {d.currency}</T>
                 </>}
               </QueryBoundary>
             )}
@@ -146,13 +136,6 @@ export default function Verdict() {
           if (reopenKey.current?.reason !== value) reopenKey.current = { reason: value, key: newIdempotencyKey() };
           reopen.mutate(reopenKey.current, { onSuccess: () => { setReopenOpen(false); setReason(''); } });
         }} />
-      </Sheet>
-      <Sheet open={sheet} onClose={() => setSheet(false)} title={t('calcKicker')} closeLabel={t('gotIt')}>
-        <T style={{ fontFamily: fonts.textBold }}>{t('rule1T')}</T>
-        <T style={{ color: colors.muted, marginBottom: 10 }}>{t('rule1B')}</T>
-        <T style={{ fontFamily: fonts.textBold }}>{t('rule2T')}</T>
-        <T style={{ color: colors.muted, marginBottom: 10 }}>{t('rule2B')}</T>
-        <T style={{ color: colors.muted }}>{t('projNote')}</T>
       </Sheet>
     </Screen>
   );

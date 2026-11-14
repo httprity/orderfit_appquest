@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, Card, Eyebrow, Field, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canWrite, useCreateOrder, useOverview, useRole, type OrderDraft } from '@/lib/api/hooks';
 import { newIdempotencyKey } from '@/lib/api/client';
@@ -58,16 +58,11 @@ export default function NewOrder() {
   );
 
   return (
-    <Screen title={t('newOrderCheck')} back bar={bar}>
-      <View style={{ gap: 6 }}>
-        <Eyebrow>{`${t('step')} ${step}/3`}</Eyebrow>
-        <ProgressBar step={step} of={3} />
-      </View>
+    <Screen title={t('newOrderCheck')} back bar={bar} right={<Pill tone="neutral">{`${t('step')} ${step}/3`}</Pill>} belowHeader={<ProgressBar step={step} of={3} />}>
       {!canWrite(role) ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
       {step === 1 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('orderQ')}</T>
-          <T style={{ color: colors.muted }}>{t('orderQSub')}</T>
+          <Heading title={t('orderQ')} subtitle={t('orderQSub')} />
           <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" maxLength={64} />
           <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
           <Field label={t('dateOrder')} value={d.startDate} onChangeText={setNumber('startDate')} placeholder="YYYY-MM-DD" />
@@ -81,16 +76,14 @@ export default function NewOrder() {
       ) : null}
       {step === 2 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('costQ')}</T>
-          <T style={{ color: colors.muted }}>{t('costQSub')}</T>
+          <Heading title={t('costQ')} subtitle={t('costQSub')} />
           <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="number-pad" suffix="৳" />
           <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
         </>
       ) : null}
       {step === 3 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('reserveQ')}</T>
-          <T style={{ color: colors.muted }}>{t('reserveQSub')}</T>
+          <Heading title={t('reserveQ')} subtitle={t('reserveQSub')} />
           <QueryBoundary q={ov}>
             {(o) => (
               <Card style={{ padding: 0, overflow: 'hidden' }}>

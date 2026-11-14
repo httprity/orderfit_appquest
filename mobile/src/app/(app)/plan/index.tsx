@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
+import { View } from 'react-native';
 
-import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow } from '@/components/ui';
+import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
+import { fonts } from '@/constants/theme';
 import { usePrefs } from '@/lib/i18n';
 import { frequencyKey, subStateKey } from '@/lib/status';
 
@@ -21,21 +23,27 @@ export default function Plan() {
   };
   return (
     <Screen title={t('yourPlan')} back>
-      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
       <Banner tone="soft">{t('telcoAlerts')}</Banner>
       <QueryBoundary q={q}>
         {(s) => {
           const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
           return (
             <>
-              <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow label={t('planState')} value={t(subStateKey(s.state))} />
+              <Card style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <IconTile name="phone" size={42} />
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <T style={{ fontFamily: fonts.textBold, fontSize: 18 }}>{s.plan.name}</T>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
+                      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                    </View>
+                  </View>
+                </View>
                 <SummaryRow label={t('phone')} value={s.msisdn_display ?? '—'} />
-                <SummaryRow label={t('planName')} value={s.plan.name} />
                 <SummaryRow label={t('planAmount')} value={s.plan.amount_bdt === 'TBD' ? t('priceTbd') : `৳${s.plan.amount_bdt}`} />
                 <SummaryRow label={t('planFrequency')} value={freqText(s.plan.frequency)} last />
               </Card>
-              <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
               {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
               {authorized && linked ? (
                 <>
@@ -43,7 +51,7 @@ export default function Plan() {
                   <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
                 </>
               ) : authorized ? (
-                <Button label={t('linkNumber')} onPress={() => router.push('/plan/link-number')} />
+                <Button label={t('linkNumber')} trailingIcon="phone" onPress={() => router.push('/plan/link-number')} />
               ) : null}
               {unsub.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
             </>

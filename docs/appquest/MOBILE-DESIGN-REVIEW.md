@@ -12,7 +12,21 @@ The [Figma Make prototype](https://reduce-deck-61207897.figma.site/) supplies th
 | Cash | The app shows cash flow and dated inputs. QA-CASH-01 was entered and displayed in the mock register. Live writes use the business profile’s financial revision and an idempotency key. A manually recorded transaction is identified as such. |
 | Applink | Plan explains the distinction between OrderFit access and subscription activation. No OTP can be requested while the subscription price is TBD. The one-off amount is a separate disclosure and currently unavailable. The existing backend charge status contract reserves PAID for a confirmed provider result. SMS copy names reserve breaches, evaluations, approvals, STATUS and STOP. |
 | Roles | Owner, risk officer, commercial lead, auditor, and viewer appear using session roles. The UI mirrors the repository’s prepare, execute, finance, audit, and member-management permissions. The browser verified viewer restrictions, the customer, payee, financing, team and audit read views, and the notification empty state. The server remains authoritative. |
-| Accessibility and language | Shared controls use 48dp minimum interactive targets. The browser measured visible Verdict/share targets at 360 × 800. The palette check covers 26 foreground/background pairs against 4.5:1. English and Bangla, Home and Verdict light/dark states, skeletons, and the final share preview were exercised in Expo web. Device font scaling, full-screen accessibility, and fluent end-to-end copy review remain open. |
+| Accessibility and language | Shared controls use 48dp minimum interactive targets. The browser measured visible Verdict/share targets at 360 × 800. The palette check covers 44 foreground/background pairs against 4.5:1. English and Bangla, Home and Verdict light/dark states, skeletons, and the final share preview were exercised in Expo web. Device font scaling, full-screen accessibility, and fluent end-to-end copy review remain open. |
+
+## Figma Make visual alignment
+
+| Figma Make pattern | Where it appears in Expo |
+|---|---|
+| Teal cash hero, rounded order tiles, compact verdict pills and warm surfaces | Overview and Orders, with the evidence card and dated cash context on Overview |
+| Full-width progress bar, step badge and outlined fields | New order, with the same fields reused across registration and payment forms |
+| Single cash-result card with reserve line, shaded cash series, dated markers and a calculation sheet | Saved Verdict and Negotiation, including the advance stops and day selector |
+| Centered approval heading, compact amount summary, message bubble and checkmark | Review and sandbox status screens, with password step-up and exact message preview |
+| Date badges, linked timeline, filled cash tile and dashed projection tile | Cash and its record-payment sheet |
+| Conversation cards, filters, date pills and tinted message bubbles | Messages and order-level history, using prepared messages and recorded replies |
+| Dark profile banner, preference tiles, swatches and component examples | More, Settings and Design system. Plan and records use the same cards and controls. |
+
+The visual pass was checked in Expo Web at 360 × 800 in mock mode. The browser covered sign-in, registration layout, Overview, Orders and the first new-order step, the A104 Verdict and bookkeeper sheet, both advance dates, sandbox approval and its timeline, Cash and its record-payment sheet, Bangla Settings, the design-system preview, and the Plan number-link gate. Native layout and live services remain subject to the acceptance gates below.
 
 The synthetic A104 scenario starts with ৳1,80,000, an order of ৳3,00,000, a ৳50,000 reserve, and a ৳1,20,000 advance. The fixture reports a ৳70,000 minimum on day 1 and −৳30,000 when the advance arrives on day 8. The executable check compares chart troughs, first breaches and advance dates with the fixture summaries. Synthetic arithmetic runs in the mock adapter. Live screens format backend figures. SVG numeric conversions position chart marks.
 

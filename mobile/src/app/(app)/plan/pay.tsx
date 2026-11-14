@@ -1,17 +1,22 @@
-import { Banner, Pill, Screen, T } from '@/components/ui';
+import { View } from 'react-native';
+
+import { Banner, Card, Heading, IconTile, Pill, Screen } from '@/components/ui';
 import { canApprove, useRole } from '@/lib/api/hooks';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Pay() {
-  const { t, colors } = usePrefs();
+  const { t } = usePrefs();
   const role = useRole();
   return (
     <Screen title={t('payTitle')} back>
-      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-      {canApprove(role) ? <>
-        <T style={{ color: colors.muted }}>{t('paySub')}</T>
-        <Banner tone="soft">{t('oneOffUnavailable')}</Banner>
-      </> : <Banner tone="soft">{t('readOnly')}</Banner>}
+      <Card style={{ gap: 12 }}>
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <IconTile name="wallet" size={52} />
+          <Heading title={t('payTitle')} subtitle={canApprove(role) ? t('paySub') : undefined} centered />
+          <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+        </View>
+        <Banner tone="soft">{t(canApprove(role) ? 'oneOffUnavailable' : 'readOnly')}</Banner>
+      </Card>
     </Screen>
   );
 }

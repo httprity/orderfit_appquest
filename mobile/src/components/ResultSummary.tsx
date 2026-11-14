@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
 
-import { Banner, Button, Sheet, T } from '@/components/ui';
+import { Banner, Button, Card, Sheet, T } from '@/components/ui';
 import { usePrefs } from '@/lib/i18n';
 
 export function ResultSummary({ text }: { text: string }) {
@@ -26,8 +26,8 @@ export function ResultSummary({ text }: { text: string }) {
   return (
     <>
       <Button variant="outline" label={t('shareSummary')} onPress={() => { setFeedback(null); setOpen(true); }} />
-      <Sheet open={open} closeLabel={t('gotIt')} title={t('shareSummary')} onClose={() => setOpen(false)}>
-        <T selectable>{text}</T>
+      <Sheet open={open} closeLabel={t('gotIt')} title={t('shareSummary')} icon="receipt" onClose={() => setOpen(false)}>
+        <Card style={{ padding: 12 }}><T selectable>{text}</T></Card>
         {feedback ? <Banner tone={feedback === 'copied' ? 'good' : 'warn'}>{t(feedback === 'copied' ? 'summaryCopied' : 'errorGeneric')}</Banner> : null}
         <Button label={t(Platform.OS === 'web' ? 'copySummary' : 'shareResult')} onPress={() => void share()} />
       </Sheet>

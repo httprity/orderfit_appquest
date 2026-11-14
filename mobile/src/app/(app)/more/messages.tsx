@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router';
+import { View } from 'react-native';
 
-import { Empty, List, QueryBoundary, Row, Screen } from '@/components/ui';
+import { Empty, Heading, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
 import { useDeals } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { usePrefs } from '@/lib/i18n';
+import { dealStatus } from '@/lib/status';
 
 export default function Messages() {
   const { t } = usePrefs();
@@ -12,11 +14,21 @@ export default function Messages() {
   const names = useCustomerNames();
   return (
     <Screen title={t('messages')} back>
+      <Heading title={t('smsThread')} subtitle={t('smsThreadSub')} />
       <QueryBoundary q={deals}>{({ items }) => items.length === 0 ? <Empty title={t('emptyOrders')} /> : (
-        <List>
-          {items.map((order) => <Row key={order.id} icon="message" title={order.public_ref} sub={names[order.inputs.customer_id ?? '']}
-            onPress={() => router.push({ pathname: '/deals/[id]/thread', params: { id: order.id } })} />)}
-        </List>
+        <View style={{ gap: 9 }}>
+          {items.map((order) => {
+            const customer = names[order.inputs.customer_id ?? ''];
+            const status = dealStatus(order.status);
+            return (
+              <List key={order.id}>
+                <Row icon="message" title={customer ?? order.public_ref} sub={customer ? order.public_ref : undefined}
+                  right={<Pill tone={status.tone}>{t(status.key)}</Pill>}
+                  onPress={() => router.push({ pathname: '/deals/[id]/thread', params: { id: order.id } })} />
+              </List>
+            );
+          })}
+        </View>
       )}</QueryBoundary>
     </Screen>
   );

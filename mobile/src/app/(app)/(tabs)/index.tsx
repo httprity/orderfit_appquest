@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import { Banner, Card, Empty, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Card, Empty, IconTile, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
 import { useDeals, useOverview } from '@/lib/api/hooks';
 import { NetworkError } from '@/lib/api/client';
@@ -14,7 +14,7 @@ import { usePrefs } from '@/lib/i18n';
 import { dealStatus } from '@/lib/status';
 
 export default function Overview() {
-  const { t, lang, colors } = usePrefs();
+  const { t, lang, setLang, colors } = usePrefs();
   const router = useRouter();
   const { state } = useSession();
   const q = useOverview();
@@ -27,30 +27,33 @@ export default function Overview() {
     <Screen
       title="OrderFit"
       right={
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('settings')}
-          onPress={() => router.push('/more/settings')}
-          style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('settings')} onPress={() => router.push('/more/settings')} style={{ width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
+          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 12 }}>{initials}</Text>
           </View>
         </Pressable>
       }
     >
-      <View>
-        <T style={{ color: colors.muted, fontFamily: fonts.textSemi }}>{t('goodMorning')}</T>
-        <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{name}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <T style={{ color: colors.muted, fontFamily: fonts.textSemi }}>{t('goodMorning')}</T>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{name}</T>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={lang === 'bn' ? 'English' : 'বাংলা'} onPress={() => setLang(lang === 'bn' ? 'en' : 'bn')}
+          style={{ minWidth: 48, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
+          <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12, backgroundColor: colors.tealSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill }}>{lang === 'bn' ? 'English' : 'বাংলা'}</T>
+        </Pressable>
       </View>
-      {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
       <QueryBoundary q={q}>
         {(o) => (
           <>
             {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             <LinearGradient colors={[colors.heroFrom, colors.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: radius.cardLg, paddingVertical: 19, paddingHorizontal: 20, overflow: 'hidden' }, shadow.cash]}>
               <Text accessibilityElementsHidden importantForAccessibility="no" style={{ position: 'absolute', right: 8, top: -14, fontSize: 110, color: 'rgba(255,255,255,0.07)', fontFamily: fonts.figXBold }}>৳</Text>
-              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+                <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
+                {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+              </View>
               <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</Text>
               <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
                 {t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}
@@ -59,13 +62,6 @@ export default function Overview() {
                 {t('reserveHeadroom')}: {formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}
               </Text>
             </LinearGradient>
-            {config.dataMode === 'mock' ? (
-              <Card style={{ gap: 4 }}>
-                <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{t('orderEvidence')}</T>
-                <T style={{ fontFamily: fonts.textBold, fontSize: 18 }}>{t('evidenceTiming')}</T>
-                <T style={{ color: colors.muted }}>{t('evidenceNote')}</T>
-              </Card>
-            ) : null}
 
             {o.data_warnings.length ? (
               <Card tone="warn">
@@ -96,6 +92,16 @@ export default function Overview() {
               </List>
             )}
 
+            {config.dataMode === 'mock' ? (
+              <Card tone="tip" style={{ gap: 10, flexDirection: 'row', alignItems: 'center' }}>
+                <IconTile name="clock" />
+                <View style={{ flex: 1 }}>
+                  <T style={{ fontFamily: fonts.textBold }}>{t('orderEvidence')}</T>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('evidenceTiming')}</T>
+                  <T style={{ color: colors.muted, fontSize: 12 }}>{t('evidenceNote')}</T>
+                </View>
+              </Card>
+            ) : null}
             <Card tone="tip" style={{ flexDirection: 'row', gap: 12, alignItems: 'center', borderRadius: 15, padding: 13 }}>
               <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tipIcon, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="info" color={colors.ink} size={18} />
