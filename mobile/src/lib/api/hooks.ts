@@ -70,7 +70,7 @@ export const useEvaluation = (evaluationId: string | null | undefined, dealId: s
   return useQuery({
     queryKey: ['evaluation', b, evaluationId],
     enabled: !!evaluationId,
-    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockResults.get(dealId) ?? mock.mockEvaluation(dealId)) : orderfitApi.evaluation(b, evaluationId as string)),
+    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockResults.get(dealId) ?? (dealId === 'deal-a104' ? mock.mockEvaluation(dealId) : mock.evaluateDraft(mock.mockDeals.find((d) => d.id === dealId)!))) : orderfitApi.evaluation(b, evaluationId as string)),
   });
 };
 
@@ -79,7 +79,7 @@ export const useSeries = (evaluationId: string | null | undefined, optionKey: st
   return useQuery({
     queryKey: ['series', b, evaluationId, optionKey, scenario],
     enabled: !!evaluationId,
-    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId && mockResults.has(evaluationId.slice(3)) ? mock.draftSeries(mockDrafts.get(evaluationId.slice(3))!) : mock.mockSeriesFor(optionKey, scenario), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
+    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId === 'ev-a104' ? mock.mockSeriesFor(optionKey, scenario) : mock.draftSeries((mockDrafts.get(evaluationId!.slice(3)) ?? mock.mockDeals.find((d) => d.id === evaluationId!.slice(3)))!), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
   });
 };
 

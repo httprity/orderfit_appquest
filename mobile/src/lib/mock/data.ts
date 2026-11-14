@@ -223,7 +223,7 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
     opening_cash_minor: taka(180000),
     order_value_minor: taka(value),
     inputs: { opening_cash_minor: taka(180000), reserve_minor: taka(50000), order_value_minor: taka(value), order_date: START, invoice_date: null, delivery_date: null, payment_basis: 'invoice', payment_days: 30, customer_id: customerId, constraints_id: 'co-1', costs: [] },
-    live_evaluation_id: status === 'awaiting_confirm' ? null : 'ev-a104',
+    live_evaluation_id: id === 'deal-a104' ? 'ev-a104' : (status === 'awaiting_confirm' ? null : `ev-${id}`),
     is_stale: false,
     findings: status === 'awaiting_confirm' ? [{ code: 'COVERAGE_GAP', field: 'costs', message: 'Cost coverage is incomplete.', blocking: false, resolution: 'acknowledge_coverage' }] : [],
     allowed_actions: status === 'awaiting_confirm' ? ['review', 'confirm'] : status === 'awaiting_approval' ? ['prepare_bundle', 'whatif', 'approve'] : ['whatif'],
