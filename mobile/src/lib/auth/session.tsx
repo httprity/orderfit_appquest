@@ -59,8 +59,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // TODO(FE): call POST /auth/signout in live mode once BE-01 supports Bearer writes.
-    await clearToken();
-    setState({ status: 'signed-out' });
+    try {
+      if (config.dataMode === 'live') await clearToken();
+    } finally {
+      setState({ status: 'signed-out' });
+    }
   }, []);
 
   useEffect(() => onSessionExpired(() => void signOut()), [signOut]);
