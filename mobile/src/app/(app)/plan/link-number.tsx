@@ -35,7 +35,7 @@ export default function LinkNumber() {
             <SummaryRow label={t('planAmount')} value={amount} />
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: consent ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {consent ? <Icon name="check" size={16} color={colors.onTeal} /> : null}
             </View>

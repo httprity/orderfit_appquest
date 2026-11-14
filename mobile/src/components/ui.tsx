@@ -166,7 +166,7 @@ export function Field({ label, suffix, ...p }: TextInputProps & { label: string;
           placeholderTextColor={colors.muted}
           onFocus={(e) => { setFocus(true); p.onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); p.onBlur?.(e); }}
-          style={{ flex: 1, padding: 0, color: colors.ink, fontFamily: fonts.figBold, fontSize: 17 }}
+          style={{ flex: 1, minHeight: 48, padding: 0, color: colors.ink, fontFamily: fonts.figBold, fontSize: 17 }}
         />
         {suffix ? <Text style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 13 }}>{suffix}</Text> : null}
       </View>
@@ -218,7 +218,7 @@ export function Segmented<K extends string>({ value, onChange, items }: { value:
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minHeight: 43, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.surface : 'transparent', paddingHorizontal: 4 }}>
+          <Pressable key={it.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.surface : 'transparent', paddingHorizontal: 4 }}>
             <Text style={{ fontSize: 11, textAlign: 'center', color: on ? colors.tealDark : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
             {it.sub ? <Text style={{ fontSize: 8, color: colors.muted, fontFamily: fonts.figSemi }}>{it.sub}</Text> : null}
           </Pressable>
@@ -233,9 +233,9 @@ export function StopSlider({ stops, index, onChange }: { stops: readonly string[
   const { colors } = usePrefs();
   return (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', height: 32 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, flexWrap: 'wrap' }}>
         {stops.map((st, i) => (
-          <Pressable key={st} accessibilityRole="button" accessibilityLabel={st} accessibilityState={{ selected: i === index }} onPress={() => onChange(i)} style={{ flex: 1, height: 32, justifyContent: 'center' }}>
+          <Pressable key={st} accessibilityRole="button" accessibilityLabel={st} accessibilityState={{ selected: i === index }} onPress={() => onChange(i)} style={{ flex: 1, minWidth: 48, height: 48, justifyContent: 'center' }}>
             <View style={{ height: 4, backgroundColor: i <= index ? colors.teal : colors.trackBg, borderRadius: 2 }} />
             {i === index ? <View style={{ position: 'absolute', right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.teal, borderWidth: 3, borderColor: colors.surface, zIndex: 2, ...shadow.button }} /> : null}
           </Pressable>
@@ -257,7 +257,7 @@ export function DayChips({ items, value, onChange }: { items: readonly { key: st
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ width: '23%', minHeight: 44, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.teal : colors.surface, borderWidth: 1, borderColor: on ? colors.teal : colors.line }}>
+          <Pressable key={it.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ width: '23%', minWidth: 48, minHeight: 48, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.teal : colors.surface, borderWidth: 1, borderColor: on ? colors.teal : colors.line }}>
             <Text style={{ color: on ? colors.onTeal : colors.ink, fontFamily: fonts.figBold, fontSize: 13 }}>{it.label}</Text>
           </Pressable>
         );
@@ -362,7 +362,7 @@ export const labelOf = (t: (k: StringKey) => string, k: StringKey) => t(k);
 const s = StyleSheet.create({
   topbar: { height: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
   brand: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   fab: { position: 'absolute', right: 18, bottom: layout.fabBottom, height: 48, borderRadius: 24, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { minHeight: 70, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1 },
   tile: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

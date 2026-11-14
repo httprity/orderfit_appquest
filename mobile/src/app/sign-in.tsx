@@ -50,7 +50,6 @@ export default function SignIn() {
                   key={choice}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  hitSlop={{ top: 7, bottom: 7, left: 0, right: 0 }}
                   onPress={() => setLang(choice)}
                   style={[
                     styles.languageButton,
@@ -97,7 +96,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: 20, width: '100%', maxWidth: 440, alignSelf: 'center' },
   language: { flexDirection: 'row', justifyContent: 'flex-end', paddingVertical: 7, marginVertical: -7 },
-  languageButton: { minWidth: 64, minHeight: 34, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  languageButton: { minWidth: 64, minHeight: 48, paddingHorizontal: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   languageStart: { borderTopLeftRadius: 17, borderBottomLeftRadius: 17, borderRightWidth: 0 },
   languageEnd: { borderTopRightRadius: 17, borderBottomRightRadius: 17 },
   hero: { alignItems: 'center', paddingTop: 48, paddingBottom: 32 },

@@ -81,7 +81,7 @@ export default function Approve() {
         <Banner key={b} tone="bad">{b}</Banner>
       ))}
       {!allowed ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => setChecked(!checked)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => setChecked(!checked)} style={{ minHeight: 48, flexDirection: 'row', gap: 10, alignItems: 'center' }}>
         <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: checked ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
           {checked ? <Icon name="check" size={16} color={colors.onTeal} /> : null}
         </View>
