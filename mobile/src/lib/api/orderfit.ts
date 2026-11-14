@@ -23,6 +23,7 @@ import type {
   EvaluateRequest,
   EvaluationResultV1,
   ExecuteRequest,
+  ExecutionRun,
   ExpectedVersions,
   ForkRequest,
   ForkView,
@@ -82,6 +83,7 @@ export const orderfitApi = {
   catalogue: (b: string, evaluationId: string) => get<OptionCatalogue>(`/businesses/${b}/evaluations/${evaluationId}/catalogue`),
   series: (b: string, evaluationId: string, optionKey: string, scenario: string) =>
     get<Series>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
+  execution: (b: string, id: string) => get<ExecutionRun>(`/businesses/${b}/execution-runs/${id}`),
   operation: (b: string, id: string) => get<Operation>(`/businesses/${b}/operations/${id}`),
   fork: (b: string, id: string, body: ForkRequest, o?: WriteOptions) =>
     mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/whatifs`, 'POST', body, o),
