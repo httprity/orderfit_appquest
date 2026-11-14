@@ -62,6 +62,10 @@ Defined in `mobile/src/lib/api/applink.ts`:
 Callback routes (registered in the Applink portal, scaffolded in `backend/orderfit/applink/callbacks.py`):
 `/applink/callbacks/sms/mo`, `/sms/delivery-report`, `/ussd`, `/subscription/notification`, `/caas/notification`.
 
+The mobile prototype keeps linking unavailable until a subscription price is disclosed.
+A one-off payment requires a separate amount and purpose before the first charge request.
+See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI state.
+
 ## Environments
 
 | Stage | Target |

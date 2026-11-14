@@ -164,6 +164,7 @@ def render_html(data: dict) -> str:
         evidence = f'<details><summary>Evidence ({len(t["evidence"])})</summary><ul>{ev}</ul></details>' if t["evidence"] else ""
         notes = f'<p class="note">{_e(t["notes"])}</p>' if t["notes"] else ""
         haystack = " ".join([t["id"], t["title"], t["owner"], t["done_when"], t["notes"]]).lower()
+        details = ''.join(f'        {line}\n' for line in (deps(t), notes, evidence) if line)
         return f"""
       <article class="task" id="{_e(t['id'])}" data-owner="{_e(t['owner'])}" data-status="{_e(t['status'])}" data-due="{_e(t['due'])}" data-text="{_e(haystack)}">
         <header>
@@ -174,10 +175,7 @@ def render_html(data: dict) -> str:
         <h3>{_e(t['title'])}</h3>
         <p><span class="muted">Done when:</span> {_e(t['done_when'])}</p>
         <div class="row"><span class="muted">Owner</span> {_e(t['owner'])}</div>
-        {deps(t)}
-        {notes}
-        {evidence}
-      </article>"""
+{details}      </article>"""
 
     sections = []
     for p in people:

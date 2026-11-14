@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">1 / 32</div>
-      <div class="muted">tasks done (3%)</div>
-      <span class="bar"><span style="width:3%"></span></span>
+      <div class="big">4 / 32</div>
+      <div class="muted">tasks done (12%)</div>
+      <span class="bar"><span style="width:12%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -97,9 +97,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
   <div class="people">
       <button class="person" data-person="Tayeb" aria-pressed="false">
         <span class="person-head"><strong>Tayeb</strong><span class="muted">Frontend</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"><span style="width:0%"></span></span>
-        <span class="small">0 of 10 done</span>
-        <span class="small"><span class="muted">Now:</span> FE-01 (in review), FE-02 (in review), FE-03 (in review), FE-04 (in review), FE-05 (in review), FE-06 (in review), FE-07 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="3"><span style="width:30%"></span></span>
+        <span class="small">3 of 10 done</span>
+        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-07 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
         <span class="small"><span class="muted">Next:</span> all picked up</span>
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
@@ -131,19 +131,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
   </div>
 
   <section class="group" data-group="Tayeb"><h2>Frontend · Tayeb</h2>
-      <article class="task" id="FE-01" data-owner="Tayeb" data-status="review" data-due="2026-11-18" data-text="fe-01 design tokens and shared components (buttons, inputs, cards, status pills, money display) tayeb screens use shared components only; light and dark both work ">
-        <header>
-          <span class="id">FE-01</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-18">due 2026-11-18</span>
-        </header>
-        <h3>Design tokens and shared components (buttons, inputs, cards, status pills, money display)</h3>
-        <p><span class="muted">Done when:</span> Screens use shared components only; light and dark both work</p>
-        <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        
-        
-        <details><summary>Evidence (2)</summary><ul><li>Compared Figma Make sign-in and shared UI source against the Expo port.</li><li>Compared shared mark, header, controls, cards and palettes with Figma Make at 360 × 800. Light and dark web views verified. Native and full accessibility checks remain open.</li></ul></details>
-      </article>
       <article class="task" id="FE-02" data-owner="Tayeb" data-status="review" data-due="2026-11-19" data-text="fe-02 sign-in and sign-up screens with real error states tayeb works in mock mode, and in live mode once be-01 lands ">
         <header>
           <span class="id">FE-02</span>
@@ -153,35 +140,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Sign-in and sign-up screens with real error states</h3>
         <p><span class="muted">Done when:</span> Works in mock mode, and in live mode once BE-01 lands</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-01" title="In review">FE-01</a> <span class="waiting">waiting on FE-01</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Verified mock email/password sign-in and both language labels at 360 × 800. Live BE-01 and sign-up remain open.</li></ul></details>
-      </article>
-      <article class="task" id="FE-03" data-owner="Tayeb" data-status="review" data-due="2026-11-20" data-text="fe-03 react query hooks per endpoint with the mock/live switch tayeb every screen reads data through hooks, never fetch directly ">
-        <header>
-          <span class="id">FE-03</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-20">due 2026-11-20</span>
-        </header>
-        <h3>React Query hooks per endpoint with the mock/live switch</h3>
-        <p><span class="muted">Done when:</span> Every screen reads data through hooks, never fetch directly</p>
-        <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        
-        
-        <details><summary>Evidence (1)</summary><ul><li>Reviewed screen reads through React Query hooks during mock browser checks. Live endpoint coverage remains unverified.</li></ul></details>
-      </article>
-      <article class="task" id="FE-04" data-owner="Tayeb" data-status="review" data-due="2026-11-23" data-text="fe-04 overview tab tayeb shows engine figures with as-of date and currency; no app-side arithmetic ">
-        <header>
-          <span class="id">FE-04</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-23">due 2026-11-23</span>
-        </header>
-        <h3>Overview tab</h3>
-        <p><span class="muted">Done when:</span> Shows engine figures with as-of date and currency; no app-side arithmetic</p>
-        <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-03" title="In review">FE-03</a> <span class="waiting">waiting on FE-03</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800.</li></ul></details>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-01" title="Done">FE-01</a> </div>
+        <details><summary>Evidence (2)</summary><ul><li>Verified mock email/password sign-in and both language labels at 360 × 800. Live BE-01 and sign-up remain open.</li><li>Verified mock email/password sign-in, sign-out and registration. Live bearer sign-in and native registration are pending BE-01 and the mobile registration contract.</li></ul></details>
       </article>
       <article class="task" id="FE-05" data-owner="Tayeb" data-status="review" data-due="2026-11-24" data-text="fe-05 orders: list, manual new-order form, detail (review, confirm, evaluate) tayeb a deal can be created and evaluated in live mode do not port the web &#x27;ai document intake (auto)&#x27; screens: they are ui mocks.">
         <header>
@@ -192,9 +152,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Orders: list, manual new-order form, detail (review, confirm, evaluate)</h3>
         <p><span class="muted">Done when:</span> A deal can be created and evaluated in live mode</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-03" title="In review">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on FE-03, BE-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <p class="note">Do not port the web &#x27;AI Document Intake (Auto)&#x27; screens: they are UI mocks.</p>
-        <details><summary>Evidence (1)</summary><ul><li>Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.</li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.</li><li>Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order&#x27;s own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.</li></ul></details>
       </article>
       <article class="task" id="FE-06" data-owner="Tayeb" data-status="review" data-due="2026-11-25" data-text="fe-06 cash tab: baseline, cash events, reserve constraints tayeb edits round-trip with idempotency keys ">
         <header>
@@ -205,9 +165,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Cash tab: baseline, cash events, reserve constraints</h3>
         <p><span class="muted">Done when:</span> Edits round-trip with idempotency keys</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-03" title="In review">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on FE-03, BE-01</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.</li></ul></details>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <details><summary>Evidence (2)</summary><ul><li>Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.</li><li>Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.</li></ul></details>
       </article>
       <article class="task" id="FE-09" data-owner="Tayeb" data-status="review" data-due="2026-11-26" data-text="fe-09 plan screens: subscription state, link number (otp), unsubscribe, one-off caas payment tayeb price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports paid build against mock mode first; switch to live when be-05/be-06 land.">
         <header>
@@ -220,7 +179,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
         <p class="note">Build against mock mode first; switch to live when BE-05/BE-06 land.</p>
-        <details><summary>Evidence (1)</summary><ul><li>Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.</li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.</li><li>Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.</li></ul></details>
       </article>
       <article class="task" id="FE-07" data-owner="Tayeb" data-status="review" data-due="2026-11-27" data-text="fe-07 more: customers, payees, financing offers, audit trail, team, settings tayeb read views at least ">
         <header>
@@ -231,9 +190,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>More: customers, payees, financing offers, audit trail, team, settings</h3>
         <p><span class="muted">Done when:</span> Read views at least</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-03" title="In review">FE-03</a> <span class="waiting">waiting on FE-03</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.</li></ul></details>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
+        <details><summary>Evidence (2)</summary><ul><li>Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.</li><li>Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.</li></ul></details>
       </article>
       <article class="task" id="FE-08" data-owner="Tayeb" data-status="review" data-due="2026-11-27" data-text="fe-08 evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute) tayeb the full demo journey runs on a phone ">
         <header>
@@ -245,8 +203,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> The full demo journey runs on a phone</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-05" title="In review">FE-05</a> <a class="dep s-todo" href="#BE-02" title="To do">BE-02</a> <span class="waiting">waiting on FE-05, BE-02</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open.</li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open.</li><li>Browser checked day 1/day 8 chart and verdict, supplier and financing comparisons, exact sandbox preview, success and timeline. The acceptance gate still requires running the journey on a phone.</li></ul></details>
       </article>
       <article class="task" id="FE-10" data-owner="Tayeb" data-status="review" data-due="2026-11-28" data-text="fe-10 bengali strings for core screens tayeb language toggle works with no truncation ">
         <header>
@@ -257,9 +214,42 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Bengali strings for core screens</h3>
         <p><span class="muted">Done when:</span> Language toggle works with no truncation</p>
         <div class="row"><span class="muted">Owner</span> Tayeb</div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-01" title="In review">FE-01</a> <span class="waiting">waiting on FE-01</span></div>
-        
-        <details><summary>Evidence (1)</summary><ul><li>Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open.</li></ul></details>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-01" title="Done">FE-01</a> </div>
+        <details><summary>Evidence (2)</summary><ul><li>Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open.</li><li>Browser switched English and Bangla, reviewed key mobile layouts and measured visible Verdict/share targets. A fluent end-to-end copy review and truncation checks across primary screens on a phone remain open.</li></ul></details>
+      </article>
+      <article class="task" id="FE-01" data-owner="Tayeb" data-status="done" data-due="2026-11-18" data-text="fe-01 design tokens and shared components (buttons, inputs, cards, status pills, money display) tayeb screens use shared components only; light and dark both work ">
+        <header>
+          <span class="id">FE-01</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-18">due 2026-11-18</span>
+        </header>
+        <h3>Design tokens and shared components (buttons, inputs, cards, status pills, money display)</h3>
+        <p><span class="muted">Done when:</span> Screens use shared components only; light and dark both work</p>
+        <div class="row"><span class="muted">Owner</span> Tayeb</div>
+        <details><summary>Evidence (3)</summary><ul><li>Compared Figma Make sign-in and shared UI source against the Expo port.</li><li>Compared shared mark, header, controls, cards and palettes with Figma Make at 360 × 800. Light and dark web views verified. Native and full accessibility checks remain open.</li><li>Reviewed shared cards, buttons, fields, skeletons and status pills, and verified light and dark Expo web views at 360 × 800. Prototype audit passed 26 text contrast pairs.</li></ul></details>
+      </article>
+      <article class="task" id="FE-03" data-owner="Tayeb" data-status="done" data-due="2026-11-20" data-text="fe-03 react query hooks per endpoint with the mock/live switch tayeb every screen reads data through hooks, never fetch directly ">
+        <header>
+          <span class="id">FE-03</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-20">due 2026-11-20</span>
+        </header>
+        <h3>React Query hooks per endpoint with the mock/live switch</h3>
+        <p><span class="muted">Done when:</span> Every screen reads data through hooks, never fetch directly</p>
+        <div class="row"><span class="muted">Owner</span> Tayeb</div>
+        <details><summary>Evidence (2)</summary><ul><li>Reviewed screen reads through React Query hooks during mock browser checks. Live endpoint coverage remains unverified.</li><li>Mobile business and order screens read through shared React Query hooks with typed API and mock adapters. Typecheck and lint passed.</li></ul></details>
+      </article>
+      <article class="task" id="FE-04" data-owner="Tayeb" data-status="done" data-due="2026-11-23" data-text="fe-04 overview tab tayeb shows engine figures with as-of date and currency; no app-side arithmetic ">
+        <header>
+          <span class="id">FE-04</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-23">due 2026-11-23</span>
+        </header>
+        <h3>Overview tab</h3>
+        <p><span class="muted">Done when:</span> Shows engine figures with as-of date and currency; no app-side arithmetic</p>
+        <div class="row"><span class="muted">Owner</span> Tayeb</div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
+        <details><summary>Evidence (2)</summary><ul><li>Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800.</li><li>At 360 × 800 Overview displayed the supplied ৳1,80,000 cash balance, ৳1,30,000 headroom, currency, date and recent verdicts in both themes. Figures are formatted from the query response.</li></ul></details>
       </article></section><section class="group" data-group="Pantha"><h2>Backend + AI/ML · Pantha</h2>
       <article class="task" id="BE-01" data-owner="Pantha" data-status="todo" data-due="2026-11-19" data-text="be-01 mobile auth: token sign-in and bearer writes without csrf pantha post /api/v1/auth/mobile/signin returns {token, session}; bearer mutations skip the csrf/origin check; web cookie flow and its tests unchanged unblocks every live write from the app.">
         <header>
@@ -270,9 +260,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Mobile auth: token sign-in and Bearer writes without CSRF</h3>
         <p><span class="muted">Done when:</span> POST /api/v1/auth/mobile/signin returns {token, session}; Bearer mutations skip the CSRF/Origin check; web cookie flow and its tests unchanged</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
-        
         <p class="note">Unblocks every live write from the app.</p>
-        
       </article>
       <article class="task" id="BE-02" data-owner="Pantha" data-status="todo" data-due="2026-11-21" data-text="be-02 password step-up and bundle approval with bearer sessions pantha the app can approve a bundle after password step-up ">
         <header>
@@ -284,8 +272,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> The app can approve a bundle after password step-up</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-        
-        
       </article>
       <article class="task" id="BE-03" data-owner="Pantha" data-status="todo" data-due="2026-11-22" data-text="be-03 implement applinkclient (backend/orderfit/applink/client.py) pantha all methods pass against the mock applink server, including /fail/ and /timeout/ scenarios ">
         <header>
@@ -296,9 +282,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Implement ApplinkClient (backend/orderfit/applink/client.py)</h3>
         <p><span class="muted">Done when:</span> All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
-        
-        
-        
       </article>
       <article class="task" id="BE-04" data-owner="Pantha" data-status="todo" data-due="2026-11-23" data-text="be-04 mount applink callbacks as durable worker jobs pantha callbacks ack fast, replays are idempotent, the subscriber-notification password is never stored or logged ">
         <header>
@@ -310,8 +293,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Callbacks ACK fast, replays are idempotent, the subscriber-notification password is never stored or logged</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-03" title="To do">BE-03</a> <span class="waiting">waiting on BE-03</span></div>
-        
-        
       </article>
       <article class="task" id="BE-05" data-owner="Pantha" data-status="todo" data-due="2026-11-25" data-text="be-05 subscription + otp: consent record, /applink/subscription routes, local mirror pantha link number → otp → registered works with a whitelisted number in limited production prove this api end to end first: it is the eligibility requirement.">
         <header>
@@ -324,7 +305,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-01, BE-04, SD-02, SD-04</span></div>
         <p class="note">Prove this API end to end first: it is the eligibility requirement.</p>
-        
       </article>
       <article class="task" id="BE-06" data-owner="Pantha" data-status="todo" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes pantha a charge is paid only after the charging notification; a timeout never re-runs step 1 ">
         <header>
@@ -336,8 +316,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> A charge is PAID only after the charging notification; a timeout never re-runs step 1</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on BE-04, SD-02</span></div>
-        
-        
       </article>
       <article class="task" id="BE-07" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-07 sms alerts and mo keywords (status, stop/unsub) pantha reserve-breach alert reaches a whitelisted phone; stop unsubscribes immediately ">
         <header>
@@ -349,8 +327,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Reserve-breach alert reaches a whitelisted phone; STOP unsubscribes immediately</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <span class="waiting">waiting on BE-05</span></div>
-        
-        
       </article>
       <article class="task" id="BE-09" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-09 ai live mode for the demo (what-if from the app) pantha a what-if from the app shows the &#x27;ai live&#x27; provenance badge ">
         <header>
@@ -362,8 +338,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> A what-if from the app shows the &#x27;AI live&#x27; provenance badge</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-        
-        
       </article>
       <article class="task" id="BE-08" data-owner="Pantha" data-status="todo" data-due="2026-11-28" data-text="be-08 ussd menu (session store, mt-cont / mt-fin) pantha the menu in applink-integration.md works on a feature phone in limited production ">
         <header>
@@ -375,8 +349,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> The menu in APPLINK-INTEGRATION.md works on a feature phone in Limited Production</p>
         <div class="row"><span class="muted">Owner</span> Pantha</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <span class="waiting">waiting on BE-04</span></div>
-        
-        
       </article></section><section class="group" data-group="Sazid"><h2>QA · Sazid</h2>
       <article class="task" id="QA-01" data-owner="Sazid" data-status="todo" data-due="2026-11-18" data-text="qa-01 test plan mapped to the booklet checklist and scoring sazid every booklet requirement has a test or a manual check ">
         <header>
@@ -387,9 +359,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Test plan mapped to the booklet checklist and scoring</h3>
         <p><span class="muted">Done when:</span> Every booklet requirement has a test or a manual check</p>
         <div class="row"><span class="muted">Owner</span> Sazid</div>
-        
-        
-        
       </article>
       <article class="task" id="QA-03" data-owner="Sazid" data-status="todo" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms ci is switched off for now; re-adding it later is part of this task if the team wants it.">
         <header>
@@ -400,9 +369,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Mobile checks and a device test checklist (Android + iOS)</h3>
         <p><span class="muted">Done when:</span> npm run lint and npm run typecheck pass; checklist passes on both platforms</p>
         <div class="row"><span class="muted">Owner</span> Sazid</div>
-        
         <p class="note">CI is switched off for now; re-adding it later is part of this task if the team wants it.</p>
-        
       </article>
       <article class="task" id="QA-02" data-owner="Sazid" data-status="todo" data-due="2026-11-24" data-text="qa-02 backend applink tests against the mock server sazid success, /fail-e1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command ">
         <header>
@@ -414,8 +381,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command</p>
         <div class="row"><span class="muted">Owner</span> Sazid</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-03" title="To do">BE-03</a> <span class="waiting">waiting on BE-03</span></div>
-        
-        
       </article>
       <article class="task" id="QA-04" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-04 limited production run with whitelisted test numbers sazid each applink flow exercised on real phones; evidence in docs/appquest/evidence/ test data only: no real subscriber data.">
         <header>
@@ -428,7 +393,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
         <p class="note">Test data only: no real subscriber data.</p>
-        
       </article>
       <article class="task" id="QA-05" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
         <header>
@@ -440,8 +404,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present</p>
         <div class="row"><span class="muted">Owner</span> Sazid</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <a class="dep s-todo" href="#BE-06" title="To do">BE-06</a> <span class="waiting">waiting on BE-05, BE-06</span></div>
-        
-        
       </article>
       <article class="task" id="QA-06" data-owner="Sazid" data-status="todo" data-due="2026-11-29" data-text="qa-06 record the 2-minute english demo video showing applink working sazid video under 2 minutes, english, shows at least one applink api end to end ">
         <header>
@@ -453,8 +415,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Video under 2 minutes, English, shows at least one Applink API end to end</p>
         <div class="row"><span class="muted">Owner</span> Sazid</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#QA-04" title="To do">QA-04</a> <a class="dep s-review" href="#FE-08" title="In review">FE-08</a> <a class="dep s-review" href="#FE-09" title="In review">FE-09</a> <span class="waiting">waiting on QA-04, FE-08, FE-09</span></div>
-        
-        
       </article></section><section class="group" data-group="Samprity"><h2>System Design · Samprity</h2>
       <article class="task" id="SD-01" data-owner="Samprity" data-status="todo" data-due="2026-11-18" data-text="sd-01 confirm the applink api-to-feature mapping and prices samprity plan price (bdt/month) and the caas one-off amount and purpose are recorded in applink-integration.md ">
         <header>
@@ -465,9 +425,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Confirm the Applink API-to-feature mapping and prices</h3>
         <p><span class="muted">Done when:</span> Plan price (BDT/month) and the CaaS one-off amount and purpose are recorded in APPLINK-INTEGRATION.md</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
-        
-        
-        
       </article>
       <article class="task" id="SD-02" data-owner="Samprity" data-status="todo" data-due="2026-11-19" data-text="sd-02 freeze the app-facing applink contract samprity mobile/src/lib/api/applink.ts and applink-integration.md agreed by pantha and tayeb ">
         <header>
@@ -479,8 +436,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> mobile/src/lib/api/applink.ts and APPLINK-INTEGRATION.md agreed by Pantha and Tayeb</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-01" title="To do">SD-01</a> <span class="waiting">waiting on SD-01</span></div>
-        
-        
       </article>
       <article class="task" id="SD-04" data-owner="Samprity" data-status="todo" data-due="2026-11-20" data-text="sd-04 applink sp account, application and both approval emails; public https backend with static ip samprity application approved, credentials received, callback urls registered, server egress ip allow-listed each email needs 2+ days before integration. subjects: &#x27;appquest 2.0 | sp account approval | [team]&#x27; and &#x27;appquest 2.0 | app approval | [team]&#x27;.">
         <header>
@@ -491,9 +446,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Applink SP account, application and both approval emails; public HTTPS backend with static IP</h3>
         <p><span class="muted">Done when:</span> Application approved, credentials received, callback URLs registered, server egress IP allow-listed</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
-        
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;.</p>
-        
       </article>
       <article class="task" id="SD-03" data-owner="Samprity" data-status="todo" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) samprity both pages drafted, with the operational-contract table for otp, sms, ussd and caas ">
         <header>
@@ -505,8 +458,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Both pages drafted, with the operational-contract table for OTP, SMS, USSD and CaaS</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
-        
-        
       </article>
       <article class="task" id="SD-05" data-owner="Samprity" data-status="todo" data-due="2026-11-28" data-text="sd-05 revenue model, 6-month plan, promotion (p7) and blank page (p8) samprity pages p7 and p8 drafted ">
         <header>
@@ -518,8 +469,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Pages P7 and P8 drafted</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-01" title="To do">SD-01</a> <span class="waiting">waiting on SD-01</span></div>
-        
-        
       </article>
       <article class="task" id="SD-06" data-owner="Samprity" data-status="todo" data-due="2026-11-30" data-text="sd-06 prior-work, open-source and ai-tool disclosure; assemble and submit the proposal pdf samprity 8-page english pdf, github link and video submitted on the portal before 30 nov 11:59 pm bst ">
         <header>
@@ -531,8 +480,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> 8-page English PDF, GitHub link and video submitted on the portal before 30 Nov 11:59 PM BST</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-03" title="To do">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
-        
-        
       </article>
       <article class="task" id="SD-00" data-owner="Samprity" data-status="done" data-due="2026-11-13" data-text="sd-00 project scaffold: expo app, applink stubs, role docs, task tracker samprity mobile/ runs in mock mode; backend/orderfit/applink/ contracts pass tests; docs/appquest/ and tasks.html exist ">
         <header>
@@ -543,8 +490,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Project scaffold: Expo app, Applink stubs, role docs, task tracker</h3>
         <p><span class="muted">Done when:</span> mobile/ runs in mock mode; backend/orderfit/applink/ contracts pass tests; docs/appquest/ and TASKS.html exist</p>
         <div class="row"><span class="muted">Owner</span> Samprity</div>
-        
-        
         <details><summary>Evidence (1)</summary><ul><li>mobile lint + typecheck clean; 198 backend tests pass; sign-in → tabs → order → plan verified in browser preview</li></ul></details>
       </article></section>
 
@@ -559,7 +504,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-14T15:38:07+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-14T16:21:13+06:00.</footer>
 </main>
 <script>
 (() => {
