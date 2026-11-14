@@ -36,4 +36,4 @@ Typecheck, lint, Expo Doctor (20/20), and the fixture and 26 contrast assertions
 
 FE-01, FE-03, FE-04, and FE-07 meet their acceptance criteria. FE-02, FE-05, and FE-06 need BE-01 and a configured live API. FE-08 needs the full phone demo and live password step-up relies on BE-02. FE-09 needs separate subscription and one-off price disclosures and the provider contract. FE-10 needs a full device truncation and copy pass. No Android device or emulator was available during this pass.
 
-The mobile port remains on its feature branch. The merge to `main` is pending live mobile sign-in and authenticated workflow checks, Applink pricing and provider verification, and the full phone demo.
+The mobile port is ready for prototype review in mock mode. Release acceptance still requires live mobile sign-in and authenticated workflow checks, Applink pricing and provider verification, and the full phone demo.
