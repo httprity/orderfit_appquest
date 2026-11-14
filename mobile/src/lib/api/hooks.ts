@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
-import type { BundleView, DealView, EvaluationResultV1, Operation, PreparedMessage, Series } from '@/lib/api/generated-api';
+import type { BundleView, DealView, EvaluationResultV1, Operation, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import * as mock from '@/lib/mock/data';
@@ -182,16 +182,16 @@ export function useCreateOrder() {
 }
 
 /** prepare bundle -> password step-up -> approve -> execute (sandbox) -> poll. */
-export function useApproveAndSend(deal: DealView | undefined, evaluationId: string | undefined, optionKey: string, messages: readonly PreparedMessage[]) {
+export function useApproveAndSend(deal: DealView | undefined, evaluationId: string | undefined, optionKey: string, messages: readonly PreparedMessage[], strategy: Strategy | undefined) {
   const b = useBusinessId();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (password: string): Promise<'sent'> => {
+      if (!strategy || !deal || !evaluationId || !messages.length) throw new Error('Missing approval evidence');
       if (isMock) {
         if (password.length < 1) throw new ApiError('Password required', 'STEP_UP_REQUIRED', 0);
         return wait('sent', 900);
       }
-      if (!deal || !evaluationId) throw new Error('missing deal');
       const ev = { expected_version: deal.version, expected_input_version: deal.input_version, expected_financial_revision: deal.financial_revision };
       // The "I have checked the terms" tick is the human review attestation for each prepared message.
       for (const m of messages.filter((x) => !x.reviewed)) {
@@ -203,12 +203,12 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
         option_key: optionKey,
         kind: 'send_message',
         message_ids: messages.map((m) => m.identity.message_id),
-        strategy: 'conservative' as never,
+        strategy,
       });
-      const bundleId = (bundle.manifest as unknown as { bundle_id: string }).bundle_id;
+      const bundleId = bundle.manifest.id;
       const grant = await orderfitApi.stepUp({ business_id: b, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, purpose: 'send_message', password });
-      const approval = (await orderfitApi.approve(b, bundleId, { ...ev, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, decision: 'approved', step_up_grant_id: grant.grant_id })) as unknown as { approval_id: string };
-      const op = await orderfitApi.execute(b, bundleId, { ...ev, approval_id: approval.approval_id, bundle_hash: bundle.bundle_hash });
+      const approval = await orderfitApi.approve(b, bundleId, { ...ev, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, decision: 'approved', step_up_grant_id: grant.grant_id });
+      const op = await orderfitApi.execute(b, bundleId, { ...ev, approval_id: approval.id, bundle_hash: bundle.bundle_hash });
       const done = await pollOperation(b, op as Operation);
       if (done.status !== 'succeeded') throw new ApiError(`Execution ${done.status}`, 'EXECUTION_NOT_COMPLETED', 0);
       return 'sent';

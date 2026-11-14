@@ -2,6 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { SuccessCheck } from '@/components/SuccessCheck';
+import { config } from '@/lib/config';
 import { Icon } from '@/components/Icon';
 import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, SmsBubble, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -21,24 +23,23 @@ export default function Approve() {
   const [checked, setChecked] = useState(false);
   const [password, setPassword] = useState('');
   const key = optionKey ?? ev.data?.recommended_option_key ?? 'as_is';
-  const messages = (msgs.data?.items ?? []).filter((m) => m.identity.option.option_key === key || !optionKey);
-  const send = useApproveAndSend(deal.data, ev.data?.id, key, messages);
-  const option = ev.data?.option_catalogue?.find((o) => o.option_key === key);
+  const messages = (msgs.data?.items ?? []).filter((m) => m.identity.option.option_key === key);
+  const option = (ev.data?.option_catalogue ?? ev.data?.ranked_candidates)?.find((o) => o.option_key === key);
+  const send = useApproveAndSend(deal.data, ev.data?.id, key, messages, option?.parameters);
   const stale = deal.data?.is_stale || ev.data?.is_stale || messages.some((m) => m.is_stale);
   const blockers = messages.flatMap((m) => m.blockers);
   const allowed = canApprove(role) && !!deal.data?.allowed_actions.includes('prepare_bundle');
   const conflict = send.error instanceof ApiError && send.error.status === 409;
 
-  const ready = checked && password.length > 0 && messages.length > 0 && !stale && blockers.length === 0 && allowed;
+  const ready = checked && password.length > 0 && messages.length > 0 && !stale && blockers.length === 0 && allowed && option?.hard_feasible === true;
 
   if (send.isSuccess) {
     return (
       <Screen title={t('sendTitle')} bar={<StickyBar><Button label={t('done')} onPress={() => router.replace({ pathname: '/deals/[id]/thread', params: { id } })} /></StickyBar>}>
         <View style={{ alignItems: 'center', gap: 12, paddingVertical: 40 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="check" color={colors.green} size={32} />
-          </View>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('orderNews')}</T>
+          <SuccessCheck />
+          <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+      <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('sandboxSuccess')}</T>
           <Pill tone="neutral">{t('sandboxBadge')}</Pill>
         </View>
       </Screen>
@@ -57,7 +58,7 @@ export default function Approve() {
       <QueryBoundary q={deal}>
         {(d) => (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <SummaryRow label={t('total')} value={formatMoney(d.order_value_minor)} />
+            <SummaryRow label={t('total')} value={formatMoney(d.order_value_minor, d.currency)} />
             <SummaryRow label={t('advance')} value={option ? formatPercent(option.parameters.deposit_pct) : '—'} hi last />
           </Card>
         )}
@@ -68,7 +69,7 @@ export default function Approve() {
             <Empty title={t('emptyGeneric')} icon="send" />
           ) : (
             <>
-              <T style={{ color: colors.muted, fontSize: 12 }}>{t('customerGetsSms')}</T>
+              {config.dataMode === 'mock' ? <Banner tone="soft">{t('mockReply')}</Banner> : null}
               {messages.map((m) => (
                 <SmsBubble key={m.identity.message_id} label={t('smsPreview')} body={m.identity.body} />
               ))}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart } from '@/components/CashChart';
-import { Banner, Button, Card, Empty, Pill, QueryBoundary, Screen, Segmented, StickyBar, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, Pill, QueryBoundary, Screen, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canApprove, useDeal, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
 import { formatMoney, formatPercent } from '@/lib/format';

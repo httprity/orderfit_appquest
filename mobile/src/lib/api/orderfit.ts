@@ -9,6 +9,7 @@
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
 import type {
   ApprovalRequest,
+  ApprovalView,
   BundleView,
   BusinessOverviewView,
   CashEventCreate,
@@ -81,7 +82,7 @@ export const orderfitApi = {
     mutate<BundleView>(`/businesses/${b}/deals/${id}/bundles`, 'POST', body, o),
   stepUp: (body: StepUp, o?: WriteOptions) => mutate<StepUpView>('/auth/step-up', 'POST', body, o),
   approve: (b: string, bundleId: string, body: ApprovalRequest, o?: WriteOptions) =>
-    mutate<BundleView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
+    mutate<ApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
   execute: (b: string, bundleId: string, body: ExecuteRequest, o?: WriteOptions) =>
     mutate<OperationAccepted>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
   messages: (b: string, id: string) => get<Page_PreparedMessage_>(`/businesses/${b}/deals/${id}/messages`),
