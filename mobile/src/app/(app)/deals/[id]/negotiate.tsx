@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart } from '@/components/CashChart';
-import { Banner, Button, Card, Empty, Pill, QueryBoundary, Screen, StickyBar, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canApprove, useDeal, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
+import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { canApprove, canPrepare, canPrepareTerms, useDeal, useDraftTerms, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
@@ -19,13 +20,18 @@ export default function Negotiate() {
   const ev = useEvaluation(deal.data?.live_evaluation_id ?? null, id);
   const messages = useMessages(id);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [recipient, setRecipient] = useState('');
+  const draftKey = useRef<{ body: string; key: string } | null>(null);
 
   const stops = (ev.data?.option_catalogue ?? ev.data?.ranked_candidates ?? []).filter((o) => o.parameters.kind === 'accept');
   const option = stops.find((o) => o.option_key === (selectedKey ?? ev.data?.recommended_option_key)) ?? stops[0];
   const base = option?.scenarios.find((s) => s.scenario === 'base');
   const series = useSeries(option ? ev.data?.id : null, option?.option_key ?? 'as_is');
-  const canSend = canApprove(role) && deal.data?.allowed_actions.includes('prepare_bundle') && !deal.data.is_stale && !ev.data?.is_stale;
-  const exactMessage = messages.data?.items.some((m) => m.identity.option.option_key === option?.option_key && !m.is_stale && !m.blockers.length);
+  const current = canPrepareTerms(deal.data) && !ev.data?.is_stale;
+  const canSend = canApprove(role) && current;
+  const draft = useDraftTerms(deal.data, ev.data?.id, option?.option_key);
+  const matchingMessage = messages.data?.items.some((m) => m.identity.option.option_key === option?.option_key && !m.is_stale && !m.blockers.length);
+  const exactMessage = matchingMessage && (config.dataMode === 'live' || deal.data?.status === 'awaiting_approval');
   const currency = deal.data?.currency;
   const label = (key: string, pct: number, extension: number, financed: boolean) => {
     if (config.dataMode === 'mock' && key === 'dep_40') return t('advanceDayOne');
@@ -96,7 +102,19 @@ export default function Negotiate() {
               </Card>
             ) : <Empty title={t('emptyGeneric')} />}
             {!canApprove(role) ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
-            {canSend && base?.hard_feasible && !exactMessage && messages.isSuccess ? <Banner tone="soft">{t('noPreparedMessage')}</Banner> : null}
+            {current && base?.hard_feasible && !exactMessage && messages.isSuccess ? <Banner tone="soft">{t('noPreparedMessage')}</Banner> : null}
+            {config.dataMode === 'live' && current && base?.hard_feasible && canPrepare(role) && deal.data?.inputs.customer_id && messages.isSuccess && !exactMessage ? (
+              <Card style={{ gap: 10 }}>
+                <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                <Field label={t('recipientEmail')} autoCapitalize="none" keyboardType="email-address" value={recipient} onChangeText={setRecipient} />
+                {draft.error ? <Banner tone="bad">{t(draft.error instanceof ApiError && draft.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+                <Button label={t('prepareMessage')} busy={draft.isPending} disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim())} onPress={() => {
+                  const body = JSON.stringify([option?.option_key, recipient.trim(), deal.data?.version]);
+                  if (draftKey.current?.body !== body) draftKey.current = { body, key: newIdempotencyKey() };
+                  draft.mutate({ recipient: recipient.trim(), key: draftKey.current.key });
+                }} />
+              </Card>
+            ) : null}
           </>
         )}
       </QueryBoundary>

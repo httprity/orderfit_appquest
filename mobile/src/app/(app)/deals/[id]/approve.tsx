@@ -7,7 +7,7 @@ import { config } from '@/lib/config';
 import { Icon } from '@/components/Icon';
 import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Screen, SmsBubble, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canApprove, useApproveAndSend, useDeal, useEvaluation, useMessages, useRole } from '@/lib/api/hooks';
+import { canApprove, canPrepareTerms, useApproveAndSend, useDeal, useEvaluation, useMessages, useRole } from '@/lib/api/hooks';
 import { ApiError } from '@/lib/api/client';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -28,7 +28,7 @@ export default function Approve() {
   const send = useApproveAndSend(deal.data, ev.data?.id, key, messages, option?.parameters);
   const stale = deal.data?.is_stale || ev.data?.is_stale || messages.some((m) => m.is_stale);
   const blockers = messages.flatMap((m) => m.blockers);
-  const allowed = canApprove(role) && !!deal.data?.allowed_actions.includes('prepare_bundle');
+  const allowed = canApprove(role) && canPrepareTerms(deal.data) && (config.dataMode === 'live' || deal.data?.status === 'awaiting_approval');
   const conflict = send.error instanceof ApiError && send.error.status === 409;
 
   const ready = checked && password.length > 0 && messages.length > 0 && !stale && blockers.length === 0 && allowed && option?.hard_feasible === true;

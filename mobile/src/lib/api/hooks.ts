@@ -34,8 +34,13 @@ export function useRole(): Role {
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'commercial_lead';
 export const canManageCash = (role: Role) => role === 'owner' || role === 'risk_officer';
+export const canPrepare = (role: Role) => canWrite(role) || role === 'risk_officer';
 export const canAudit = (role: Role) => canManageCash(role) || role === 'auditor';
 export const canApprove = (role: Role) => role === 'owner' || role === 'risk_officer';
+
+export function canPrepareTerms(deal: DealView | undefined) {
+  return !!deal?.live_evaluation_id && ['awaiting_approval', 'awaiting_reply'].includes(deal.status) && !deal.is_stale && !deal.findings.some((f) => f.blocking);
+}
 
 export const useOverview = () => {
   const b = useBusinessId();
@@ -223,6 +228,20 @@ export function useConfirmEvaluation(deal: DealView | undefined) {
       if (done.status !== 'succeeded' || done.result?.kind !== 'completed') throw new ApiError('Evaluation was not completed', 'EVALUATION_NOT_COMPLETED', 0);
     },
     onSettled: () => { void qc.invalidateQueries({ queryKey: ['deal', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['deals', b] }); void qc.invalidateQueries({ queryKey: ['overview', b] }); },
+  });
+}
+
+export function useDraftTerms(deal: DealView | undefined, evaluationId: string | undefined, optionKey: string | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ recipient, key }: { recipient: string; key: string }) => {
+      if (!deal?.inputs.customer_id || !evaluationId || !optionKey || !canPrepareTerms(deal) || isMock) throw new Error('Draft unavailable');
+      const operation = await orderfitApi.draft(b, deal.id, { ...orderVersions(deal), evaluation_id: evaluationId, option_key: optionKey, party_id: deal.inputs.customer_id, party_role: 'customer', recipient, channel: 'email' }, { idempotencyKey: key });
+      const result = await pollOperation(b, operation);
+      if (result.status !== 'succeeded' || result.result?.kind !== 'completed') throw new ApiError('Draft did not complete', 'DRAFT_NOT_COMPLETED', 0);
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['messages', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['preparation', b, deal?.id] }); },
   });
 }
 

@@ -46,7 +46,7 @@ export default function Verdict() {
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
   const canNegotiate = !!evaluation && (evaluation.option_catalogue?.length ?? evaluation.ranked_candidates.length) > 0;
-  const canSend = !!deal.data?.allowed_actions.includes('prepare_bundle');
+  const canSend = !!deal.data?.live_evaluation_id;
 
   const bar = deal.data ? (
     <StickyBar>
