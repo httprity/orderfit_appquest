@@ -1,19 +1,20 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { Banner, Button, Card, Eyebrow, Field, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canWrite, useCreateOrder, useOverview, useRole, type OrderDraft } from '@/lib/api/hooks';
+import { newIdempotencyKey } from '@/lib/api/client';
+import { useCustomerNames } from '@/lib/api/names';
 import { formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
-/** Calendar date arithmetic only (no money): today + n days as YYYY-MM-DD. */
-const isoPlus = (n: number) => {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + (Number.isFinite(n) ? n : 0));
-  return d.toISOString().slice(0, 10);
-};
+function validDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 export default function NewOrder() {
   const { t, colors } = usePrefs();
@@ -21,17 +22,25 @@ export default function NewOrder() {
   const role = useRole();
   const ov = useOverview();
   const create = useCreateOrder();
+  const customers = useCustomerNames();
+  const previous = useRef<{ body: string; key: string } | null>(null);
   const [step, setStep] = useState(1);
-  const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDay: '', orderDay: '0' });
+  const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
 
-  const valid = step === 1 ? d.ref.trim().length > 0 && d.orderValueTaka.replace(/\D/g, '').length > 0 && d.paymentDays.length > 0 : true;
+  const positiveTaka = (value: string) => /^\d+$/.test(value.replace(/,/g, '')) && /[1-9]/.test(value);
+  const valid = step === 1
+    ? !!d.ref.trim() && !!d.customerId && positiveTaka(d.orderValueTaka) && /^\d{1,3}$/.test(d.paymentDays) && validDate(d.startDate) && validDate(d.deliveryDate) && d.deliveryDate >= d.startDate
+    : (!d.costTaka && !d.costDate) || (positiveTaka(d.costTaka) && validDate(d.costDate) && d.costDate >= d.startDate);
 
   const submit = () => {
     const o = ov.data;
     if (!o) return;
+    const payload = { ...d, ref: d.ref.trim(), reserveMinor: o.reserve_floor_minor, openingMinor: o.kpis.total_balance_minor };
+    const body = JSON.stringify(payload);
+    if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
     create.mutate(
-      { ...d, startDate: isoPlus(0), costDate: isoPlus(Number(d.costDay) || 0), reserveMinor: o.reserve_floor_minor, openingMinor: o.kpis.total_balance_minor },
+      { ...payload, key: previous.current.key },
       { onSuccess: (id) => router.replace({ pathname: '/deals/[id]', params: { id } }) },
     );
   };
@@ -42,7 +51,7 @@ export default function NewOrder() {
       {step < 3 ? (
         <Button label={t('next')} trailingIcon="chevron" disabled={!valid} onPress={() => setStep(step + 1)} />
       ) : (
-        <Button label={t('checkCash')} busy={create.isPending} disabled={!canWrite(role) || !ov.data} onPress={submit} />
+        <Button label={t('draftSave')} busy={create.isPending} disabled={!canWrite(role) || !ov.data} onPress={submit} />
       )}
     </StickyBar>
   );
@@ -58,8 +67,14 @@ export default function NewOrder() {
         <>
           <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('orderQ')}</T>
           <T style={{ color: colors.muted }}>{t('orderQSub')}</T>
-          <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" />
+          <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" maxLength={64} />
           <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={set('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
+          <Field label={t('dateOrder')} value={d.startDate} onChangeText={set('startDate')} placeholder="YYYY-MM-DD" />
+          <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={set('deliveryDate')} placeholder="YYYY-MM-DD" />
+          <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {d.customerId ? customers[d.customerId] : t('noBuyer')}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {Object.entries(customers).map(([id, name]) => <Button key={id} label={name} variant={id === d.customerId ? 'primary' : 'outline'} onPress={() => set('customerId')(id)} />)}
+          </View>
           <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={set('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
         </>
       ) : null}
@@ -68,7 +83,7 @@ export default function NewOrder() {
           <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('costQ')}</T>
           <T style={{ color: colors.muted }}>{t('costQSub')}</T>
           <Field label={t('costAmount')} value={d.costTaka} onChangeText={set('costTaka')} keyboardType="number-pad" suffix="৳" />
-          <Field label={t('costDay')} value={d.costDay} onChangeText={set('costDay')} keyboardType="number-pad" suffix={t('day')} />
+          <Field label={t('paymentDate')} value={d.costDate} onChangeText={set('costDate')} placeholder="YYYY-MM-DD" />
         </>
       ) : null}
       {step === 3 ? (
@@ -78,8 +93,8 @@ export default function NewOrder() {
           <QueryBoundary q={ov}>
             {(o) => (
               <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow label={t('openingCash')} value={formatMoney(o.kpis.total_balance_minor)} />
-                <SummaryRow label={t('minReserve')} value={formatMoney(o.reserve_floor_minor)} hi last />
+                <SummaryRow label={t('openingCash')} value={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} />
+                <SummaryRow label={t('minReserve')} value={formatMoney(o.reserve_floor_minor, o.primary_currency)} hi last />
               </Card>
             )}
           </QueryBoundary>

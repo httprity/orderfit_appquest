@@ -39,6 +39,7 @@ import type {
   PrepareBundle,
   PreparationReview,
   PreparedMessage,
+  Review,
   Series,
   SessionView,
   SignIn,
@@ -65,7 +66,7 @@ export const orderfitApi = {
   confirm: (b: string, id: string, body: ConfirmInputs, o?: WriteOptions) =>
     mutate<SnapshotConfirmed>(`/businesses/${b}/deals/${id}/confirm`, 'POST', body, o),
   review: (b: string, id: string) =>
-    get<{ snapshot_hash: string | null; required_field_ids: readonly string[] }>(`/businesses/${b}/deals/${id}/review`),
+    get<Review>(`/businesses/${b}/deals/${id}/review`),
   evaluate: (b: string, id: string, body: EvaluateRequest, o?: WriteOptions) =>
     mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/evaluations`, 'POST', body, o),
   evaluation: (b: string, evaluationId: string) => get<EvaluationResultV1>(`/businesses/${b}/evaluations/${evaluationId}`),

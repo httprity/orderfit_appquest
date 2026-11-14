@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
-import type { BundleView, DealView, EvaluationResultV1, Operation, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
+import type { BundleView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import * as mock from '@/lib/mock/data';
@@ -11,6 +11,8 @@ import * as mock from '@/lib/mock/data';
 const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
+const mockDrafts = new Map<string, DealView>();
+const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
 export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | 'owner';
 
@@ -41,14 +43,14 @@ export const useOverview = () => {
 
 export const useDeals = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['deals', b], queryFn: () => (isMock ? wait(page(mock.mockDeals)) : orderfitApi.deals(b)) });
+  return useQuery({ queryKey: ['deals', b], queryFn: () => (isMock ? wait(page([...mockDrafts.values(), ...mock.mockDeals])) : orderfitApi.deals(b)) });
 };
 
 export const useDeal = (id: string) => {
   const b = useBusinessId();
   return useQuery({
     queryKey: ['deal', b, id],
-    queryFn: () => (isMock ? wait(mock.mockDeals.find((d) => d.id === id) ?? mock.mockDeals[0]) : orderfitApi.deal(b, id)),
+    queryFn: () => (isMock ? wait(mockDrafts.get(id) ?? mock.mockDeals.find((d) => d.id === id)).then((d) => { if (!d) throw new ApiError('Order not found', 'NOT_FOUND', 404); return d; }) : orderfitApi.deal(b, id)),
   });
 };
 
@@ -57,7 +59,7 @@ export const useEvaluation = (evaluationId: string | null | undefined, dealId: s
   return useQuery({
     queryKey: ['evaluation', b, evaluationId],
     enabled: !!evaluationId,
-    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mock.mockEvaluation(dealId)) : orderfitApi.evaluation(b, evaluationId as string)),
+    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockDrafts.get(dealId)?.id.startsWith('demo-') ? mock.evaluateDraft(mockDrafts.get(dealId)!) : mock.mockEvaluation(dealId)) : orderfitApi.evaluation(b, evaluationId as string)),
   });
 };
 
@@ -66,7 +68,7 @@ export const useSeries = (evaluationId: string | null | undefined, optionKey: st
   return useQuery({
     queryKey: ['series', b, evaluationId, optionKey, scenario],
     enabled: !!evaluationId,
-    queryFn: (): Promise<Series> => (isMock ? wait(mock.mockSeriesFor(optionKey, scenario), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
+    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId?.startsWith('ev-demo-') ? mock.draftSeries(mockDrafts.get(evaluationId.slice(3))!) : mock.mockSeriesFor(optionKey, scenario), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
   });
 };
 
@@ -109,8 +111,8 @@ export const useReserve = () => {
 };
 
 /** Poll an async operation until it leaves queued/running. A timeout is not a financial result. */
-async function pollOperation(b: string, op: Operation): Promise<Operation> {
-  let cur = op;
+async function pollOperation(b: string, op: OperationAccepted): Promise<Operation> {
+  let cur = await orderfitApi.operation(b, op.operation_id);
   for (let i = 0; i < 40 && (cur.status === 'queued' || cur.status === 'running'); i++) {
     await new Promise((r) => setTimeout(r, 1500));
     cur = await orderfitApi.operation(b, cur.operation_id);
@@ -118,35 +120,30 @@ async function pollOperation(b: string, op: Operation): Promise<Operation> {
   return cur;
 }
 
-export type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDay: string; orderDay: string };
+export type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
 
 /** "12,000" -> "1200000" minor units, by string concatenation (no arithmetic). */
 export const takaToMinor = (s: string) => `${s.replace(/[^0-9]/g, '') || '0'}00`;
 
-/**
- * Create -> write inputs -> review -> confirm -> evaluate -> poll. All numbers and dates are
- * sent as entered; the server evaluates. Day offsets are resolved to dates by the caller.
- */
+/** Save the draft first. Review and confirmation are separate actions on the saved order. */
 export function useCreateOrder() {
   const b = useBusinessId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (d: OrderDraft & { startDate: string; costDate: string; reserveMinor: string; openingMinor: string }): Promise<string> => {
-      if (isMock) return wait('deal-a104', 900);
-      const cons = (await orderfitApi.constraints(b)).items[0];
-      let deal = await orderfitApi.createDeal(b, { public_ref: d.ref, start_date: d.startDate, constraints_id: cons.id, customer_id: d.customerId });
-      const v = (x: DealView) => ({ expected_version: x.version, expected_input_version: x.input_version, expected_financial_revision: x.financial_revision });
-      deal = await orderfitApi.writeDeal(b, deal.id, {
-        ...v(deal),
-        inputs: {
+    mutationFn: async (d: OrderDraft & { reserveMinor: string; openingMinor: string; key: string }): Promise<string> => {
+      const cons = isMock ? mock.mockConstraints.find((c) => c.is_default) : (await orderfitApi.constraints(b)).items.find((c) => c.is_default);
+      if (!cons) throw new ApiError('Default reserve policy missing', 'NO_CONSTRAINTS', 422);
+      const created = isMock ? null : await orderfitApi.createDeal(b, { public_ref: d.ref, start_date: d.startDate, constraints_id: cons.id, customer_id: d.customerId }, { idempotencyKey: d.key });
+      const id = created?.id ?? `demo-${d.key}`;
+      const inputs: DraftInputs = {
           opening_cash_minor: d.openingMinor,
           reserve_minor: d.reserveMinor,
           order_value_minor: takaToMinor(d.orderValueTaka),
           order_date: d.startDate,
           invoice_date: null,
-          delivery_date: null,
-          payment_basis: 'invoice',
-          payment_days: Number(d.paymentDays) || null,
+          delivery_date: d.deliveryDate,
+          payment_basis: 'order',
+          payment_days: parseInt(d.paymentDays, 10),
           customer_id: d.customerId,
           constraints_id: cons.id,
           costs: d.costTaka.trim()
@@ -162,22 +159,52 @@ export function useCreateOrder() {
                   nonincremental_reason: null,
                   invoice_ref: null,
                   payee_id: null,
-                  original_obligation_id: `${d.ref}-cost-1`,
+                  original_obligation_id: `${id}-cost-1`,
                   evidence: [{ document_id: null, content_hash: null, candidate_id: null, confirmed_field_id: null, source_role: 'other' as const, page: null, quote: null, manual_attestation: 'Entered by the signed-in user in the app', override_reason: null }],
                 },
               ]
             : [],
-        },
-      });
-      const review = await orderfitApi.review(b, deal.id);
-      const snap = review as unknown as { snapshot_id: string; snapshot_hash: string };
-      const conf = await orderfitApi.confirm(b, deal.id, { ...v(deal), snapshot_hash: snap.snapshot_hash, confirmed_field_ids: [], acknowledged_warning_codes: [] });
-      const op = await orderfitApi.evaluate(b, deal.id, { expected_version: conf.version, expected_input_version: conf.input_version, expected_financial_revision: conf.financial_revision, snapshot_id: conf.snapshot_id });
-      const done = await pollOperation(b, op as Operation);
-      if (done.status !== 'succeeded') throw new ApiError(`Evaluation ${done.status}`, 'EVALUATION_NOT_COMPLETED', 0);
-      return deal.id;
+      };
+      if (created) {
+        await orderfitApi.writeDeal(b, id, { ...orderVersions(created), inputs }, { idempotencyKey: d.key.replace(/^./, (c) => c === '0' ? '1' : '0') });
+      } else {
+        mockDrafts.set(id, { ...mock.mockDeals[3], id, public_ref: d.ref, start_date: d.startDate, opening_cash_minor: inputs.opening_cash_minor, order_value_minor: inputs.order_value_minor, inputs, findings: [], allowed_actions: ['review', 'confirm'] });
+      }
+      return id;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['deals', b] }),
+  });
+}
+
+export function useOrderReview(deal: DealView | undefined) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['review', b, deal?.id, deal?.version, deal?.financial_revision],
+    enabled: !!deal?.allowed_actions.includes('review'),
+    queryFn: () => {
+      if (!deal) throw new Error('Missing order');
+      return isMock ? wait<Review>({ deal_id: deal.id, version: deal.version, input_version: deal.input_version, financial_revision: deal.financial_revision, candidate_snapshot: null, snapshot_hash: 'demo-review', findings: deal.findings, required_field_ids: [] }) : orderfitApi.review(b, deal.id);
+    },
+  });
+}
+
+export function useConfirmEvaluation(deal: DealView | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ review, confirmKey, evaluateKey }: { review: Review; confirmKey: string; evaluateKey: string }) => {
+      if (!deal || !review.snapshot_hash || deal.id !== review.deal_id || review.findings.some((f) => f.blocking)) throw new Error('Review incomplete');
+      if (isMock) {
+        await wait(null);
+        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_approval', live_evaluation_id: deal.id.startsWith('demo-') ? `ev-${deal.id}` : 'ev-a104', allowed_actions: ['whatif'], findings: [] });
+        return;
+      }
+      const confirmed = await orderfitApi.confirm(b, deal.id, { ...orderVersions(review), snapshot_hash: review.snapshot_hash, confirmed_field_ids: review.required_field_ids, acknowledged_warning_codes: review.findings.map((f) => f.code) }, { idempotencyKey: confirmKey });
+      const operation = await orderfitApi.evaluate(b, deal.id, { ...orderVersions(confirmed), snapshot_id: confirmed.snapshot_id }, { idempotencyKey: evaluateKey });
+      const done = await pollOperation(b, operation);
+      if (done.status !== 'succeeded' || done.result?.kind !== 'completed') throw new ApiError('Evaluation was not completed', 'EVALUATION_NOT_COMPLETED', 0);
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['deal', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['deals', b] }); void qc.invalidateQueries({ queryKey: ['overview', b] }); },
   });
 }
 
@@ -209,7 +236,7 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
       const grant = await orderfitApi.stepUp({ business_id: b, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, purpose: 'send_message', password });
       const approval = await orderfitApi.approve(b, bundleId, { ...ev, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, decision: 'approved', step_up_grant_id: grant.grant_id });
       const op = await orderfitApi.execute(b, bundleId, { ...ev, approval_id: approval.id, bundle_hash: bundle.bundle_hash });
-      const done = await pollOperation(b, op as Operation);
+      const done = await pollOperation(b, op);
       if (done.status !== 'succeeded') throw new ApiError(`Execution ${done.status}`, 'EXECUTION_NOT_COMPLETED', 0);
       return 'sent';
     },

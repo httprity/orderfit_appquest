@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { OrderReview } from '@/components/OrderReview';
 import { ResultSummary } from '@/components/ResultSummary';
 import { config } from '@/lib/config';
 import { NetworkError } from '@/lib/api/client';
@@ -44,7 +45,7 @@ export default function Verdict() {
   const reserve = points[0]?.reserve_minor;
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
-  const canNegotiate = canWrite(role) && !!deal.data?.allowed_actions.includes('whatif');
+  const canNegotiate = !!evaluation && (evaluation.option_catalogue?.length ?? evaluation.ranked_candidates.length) > 0;
   const canSend = !!deal.data?.allowed_actions.includes('prepare_bundle');
 
   const bar = deal.data ? (
@@ -73,7 +74,7 @@ export default function Verdict() {
               <Banner key={f.code} tone={f.blocking ? 'bad' : 'warn'}>{f.message}</Banner>
             ))}
             {!evalId ? (
-              <Banner tone="soft">{d.status === 'computing' ? t('computing') : t('emptyGeneric')}</Banner>
+              d.allowed_actions.includes('review') ? <OrderReview deal={d} writable={canWrite(role) && (d.status === 'ingesting' || d.allowed_actions.includes('confirm'))} /> : <Banner tone="soft">{d.status === 'computing' ? t('computing') : t('emptyGeneric')}</Banner>
             ) : (
               <QueryBoundary q={ev}>
                 {(saved) => <>

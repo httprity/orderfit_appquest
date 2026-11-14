@@ -153,6 +153,54 @@ export function mockEvaluation(dealId: string): EvaluationResultV1 {
   });
 }
 
+export function draftSeries(deal: DealView): Series {
+  const start = new Date(deal.start_date + 'T00:00:00Z');
+  const opening = BigInt(deal.opening_cash_minor ?? '0');
+  const reserve = deal.inputs.reserve_minor ?? '0';
+  let balance = opening;
+
+  const points = Array.from({ length: 31 }, (_, offset) => {
+    const date = new Date(start);
+    date.setUTCDate(start.getUTCDate() + offset);
+    const iso = date.toISOString().slice(0, 10);
+    const before = balance;
+    for (const cost of deal.inputs.costs) {
+      if (cost.event_date === iso) balance -= BigInt(cost.amount_minor);
+    }
+    const trough = balance < before ? balance : before;
+    if (offset === deal.inputs.payment_days) balance += BigInt(deal.order_value_minor ?? '0');
+    return { date: iso, baseline_trough_minor: String(opening), baseline_close_minor: String(opening), candidate_trough_minor: String(trough), candidate_close_minor: String(balance), reserve_minor: reserve, effective_floor_minor: reserve };
+  });
+  return { evaluation_id: deal.live_evaluation_id, option_key: 'as_is', scenario: 'base', currency: deal.currency, exponent: 2, points };
+}
+
+export function evaluateDraft(deal: DealView): EvaluationResultV1 {
+  const { points } = draftSeries(deal);
+  const reserve = BigInt(deal.inputs.reserve_minor ?? '0');
+  const summarize = (column: 'baseline_trough_minor' | 'candidate_trough_minor') => {
+    const minimum = points.reduce((lowest, point) => BigInt(point[column]) < lowest ? BigInt(point[column]) : lowest, BigInt(points[0][column]));
+    const firstBreach = points.find((point) => BigInt(point[column]) < reserve);
+    return { scenario: 'base' as const, lowest_balance_minor: String(minimum), lowest_headroom_minor: String(minimum - reserve), first_breach_date: firstBreach?.date ?? null, breaches: [], inherited_baseline_breaches: [], hard_feasible: !firstBreach, meets_target: !firstBreach };
+  };
+  const base = summarize('candidate_trough_minor');
+  const asIs = { ...mockAsIs, scenarios: [base], hard_feasible: base.hard_feasible, meets_target: base.meets_target };
+  return {
+    ...mockEvaluation(deal.id),
+    id: deal.live_evaluation_id ?? `ev-${deal.id}`,
+    start_date: deal.start_date,
+    evaluated_at: new Date().toISOString(),
+    decision: base.hard_feasible ? 'accept_as_is' : 'decline_or_renegotiate',
+    reason_codes: base.hard_feasible ? [] : ['RESERVE_BREACH_AS_IS'],
+    baseline: [summarize('baseline_trough_minor')],
+    as_is: asIs,
+    ranked_candidates: [],
+    option_catalogue: [asIs],
+    recommended_option_key: null,
+    summary_scope: 'as_is_base',
+    allowed_actions: ['whatif'],
+  };
+}
+
 const customerNames = {
   'cu-1': 'Rahman Traders',
   'cu-2': 'Mitali Enterprise',
@@ -177,7 +225,7 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
     live_evaluation_id: status === 'awaiting_confirm' ? null : 'ev-a104',
     is_stale: false,
     findings: status === 'awaiting_confirm' ? [{ code: 'COVERAGE_GAP', field: 'costs', message: 'Cost coverage is incomplete.', blocking: false, resolution: 'acknowledge_coverage' }] : [],
-    allowed_actions: status === 'awaiting_approval' ? ['prepare_bundle', 'whatif', 'approve'] : ['whatif'],
+    allowed_actions: status === 'awaiting_confirm' ? ['review', 'confirm'] : status === 'awaiting_approval' ? ['prepare_bundle', 'whatif', 'approve'] : ['whatif'],
   });
 
 export const mockDeals: DealView[] = [
