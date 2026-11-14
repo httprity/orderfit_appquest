@@ -42,8 +42,10 @@ export default function Verdict() {
   const option = tab === 'new' ? evaluation?.option_catalogue?.find((o) => o.option_key === recommended) ?? evaluation?.ranked_candidates[0] : evaluation?.as_is;
   const base = (tab === 'none' ? evaluation?.baseline : option?.scenarios)?.find((s) => s.scenario === 'base');
   const unsafe = base?.hard_feasible === false;
-  const datedEvents = (events.data?.items ?? []).filter((e) => !e.voided_at && (tab === 'none' ? !e.event.deal_id : e.event.deal_id === id || !e.event.deal_id));
-  const markers: ChartMarker[] = datedEvents.slice(0, 5).map((e) => ({ date: e.event.event_date, label: (e.event.description ?? e.event.kind).slice(0, 6), tone: e.event.direction === 'in' ? 'in' : 'out' }));
+  const datedEvents = (events.data?.items ?? []).filter((e) => !e.voided_at && (tab === 'none' ? !e.event.deal_id : e.event.deal_id === id || !e.event.deal_id))
+    .filter((e) => series.data?.points.some((point) => point.date === e.event.event_date))
+    .sort((a, b) => a.event.event_date.localeCompare(b.event.event_date));
+  const markers: ChartMarker[] = datedEvents.map((e) => ({ date: e.event.event_date, tone: e.event.direction === 'in' ? 'in' : 'out' }));
   const points = series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
   const minValue = base?.lowest_balance_minor;
   const currency = deal.data?.currency;

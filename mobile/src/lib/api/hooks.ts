@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
-import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
@@ -283,7 +283,7 @@ export function useDraftTerms(deal: DealView | undefined, evaluationId: string |
 export function useApproveAndSend(deal: DealView | undefined, evaluationId: string | undefined, optionKey: string, messages: readonly PreparedMessage[], strategy: Strategy | undefined) {
   const b = useBusinessId();
   const qc = useQueryClient();
-  const commands = useRef<{ scope: string; reviews: Map<string, string>; bundle: string; approve: string; execute: string; bundleView?: BundleView; approvalId?: string; operation?: OperationAccepted } | null>(null);
+  const commands = useRef<{ scope: string; reviews: Map<string, string>; bundle: string; approve: string; execute: string; bundleView?: BundleView; approvalId?: string; grantId?: string; operation?: OperationAccepted } | null>(null);
   return useMutation({
     mutationFn: async (password: string): Promise<'sent'> => {
       if (!strategy || !deal || !evaluationId || !messages.length) throw new Error('Missing approval evidence');
@@ -314,8 +314,16 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
       }, { idempotencyKey: command.bundle });
       const bundleId = bundle.manifest.id;
       if (!command.approvalId) {
-        const grant = await orderfitApi.stepUp({ business_id: b, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, purpose: 'send_message', password });
-        command.approvalId = (await orderfitApi.approve(b, bundleId, { ...ev, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, decision: 'approved', step_up_grant_id: grant.grant_id }, { idempotencyKey: command.approve })).id;
+        command.grantId ??= (await orderfitApi.stepUp({ business_id: b, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, purpose: 'send_message', password })).grant_id;
+        try {
+          command.approvalId = (await orderfitApi.approve(b, bundleId, { ...ev, bundle_id: bundleId, bundle_hash: bundle.bundle_hash, decision: 'approved', step_up_grant_id: command.grantId }, { idempotencyKey: command.approve })).id;
+        } catch (error) {
+          if (!(error instanceof NetworkError) && error instanceof ApiError && error.status < 500) {
+            command.grantId = undefined;
+            command.approve = newIdempotencyKey();
+          }
+          throw error;
+        }
       }
       const op = command.operation ??= await orderfitApi.execute(b, bundleId, { ...ev, approval_id: command.approvalId, bundle_hash: bundle.bundle_hash }, { idempotencyKey: command.execute });
       const done = await pollOperation(b, op);

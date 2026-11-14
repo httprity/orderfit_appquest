@@ -18,7 +18,7 @@ export default function Cash() {
   const role = useRole();
   const [open, setOpen] = useState(false);
 
-  const markers: ChartMarker[] = (events.data?.items ?? []).slice(0, 5).map((e) => ({ date: e.event.event_date, label: (e.event.description ?? e.event.kind).slice(0, 6), tone: e.event.direction === 'in' ? 'in' : 'out' }));
+  const markers: ChartMarker[] = (events.data?.items ?? []).filter((e) => !e.voided_at).map((e) => ({ date: e.event.event_date, tone: e.event.direction === 'in' ? 'in' : 'out' }));
 
   return (
     <Screen title={t('cash')}>

@@ -5,7 +5,7 @@ import { fonts } from '@/constants/theme';
 import type { SeriesPoint } from '@/lib/api/generated-api';
 import { usePrefs } from '@/lib/i18n';
 
-export type ChartMarker = { date: string; label: string; tone: 'in' | 'out' };
+export type ChartMarker = { date: string; tone: 'in' | 'out' };
 
 const W = 326;
 const H = 178;
