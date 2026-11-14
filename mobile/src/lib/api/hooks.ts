@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
-import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
+import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import * as mock from '@/lib/mock/data';
@@ -107,6 +107,24 @@ export function usePreparation(id: string) {
 export function useMockDispatch(id: string) {
   const q = usePreparation(id);
   return q.isSuccess && isMock ? mockDispatches.get(id) : undefined;
+}
+
+export function useReplyWorkflow(deal: DealView | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (command: { kind: 'intake'; message: PreparedMessage; body: string; key: string } | { kind: 'review'; replyId: string; decision: ReplyDecision['decision']; candidateIds: readonly string[]; reason: string; key: string }) => {
+      if (!deal || isMock) throw new Error('Reply review unavailable');
+      if (command.kind === 'review') {
+        await orderfitApi.reviewReply(b, deal.id, command.replyId, { ...orderVersions(deal), candidate_ids: command.candidateIds, decision: command.decision, reason: command.reason }, { idempotencyKey: command.key });
+      } else {
+        const operation = await orderfitApi.intakeReply(b, deal.id, { ...orderVersions(deal), ask_message_id: command.message.identity.message_id, party_id: command.message.identity.party_id, body: command.body }, { idempotencyKey: command.key });
+        const result = await pollOperation(b, operation);
+        if (result.status !== 'succeeded' || result.result?.kind !== 'completed') throw new ApiError('Reply did not complete', 'REPLY_NOT_COMPLETED', 0);
+      }
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['preparation', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['deal', b, deal?.id] }); },
+  });
 }
 
 export type RecordKind = 'customers' | 'payees' | 'offers' | 'audit' | 'members' | 'notifications';

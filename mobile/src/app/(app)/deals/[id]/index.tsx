@@ -73,7 +73,7 @@ export default function Verdict() {
             {d.findings.map((f) => (
               <Banner key={f.code} tone={f.blocking ? 'bad' : 'warn'}>{f.message}</Banner>
             ))}
-            {!evalId ? (
+            {!evalId || (d.status === 'awaiting_confirm' && d.allowed_actions.includes('review')) ? (
               d.allowed_actions.includes('review') ? <OrderReview deal={d} writable={canWrite(role) && (d.status === 'ingesting' || d.allowed_actions.includes('confirm'))} /> : <Banner tone="soft">{d.status === 'computing' ? t('computing') : t('emptyGeneric')}</Banner>
             ) : (
               <QueryBoundary q={ev}>

@@ -44,6 +44,8 @@ import type {
   PreparationState,
   PreparedMessage,
   Review,
+  ReplyDecision,
+  ReplyIntake,
   Series,
   SessionView,
   SignIn,
@@ -92,6 +94,8 @@ export const orderfitApi = {
   execute: (b: string, bundleId: string, body: ExecuteRequest, o?: WriteOptions) =>
     mutate<OperationAccepted>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
   draft: (b: string, id: string, body: DraftPreparationRequest, o?: WriteOptions) => mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/drafts`, 'POST', body, o),
+  intakeReply: (b: string, id: string, body: ReplyIntake, o?: WriteOptions) => mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/replies`, 'POST', body, o),
+  reviewReply: (b: string, id: string, replyId: string, body: ReplyDecision, o?: WriteOptions) => mutate<Review>(`/businesses/${b}/deals/${id}/replies/${replyId}/review`, 'POST', body, o),
   preparation: (b: string, id: string) => get<PreparationState>(`/businesses/${b}/deals/${id}/preparation`),
   messages: (b: string, id: string) => get<Page_PreparedMessage_>(`/businesses/${b}/deals/${id}/messages`),
   reviewMessage: (b: string, messageId: string, body: PreparationReview, o?: WriteOptions) =>
