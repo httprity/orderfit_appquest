@@ -6,8 +6,45 @@
  * Add endpoints here as screens need them. Money stays integer minor units as strings;
  * the app never does financial arithmetic or derives verdicts.
  */
-import { get, mutate } from '@/lib/api/client';
-import type { BusinessOverviewView, Page_DealView_, SessionView, SignIn } from '@/lib/api/generated-api';
+import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import type {
+  ApprovalRequest,
+  BundleView,
+  BusinessOverviewView,
+  CashEventCreate,
+  ConfirmInputs,
+  CreateDeal,
+  DealView,
+  DealWrite,
+  EvaluateRequest,
+  EvaluationResultV1,
+  ExecuteRequest,
+  ExpectedVersions,
+  ForkRequest,
+  ForkView,
+  Operation,
+  OperationAccepted,
+  OptionCatalogue,
+  Page_AuditRow_,
+  Page_CashEventView_,
+  Page_ConstraintsView_,
+  Page_CustomerView_,
+  Page_DealView_,
+  Page_Member_,
+  Page_Notification_,
+  Page_OfferView_,
+  Page_PayeeView_,
+  Page_PreparedMessage_,
+  PrepareBundle,
+  PreparationReview,
+  PreparedMessage,
+  Series,
+  SessionView,
+  SignIn,
+  SnapshotConfirmed,
+  StepUp,
+  StepUpView,
+} from '@/lib/api/generated-api';
 
 /**
  * Proposed by task BE-01: a mobile sign-in that returns the session token in the body
@@ -20,4 +57,45 @@ export const orderfitApi = {
   me: () => get<SessionView>('/auth/me'),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),
+  deal: (b: string, id: string) => get<DealView>(`/businesses/${b}/deals/${id}`),
+  createDeal: (b: string, body: CreateDeal, o?: WriteOptions) => mutate<DealView>(`/businesses/${b}/deals`, 'POST', body, o),
+  writeDeal: (b: string, id: string, body: DealWrite, o?: WriteOptions) =>
+    mutate<DealView>(`/businesses/${b}/deals/${id}`, 'PATCH', body, o),
+  confirm: (b: string, id: string, body: ConfirmInputs, o?: WriteOptions) =>
+    mutate<SnapshotConfirmed>(`/businesses/${b}/deals/${id}/confirm`, 'POST', body, o),
+  review: (b: string, id: string) =>
+    get<{ snapshot_hash: string | null; required_field_ids: readonly string[] }>(`/businesses/${b}/deals/${id}/review`),
+  evaluate: (b: string, id: string, body: EvaluateRequest, o?: WriteOptions) =>
+    mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/evaluations`, 'POST', body, o),
+  evaluation: (b: string, evaluationId: string) => get<EvaluationResultV1>(`/businesses/${b}/evaluations/${evaluationId}`),
+  catalogue: (b: string, evaluationId: string) => get<OptionCatalogue>(`/businesses/${b}/evaluations/${evaluationId}/catalogue`),
+  series: (b: string, evaluationId: string, optionKey: string, scenario: string) =>
+    get<Series>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
+  operation: (b: string, id: string) => get<Operation>(`/businesses/${b}/operations/${id}`),
+  fork: (b: string, id: string, body: ForkRequest, o?: WriteOptions) =>
+    mutate<OperationAccepted>(`/businesses/${b}/deals/${id}/whatifs`, 'POST', body, o),
+  whatif: (b: string, forkId: string) => get<ForkView>(`/businesses/${b}/whatifs/${forkId}`),
+  applyWhatif: (b: string, forkId: string, body: ExpectedVersions, o?: WriteOptions) =>
+    mutate<DealView>(`/businesses/${b}/whatifs/${forkId}/apply`, 'POST', body, o),
+  prepareBundle: (b: string, id: string, body: PrepareBundle, o?: WriteOptions) =>
+    mutate<BundleView>(`/businesses/${b}/deals/${id}/bundles`, 'POST', body, o),
+  stepUp: (body: StepUp, o?: WriteOptions) => mutate<StepUpView>('/auth/step-up', 'POST', body, o),
+  approve: (b: string, bundleId: string, body: ApprovalRequest, o?: WriteOptions) =>
+    mutate<BundleView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
+  execute: (b: string, bundleId: string, body: ExecuteRequest, o?: WriteOptions) =>
+    mutate<OperationAccepted>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
+  messages: (b: string, id: string) => get<Page_PreparedMessage_>(`/businesses/${b}/deals/${id}/messages`),
+  reviewMessage: (b: string, messageId: string, body: PreparationReview, o?: WriteOptions) =>
+    mutate<PreparedMessage>(`/businesses/${b}/messages/${messageId}/review`, 'POST', body, o),
+  cashFlow: (b: string) => get<Series>(`/businesses/${b}/cash-flow`),
+  cashEvents: (b: string) => get<Page_CashEventView_>(`/businesses/${b}/cash-events`),
+  createCashEvent: (b: string, body: CashEventCreate, o?: WriteOptions) =>
+    mutate<unknown>(`/businesses/${b}/cash-events`, 'POST', body, o),
+  constraints: (b: string) => get<Page_ConstraintsView_>(`/businesses/${b}/constraints`),
+  members: (b: string) => get<Page_Member_>(`/businesses/${b}/members`),
+  customers: (b: string) => get<Page_CustomerView_>(`/businesses/${b}/customers`),
+  payees: (b: string) => get<Page_PayeeView_>(`/businesses/${b}/payees`),
+  offers: (b: string) => get<Page_OfferView_>(`/businesses/${b}/financing-offers`),
+  audit: (b: string) => get<Page_AuditRow_>(`/businesses/${b}/audit`),
+  notifications: (b: string) => get<Page_Notification_>(`/businesses/${b}/notifications`),
 };

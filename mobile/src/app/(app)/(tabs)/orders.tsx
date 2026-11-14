@@ -1,0 +1,36 @@
+import { useRouter } from 'expo-router';
+
+import { Empty, Fab, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { useCustomerNames } from '@/lib/api/names';
+import { useDeals } from '@/lib/api/hooks';
+import { formatMoney } from '@/lib/format';
+import { usePrefs } from '@/lib/i18n';
+import { dealStatus } from '@/lib/status';
+
+export default function Orders() {
+  const { t } = usePrefs();
+  const router = useRouter();
+  const q = useDeals();
+  const names = useCustomerNames();
+  return (
+    <Screen title={t('orders')} fab={<Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} />}>
+      <QueryBoundary q={q}>
+        {(p) =>
+          p.items.length === 0 ? (
+            <Empty title={t('emptyOrders')} sub={t('emptyOrdersSub')} />
+          ) : (
+            <List>
+              {p.items.map((d) => {
+                const st = dealStatus(d.status);
+                const who = names[d.inputs.customer_id ?? ''];
+                return (
+                  <Row key={d.id} icon="bag" title={who ? `${who} · ${d.public_ref}` : d.public_ref} sub={formatMoney(d.order_value_minor)} right={<Pill tone={st.tone}>{t(st.key)}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: d.id } })} />
+                );
+              })}
+            </List>
+          )
+        }
+      </QueryBoundary>
+    </Screen>
+  );
+}

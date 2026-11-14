@@ -1,0 +1,52 @@
+import { useRouter } from 'expo-router';
+import { View } from 'react-native';
+
+import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
+import { fonts } from '@/constants/theme';
+import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
+import type { SubscriptionState } from '@/lib/api/applink';
+import { usePrefs } from '@/lib/i18n';
+
+const tone = (s: SubscriptionState) => (s === 'REGISTERED' || s === 'TRIAL' ? 'good' : s === 'TEMPORARY_BLOCKED' ? 'bad' : 'neutral') as 'good' | 'bad' | 'neutral';
+
+export default function Plan() {
+  const { t, colors } = usePrefs();
+  const router = useRouter();
+  const q = useSubscription();
+  const unsub = useUnsubscribe();
+  const role = useRole();
+  return (
+    <Screen title={t('yourPlan')} back>
+      <QueryBoundary q={q}>
+        {(s) => {
+          const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
+          return (
+            <>
+              <Card style={{ padding: 0, overflow: 'hidden' }}>
+                <SummaryRow label={t('planState')} value={s.state} />
+                <SummaryRow label={t('phone')} value={s.msisdn_display ?? '—'} />
+                <SummaryRow label={t('planName')} value={s.plan.name} />
+                <SummaryRow label={t('planAmount')} value={s.plan.amount_bdt === 'TBD' ? t('priceTbd') : `৳${s.plan.amount_bdt}`} />
+                <SummaryRow label={t('planFrequency')} value={s.plan.frequency} last />
+              </Card>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Pill tone={tone(s.state)}>{s.state}</Pill>
+                <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('sandboxBadge')}</T>
+              </View>
+              {!canApprove(role) && role !== 'commercial_lead' ? <Banner tone="soft">{t('noPermission')}</Banner> : null}
+              {linked ? (
+                <>
+                  <Button label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
+                  <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
+                </>
+              ) : (
+                <Button label={t('linkNumber')} onPress={() => router.push('/plan/link-number')} />
+              )}
+              {unsub.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+            </>
+          );
+        }}
+      </QueryBoundary>
+    </Screen>
+  );
+}
