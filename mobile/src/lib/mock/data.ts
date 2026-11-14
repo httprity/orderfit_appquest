@@ -36,22 +36,23 @@ const day = (n: number) => {
 /** Balance in taka per day (0..30) for each fixture path. */
 const baselinePath = [180000, 180000, 170000, 150000, 150000, 130000, 130000, 120000, 120000, 110000, 110000, 100000, 100000, 100000, 100000, 100000, 100000, 110000, 110000, 110000, 110000, 120000, 120000, 130000, 130000, 140000, 140000, 150000, 150000, 160000, 160000];
 
-function candidate(deposit: number): number[] {
+function candidate(deposit: number, depositDay = 1, supplierDay = 3, financing = 0): number[] {
   const out: number[] = [];
   for (let i = 0; i <= 30; i++) {
     let v = 180000;
-    if (i >= 1) v += deposit;
-    if (i >= 3) v -= 120000;
+    if (i >= depositDay) v += deposit;
+    if (i >= 2) v += financing;
+    if (i >= supplierDay) v -= 120000;
     if (i >= 7) v -= 90000;
     if (i >= 9) v -= 20000;
-    if (i >= 30) v += 300000 - deposit;
+    if (i >= 30) v += 300000 - deposit - financing - (financing ? 5000 : 0);
     out.push(v);
   }
   return out;
 }
 
-function mkSeries(optionKey: string, scenario: 'base' | 'downside' | 'severe', deposit: number): Series {
-  const cand = candidate(deposit);
+function mkSeries(optionKey: string, scenario: 'base' | 'downside' | 'severe', deposit: number, depositDay = 1, supplierDay = 3, financing = 0): Series {
+  const cand = candidate(deposit, depositDay, supplierDay, financing);
   const points: SeriesPoint[] = cand.map((c, i) => ({
     date: day(i),
     baseline_trough_minor: taka(baselinePath[i]),
@@ -64,23 +65,32 @@ function mkSeries(optionKey: string, scenario: 'base' | 'downside' | 'severe', d
   return { evaluation_id: 'ev-a104', option_key: optionKey, scenario, currency: 'BDT', exponent: 2, points };
 }
 
-const OPTIONS: readonly { key: string; pct: number; deposit: number; min: number; day: number | null }[] = [
-  { key: 'as_is', pct: 0, deposit: 0, min: -50000, day: 9 },
-  { key: 'dep_10', pct: 10, deposit: 30000, min: -20000, day: 9 },
-  { key: 'dep_20', pct: 20, deposit: 60000, min: 10000, day: 9 },
-  { key: 'dep_30', pct: 30, deposit: 90000, min: 40000, day: 9 },
-  { key: 'dep_40', pct: 40, deposit: 120000, min: 70000, day: 9 },
+const OPTIONS: readonly { key: string; pct: number; deposit: number; min: number; depositDay?: number; supplierDay?: number; financing?: number }[] = [
+  { key: 'as_is', pct: 0, deposit: 0, min: -50000 },
+  { key: 'dep_10', pct: 10, deposit: 30000, min: -20000 },
+  { key: 'dep_20', pct: 20, deposit: 60000, min: 10000 },
+  { key: 'dep_30', pct: 30, deposit: 90000, min: 40000 },
+  { key: 'dep_40', pct: 40, deposit: 120000, min: 70000 },
+  { key: 'dep_40_day8', pct: 40, deposit: 120000, depositDay: 8, min: -30000 },
+  { key: 'supplier_30', pct: 0, deposit: 0, supplierDay: 30, min: 70000 },
+  { key: 'financing', pct: 0, deposit: 0, financing: 120000, min: 70000 },
 ];
 
 function mkOption(o: (typeof OPTIONS)[number], rank: number | null): OptionResult {
-  const breaches = o.min < 50000 ? [{ start_date: day(o.min < 0 ? 3 : 9), end_date: day(29), worst_headroom_minor: taka(o.min - 50000) }] : [];
+  const cash = candidate(o.deposit, o.depositDay, o.supplierDay, o.financing);
+  const breaches = cash.flatMap((balance, i) => {
+    if (balance >= 50000 || (i > 0 && cash[i - 1] < 50000)) return [];
+    const recovered = cash.findIndex((value, j) => j > i && value >= 50000);
+    const end = recovered < 0 ? cash.length - 1 : recovered - 1;
+    return [{ start_date: day(i), end_date: day(end), worst_headroom_minor: taka(Math.min(...cash.slice(i, end + 1)) - 50000) }];
+  });
   return cast<OptionResult>({
     option_key: o.key,
     rank,
-    parameters: { kind: 'accept', deposit_pct: o.pct, extension: { days: 0, surcharge_bps: 0 }, eligible_cost_keys: [], offer_id: null, draw_minor: '0' },
+    parameters: { kind: 'accept', deposit_pct: o.pct, extension: { days: o.supplierDay ? o.supplierDay - 3 : 0, surcharge_bps: 0 }, eligible_cost_keys: o.supplierDay ? ['cost-1'] : [], offer_id: o.financing ? 'demo-loan' : null, draw_minor: taka(o.financing ?? 0) },
     base_incremental_profit_minor: taka(60000),
-    financing_cost_minor: '0',
-    borrowed_minor: '0',
+    financing_cost_minor: taka(o.financing ? 5000 : 0),
+    borrowed_minor: taka(o.financing ?? 0),
     profit_given_up_minor: '0',
     scenarios: (['base', 'downside', 'severe'] as const).map((s) => ({
       scenario: s,
@@ -104,10 +114,10 @@ export const mockRecommended = mockOptions[4];
 
 export function mockSeriesFor(optionKey: string, scenario: 'base' | 'downside' | 'severe'): Series {
   const o = OPTIONS.find((x) => x.key === optionKey) ?? OPTIONS[0];
-  return mkSeries(o.key, scenario, o.deposit);
+  return mkSeries(o.key, scenario, o.deposit, o.depositDay, o.supplierDay, o.financing);
 }
 
-export const mockCashFlow: Series = { ...mkSeries('baseline', 'base', 0), evaluation_id: null };
+export const mockCashFlow: Series = { ...mkSeries('baseline', 'base', 120000), evaluation_id: null };
 
 export function mockEvaluation(dealId: string): EvaluationResultV1 {
   return cast<EvaluationResultV1>({
@@ -125,7 +135,7 @@ export function mockEvaluation(dealId: string): EvaluationResultV1 {
     evaluated_at: `${START}T10:30:00Z`,
     decision: 'accept_with_changes',
     reason_codes: ['RESERVE_BREACH_AS_IS'],
-    baseline: [],
+    baseline: (['base', 'downside', 'severe'] as const).map((scenario) => ({ scenario, lowest_balance_minor: taka(100000), lowest_headroom_minor: taka(50000), first_breach_date: null, breaches: [], inherited_baseline_breaches: [], hard_feasible: true, meets_target: true })),
     as_is: mockAsIs,
     ranked_candidates: [mockRecommended],
     option_catalogue: mockOptions,
@@ -198,10 +208,7 @@ export const mockOverview = cast<BusinessOverviewView>({
   cashflow: { total_inflow_minor: taka(300000), total_outflow_minor: taka(230000), total_net_minor: taka(70000), timeline: [] },
   delay_sensitivity: [
     { delay_days: 0, label: '0', projected_trough_minor: taka(70000), reserve_floor_minor: taka(50000), status: 'safe', recommendation: 'অগ্রিম একটু বাড়ালে অর্ডারটি নিরাপদ হতে পারে।' },
-    { delay_days: 15, label: '15', projected_trough_minor: taka(40000), reserve_floor_minor: taka(50000), status: 'warning', recommendation: 'Take an advance before salary day.' },
-    { delay_days: 30, label: '30', projected_trough_minor: taka(-50000), reserve_floor_minor: taka(50000), status: 'breach', recommendation: 'Renegotiate terms.' },
-    { delay_days: 45, label: '45', projected_trough_minor: taka(-80000), reserve_floor_minor: taka(50000), status: 'breach', recommendation: 'Renegotiate terms.' },
-    { delay_days: 60, label: '60', projected_trough_minor: taka(-120000), reserve_floor_minor: taka(50000), status: 'breach', recommendation: 'Renegotiate terms.' },
+    { delay_days: 7, label: '7', projected_trough_minor: taka(-30000), reserve_floor_minor: taka(50000), status: 'breach', recommendation: 'বেতন দেওয়ার আগেই অগ্রিম নেওয়ার চেষ্টা করুন।' },
   ],
   verdict_distribution: { feasible_as_is_pct: 25, deposit_required_pct: 50, split_milestones_pct: 0, financing_needed_pct: 25, feasible_as_is_count: 1, deposit_required_count: 2, split_milestones_count: 0, financing_needed_count: 1 },
   recent_settlements: [
