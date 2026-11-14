@@ -5,6 +5,7 @@ import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, T, List } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canManageCash, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
+import { config } from '@/lib/config';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -41,7 +42,7 @@ export default function Cash() {
       <QueryBoundary q={flow}>
         {(s) => (
           <Card style={{ padding: 14, paddingBottom: 8, borderRadius: 18 }}>
-            <CashChart points={s.points} breachDate={null} unsafe={false} minLabel={formatMoney(ov.data?.delay_sensitivity[0]?.projected_trough_minor, s.currency)} reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor, s.currency)}`} markers={markers} showBaseline={false} />
+            <CashChart points={s.points} breachDate={null} unsafe={false} minLabel={config.dataMode === 'mock' ? formatMoney(ov.data?.delay_sensitivity[0]?.projected_trough_minor, s.currency) : '—'} reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor, s.currency)}`} markers={markers} showBaseline={false} />
             <Banner tone="warn">{t('rule2B')}</Banner>
           </Card>
         )}

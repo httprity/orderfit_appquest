@@ -49,10 +49,10 @@ export default function Overview() {
           <>
             {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             <LinearGradient colors={[colors.heroFrom, colors.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: radius.cardLg, paddingVertical: 19, paddingHorizontal: 20, overflow: 'hidden' }, shadow.cash]}>
-              <Text style={{ position: 'absolute', right: 8, top: -14, fontSize: 110, color: 'rgba(255,255,255,0.07)', fontFamily: fonts.figXBold }}>৳</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.85)', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
+              <Text accessibilityElementsHidden importantForAccessibility="no" style={{ position: 'absolute', right: 8, top: -14, fontSize: 110, color: 'rgba(255,255,255,0.07)', fontFamily: fonts.figXBold }}>৳</Text>
+              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
               <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
+              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
                 {t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}
               </Text>
               <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 14, marginTop: 8 }}>
