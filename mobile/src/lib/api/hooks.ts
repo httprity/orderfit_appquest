@@ -292,6 +292,8 @@ let mockChargeState: ChargeView['state'] = 'PENDING_OTP';
 export const useSubscription = () =>
   useQuery({ queryKey: ['subscription'], queryFn: () => (isMock ? wait(mockSub) : applinkApi.subscription()) });
 
+export const hasDisclosedPrice = (amount: string | undefined) => !!amount && /^\d+(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount);
+
 export function useRequestLinkOtp() {
   return useMutation({
     mutationFn: (v: { msisdn: string; consent: string }) =>
@@ -325,14 +327,18 @@ export function useUnsubscribe() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
   });
 }
+export function useCharge(id: string | undefined, poll: boolean) {
+  return useQuery({ queryKey: ['charge', id], enabled: !!id && poll && !isMock, queryFn: () => applinkApi.charge(id!), refetchInterval: (q) => !q.state.data || ['PENDING_OTP', 'SUBMITTED', 'UNKNOWN'].includes(q.state.data.state) ? 3000 : false });
+}
+
 export const useStartCharge = () =>
   useMutation({
-    mutationFn: async () => {
+    mutationFn: async (key: string) => {
       if (isMock) {
         mockChargeState = 'PENDING_OTP';
         return wait(mock.mockCharge('PENDING_OTP'));
       }
-      return applinkApi.startCharge('plan');
+      return applinkApi.startCharge('plan', { idempotencyKey: key });
     },
   });
 export const useConfirmCharge = () =>

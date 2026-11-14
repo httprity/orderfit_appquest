@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
+import { useSubscription, useUnsubscribe, useRole, canApprove, hasDisclosedPrice } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { usePrefs } from '@/lib/i18n';
 import { frequencyKey, subStateKey } from '@/lib/status';
@@ -16,12 +16,15 @@ export default function Plan() {
   const q = useSubscription();
   const unsub = useUnsubscribe();
   const role = useRole();
+  const authorized = canApprove(role);
   const freqText = (f: string) => {
     const k = frequencyKey(f);
     return k ? t(k) : f;
   };
   return (
     <Screen title={t('yourPlan')} back>
+      <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+      <Banner tone="soft">{t('telcoAlerts')}</Banner>
       <QueryBoundary q={q}>
         {(s) => {
           const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
@@ -38,15 +41,15 @@ export default function Plan() {
                 <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
                 <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('sandboxBadge')}</T>
               </View>
-              {!canApprove(role) && role !== 'commercial_lead' ? <Banner tone="soft">{t('noPermission')}</Banner> : null}
-              {linked ? (
+              {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
+              {authorized && linked ? (
                 <>
-                  <Button label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
+                  {hasDisclosedPrice(s.plan.amount_bdt) ? <Button label={t('payTitle')} onPress={() => router.push('/plan/pay')} /> : <Banner tone="soft">{t('paymentUnavailable')}</Banner>}
                   <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
                 </>
-              ) : (
+              ) : authorized ? (
                 <Button label={t('linkNumber')} onPress={() => router.push('/plan/link-number')} />
-              )}
+              ) : null}
               {unsub.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
             </>
           );
