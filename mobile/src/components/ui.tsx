@@ -40,7 +40,7 @@ export function Topbar({ title, back, right }: { title: string; back?: boolean; 
           </View>
         )}
       </View>
-      <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: colors.ink, fontFamily: fonts.textBold, fontSize: 18 }}>{title}</Text>
+      <Text numberOfLines={2} style={{ flex: 1, textAlign: 'center', color: colors.ink, fontFamily: fonts.textBold, fontSize: 18 }}>{title}</Text>
       <View style={{ width: 64, alignItems: 'flex-end' }}>{right}</View>
     </View>
   );
@@ -111,7 +111,7 @@ export function Row({ icon, title, sub, right, onPress }: { icon: IconName | 'la
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 14 }}>{title}</Text>
-        {sub ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: fonts.figSemi, fontSize: 12 }}>{sub}</Text> : null}
+        {sub ? <Text numberOfLines={2} style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{sub}</Text> : null}
       </View>
       {right}
       {onPress ? <Icon name="chevron" color={colors.muted} size={17} /> : null}
@@ -366,7 +366,7 @@ export function QueryBoundary<D>({ q, children }: { q: { isLoading: boolean; err
 export const labelOf = (t: (k: StringKey) => string, k: StringKey) => t(k);
 
 const s = StyleSheet.create({
-  topbar: { height: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
+  topbar: { minHeight: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
   brand: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   fab: { position: 'absolute', right: 18, bottom: layout.fabBottom, height: 48, borderRadius: 24, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },

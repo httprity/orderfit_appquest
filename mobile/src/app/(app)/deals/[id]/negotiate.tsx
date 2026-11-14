@@ -90,8 +90,10 @@ export default function Negotiate() {
                   <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold }}>{label(option.option_key, option.parameters.deposit_pct, option.parameters.extension.days, !!option.parameters.offer_id)}</T>
                 </View>
                 {config.dataMode === 'mock' && ['dep_40', 'dep_40_day8'].includes(option.option_key) ? (
-                  <T>{t('plannedAdvance')}: {formatMoney('12000000', currency)}</T>
+                  <T>{t('plannedAdvance')}: {formatMoney(ev.data?.id === 'ev-a104' ? '12000000' : null, currency)}</T>
                 ) : null}
+                {option.parameters.extension.days > 0 ? <T>{t('supplierTerms')}: {option.parameters.extension.days} {t('day')}</T> : null}
+                {option.parameters.offer_id ? <T>{t('financingOption')}: {formatMoney(option.borrowed_minor, currency)} · {t('costAmount')}: {formatMoney(option.financing_cost_minor, currency)}</T> : null}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {stops.map((entry) => (
                     <Button key={entry.option_key} variant={entry.option_key === option.option_key ? 'primary' : 'outline'}

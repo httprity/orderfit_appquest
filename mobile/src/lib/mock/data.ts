@@ -57,7 +57,7 @@ function mkSeries(optionKey: string, scenario: 'base' | 'downside' | 'severe', d
     date: day(i),
     baseline_trough_minor: taka(baselinePath[i]),
     baseline_close_minor: taka(baselinePath[i]),
-    candidate_trough_minor: taka(c),
+    candidate_trough_minor: taka(c - (i === depositDay ? deposit : 0) - (i === 30 ? 300000 - deposit - financing - (financing ? 5000 : 0) : 0) - (i === 2 ? financing : 0)),
     candidate_close_minor: taka(c),
     reserve_minor: taka(50000),
     effective_floor_minor: taka(50000),
@@ -72,12 +72,12 @@ const OPTIONS: readonly { key: string; pct: number; deposit: number; min: number
   { key: 'dep_30', pct: 30, deposit: 90000, min: 40000 },
   { key: 'dep_40', pct: 40, deposit: 120000, min: 70000 },
   { key: 'dep_40_day8', pct: 40, deposit: 120000, depositDay: 8, min: -30000 },
-  { key: 'supplier_30', pct: 0, deposit: 0, supplierDay: 30, min: 70000 },
+  { key: 'supplier_29', pct: 0, deposit: 0, supplierDay: 29, min: -50000 },
   { key: 'financing', pct: 0, deposit: 0, financing: 120000, min: 70000 },
 ];
 
 function mkOption(o: (typeof OPTIONS)[number], rank: number | null): OptionResult {
-  const cash = candidate(o.deposit, o.depositDay, o.supplierDay, o.financing);
+  const cash = mkSeries(o.key, 'base', o.deposit, o.depositDay, o.supplierDay, o.financing).points.map((point) => parseInt(point.candidate_trough_minor, 10) / 100);
   const breaches = cash.flatMap((balance, i) => {
     if (balance >= 50000 || (i > 0 && cash[i - 1] < 50000)) return [];
     const recovered = cash.findIndex((value, j) => j > i && value >= 50000);
