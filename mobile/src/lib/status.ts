@@ -26,3 +26,8 @@ export function dealStatus(status: DealView['status']): { key: StringKey; tone: 
 
 export const roleKey = (role: string): StringKey =>
   (({ owner: 'roleOwner', risk_officer: 'roleRisk', commercial_lead: 'roleCommercial', auditor: 'roleAuditor', viewer: 'roleViewer' }) as Record<string, StringKey>)[role] ?? 'roleViewer';
+
+export const subStateKey = (state: string): StringKey => `sub${state}` as StringKey;
+
+export const frequencyKey = (frequency: string): StringKey | null =>
+  (({ monthly: 'freqMonthly', daily: 'freqDaily', weekly: 'freqWeekly' }) as Record<string, StringKey>)[frequency.toLowerCase()] ?? null;

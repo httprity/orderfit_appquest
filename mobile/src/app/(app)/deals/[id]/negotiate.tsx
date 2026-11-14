@@ -23,7 +23,7 @@ export default function Negotiate() {
   const cur = index ?? (recIdx >= 0 ? recIdx : 0);
   const option = stops[cur];
   const base = option?.scenarios.find((s) => s.scenario === 'base');
-  const chips = (ov.data?.delay_sensitivity ?? []).map((s) => ({ key: String(s.delay_days), label: String(s.delay_days) }));
+  const chips = (ov.data?.delay_sensitivity ?? []).slice(0, 4).map((s) => ({ key: String(s.delay_days), label: String(s.delay_days) }));
   const sens = ov.data?.delay_sensitivity.find((s) => String(s.delay_days) === delay);
 
   const bar = (

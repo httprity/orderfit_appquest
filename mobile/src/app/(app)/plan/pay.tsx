@@ -6,7 +6,8 @@ import { Banner, Button, Card, OtpRow, Screen, SummaryRow, T } from '@/component
 import { fonts } from '@/constants/theme';
 import { useConfirmCharge, useStartCharge, useSubscription } from '@/lib/api/hooks';
 import type { ChargeView } from '@/lib/api/applink';
-import { usePrefs } from '@/lib/i18n';
+import { usePrefs, type StringKey } from '@/lib/i18n';
+import { frequencyKey } from '@/lib/status';
 
 export default function Pay() {
   const { t, colors } = usePrefs();
@@ -26,7 +27,7 @@ export default function Pay() {
       <Card style={{ padding: 0, overflow: 'hidden' }}>
         <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
         <SummaryRow label={t('planAmount')} value={amount} />
-        <SummaryRow label={t('planFrequency')} value={plan?.frequency ?? '—'} last />
+        <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
       </Card>
       {outcome === 'PAID' ? (
         <View style={{ alignItems: 'center', gap: 10, paddingVertical: 20 }}>

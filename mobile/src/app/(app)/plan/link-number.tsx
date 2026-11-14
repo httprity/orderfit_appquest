@@ -6,7 +6,8 @@ import { Icon } from '@/components/Icon';
 import { Banner, Button, Card, Field, OtpRow, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { useRequestLinkOtp, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
-import { usePrefs } from '@/lib/i18n';
+import { usePrefs, type StringKey } from '@/lib/i18n';
+import { frequencyKey } from '@/lib/status';
 
 export default function LinkNumber() {
   const { t, colors } = usePrefs();
@@ -32,7 +33,7 @@ export default function LinkNumber() {
             <T style={{ padding: 14, paddingBottom: 6, fontFamily: fonts.textBold }}>{t('consentTitle')}</T>
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
             <SummaryRow label={t('planAmount')} value={amount} />
-            <SummaryRow label={t('planFrequency')} value={plan?.frequency ?? '—'} last />
+            <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.teal, backgroundColor: consent ? colors.teal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>

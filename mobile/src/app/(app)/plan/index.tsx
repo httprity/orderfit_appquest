@@ -6,6 +6,7 @@ import { fonts } from '@/constants/theme';
 import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { usePrefs } from '@/lib/i18n';
+import { frequencyKey, subStateKey } from '@/lib/status';
 
 const tone = (s: SubscriptionState) => (s === 'REGISTERED' || s === 'TRIAL' ? 'good' : s === 'TEMPORARY_BLOCKED' ? 'bad' : 'neutral') as 'good' | 'bad' | 'neutral';
 
@@ -15,6 +16,10 @@ export default function Plan() {
   const q = useSubscription();
   const unsub = useUnsubscribe();
   const role = useRole();
+  const freqText = (f: string) => {
+    const k = frequencyKey(f);
+    return k ? t(k) : f;
+  };
   return (
     <Screen title={t('yourPlan')} back>
       <QueryBoundary q={q}>
@@ -23,14 +28,14 @@ export default function Plan() {
           return (
             <>
               <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow label={t('planState')} value={s.state} />
+                <SummaryRow label={t('planState')} value={t(subStateKey(s.state))} />
                 <SummaryRow label={t('phone')} value={s.msisdn_display ?? '—'} />
                 <SummaryRow label={t('planName')} value={s.plan.name} />
                 <SummaryRow label={t('planAmount')} value={s.plan.amount_bdt === 'TBD' ? t('priceTbd') : `৳${s.plan.amount_bdt}`} />
-                <SummaryRow label={t('planFrequency')} value={s.plan.frequency} last />
+                <SummaryRow label={t('planFrequency')} value={freqText(s.plan.frequency)} last />
               </Card>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                <Pill tone={tone(s.state)}>{s.state}</Pill>
+                <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
                 <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('sandboxBadge')}</T>
               </View>
               {!canApprove(role) && role !== 'commercial_lead' ? <Banner tone="soft">{t('noPermission')}</Banner> : null}

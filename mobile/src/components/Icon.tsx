@@ -1,34 +1,54 @@
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
-export type IconName = 'home' | 'list' | 'cash' | 'more' | 'plus' | 'back' | 'check' | 'alert' | 'send' | 'clock' | 'chevron' | 'order' | 'bag' | 'phone' | 'lock' | 'user' | 'info' | 'close';
+export type IconName =
+  | 'home' | 'plus' | 'message' | 'wallet' | 'back' | 'check' | 'alert' | 'clock' | 'send' | 'shield' | 'chevron' | 'signal' | 'store' | 'receipt'
+  | 'list' | 'cash' | 'more' | 'order' | 'bag' | 'phone' | 'lock' | 'user' | 'info' | 'close';
 
-const P: Record<IconName, string> = {
-  home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
-  list: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
-  cash: 'M2 7h20v10H2zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  plus: 'M12 5v14M5 12h14',
-  back: 'M15 5l-7 7 7 7',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  alert: 'M12 4l10 17H2zM12 10v5M12 18h.01',
-  send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
-  clock: 'M12 7v5l3 2',
-  chevron: 'M9 5l7 7-7 7',
-  order: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
-  bag: 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0',
-  phone: 'M7 2h10v20H7zM11 18h2',
-  lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
-  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
-  info: 'M12 11v6M12 7.5h.01',
-  close: 'M6 6l12 12M18 6L6 18',
+type Shape = { d: string } | { circle: [number, number, number] };
+
+const home: Shape[] = [{ d: 'M3 10.5 12 3l9 7.5' }, { d: 'M5.5 9.5V21h13V9.5M9 21v-7h6v7' }];
+const wallet: Shape[] = [{ d: 'M4 6.5h14a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12' }, { d: 'M16 11h5v5h-5a2.5 2.5 0 0 1 0-5Z' }];
+const receipt: Shape[] = [{ d: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Z' }, { d: 'M9 8h6M9 12h6M9 16h3' }];
+const store: Shape[] = [{ d: 'M4 10v10h16V10M3 10l2-6h14l2 6' }, { d: 'M8 20v-6h8v6M3 10c1 2 4 2 5 0 1 2 4 2 5 0 1 2 4 2 5 0 1 2 3 2 3 0' }];
+
+// Paths from the Figma Make prototype; the last group (list, more, phone, lock, user, info, close) is not in the prototype and is drawn in the same 24px / 1.8 stroke style.
+const shapes: Record<IconName, Shape[]> = {
+  home,
+  plus: [{ d: 'M12 5v14M5 12h14' }],
+  message: [{ d: 'M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z' }, { d: 'M8 9h8M8 13h5' }],
+  wallet,
+  back: [{ d: 'm15 18-6-6 6-6' }],
+  check: [{ d: 'm5 12 4 4L19 6' }],
+  alert: [{ d: 'M12 4 3 20h18L12 4Z' }, { d: 'M12 9v5M12 17h.01' }],
+  clock: [{ circle: [12, 12, 9] }, { d: 'M12 7v5l3 2' }],
+  send: [{ d: 'm3 3 18 9-18 9 3-9-3-9Z' }, { d: 'M6 12h15' }],
+  shield: [{ d: 'M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z' }, { d: 'm9 12 2 2 4-5' }],
+  chevron: [{ d: 'm9 18 6-6-6-6' }],
+  signal: [{ d: 'M5 12v7M10 9v10M15 6v13M20 3v16' }],
+  store,
+  receipt,
+  cash: wallet,
+  order: receipt,
+  bag: store,
+  list: [{ d: 'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01' }],
+  more: [{ d: 'M5 12h.01M12 12h.01M19 12h.01' }],
+  phone: [{ d: 'M7 2h10v20H7z' }, { d: 'M11 18h2' }],
+  lock: [{ d: 'M6 11h12v10H6z' }, { d: 'M8 11V7a4 4 0 0 1 8 0v4' }],
+  user: [{ circle: [12, 8, 4] }, { d: 'M4 21a8 8 0 0 1 16 0' }],
+  info: [{ circle: [12, 12, 9] }, { d: 'M12 11v6M12 7.5h.01' }],
+  close: [{ d: 'M6 6l12 12M18 6L6 18' }],
 };
 
-export function Icon({ name, size = 21, color = '#000', stroke = 2 }: { name: IconName; size?: number; color?: string; stroke?: number }) {
+export function Icon({ name, size = 20, color = '#000', stroke = 1.8 }: { name: IconName; size?: number; color?: string; stroke?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d={P[name]} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
-      {name === 'clock' || name === 'info' ? <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={stroke} /> : null}
-      {name === 'phone' ? <Rect x={0} y={0} width={0} height={0} /> : null}
+      {shapes[name].map((s, i) =>
+        'd' in s ? (
+          <Path key={i} d={s.d} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+        ) : (
+          <Circle key={i} cx={s.circle[0]} cy={s.circle[1]} r={s.circle[2]} stroke={color} strokeWidth={stroke} />
+        ),
+      )}
     </Svg>
   );
 }
