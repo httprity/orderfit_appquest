@@ -25,6 +25,7 @@ export function OrderReview({ deal, writable }: { deal: DealView; writable: bool
         const blocked = r.findings.some((finding) => finding.blocking);
         return (
           <>
+            <T style={{ color: colors.tealDark }}>{t('reviewInputs')}</T>
             <Card style={{ padding: 0 }}>
               <SummaryRow label={t('buyer')} value={customers[input.customer_id ?? ''] ?? t('noBuyer')} />
               <SummaryRow label={t('orderValue')} value={formatMoney(input.order_value_minor, deal.currency)} />

@@ -42,7 +42,7 @@ export default function Settings() {
         <QueryBoundary q={reserve}>
           {(p) => (
             <View>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 22, color: colors.tealDark }}>{formatMoney((p.items[0] as { reserve_minor?: string } | undefined)?.reserve_minor)}</T>
+              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 22, color: colors.tealDark }}>{formatMoney(p.items.find((item) => item.is_default)?.reserve_minor)}</T>
             </View>
           )}
         </QueryBoundary>

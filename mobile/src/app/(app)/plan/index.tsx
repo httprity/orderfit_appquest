@@ -1,8 +1,6 @@
 import { useRouter } from 'expo-router';
-import { View } from 'react-native';
 
-import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
-import { fonts } from '@/constants/theme';
+import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow } from '@/components/ui';
 import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { usePrefs } from '@/lib/i18n';
@@ -11,7 +9,7 @@ import { frequencyKey, subStateKey } from '@/lib/status';
 const tone = (s: SubscriptionState) => (s === 'REGISTERED' || s === 'TRIAL' ? 'good' : s === 'TEMPORARY_BLOCKED' ? 'bad' : 'neutral') as 'good' | 'bad' | 'neutral';
 
 export default function Plan() {
-  const { t, colors } = usePrefs();
+  const { t } = usePrefs();
   const router = useRouter();
   const q = useSubscription();
   const unsub = useUnsubscribe();
@@ -37,10 +35,7 @@ export default function Plan() {
                 <SummaryRow label={t('planAmount')} value={s.plan.amount_bdt === 'TBD' ? t('priceTbd') : `৳${s.plan.amount_bdt}`} />
                 <SummaryRow label={t('planFrequency')} value={freqText(s.plan.frequency)} last />
               </Card>
-              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
-                <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('sandboxBadge')}</T>
-              </View>
+              <Pill tone={tone(s.state)}>{t(subStateKey(s.state))}</Pill>
               {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
               {authorized && linked ? (
                 <>

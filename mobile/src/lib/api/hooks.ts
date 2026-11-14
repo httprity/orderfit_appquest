@@ -32,9 +32,9 @@ export function useRole(): Role {
   return state.status === 'signed-in' ? state.role : 'viewer';
 }
 
-export const canWrite = (role: Role) => role === 'owner' || role === 'commercial_lead';
+export const canWrite = (role: Role) => role === 'owner' || role === 'commercial_lead' || role === 'risk_officer';
 export const canManageCash = (role: Role) => role === 'owner' || role === 'risk_officer';
-export const canPrepare = (role: Role) => canWrite(role) || role === 'risk_officer';
+export const canPrepare = canWrite;
 export const canAudit = (role: Role) => canManageCash(role) || role === 'auditor';
 export const canApprove = (role: Role) => role === 'owner' || role === 'risk_officer';
 
