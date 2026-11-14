@@ -18,11 +18,14 @@ cp .env.example .env.local    # mock mode by default: no backend needed
 npm start                     # scan the QR code with Expo Go
 ```
 
-- `EXPO_PUBLIC_DATA_MODE=mock` uses synthetic data in `src/lib/mock/`. Any email/password signs in.
+- `EXPO_PUBLIC_DATA_MODE=mock` uses synthetic data in `src/lib/mock/`. Use a throwaway password.
+  The `@rahmantraders.example` accounts use `rafiq` for owner, `risk` for risk officer,
+  `sales` for commercial lead, `audit` for auditor, and `nasrin` for viewer.
 - `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. A phone cannot reach your laptop's
   `localhost`: use the laptop's LAN IP or the deployed HTTPS backend. Live writes need task BE-01.
 - Never put secrets in `EXPO_PUBLIC_*`: they are bundled into the app. Applink credentials live
-  only on the backend.
+  only on the backend. See the [prototype review](../docs/appquest/MOBILE-DESIGN-REVIEW.md)
+  for verified behavior and live acceptance gaps.
 
 If the system drive is full, Metro fails with `ENOSPC`. Point its temp folder elsewhere, for
 example `set TMP=E:\banglalink\mobile\.tmp` (Windows) before `npm start`.
@@ -32,13 +35,15 @@ example `set TMP=E:\banglalink\mobile\.tmp` (Windows) before `npm start`.
 ```bash
 npm run lint
 npm run typecheck
+npx expo-doctor
+node --experimental-strip-types scripts/check-prototype.mjs
 ```
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/app/` | Routes only (Expo Router). Screens are placeholders labelled with their task IDs |
+| `src/app/` | Routes only (Expo Router). Authenticated tabs, order workflow, records, and Plan |
 | `src/components/` | Shared UI |
 | `src/lib/api/` | API client (Bearer + Idempotency-Key), generated types, OrderFit and Applink endpoints |
 | `src/lib/auth/` | SecureStore token and session provider |

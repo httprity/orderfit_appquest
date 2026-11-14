@@ -1,52 +1,80 @@
+import {
+  HindSiliguri_400Regular,
+  HindSiliguri_500Medium,
+  HindSiliguri_600SemiBold,
+  HindSiliguri_700Bold,
+} from '@expo-google-fonts/hind-siliguri';
+import { Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useSession } from '@/lib/auth/session';
+import { PrefsProvider, usePrefs } from '@/lib/i18n';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 
-function RootNavigator() {
+function Guarded() {
   const { state } = useSession();
-
-  useEffect(() => {
-    if (state.status !== 'loading') SplashScreen.hideAsync();
-  }, [state.status]);
-
-  if (state.status === 'loading') return null;
+  const { colors, scheme } = usePrefs();
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } }));
   const signedIn = state.status === 'signed-in';
 
+  // Authenticated caches must not survive logout or a business change.
+  useEffect(() => {
+    if (!signedIn) client.clear();
+  }, [signedIn, client]);
+
+  if (state.status === 'loading') {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper }}>
+        <ActivityIndicator color={colors.teal} />
+      </View>
+    );
+  }
   return (
-    <Stack>
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
-      </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="deals/new" options={{ title: 'New order', presentation: 'modal' }} />
-        <Stack.Screen name="deals/[id]/index" options={{ title: 'Order' }} />
-        <Stack.Screen name="deals/[id]/negotiate" options={{ title: 'Negotiate' }} />
-        <Stack.Screen name="plan/index" options={{ title: 'OrderFit plan' }} />
-        <Stack.Screen name="plan/link-number" options={{ title: 'Link Banglalink number' }} />
-        <Stack.Screen name="plan/pay" options={{ title: 'Pay with mobile balance' }} />
-      </Stack.Protected>
-    </Stack>
+    <QueryClientProvider client={client}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="sign-up" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+      </Stack>
+    </QueryClientProvider>
   );
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));
-
+  const [loaded, error] = useFonts({
+    HindSiliguri_400Regular,
+    HindSiliguri_500Medium,
+    HindSiliguri_600SemiBold,
+    HindSiliguri_700Bold,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Inter_800ExtraBold,
+  });
+  useEffect(() => {
+    if (loaded || error) void SplashScreen.hideAsync();
+  }, [loaded, error]);
+  if (!loaded && !error) return null;
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <RootNavigator />
-        </ThemeProvider>
-      </SessionProvider>
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <PrefsProvider>
+        <SessionProvider>
+          <Guarded />
+        </SessionProvider>
+      </PrefsProvider>
+    </SafeAreaProvider>
   );
 }

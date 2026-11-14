@@ -271,10 +271,14 @@
       "done_when": "Screens use shared components only; light and dark both work",
       "due": "2026-11-18",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Compared Figma Make sign-in and shared UI source against the Expo port.",
+        "Compared shared mark, header, controls, cards and palettes with Figma Make at 360 × 800. Light and dark web views verified. Native and full accessibility checks remain open.",
+        "Reviewed shared cards, buttons, fields, skeletons and status pills, and verified light and dark Expo web views at 360 × 800. Prototype audit passed 26 text contrast pairs."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00"
     },
     {
       "id": "FE-02",
@@ -285,10 +289,13 @@
       "depends_on": [
         "FE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified mock email/password sign-in and both language labels at 360 × 800. Live BE-01 and sign-up remain open.",
+        "Verified mock email/password sign-in, sign-out and registration. Live bearer sign-in and native registration are pending BE-01 and the mobile registration contract."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00"
     },
     {
       "id": "FE-03",
@@ -297,10 +304,13 @@
       "done_when": "Every screen reads data through hooks, never fetch directly",
       "due": "2026-11-20",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Reviewed screen reads through React Query hooks during mock browser checks. Live endpoint coverage remains unverified.",
+        "Mobile business and order screens read through shared React Query hooks with typed API and mock adapters. Typecheck and lint passed."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00"
     },
     {
       "id": "FE-04",
@@ -311,10 +321,13 @@
       "depends_on": [
         "FE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800.",
+        "At 360 × 800 Overview displayed the supplied ৳1,80,000 cash balance, ৳1,30,000 headroom, currency, date and recent verdicts in both themes. Figures are formatted from the query response."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00"
     },
     {
       "id": "FE-05",
@@ -326,10 +339,13 @@
         "FE-03",
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.",
+        "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend."
+      ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00"
     },
     {
       "id": "FE-06",
@@ -341,10 +357,13 @@
         "FE-03",
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.",
+        "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00"
     },
     {
       "id": "FE-07",
@@ -355,10 +374,14 @@
       "depends_on": [
         "FE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.",
+        "Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.",
+        "At 360 x 800 Expo web, opened customer, payee, financing, team and audit read views with their mock fixtures, the notification empty state, and Settings. Verified viewer restrictions on team and audit."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:23:50+06:00"
     },
     {
       "id": "FE-08",
@@ -370,10 +393,13 @@
         "FE-05",
         "BE-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open.",
+        "Browser checked day 1/day 8 chart and verdict, supplier and financing comparisons, exact sandbox preview, success and timeline. The acceptance gate still requires running the journey on a phone."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00"
     },
     {
       "id": "FE-09",
@@ -384,10 +410,13 @@
       "depends_on": [
         "SD-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.",
+        "Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified."
+      ],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00"
     },
     {
       "id": "FE-10",
@@ -398,10 +427,13 @@
       "depends_on": [
         "FE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open.",
+        "Browser switched English and Bangla, reviewed key mobile layouts and measured visible Verdict/share targets. A fluent end-to-end copy review and truncation checks across primary screens on a phone remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T16:21:13+06:00"
     },
     {
       "id": "QA-01",
