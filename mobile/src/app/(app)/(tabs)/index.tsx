@@ -3,9 +3,11 @@ import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import { Card, Empty, Fab, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Card, Empty, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
 import { useDeals, useOverview } from '@/lib/api/hooks';
+import { NetworkError } from '@/lib/api/client';
+import { config } from '@/lib/config';
 import { useSession } from '@/lib/auth/session';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -28,30 +30,42 @@ export default function Overview() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('settings')}
-          hitSlop={6}
           onPress={() => router.push('/more/settings')}
-          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Text style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 12 }}>{initials}</Text>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 12 }}>{initials}</Text>
+          </View>
         </Pressable>
       }
-      fab={<Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} />}
     >
       <View>
         <T style={{ color: colors.muted, fontFamily: fonts.textSemi }}>{t('goodMorning')}</T>
         <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{name}</T>
       </View>
+      {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
       <QueryBoundary q={q}>
         {(o) => (
           <>
+            {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             <LinearGradient colors={[colors.heroFrom, colors.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: radius.cardLg, paddingVertical: 19, paddingHorizontal: 20, overflow: 'hidden' }, shadow.cash]}>
               <Text style={{ position: 'absolute', right: 8, top: -14, fontSize: 110, color: 'rgba(255,255,255,0.07)', fontFamily: fonts.figXBold }}>৳</Text>
               <Text style={{ color: 'rgba(255,255,255,0.85)', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
-              <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor)}</Text>
+              <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
-                {t('asOf')}: {formatDay(o.as_of, lang)} · {t('minReserve')}: {formatMoney(o.reserve_floor_minor)}
+                {t('asOf')}: {formatDay(o.as_of, lang)} · {o.primary_currency}
+              </Text>
+              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 14, marginTop: 8 }}>
+                {t('reserveHeadroom')}: {formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}
               </Text>
             </LinearGradient>
+            {config.dataMode === 'mock' ? (
+              <Card style={{ gap: 4 }}>
+                <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{t('orderEvidence')}</T>
+                <T style={{ fontFamily: fonts.textBold, fontSize: 18 }}>{t('evidenceTiming')}</T>
+                <T style={{ color: colors.muted }}>{t('evidenceNote')}</T>
+              </Card>
+            ) : null}
 
             {o.data_warnings.length ? (
               <Card tone="warn">
@@ -62,8 +76,10 @@ export default function Overview() {
             ) : null}
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('recentOrders')}</T>
-              <T onPress={() => router.navigate('/orders')} style={{ color: colors.teal, fontFamily: fonts.textBold, fontSize: 13 }}>{t('seeAll')}</T>
+              <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('latestVerdicts')}</T>
+              <Pressable accessibilityRole="link" onPress={() => router.navigate('/orders')} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
+                <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 14 }}>{t('seeAll')}</T>
+              </Pressable>
             </View>
             {o.recent_settlements.length === 0 ? (
               <Empty title={t('emptyOrders')} sub={t('emptyOrdersSub')} />
@@ -72,8 +88,9 @@ export default function Overview() {
                 {o.recent_settlements.map((r) => {
                   const d = deals.data?.items.find((x) => x.id === r.deal_id);
                   const st = d ? dealStatus(d.status) : null;
+                  const verdict = r.status === 'safe' ? t('safe') : r.status === 'declined' ? t('unsafe') : r.status === 'review' ? t('review') : t('safeWithChanges');
                   return (
-                    <Row key={r.id} icon="receipt" title={`${r.public_ref} · ${r.customer_name}`} sub={formatMoney(r.amount_minor)} right={st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : <Pill tone="neutral">{r.status_label}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
+                    <Row key={r.id} icon="receipt" title={`${r.public_ref} · ${r.customer_name}`} sub={`${formatMoney(r.amount_minor, d?.currency ?? o.primary_currency)} · ${st ? t(st.key) : formatDay(r.evaluated_at, lang)}`} right={<Pill tone={r.status === 'safe' ? 'good' : r.status === 'declined' ? 'bad' : 'warn'}>{verdict}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
                   );
                 })}
               </List>
@@ -83,7 +100,7 @@ export default function Overview() {
               <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tipIcon, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="info" color={colors.ink} size={18} />
               </View>
-              <T style={{ flex: 1, fontSize: 13 }}>{o.delay_sensitivity[0]?.recommendation ?? t('whyReserveSub')}</T>
+              <T style={{ flex: 1, fontSize: 13 }}>{t('whyReserveSub')}</T>
             </Card>
           </>
         )}

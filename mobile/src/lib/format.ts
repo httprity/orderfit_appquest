@@ -3,7 +3,7 @@
  * arithmetic: the server sends integer minor units as strings and the app only inserts the
  * decimal point and digit grouping (lakh/crore style, as in the design).
  */
-export function formatMoney(minor: string | null | undefined, symbol = '৳'): string {
+export function formatMoney(minor: string | null | undefined, currency = 'BDT'): string {
   if (minor == null || !/^-?\d+$/.test(minor)) return '—';
   const negative = minor.startsWith('-');
   const digits = (negative ? minor.slice(1) : minor).padStart(3, '0');
@@ -12,7 +12,8 @@ export function formatMoney(minor: string | null | undefined, symbol = '৳'): s
   const last3 = whole.slice(-3);
   const rest = whole.slice(0, -3);
   const grouped = rest ? `${rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${last3}` : last3;
-  return `${negative ? '-' : ''}${symbol}${grouped}${paise === '00' ? '' : `.${paise}`}`;
+  const symbol = currency === 'BDT' ? '৳' : `${currency} `;
+  return `${negative ? '−' : ''}${symbol}${grouped}${paise === '00' ? '' : `.${paise}`}`;
 }
 
 /** "2025-06-18" -> "18 Jun" without Date arithmetic. */

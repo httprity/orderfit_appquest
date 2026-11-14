@@ -357,7 +357,7 @@ export function Banner({ tone, children }: { tone: 'warn' | 'bad' | 'soft' | 'go
 /** Wraps a query: loading / error / (empty handled by caller) / content. */
 export function QueryBoundary<D>({ q, children }: { q: { isLoading: boolean; error: unknown; data: D | undefined; refetch: () => unknown }; children: (d: D) => ReactNode }) {
   if (q.isLoading) return <Loading />;
-  if (q.error || q.data === undefined) return <ErrorView error={q.error} onRetry={() => void q.refetch()} />;
+  if (q.data === undefined) return <ErrorView error={q.error} onRetry={() => void q.refetch()} />;
   return <>{children(q.data)}</>;
 }
 
