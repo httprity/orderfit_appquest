@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart } from '@/components/CashChart';
-import { Banner, Button, Card, DayChips, Pill, QueryBoundary, Screen, StickyBar, StopSlider, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, Pill, QueryBoundary, Screen, Segmented, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useDeal, useEvaluation, useOverview, useRole, useSeries } from '@/lib/api/hooks';
+import { canApprove, useDeal, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
 import { formatMoney, formatPercent } from '@/lib/format';
+import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Negotiate() {
@@ -16,24 +17,29 @@ export default function Negotiate() {
   const role = useRole();
   const deal = useDeal(id);
   const ev = useEvaluation(deal.data?.live_evaluation_id ?? null, id);
-  const ov = useOverview();
-  const [index, setIndex] = useState<number | null>(null);
-  const [delay, setDelay] = useState('0');
+  const messages = useMessages(id);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  const stops = (ev.data?.option_catalogue ?? []).filter((o) => o.parameters.kind === 'accept');
-  const recIdx = stops.findIndex((o) => o.option_key === ev.data?.recommended_option_key);
-  const cur = index ?? (recIdx >= 0 ? recIdx : 0);
-  const option = stops[cur];
+  const stops = (ev.data?.option_catalogue ?? ev.data?.ranked_candidates ?? []).filter((o) => o.parameters.kind === 'accept');
+  const option = stops.find((o) => o.option_key === (selectedKey ?? ev.data?.recommended_option_key)) ?? stops[0];
   const base = option?.scenarios.find((s) => s.scenario === 'base');
   const series = useSeries(option ? ev.data?.id : null, option?.option_key ?? 'as_is');
-  const chips = (ov.data?.delay_sensitivity ?? []).map((s) => ({ key: String(s.delay_days), label: String(s.delay_days) }));
-  const sens = ov.data?.delay_sensitivity.find((s) => String(s.delay_days) === delay);
+  const canSend = canApprove(role) && deal.data?.allowed_actions.includes('prepare_bundle') && !deal.data.is_stale && !ev.data?.is_stale;
+  const exactMessage = messages.data?.items.some((m) => m.identity.option.option_key === option?.option_key && !m.is_stale && !m.blockers.length);
+  const currency = deal.data?.currency;
+  const label = (key: string, pct: number, extension: number, financed: boolean) => {
+    if (config.dataMode === 'mock' && key === 'dep_40') return t('advanceDayOne');
+    if (config.dataMode === 'mock' && key === 'dep_40_day8') return t('advanceDayEight');
+    if (financed) return t('financingOption');
+    if (extension) return t('supplierTerms');
+    return formatPercent(pct);
+  };
 
   const bar = (
     <StickyBar>
       <Button
         label={t('sendTerms')}
-        disabled={!option || !canWrite(role) || !deal.data?.allowed_actions.includes('prepare_bundle')}
+        disabled={!base?.hard_feasible || !canSend || !exactMessage}
         onPress={() => option && router.push({ pathname: '/deals/[id]/approve', params: { id, optionKey: option.option_key } })}
       />
     </StickyBar>
@@ -41,6 +47,8 @@ export default function Negotiate() {
 
   return (
     <Screen title={t('paymentTerms')} back bar={bar}>
+      {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+      {deal.data?.is_stale || ev.data?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
       <QueryBoundary q={ev}>
         {() => (
           <>
@@ -49,7 +57,7 @@ export default function Negotiate() {
                 <Card tone={base.hard_feasible ? 'good' : 'bad'} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <T style={{ color: colors.muted, fontSize: 12 }}>{t('minCash')}</T>
-                    <T fig style={{ fontFamily: fonts.figXBold, fontSize: 24 }}>{formatMoney(base.lowest_balance_minor)}</T>
+                    <T fig style={{ fontFamily: fonts.figXBold, fontSize: 24 }}>{formatMoney(base.lowest_balance_minor, currency)}</T>
                   </View>
                   <Pill tone={base.hard_feasible ? 'good' : 'bad'}>{base.hard_feasible ? t('safe') : t('unsafe')}</Pill>
                 </Card>
@@ -60,8 +68,8 @@ export default function Negotiate() {
                         points={s.points}
                         breachDate={base.first_breach_date}
                         unsafe={!base.hard_feasible}
-                        minLabel={formatMoney(base.lowest_balance_minor)}
-                        reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor)}`}
+                        minLabel={formatMoney(base.lowest_balance_minor, currency)}
+                        reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor, currency)}`}
                         markers={[]}
                       />
                     </Card>
@@ -70,23 +78,25 @@ export default function Negotiate() {
               </>
             ) : null}
             {option ? (
-              <Card style={{ gap: 6 }}>
+              <Card style={{ gap: 8 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <T style={{ fontFamily: fonts.textBold, fontSize: 16, flex: 1 }}>{t('advanceQ')}</T>
-                  <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold }}>{formatPercent(option.parameters.deposit_pct)}</T>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 16, flex: 1 }}>{t('paymentTerms')}</T>
+                  <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold }}>{label(option.option_key, option.parameters.deposit_pct, option.parameters.extension.days, !!option.parameters.offer_id)}</T>
                 </View>
-                <StopSlider stops={stops.map((o) => formatPercent(o.parameters.deposit_pct))} index={cur} onChange={setIndex} />
+                {config.dataMode === 'mock' && ['dep_40', 'dep_40_day8'].includes(option.option_key) ? (
+                  <T>{t('plannedAdvance')}: {formatMoney('12000000', currency)}</T>
+                ) : null}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {stops.map((entry) => (
+                    <Button key={entry.option_key} variant={entry.option_key === option.option_key ? 'primary' : 'outline'}
+                      label={label(entry.option_key, entry.parameters.deposit_pct, entry.parameters.extension.days, !!entry.parameters.offer_id)}
+                      onPress={() => setSelectedKey(entry.option_key)} />
+                  ))}
+                </View>
               </Card>
-            ) : null}
-            <T style={{ fontFamily: fonts.textBold }}>{t('whichDay')}</T>
-            <DayChips items={chips} value={delay} onChange={setDelay} />
-            {sens ? (
-              <Card tone={sens.status === 'safe' ? 'good' : sens.status === 'warning' ? 'warn' : 'bad'}>
-                <T fig style={{ fontFamily: fonts.figXBold, fontSize: 18 }}>{formatMoney(sens.projected_trough_minor)}</T>
-                <T style={{ color: colors.muted }}>{sens.recommendation}</T>
-              </Card>
-            ) : null}
-            {!canWrite(role) ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
+            ) : <Empty title={t('emptyGeneric')} />}
+            {!canApprove(role) ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
+            {canSend && base?.hard_feasible && !exactMessage && messages.isSuccess ? <Banner tone="soft">{t('noPreparedMessage')}</Banner> : null}
           </>
         )}
       </QueryBoundary>
