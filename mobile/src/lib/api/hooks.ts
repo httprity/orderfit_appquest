@@ -215,6 +215,22 @@ export function useCreateOrder() {
   });
 }
 
+export function useReopenOrder(deal: DealView | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ reason, key }: { reason: string; key: string }) => {
+      if (!deal?.allowed_actions.includes('reopen_for_review')) throw new Error('Order cannot be reopened');
+      if (isMock) {
+        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_confirm', is_stale: false, live_evaluation_id: null, allowed_actions: ['review', 'confirm'] });
+        return;
+      }
+      await orderfitApi.reopen(b, deal.id, { ...orderVersions(deal), reason }, { idempotencyKey: key });
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['deal', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['deals', b] }); },
+  });
+}
+
 export function useOrderReview(deal: DealView | undefined) {
   const b = useBusinessId();
   return useQuery({

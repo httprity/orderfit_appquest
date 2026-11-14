@@ -1,15 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { OrderReview } from '@/components/OrderReview';
 import { ResultSummary } from '@/components/ResultSummary';
 import { config } from '@/lib/config';
-import { NetworkError } from '@/lib/api/client';
+import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
-import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
+import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCashEvents, useDeal, useEvaluation, useRole, useSeries } from '@/lib/api/hooks';
+import { canWrite, useCashEvents, useDeal, useEvaluation, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -23,6 +23,10 @@ export default function Verdict() {
   const router = useRouter();
   const role = useRole();
   const deal = useDeal(id);
+  const reopen = useReopenOrder(deal.data);
+  const reopenKey = useRef<{ reason: string; key: string } | null>(null);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const evalId = deal.data?.live_evaluation_id ?? null;
   const ev = useEvaluation(evalId, id);
   const events = useCashEvents();
@@ -70,6 +74,7 @@ export default function Verdict() {
             {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
             {ev.error instanceof NetworkError && evaluation ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             {d.is_stale || evaluation?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+            {canWrite(role) && d.allowed_actions.includes('reopen_for_review') ? <Button variant="outline" label={t('reopenOrder')} onPress={() => setReopenOpen(true)} /> : null}
             {d.findings.map((f) => (
               <Banner key={f.code} tone={f.blocking ? 'bad' : 'warn'}>{f.message}</Banner>
             ))}
@@ -128,6 +133,15 @@ export default function Verdict() {
           </>
         )}
       </QueryBoundary>
+      <Sheet open={reopenOpen} onClose={() => setReopenOpen(false)} title={t('reopenOrder')} closeLabel={t('cancel')}>
+        <Field label={t('reviewReason')} value={reason} onChangeText={setReason} multiline />
+        {reopen.error ? <Banner tone="bad">{t(reopen.error instanceof ApiError && reopen.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+        <Button label={t('reopenOrder')} busy={reopen.isPending} disabled={!reason.trim()} onPress={() => {
+          const value = reason.trim();
+          if (reopenKey.current?.reason !== value) reopenKey.current = { reason: value, key: newIdempotencyKey() };
+          reopen.mutate(reopenKey.current, { onSuccess: () => { setReopenOpen(false); setReason(''); } });
+        }} />
+      </Sheet>
       <Sheet open={sheet} onClose={() => setSheet(false)} title={t('calcKicker')} closeLabel={t('gotIt')}>
         <T style={{ fontFamily: fonts.textBold }}>{t('rule1T')}</T>
         <T style={{ color: colors.muted, marginBottom: 10 }}>{t('rule1B')}</T>

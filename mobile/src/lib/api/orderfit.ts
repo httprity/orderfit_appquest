@@ -46,6 +46,7 @@ import type {
   Review,
   ReplyDecision,
   ReplyIntake,
+  ReasonCommand,
   Series,
   SessionView,
   SignIn,
@@ -68,6 +69,7 @@ export const orderfitApi = {
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),
   deal: (b: string, id: string) => get<DealView>(`/businesses/${b}/deals/${id}`),
   createDeal: (b: string, body: CreateDeal, o?: WriteOptions) => mutate<DealView>(`/businesses/${b}/deals`, 'POST', body, o),
+  reopen: (b: string, id: string, body: ReasonCommand, o?: WriteOptions) => mutate<DealView>(`/businesses/${b}/deals/${id}/reopen-for-review`, 'POST', body, o),
   writeDeal: (b: string, id: string, body: DealWrite, o?: WriteOptions) =>
     mutate<DealView>(`/businesses/${b}/deals/${id}`, 'PATCH', body, o),
   confirm: (b: string, id: string, body: ConfirmInputs, o?: WriteOptions) =>
