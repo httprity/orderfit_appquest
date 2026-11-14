@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { Banner, Button, Card, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { useSubscription, useUnsubscribe, useRole, canApprove, hasDisclosedPrice } from '@/lib/api/hooks';
+import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { usePrefs } from '@/lib/i18n';
 import { frequencyKey, subStateKey } from '@/lib/status';
@@ -44,7 +44,7 @@ export default function Plan() {
               {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
               {authorized && linked ? (
                 <>
-                  {hasDisclosedPrice(s.plan.amount_bdt) ? <Button label={t('payTitle')} onPress={() => router.push('/plan/pay')} /> : <Banner tone="soft">{t('paymentUnavailable')}</Banner>}
+                  <Button variant="outline" label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
                   <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
                 </>
               ) : authorized ? (
