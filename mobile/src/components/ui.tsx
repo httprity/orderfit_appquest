@@ -309,7 +309,11 @@ export function Loading() {
   const { colors, t } = usePrefs();
   return (
     <View accessibilityRole="progressbar" style={s.center}>
-      <ActivityIndicator color={colors.teal} />
+      <View style={{ width: '100%', gap: 10 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={{ width: '46%', height: 14, borderRadius: 7, backgroundColor: colors.trackBg }} />
+        <View style={{ height: 72, borderRadius: 14, backgroundColor: colors.trackBg }} />
+        <View style={{ width: '72%', height: 14, borderRadius: 7, backgroundColor: colors.trackBg }} />
+      </View>
       <T style={{ color: colors.muted }}>{t('loading')}</T>
     </View>
   );
