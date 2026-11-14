@@ -323,6 +323,9 @@ export const mockConstraints = [{ id: 'co-1', reserve_minor: taka(50000), is_def
 export const mockMembers: Member[] = [
   { user_id: 'u1', email: 'rafiq@rahmantraders.example', full_name: 'রফিক আহমেদ', role: 'owner', version: 1, revoked_at: null },
   { user_id: 'u2', email: 'nasrin@rahmantraders.example', full_name: 'Nasrin Akter', role: 'viewer', version: 1, revoked_at: null },
+  { user_id: 'u3', email: 'risk@rahmantraders.example', full_name: 'Demo Risk Officer', role: 'risk_officer', version: 1, revoked_at: null },
+  { user_id: 'u4', email: 'sales@rahmantraders.example', full_name: 'Demo Commercial Lead', role: 'commercial_lead', version: 1, revoked_at: null },
+  { user_id: 'u5', email: 'audit@rahmantraders.example', full_name: 'Demo Auditor', role: 'auditor', version: 1, revoked_at: null },
 ];
 
 export const mockCustomers = cast<Page_CustomerView_>({

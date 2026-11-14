@@ -21,18 +21,13 @@ export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | '
 /** Business id for the signed-in session (mock id in mock mode). */
 export function useBusinessId(): string {
   const { state } = useSession();
-  return (state.status === 'signed-in' && state.businessId) || mock.mockSession.businessId;
+  if (state.status !== 'signed-in' || !state.businessId) throw new Error('An active business is required');
+  return state.businessId;
 }
 
 export function useRole(): Role {
-  const b = useBusinessId();
   const { state } = useSession();
-  const q = useQuery({
-    queryKey: ['members', b],
-    queryFn: () => (isMock ? wait(page(mock.mockMembers)) : orderfitApi.members(b)),
-  });
-  if (state.status !== 'signed-in') return 'viewer';
-  return (q.data?.items.find((m) => m.email === state.email)?.role as Role | undefined) ?? 'viewer';
+  return state.status === 'signed-in' ? state.role : 'viewer';
 }
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'commercial_lead';

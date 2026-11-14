@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { onSessionExpired } from '@/lib/api/client';
+import { ApiError, onSessionExpired } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
 import { clearToken, getToken, setToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
-import { mockSession } from '@/lib/mock/data';
+import type { MembershipView, SessionView, SignUp } from '@/lib/api/generated-api';
+import { mockMembers, mockSession } from '@/lib/mock/data';
 
 /**
  * Session state for routing. Sign-in is the existing OrderFit email + password session.
@@ -13,13 +14,22 @@ import { mockSession } from '@/lib/mock/data';
 type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
-  | { status: 'signed-in'; email: string; businessId: string | null };
+  | { status: 'signed-in'; email: string; businessId: string; role: MembershipView['role'] };
 
 type SessionContextValue = {
   state: SessionState;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (body: SignUp) => Promise<void>;
   signOut: () => Promise<void>;
 };
+
+const demoAccounts = new Set<string>();
+
+function activeBusiness(session: SessionView): SessionState {
+  const membership = session.memberships[0];
+  if (!membership) throw new ApiError('No business membership', 'NO_BUSINESS_MEMBERSHIP', 403);
+  return { status: 'signed-in', email: session.email, businessId: membership.business_id, role: membership.role };
+}
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -37,7 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!token) return active && setState({ status: 'signed-out' });
       try {
         const me = await orderfitApi.me();
-        if (active) setState({ status: 'signed-in', email: me.email, businessId: me.memberships[0]?.business_id ?? null });
+        if (active) setState(activeBusiness(me));
       } catch {
         if (active) setState({ status: 'signed-out' });
       }
@@ -57,15 +67,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (config.dataMode === 'mock') {
-      setState({ status: 'signed-in', email: email || mockSession.email, businessId: mockSession.businessId });
+      const member = mockMembers.find((entry) => entry.email === email.toLowerCase());
+      setState({ status: 'signed-in', email, businessId: mockSession.businessId, role: member?.role ?? 'viewer' });
       return;
     }
     const result = await orderfitApi.signIn({ email, password });
+    const session = activeBusiness(result.session);
     await setToken(result.token);
-    setState({ status: 'signed-in', email: result.session.email, businessId: result.session.memberships[0]?.business_id ?? null });
+    setState(session);
   }, []);
 
-  const value = useMemo(() => ({ state, signIn, signOut }), [state, signIn, signOut]);
+  const signUp = useCallback(async (body: SignUp) => {
+    if (config.dataMode !== 'mock') throw new ApiError('Mobile registration is unavailable', 'MOBILE_SIGNUP_UNAVAILABLE', 503);
+    const email = body.email.toLowerCase();
+    if (demoAccounts.has(email) || mockMembers.some((entry) => entry.email === email)) throw new ApiError('Email in use', 'EMAIL_IN_USE', 409);
+    demoAccounts.add(email);
+  }, []);
+  const value = useMemo(() => ({ state, signIn, signUp, signOut }), [state, signIn, signUp, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

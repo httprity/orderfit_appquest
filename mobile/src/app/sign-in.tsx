@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,6 +13,7 @@ import { usePrefs } from '@/lib/i18n';
 
 export default function SignIn() {
   const { colors, t, lang, setLang } = usePrefs();
+  const router = useRouter();
   const { signIn } = useSession();
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
@@ -85,6 +87,9 @@ export default function SignIn() {
               <Icon name="shield" size={16} color={colors.muted} />
               <Text style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 12 }}>{t('secure')}</Text>
             </View>
+          </View>
+          <View style={{ marginTop: 12 }}>
+            <Button variant="outline" label={t('signUp')} onPress={() => router.push('/sign-up')} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
