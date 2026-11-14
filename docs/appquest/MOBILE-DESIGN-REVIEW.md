@@ -16,6 +16,10 @@ The [Figma Make prototype](https://reduce-deck-61207897.figma.site/) supplies th
 
 The synthetic A104 scenario starts with ৳1,80,000, an order of ৳3,00,000, a ৳50,000 reserve, and a ৳1,20,000 advance. The fixture reports a ৳70,000 minimum on day 1 and −৳30,000 when the advance arrives on day 8. The executable check compares chart troughs, first breaches and advance dates with the fixture summaries. Synthetic arithmetic runs in the mock adapter. Live screens format backend figures. SVG numeric conversions position chart marks.
 
-Verification used Expo web mock mode at 360 × 800. `npm run typecheck`, `npm run lint`, and Expo Doctor (20/20) passed. From `mobile/`, run `node --experimental-strip-types scripts/check-prototype.mjs` for the fixture and palette assertions. Regenerate and verify the [task tracker](tasks.json) with `python scripts/tasks.py check` from the repository root.
+The verification pass at `2a882da` used Expo web mock mode at 360 × 800. Sign-in, order creation and evaluation with Bangla digits, sandbox approval and its timeline, and the cash register round-trip passed. The browser also confirmed that the unset subscription price disables the OTP request.
+
+Typecheck, lint, Expo Doctor (20/20), and the fixture and 26 contrast assertions passed. `npx expo export --platform all` produced Android, iOS, and web bundles. From `mobile/`, run `node --experimental-strip-types scripts/check-prototype.mjs` to repeat the fixture and palette assertions. Run `python scripts/tasks.py check` from the repository root to verify the generated [task tracker](tasks.json).
 
 FE-01, FE-03, FE-04, and FE-07 meet their acceptance criteria. FE-02, FE-05, and FE-06 need BE-01 and a configured live API. FE-08 needs the full phone demo and live password step-up relies on BE-02. FE-09 needs separate subscription and one-off price disclosures and the provider contract. FE-10 needs a full device truncation and copy pass. No Android device or emulator was available during this pass.
+
+The mobile port remains on its feature branch. The merge to `main` is pending live mobile sign-in and authenticated workflow checks, Applink pricing and provider verification, and the full phone demo.
