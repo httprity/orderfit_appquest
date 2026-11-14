@@ -7,7 +7,7 @@ import { fonts } from '@/constants/theme';
 import { canWrite, useCreateOrder, useOverview, useRole, type OrderDraft } from '@/lib/api/hooks';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { useCustomerNames } from '@/lib/api/names';
-import { formatMoney } from '@/lib/format';
+import { asciiDigits, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 function validDate(value: string) {
@@ -27,6 +27,7 @@ export default function NewOrder() {
   const [step, setStep] = useState(1);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
+  const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
 
   const positiveTaka = (value: string) => /^\d+$/.test(value.replace(/,/g, '')) && /[1-9]/.test(value);
   const valid = step === 1
@@ -68,22 +69,22 @@ export default function NewOrder() {
           <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('orderQ')}</T>
           <T style={{ color: colors.muted }}>{t('orderQSub')}</T>
           <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" maxLength={64} />
-          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={set('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
-          <Field label={t('dateOrder')} value={d.startDate} onChangeText={set('startDate')} placeholder="YYYY-MM-DD" />
-          <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={set('deliveryDate')} placeholder="YYYY-MM-DD" />
+          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
+          <Field label={t('dateOrder')} value={d.startDate} onChangeText={setNumber('startDate')} placeholder="YYYY-MM-DD" />
+          <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={setNumber('deliveryDate')} placeholder="YYYY-MM-DD" />
           <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {d.customerId ? customers[d.customerId] : t('noBuyer')}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {Object.entries(customers).map(([id, name]) => <Button key={id} label={name} variant={id === d.customerId ? 'primary' : 'outline'} onPress={() => set('customerId')(id)} />)}
           </View>
-          <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={set('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
+          <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
         </>
       ) : null}
       {step === 2 ? (
         <>
           <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('costQ')}</T>
           <T style={{ color: colors.muted }}>{t('costQSub')}</T>
-          <Field label={t('costAmount')} value={d.costTaka} onChangeText={set('costTaka')} keyboardType="number-pad" suffix="৳" />
-          <Field label={t('paymentDate')} value={d.costDate} onChangeText={set('costDate')} placeholder="YYYY-MM-DD" />
+          <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="number-pad" suffix="৳" />
+          <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
         </>
       ) : null}
       {step === 3 ? (

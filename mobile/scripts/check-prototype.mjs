@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { palettes } from '../src/constants/theme.ts';
 import { mockAdvanceTerms, mockOptions, mockOverview, mockSeriesFor } from '../src/lib/mock/data.ts';
-import { formatMoney } from '../src/lib/format.ts';
+import { asciiDigits, formatMoney } from '../src/lib/format.ts';
 
 const textPairs = [
   ['ink', 'paper'], ['muted', 'paper'], ['muted', 'surface'], ['muted', 'tabsBg'],
@@ -26,6 +26,8 @@ for (const [theme, palette] of Object.entries(palettes)) {
   }
 }
 
+assert.equal(asciiDigits('২০২৬-১১-১৪'), '2026-11-14');
+assert.equal(asciiDigits('১,২০,০০০'), '1,20,000');
 assert.equal(formatMoney(mockOverview.kpis.total_balance_minor), '৳1,80,000');
 assert.equal(formatMoney(mockOverview.recent_settlements.find((item) => item.public_ref === 'A104').amount_minor), '৳3,00,000');
 assert.equal(formatMoney(mockAdvanceTerms.dep_40.amountMinor), '৳1,20,000');

@@ -7,7 +7,7 @@ import { fonts } from '@/constants/theme';
 import { canManageCash, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import { formatDay, formatMoney } from '@/lib/format';
+import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Cash() {
@@ -83,8 +83,8 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     <Sheet open={open} onClose={onClose} title={t('recordPayment')} closeLabel={t('cancel')}>
       <Banner tone="soft">{t('ownerOnlySub')}</Banner>
       <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
-      <Field label={t('paymentAmount')} value={amount} onChangeText={setAmount} keyboardType="number-pad" suffix="৳" />
-      <Field label={t('paymentDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={setDate} autoCapitalize="none" />
+      <Field label={t('paymentAmount')} value={amount} onChangeText={(value) => setAmount(asciiDigits(value))} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('paymentDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(value) => setDate(asciiDigits(value))} autoCapitalize="none" />
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
       {rec.isError ? <Banner tone="bad">{t(rec.error instanceof ApiError && rec.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}

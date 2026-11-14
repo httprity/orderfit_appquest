@@ -7,6 +7,7 @@ import { Banner, Button, Card, Field, OtpRow, Pill, Screen, SummaryRow, T } from
 import { fonts } from '@/constants/theme';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { canApprove, hasDisclosedPrice, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
+import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 import { frequencyKey } from '@/lib/status';
 
@@ -36,7 +37,7 @@ export default function LinkNumber() {
       <T style={{ color: colors.muted }}>{t('linkSub')}</T>
       {!attempt ? (
         <>
-          <Field label={t('phone')} value={msisdn} onChangeText={setMsisdn} keyboardType="phone-pad" autoComplete="tel" placeholder="01XXXXXXXXX" />
+          <Field label={t('phone')} value={msisdn} onChangeText={(value) => setMsisdn(asciiDigits(value))} keyboardType="phone-pad" autoComplete="tel" placeholder="01XXXXXXXXX" />
           <Card tone="soft" style={{ padding: 0, overflow: 'hidden', borderRadius: 14 }}>
             <T style={{ padding: 14, paddingBottom: 6, fontFamily: fonts.textBold }}>{t('consentTitle')}</T>
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />

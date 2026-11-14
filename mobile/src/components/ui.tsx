@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { fonts, layout, radius, shadow } from '@/constants/theme';
 import { NetworkError } from '@/lib/api/client';
+import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 /* ---------- text ---------- */
@@ -197,7 +198,7 @@ export function OtpRow({ value, onChange, length = 6 }: { value: string; onChang
       <TextInput
         accessibilityLabel="OTP"
         value={value}
-        onChangeText={(v) => onChange(v.replace(/[^0-9]/g, '').slice(0, length))}
+        onChangeText={(v) => onChange(asciiDigits(v).replace(/[^0-9]/g, '').slice(0, length))}
         keyboardType="number-pad"
         maxLength={length}
         autoComplete="one-time-code"
