@@ -9,10 +9,10 @@ import { NetworkError } from '@/lib/api/client';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 /* ---------- text ---------- */
-export function T({ children, style, fig, numberOfLines, onPress }: { children: ReactNode; style?: object; fig?: boolean; numberOfLines?: number; onPress?: () => void }) {
+export function T({ children, style, fig, numberOfLines, onPress, selectable }: { children: ReactNode; style?: object; fig?: boolean; numberOfLines?: number; onPress?: () => void; selectable?: boolean }) {
   const { colors } = usePrefs();
   return (
-    <Text numberOfLines={numberOfLines} onPress={onPress} accessibilityRole={onPress ? 'link' : undefined} style={[{ color: colors.ink, fontFamily: fig ? fonts.figSemi : fonts.text, fontSize: 14 }, style]}>
+    <Text selectable={selectable} numberOfLines={numberOfLines} onPress={onPress} accessibilityRole={onPress ? 'link' : undefined} style={[{ color: colors.ink, fontFamily: fig ? fonts.figSemi : fonts.text, fontSize: 14 }, style]}>
       {children}
     </Text>
   );

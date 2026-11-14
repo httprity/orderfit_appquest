@@ -2,10 +2,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { ResultSummary } from '@/components/ResultSummary';
+import { config } from '@/lib/config';
+import { NetworkError } from '@/lib/api/client';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
-import { Banner, Button, Card, Loading, Pill, QueryBoundary, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
+import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCashEvents, useDeal, useEvaluation, useOverview, useRole, useSeries } from '@/lib/api/hooks';
+import { canWrite, useCashEvents, useDeal, useEvaluation, useRole, useSeries } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -22,7 +25,6 @@ export default function Verdict() {
   const evalId = deal.data?.live_evaluation_id ?? null;
   const ev = useEvaluation(evalId, id);
   const events = useCashEvents();
-  const ov = useOverview();
   const names = useCustomerNames();
   const [tab, setTab] = useState<Tab>('new');
   const [sheet, setSheet] = useState(false);
@@ -32,11 +34,14 @@ export default function Verdict() {
   const optionKey = tab === 'new' ? recommended : 'as_is';
   const series = useSeries(evalId, optionKey);
   const option = tab === 'new' ? evaluation?.option_catalogue?.find((o) => o.option_key === recommended) ?? evaluation?.ranked_candidates[0] : evaluation?.as_is;
-  const base = option?.scenarios.find((s) => s.scenario === 'base');
-  const unsafe = tab === 'none' ? false : base ? !base.hard_feasible : false;
-  const markers: ChartMarker[] = (events.data?.items ?? []).slice(0, 5).map((e) => ({ date: e.event.event_date, label: (e.event.description ?? e.event.kind).slice(0, 6), tone: e.event.direction === 'in' ? 'in' : 'out' }));
+  const base = (tab === 'none' ? evaluation?.baseline : option?.scenarios)?.find((s) => s.scenario === 'base');
+  const unsafe = base?.hard_feasible === false;
+  const datedEvents = (events.data?.items ?? []).filter((e) => !e.voided_at && (tab === 'none' ? !e.event.deal_id : e.event.deal_id === id || !e.event.deal_id));
+  const markers: ChartMarker[] = datedEvents.slice(0, 5).map((e) => ({ date: e.event.event_date, label: (e.event.description ?? e.event.kind).slice(0, 6), tone: e.event.direction === 'in' ? 'in' : 'out' }));
   const points = series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
-  const minValue = tab === 'none' ? ov.data?.delay_sensitivity[0]?.projected_trough_minor : base?.lowest_balance_minor;
+  const minValue = base?.lowest_balance_minor;
+  const currency = deal.data?.currency;
+  const reserve = points[0]?.reserve_minor;
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
   const canNegotiate = canWrite(role) && !!deal.data?.allowed_actions.includes('whatif');
@@ -57,10 +62,12 @@ export default function Verdict() {
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View style={{ flex: 1, paddingRight: 10 }}>
                 {d.inputs.customer_id && names[d.inputs.customer_id] ? <T style={{ fontFamily: fonts.textBold }}>{names[d.inputs.customer_id]}</T> : null}
-                <T fig style={{ color: colors.muted }}>{formatMoney(d.order_value_minor)}</T>
+                <T fig style={{ color: colors.muted }}>{formatMoney(d.order_value_minor, d.currency)}</T>
               </View>
               {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
             </View>
+            {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+            {ev.error instanceof NetworkError && evaluation ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             {d.is_stale || evaluation?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
             {d.findings.map((f) => (
               <Banner key={f.code} tone={f.blocking ? 'bad' : 'warn'}>{f.message}</Banner>
@@ -68,7 +75,9 @@ export default function Verdict() {
             {!evalId ? (
               <Banner tone="soft">{d.status === 'computing' ? t('computing') : t('emptyGeneric')}</Banner>
             ) : (
-              <>
+              <QueryBoundary q={ev}>
+                {(saved) => <>
+                <T style={{ color: colors.muted }}>{t('savedAt')}: {formatDay(saved.evaluated_at, lang, true)} · {d.currency}</T>
                 <Segmented
                   value={tab}
                   onChange={setTab}
@@ -78,27 +87,43 @@ export default function Verdict() {
                     { key: 'new', label: t('tabNew') },
                   ]}
                 />
-                <Card tone={unsafe ? 'bad' : 'good'}>
+                {base ? <Card tone={unsafe ? 'bad' : 'good'}>
                   <Pill tone={unsafe ? 'bad' : 'good'}>{unsafe ? t('unsafe') : t('safe')}</Pill>
                   <T style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{t('minCash')}</T>
-                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 26, color: unsafe ? colors.red : colors.green }}>{formatMoney(minValue)}</T>
+                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 26, color: unsafe ? colors.red : colors.green }}>{formatMoney(minValue, currency)}</T>
                   {unsafe && base?.first_breach_date ? (
                     <T style={{ color: colors.muted }}>{`${t('firstShortfall')}: ${formatDay(base.first_breach_date, lang)}`}</T>
                   ) : null}
-                </Card>
+                </Card> : null}
                 <QueryBoundary q={series}>
                   {() => (
                     <Card style={{ padding: 14, paddingBottom: 8, borderRadius: 18 }}>
-                      <CashChart points={points} breachDate={unsafe ? base?.first_breach_date ?? null : null} unsafe={unsafe} minLabel={formatMoney(minValue)} reserveLabel={`${t('reserveLabel')} ${formatMoney(points[0]?.reserve_minor)}`} markers={markers} showBaseline={tab !== 'none'} />
+                      <CashChart points={points} breachDate={unsafe ? base?.first_breach_date ?? null : null} unsafe={unsafe} minLabel={formatMoney(minValue, currency)} reserveLabel={`${t('reserveLabel')} ${formatMoney(reserve, currency)}`} markers={markers} showBaseline={tab !== 'none'} />
                     </Card>
                   )}
                 </QueryBoundary>
+                {datedEvents.length > 0 ? (
+                  <List>
+                    {datedEvents.map(({ id: eventId, event }) => <Row key={eventId} icon={event.direction === 'in' ? 'wallet' : 'receipt'} title={event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow')} sub={formatDay(event.event_date, lang)} right={<T fig>{formatMoney(event.amount_minor, currency)}</T>} />)}
+                  </List>
+                ) : null}
+                {base ? <ResultSummary text={[
+                  `OrderFit · ${d.public_ref}`,
+                  `${t('savedAt')}: ${formatDay(saved.evaluated_at, lang, true)} · ${d.currency}`,
+                  `${t('orderValue')}: ${formatMoney(d.order_value_minor, currency)}`,
+                  `${t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew')}: ${t(unsafe ? 'unsafe' : 'safe')}`,
+                  `${t('minCash')}: ${formatMoney(minValue, currency)}`,
+                  reserve ? `${t('reserveLabel')}: ${formatMoney(reserve, currency)}` : null,
+                  base.first_breach_date ? `${t('firstShortfall')}: ${formatDay(base.first_breach_date, lang, true)}` : null,
+                  d.is_stale || saved.is_stale ? t('stale') : null,
+                  config.dataMode === 'mock' ? t('demoData') : null,
+                ].filter(Boolean).join('\n')} /> : null}
                 {unsafe ? <Banner tone="bad">{t('whyProblem')}</Banner> : null}
                 <Button variant="outline" label={t('howCalc')} onPress={() => setSheet(true)} />
                 {!canSend && d.status === 'awaiting_approval' ? <Banner tone="soft">{t('noPermission')}</Banner> : null}
-              </>
+                </>}
+              </QueryBoundary>
             )}
-            {ev.isLoading ? <Loading /> : null}
           </>
         )}
       </QueryBoundary>

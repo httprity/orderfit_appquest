@@ -21,13 +21,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MONTHS_BN = ['জানু', 'ফেব', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
 const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
 
-export function formatDay(iso: string | null | undefined, lang: 'bn' | 'en'): string {
+export function formatDay(iso: string | null | undefined, lang: 'bn' | 'en', year = false): string {
   const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return '—';
   const month = (lang === 'bn' ? MONTHS_BN : MONTHS)[parseInt(m[2], 10) - 1];
   if (!month) return '—';
   const day = m[3].replace(/^0(?=\d)/, '');
-  return `${lang === 'bn' ? day.replace(/\d/g, (digit) => BENGALI_DIGITS[parseInt(digit, 10)]) : day} ${month}`;
+  const date = `${day} ${month}${year ? ` ${m[1]}` : ''}`;
+  return lang === 'bn' ? date.replace(/\d/g, (digit) => BENGALI_DIGITS[parseInt(digit, 10)]) : date;
 }
 
 export function formatPercent(value: number): string {
