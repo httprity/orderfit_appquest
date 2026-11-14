@@ -1,9 +1,10 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { orderfitApi } from '@/lib/api/orderfit';
-import type { BundleView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
+import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparedMessage, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import * as mock from '@/lib/mock/data';
@@ -12,6 +13,7 @@ const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const mockDrafts = new Map<string, DealView>();
+const mockRecordedEvents = new Map<string, CashEventView>();
 const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
 export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | 'owner';
@@ -34,6 +36,8 @@ export function useRole(): Role {
 }
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'commercial_lead';
+export const canManageCash = (role: Role) => role === 'owner' || role === 'risk_officer';
+export const canAudit = (role: Role) => canManageCash(role) || role === 'auditor';
 export const canApprove = (role: Role) => role === 'owner' || role === 'risk_officer';
 
 export const useOverview = () => {
@@ -79,7 +83,7 @@ export const useCashFlow = () => {
 
 export const useCashEvents = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['cash-events', b], queryFn: () => (isMock ? wait(mock.mockCashEvents) : orderfitApi.cashEvents(b)) });
+  return useQuery({ queryKey: ['cash-events', b], queryFn: () => (isMock ? wait(page([...mockRecordedEvents.values(), ...mock.mockCashEvents.items])) : orderfitApi.cashEvents(b)) });
 };
 
 export const useMessages = (dealId: string) => {
@@ -248,20 +252,29 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
   });
 }
 
-export type CashEventDraft = { dateIso: string; amountTaka: string; direction: 'in' | 'out'; kind: string; description: string };
+export type CashEventDraft = { dateIso: string; amountTaka: string; direction: 'in' | 'out'; description: string; key: string };
 
 export function useRecordCashEvent() {
   const b = useBusinessId();
   const qc = useQueryClient();
+  const command = useRef<{ key: string; revision: number } | null>(null);
   return useMutation({
     mutationFn: async (d: CashEventDraft) => {
-      if (isMock) return wait('ok');
-      const flow = await orderfitApi.cashFlow(b);
-      void flow;
-      return orderfitApi.createCashEvent(b, {
-        expected_financial_revision: 0,
-        event: { event_date: d.dateIso, amount_minor: takaToMinor(d.amountTaka), direction: d.direction, kind: d.kind, certainty: 'confirmed', description: d.description } as never,
-      });
+      const event: CashEventInput = {
+        deal_id: null, event_date: d.dateIso, amount_minor: takaToMinor(d.amountTaka), direction: d.direction,
+        kind: d.direction === 'in' ? 'ar_collection' : 'other', certainty: 'confirmed',
+        description: null, invoice_ref: d.description || null, is_deferrable: false, incremental: false, customer_id: null, payee_id: null,
+        evidence: { document_id: null, content_hash: null, candidate_id: null, confirmed_field_id: null, source_role: 'baseline', page: null, quote: null, manual_attestation: 'Entered by the signed-in user in the app', override_reason: null },
+      };
+      if (isMock) {
+        const recorded = { id: d.key, version: 1, financial_revision: 1, event, voided_at: null };
+        mockRecordedEvents.set(d.key, recorded);
+        return wait(recorded);
+      }
+      const previous = command.current;
+      const revision = previous?.key === d.key ? previous.revision : (await orderfitApi.business(b)).financial_revision;
+      command.current = { key: d.key, revision };
+      return orderfitApi.createCashEvent(b, { expected_financial_revision: revision, event }, { idempotencyKey: d.key });
     },
     onSuccess: (_r, _v) => invalidateCash(qc, b),
   });

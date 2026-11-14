@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Button, Card, Empty, Field, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, T, List } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
+import { canManageCash, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
+import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
@@ -54,15 +55,15 @@ export default function Cash() {
           ) : (
             <List>
               {p.items.map((e) => (
-                <Row key={e.id} icon="cash" title={e.event.description ?? e.event.kind} sub={`${formatDay(e.event.event_date, lang)} · ${formatMoney(e.event.amount_minor)}`} right={<Pill tone={e.event.direction === 'in' ? 'good' : 'bad'}>{t(e.event.direction === 'in' ? 'inflow' : 'outflow')}</Pill>} />
+                <Row key={e.id} icon="cash" title={e.event.description ?? e.event.invoice_ref ?? t(e.event.direction === 'in' ? 'inflow' : 'outflow')} sub={`${formatDay(e.event.event_date, lang)} · ${formatMoney(e.event.amount_minor)}`} right={<Pill tone={e.event.direction === 'in' ? 'good' : 'bad'}>{t(e.event.direction === 'in' ? 'inflow' : 'outflow')}</Pill>} />
               ))}
             </List>
           )
         }
       </QueryBoundary>
 
-      {canWrite(role) ? <Button variant="outline" label={t('recordPayment')} onPress={() => setOpen(true)} /> : <Banner tone="soft">{t('ownerOnly')}</Banner>}
-      <RecordSheet open={open} onClose={() => setOpen(false)} />
+      {canManageCash(role) ? <Button variant="outline" label={t('recordPayment')} onPress={() => setOpen(true)} /> : <Banner tone="soft">{t('riskOnly')}</Banner>}
+      {open && canManageCash(role) ? <RecordSheet open onClose={() => setOpen(false)} /> : null}
     </Screen>
   );
 }
@@ -74,7 +75,9 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [date, setDate] = useState('');
   const [dir, setDir] = useState<'in' | 'out'>('in');
   const [ref, setRef] = useState('');
-  const valid = /^\d+$/.test(amount.replace(/,/g, '')) && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const parsed = new Date(date + 'T00:00:00Z');
+  const valid = /^\d+$/.test(amount.replace(/,/g, '')) && /[1-9]/.test(amount) && /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   return (
     <Sheet open={open} onClose={onClose} title={t('recordPayment')} closeLabel={t('cancel')}>
       <Banner tone="soft">{t('ownerOnlySub')}</Banner>
@@ -82,9 +85,14 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       <Field label={t('paymentAmount')} value={amount} onChangeText={setAmount} keyboardType="number-pad" suffix="৳" />
       <Field label={t('paymentDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={setDate} autoCapitalize="none" />
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
-      {rec.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      {rec.isError ? <Banner tone="bad">{t(rec.error instanceof ApiError && rec.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
-      <Button label={t('recordPayment')} busy={rec.isPending} disabled={!valid} onPress={() => rec.mutate({ dateIso: date, amountTaka: amount, direction: dir, kind: dir === 'in' ? 'ar_collection' : 'other', description: ref })} />
+      <Button label={t('recordPayment')} busy={rec.isPending} disabled={!valid || rec.isSuccess} onPress={() => {
+        const payload = { dateIso: date, amountTaka: amount, direction: dir, description: ref.trim() };
+        const body = JSON.stringify(payload);
+        if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
+        rec.mutate({ ...payload, key: previous.current.key });
+      }} />
     </Sheet>
   );
 }
