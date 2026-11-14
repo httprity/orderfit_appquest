@@ -1,9 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
+import { CashChart } from '@/components/CashChart';
 import { Banner, Button, Card, DayChips, Pill, QueryBoundary, Screen, StickyBar, StopSlider, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useDeal, useEvaluation, useOverview, useRole } from '@/lib/api/hooks';
+import { canWrite, useDeal, useEvaluation, useOverview, useRole, useSeries } from '@/lib/api/hooks';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
@@ -23,7 +25,8 @@ export default function Negotiate() {
   const cur = index ?? (recIdx >= 0 ? recIdx : 0);
   const option = stops[cur];
   const base = option?.scenarios.find((s) => s.scenario === 'base');
-  const chips = (ov.data?.delay_sensitivity ?? []).slice(0, 4).map((s) => ({ key: String(s.delay_days), label: String(s.delay_days) }));
+  const series = useSeries(option ? ev.data?.id : null, option?.option_key ?? 'as_is');
+  const chips = (ov.data?.delay_sensitivity ?? []).map((s) => ({ key: String(s.delay_days), label: String(s.delay_days) }));
   const sens = ov.data?.delay_sensitivity.find((s) => String(s.delay_days) === delay);
 
   const bar = (
@@ -41,16 +44,39 @@ export default function Negotiate() {
       <QueryBoundary q={ev}>
         {() => (
           <>
-            <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('advanceQ')}</T>
-            {stops.length > 0 && option ? (
+            {option && base ? (
               <>
-                <StopSlider stops={stops.map((o) => formatPercent(o.parameters.deposit_pct))} index={cur} onChange={setIndex} />
-                <Card tone={base?.hard_feasible ? 'good' : 'bad'}>
-                  <Pill tone={base?.hard_feasible ? 'good' : 'bad'}>{base?.hard_feasible ? t('goodTerms') : t('unsafe')}</Pill>
-                  <T style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{t('minCash')}</T>
-                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 24 }}>{formatMoney(base?.lowest_balance_minor)}</T>
+                <Card tone={base.hard_feasible ? 'good' : 'bad'} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <T style={{ color: colors.muted, fontSize: 12 }}>{t('minCash')}</T>
+                    <T fig style={{ fontFamily: fonts.figXBold, fontSize: 24 }}>{formatMoney(base.lowest_balance_minor)}</T>
+                  </View>
+                  <Pill tone={base.hard_feasible ? 'good' : 'bad'}>{base.hard_feasible ? t('safe') : t('unsafe')}</Pill>
                 </Card>
+                <QueryBoundary q={series}>
+                  {(s) => (
+                    <Card style={{ paddingBottom: 8, borderRadius: 18 }}>
+                      <CashChart
+                        points={s.points}
+                        breachDate={base.first_breach_date}
+                        unsafe={!base.hard_feasible}
+                        minLabel={formatMoney(base.lowest_balance_minor)}
+                        reserveLabel={`${t('reserveLabel')} ${formatMoney(s.points[0]?.reserve_minor)}`}
+                        markers={[]}
+                      />
+                    </Card>
+                  )}
+                </QueryBoundary>
               </>
+            ) : null}
+            {option ? (
+              <Card style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 16, flex: 1 }}>{t('advanceQ')}</T>
+                  <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold }}>{formatPercent(option.parameters.deposit_pct)}</T>
+                </View>
+                <StopSlider stops={stops.map((o) => formatPercent(o.parameters.deposit_pct))} index={cur} onChange={setIndex} />
+              </Card>
             ) : null}
             <T style={{ fontFamily: fonts.textBold }}>{t('whichDay')}</T>
             <DayChips items={chips} value={delay} onChange={setDelay} />

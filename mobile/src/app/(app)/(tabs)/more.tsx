@@ -21,10 +21,10 @@ export default function More() {
         </View>
         <Pill tone="good">{t(roleKey(role))}</Pill>
       </Card>
-      <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('yourPlan')}</T>
+      <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('settings')}</T>
       <List>
-        <Row icon="phone" title={t('settings')} sub={t('planState')} right={<Pill tone="neutral">{t('sandboxBadge')}</Pill>} onPress={() => router.push('/plan')} />
-        <Row icon="user" title={t('language')} sub={t('appearance')} onPress={() => router.push('/more/settings')} />
+        <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t('sandboxBadge')}</Pill>} onPress={() => router.push('/plan')} />
+        <Row icon="language" title={t('language')} sub={t('languageSub')} onPress={() => router.push('/more/settings')} />
       </List>
       <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('records')}</T>
       <List>

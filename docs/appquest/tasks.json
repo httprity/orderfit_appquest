@@ -271,10 +271,13 @@
       "done_when": "Screens use shared components only; light and dark both work",
       "due": "2026-11-18",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Compared Figma Make sign-in and shared UI source against the Expo port.",
+        "Compared shared mark, header, controls, cards and palettes with Figma Make at 360 × 800. Light and dark web views verified. Native and full accessibility checks remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:05+06:00"
     },
     {
       "id": "FE-02",
@@ -285,10 +288,12 @@
       "depends_on": [
         "FE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified mock email/password sign-in and both language labels at 360 × 800. Live BE-01 and sign-up remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:05+06:00"
     },
     {
       "id": "FE-03",
@@ -297,10 +302,12 @@
       "done_when": "Every screen reads data through hooks, never fetch directly",
       "due": "2026-11-20",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Reviewed screen reads through React Query hooks during mock browser checks. Live endpoint coverage remains unverified."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:05+06:00"
     },
     {
       "id": "FE-04",
@@ -311,10 +318,12 @@
       "depends_on": [
         "FE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:06+06:00"
     },
     {
       "id": "FE-05",
@@ -326,10 +335,12 @@
         "FE-03",
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open."
+      ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:06+06:00"
     },
     {
       "id": "FE-06",
@@ -341,10 +352,12 @@
         "FE-03",
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:06+06:00"
     },
     {
       "id": "FE-07",
@@ -355,10 +368,12 @@
       "depends_on": [
         "FE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:06+06:00"
     },
     {
       "id": "FE-08",
@@ -370,10 +385,12 @@
         "FE-05",
         "BE-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:06+06:00"
     },
     {
       "id": "FE-09",
@@ -384,10 +401,12 @@
       "depends_on": [
         "SD-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open."
+      ],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:07+06:00"
     },
     {
       "id": "FE-10",
@@ -398,10 +417,12 @@
       "depends_on": [
         "FE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-14T15:38:07+06:00"
     },
     {
       "id": "QA-01",

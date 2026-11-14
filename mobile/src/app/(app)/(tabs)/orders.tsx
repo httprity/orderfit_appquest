@@ -24,7 +24,7 @@ export default function Orders() {
                 const st = dealStatus(d.status);
                 const who = names[d.inputs.customer_id ?? ''];
                 return (
-                  <Row key={d.id} icon="bag" title={who ? `${who} · ${d.public_ref}` : d.public_ref} sub={formatMoney(d.order_value_minor)} right={<Pill tone={st.tone}>{t(st.key)}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: d.id } })} />
+                  <Row key={d.id} icon="receipt" title={who ? `${d.public_ref} · ${who}` : d.public_ref} sub={formatMoney(d.order_value_minor)} right={<Pill tone={st.tone}>{t(st.key)}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: d.id } })} />
                 );
               })}
             </List>

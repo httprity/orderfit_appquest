@@ -24,6 +24,7 @@ export type Palette = {
   neutralBg: string;
   neutralText: string;
   nav: string;
+  topbar: string;
   navInactive: string;
   scrim: string;
   onTeal: string;
@@ -36,6 +37,8 @@ export type Palette = {
   trackBg: string;
   heroFrom: string;
   heroTo: string;
+  signInFrom: string;
+  brandFill: string;
   inputBorder: string;
   tabsBg: string;
 };
@@ -61,6 +64,7 @@ export const light: Palette = {
   neutralBg: '#edf1f2',
   neutralText: '#526a70',
   nav: 'rgba(255,255,255,0.97)',
+  topbar: 'rgba(247,247,242,0.96)',
   navInactive: '#72827f',
   scrim: 'rgba(9,34,30,0.48)',
   onTeal: '#ffffff',
@@ -73,6 +77,8 @@ export const light: Palette = {
   trackBg: '#dbe6e2',
   heroFrom: '#0f766e',
   heroTo: '#095f59',
+  signInFrom: '#eff8f5',
+  brandFill: '#0f766e',
   inputBorder: '#bfd0cc',
   tabsBg: '#e9eeeb',
 };
@@ -98,9 +104,10 @@ export const dark: Palette = {
   neutralBg: '#1d3436',
   neutralText: '#a6bfc4',
   nav: 'rgba(20,41,42,0.97)',
+  topbar: 'rgba(13,31,28,0.96)',
   navInactive: '#8aa19d',
   scrim: 'rgba(0,0,0,0.6)',
-  onTeal: '#ffffff',
+  onTeal: '#0d1f1c',
   disabled: '#4d6764',
   tipBg: '#332c14',
   tipBorder: '#5a4d1f',
@@ -110,6 +117,8 @@ export const dark: Palette = {
   trackBg: '#244340',
   heroFrom: '#0f766e',
   heroTo: '#095f59',
+  signInFrom: '#143a36',
+  brandFill: '#0f766e',
   inputBorder: '#3a5a56',
   tabsBg: '#1a3330',
 };
@@ -129,9 +138,11 @@ export const fonts = {
   figXBold: 'Inter_800ExtraBold',
 } as const;
 
-export const layout = { topbar: 64, bottomNav: 76, fabBottom: 88, gutter: 18, scrollBottom: 110 } as const;
+export const layout = { topbar: 64, bottomNav: 76, fabBottom: 12, gutter: 18, scrollBottom: 110 } as const;
 
 export const shadow = {
+  signInLogo: { boxShadow: '0 8px 24px rgba(15,118,110,0.25)' },
+  signInCard: { boxShadow: '0 8px 32px rgba(22,54,49,0.09)' },
   card: { shadowColor: '#1b3833', shadowOpacity: 0.06, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
   hero: { shadowColor: '#17332f', shadowOpacity: 0.08, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
   cash: { shadowColor: '#0f766e', shadowOpacity: 0.22, shadowRadius: 28, shadowOffset: { width: 0, height: 10 }, elevation: 6 },

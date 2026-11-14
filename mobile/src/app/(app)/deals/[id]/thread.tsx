@@ -29,7 +29,7 @@ export default function Thread() {
       bar={canSend ? <StickyBar><Button label={t('sendTerms')} onPress={() => router.push({ pathname: '/deals/[id]/approve', params: { id } })} /></StickyBar> : undefined}
     >
       {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
-      <Segmented value={f} onChange={setF} items={[{ key: 'all', label: t('all') }, { key: 'needs', label: t('needsReply') }, { key: 'failed', label: t('failed') }]} />
+      <Segmented value={f} onChange={setF} items={[{ key: 'all', label: t('all') }, { key: 'needs', label: t('review') }, { key: 'failed', label: t('messageIssues') }]} />
       <QueryBoundary q={q}>
         {() =>
           items.length === 0 ? (
@@ -47,7 +47,7 @@ export default function Thread() {
                   <SmsBubble label={t('smsPreview')} body={m.identity.body} />
                 </List>
               ))}
-              {items.some((m) => m.blockers.length > 0) ? <Banner tone="warn">{t('sendFailedNote')}</Banner> : null}
+              {items.some((m) => m.blockers.length > 0) ? <Banner tone="warn">{t('messageBlocked')}</Banner> : null}
             </>
           )
         }

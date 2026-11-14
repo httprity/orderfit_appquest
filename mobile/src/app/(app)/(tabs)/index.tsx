@@ -1,11 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { Card, Empty, Fab, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
-import { useDeals, useOverview, useBusinessId } from '@/lib/api/hooks';
+import { useDeals, useOverview } from '@/lib/api/hooks';
 import { useSession } from '@/lib/auth/session';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -17,11 +17,26 @@ export default function Overview() {
   const { state } = useSession();
   const q = useOverview();
   const deals = useDeals();
-  useBusinessId();
   const name = state.status === 'signed-in' ? state.email.split('@')[0] : '';
+  const nameParts = name.split(/[._-]+/).filter(Boolean);
+  const initials = (nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : name.slice(0, 2)).toUpperCase();
 
   return (
-    <Screen title="OrderFit" fab={<Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} />}>
+    <Screen
+      title="OrderFit"
+      right={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('settings')}
+          hitSlop={6}
+          onPress={() => router.push('/more/settings')}
+          style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 12 }}>{initials}</Text>
+        </Pressable>
+      }
+      fab={<Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} />}
+    >
       <View>
         <T style={{ color: colors.muted, fontFamily: fonts.textSemi }}>{t('goodMorning')}</T>
         <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{name}</T>
@@ -58,7 +73,7 @@ export default function Overview() {
                   const d = deals.data?.items.find((x) => x.id === r.deal_id);
                   const st = d ? dealStatus(d.status) : null;
                   return (
-                    <Row key={r.id} icon="bag" title={`${r.customer_name} · ${r.public_ref}`} sub={formatMoney(r.amount_minor)} right={st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : <Pill tone="neutral">{r.status_label}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
+                    <Row key={r.id} icon="receipt" title={`${r.public_ref} · ${r.customer_name}`} sub={formatMoney(r.amount_minor)} right={st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : <Pill tone="neutral">{r.status_label}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
                   );
                 })}
               </List>

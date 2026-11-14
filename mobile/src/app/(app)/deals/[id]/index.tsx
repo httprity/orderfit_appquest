@@ -55,7 +55,10 @@ export default function Verdict() {
         {(d) => (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <T style={{ color: colors.muted }}>{names[d.id] ?? ''}</T>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                {d.inputs.customer_id && names[d.inputs.customer_id] ? <T style={{ fontFamily: fonts.textBold }}>{names[d.inputs.customer_id]}</T> : null}
+                <T fig style={{ color: colors.muted }}>{formatMoney(d.order_value_minor)}</T>
+              </View>
               {st ? <Pill tone={st.tone}>{t(st.key)}</Pill> : null}
             </View>
             {d.is_stale || evaluation?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}

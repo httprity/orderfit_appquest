@@ -29,7 +29,7 @@ export default function Cash() {
               <T style={{ color: colors.muted, fontSize: 11 }}>{t('lastUpdated')}: {formatDay(o.as_of, lang)}</T>
             </Card>
             <Card tone="soft" style={{ flex: 1 }}>
-              <T style={{ color: colors.muted, fontSize: 12 }}>{t('projectedCash')}</T>
+              <T style={{ color: colors.muted, fontSize: 12 }}>{t('netCashFlow')}</T>
               <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.tealDark }}>{formatMoney(o.cashflow.total_net_minor)}</T>
               <T style={{ color: colors.muted, fontSize: 11 }}>{t('events30')}</T>
             </Card>
@@ -46,7 +46,7 @@ export default function Cash() {
         )}
       </QueryBoundary>
 
-      <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('verifiedEvents')}</T>
+      <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('cashEvents')}</T>
       <QueryBoundary q={events}>
         {(p) =>
           p.items.length === 0 ? (
@@ -79,8 +79,8 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     <Sheet open={open} onClose={onClose} title={t('recordPayment')} closeLabel={t('cancel')}>
       <Banner tone="soft">{t('ownerOnlySub')}</Banner>
       <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
-      <Field label={t('costAmount')} value={amount} onChangeText={setAmount} keyboardType="number-pad" suffix="৳" />
-      <Field label={t('whichDay')} placeholder="YYYY-MM-DD" value={date} onChangeText={setDate} autoCapitalize="none" />
+      <Field label={t('paymentAmount')} value={amount} onChangeText={setAmount} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('paymentDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={setDate} autoCapitalize="none" />
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
       {rec.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}

@@ -25,18 +25,18 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 
 /* ---------- topbar / screen ---------- */
 export function Topbar({ title, back, right }: { title: string; back?: boolean; right?: ReactNode }) {
-  const { colors } = usePrefs();
+  const { colors, t } = usePrefs();
   const router = useRouter();
   return (
-    <View style={[s.topbar, { backgroundColor: colors.nav, borderBottomColor: colors.line }]}>
+    <View style={[s.topbar, { backgroundColor: colors.topbar, borderBottomColor: colors.line }]}>
       <View style={{ width: 44 }}>
         {back ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={s.iconBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={s.iconBtn}>
             <Icon name="back" color={colors.ink} />
           </Pressable>
         ) : (
-          <View style={[s.brand, { backgroundColor: colors.teal }]}>
-            <Text style={{ color: colors.onTeal, fontFamily: fonts.figXBold, fontSize: 20 }}>৳</Text>
+          <View style={[s.brand, { backgroundColor: colors.brandFill }]}>
+            <Icon name="signal" color="#fff" size={18} />
           </View>
         )}
       </View>
@@ -100,18 +100,21 @@ export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
-export function Row({ icon, title, sub, right, onPress }: { icon: IconName; title: string; sub?: string; right?: ReactNode; onPress?: () => void }) {
+export function Row({ icon, title, sub, right, onPress }: { icon: IconName | 'language'; title: string; sub?: string; right?: ReactNode; onPress?: () => void }) {
   const { colors } = usePrefs();
   return (
     <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined} style={[s.row, { borderTopColor: colors.lineSoft }]}>
       <View style={[s.tile, { backgroundColor: colors.tealSoft }]}>
-        <Icon name={icon} color={colors.teal} size={20} />
+        {icon === 'language'
+          ? <Text style={{ color: colors.teal, fontFamily: fonts.textBold, fontSize: 20 }}>অ</Text>
+          : <Icon name={icon} color={colors.teal} size={20} />}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 14 }}>{title}</Text>
+        <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 14 }}>{title}</Text>
         {sub ? <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: fonts.figSemi, fontSize: 12 }}>{sub}</Text> : null}
       </View>
       {right}
+      {onPress ? <Icon name="chevron" color={colors.muted} size={17} /> : null}
     </Pressable>
   );
 }
@@ -122,10 +125,11 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /* ---------- buttons ---------- */
-export function Button({ label, onPress, variant = 'primary', disabled, busy, tone }: { label: string; onPress: () => void; variant?: 'primary' | 'outline'; disabled?: boolean; busy?: boolean; tone?: 'danger' }) {
+export function Button({ label, onPress, variant = 'primary', disabled, busy, tone, trailingIcon }: { label: string; onPress: () => void; variant?: 'primary' | 'outline'; disabled?: boolean; busy?: boolean; tone?: 'danger'; trailingIcon?: IconName }) {
   const { colors } = usePrefs();
   const off = disabled || busy;
   const primary = variant === 'primary';
+  const foreground = primary ? colors.onTeal : tone === 'danger' ? colors.redInk : colors.tealDark;
   return (
     <Pressable
       accessibilityRole="button"
@@ -138,7 +142,12 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
         primary && !off ? shadow.button : null,
       ]}
     >
-      {busy ? <ActivityIndicator color={primary ? colors.onTeal : colors.teal} /> : <Text style={{ color: primary ? colors.onTeal : tone === 'danger' ? colors.redInk : colors.tealDark, fontFamily: fonts.textBold, fontSize: 16 }}>{label}</Text>}
+      {busy ? <ActivityIndicator color={foreground} /> : (
+        <>
+          <Text style={{ color: foreground, fontFamily: fonts.textBold, fontSize: 16, textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+          {trailingIcon ? <Icon name={trailingIcon} color={foreground} size={18} /> : null}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -248,7 +257,7 @@ export function DayChips({ items, value, onChange }: { items: readonly { key: st
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ width: '23.5%', height: 40, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.teal : colors.surface, borderWidth: 1, borderColor: on ? colors.teal : colors.line }}>
+          <Pressable key={it.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ width: '23%', minHeight: 44, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.teal : colors.surface, borderWidth: 1, borderColor: on ? colors.teal : colors.line }}>
             <Text style={{ color: on ? colors.onTeal : colors.ink, fontFamily: fonts.figBold, fontSize: 13 }}>{it.label}</Text>
           </Pressable>
         );
@@ -351,13 +360,13 @@ export function QueryBoundary<D>({ q, children }: { q: { isLoading: boolean; err
 export const labelOf = (t: (k: StringKey) => string, k: StringKey) => t(k);
 
 const s = StyleSheet.create({
-  topbar: { height: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, borderBottomWidth: 1 },
+  topbar: { height: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
   brand: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   fab: { position: 'absolute', right: 18, bottom: layout.fabBottom, height: 48, borderRadius: 24, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  row: { minHeight: 70, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1 },
+  row: { minHeight: 70, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1 },
   tile: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  btn: { minHeight: 50, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  btn: { minHeight: 50, borderRadius: radius.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 17 },
   field: { minHeight: 64, borderRadius: radius.field, borderWidth: 1, paddingVertical: 9, paddingHorizontal: 13, justifyContent: 'center' },
   center: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 48, paddingHorizontal: 24 },
 });

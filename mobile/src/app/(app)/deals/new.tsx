@@ -40,7 +40,7 @@ export default function NewOrder() {
     <StickyBar>
       {step > 1 ? <Button variant="outline" label={t('back')} onPress={() => setStep(step - 1)} disabled={create.isPending} /> : null}
       {step < 3 ? (
-        <Button label={t('next')} disabled={!valid} onPress={() => setStep(step + 1)} />
+        <Button label={t('next')} trailingIcon="chevron" disabled={!valid} onPress={() => setStep(step + 1)} />
       ) : (
         <Button label={t('checkCash')} busy={create.isPending} disabled={!canWrite(role) || !ov.data} onPress={submit} />
       )}
@@ -56,7 +56,7 @@ export default function NewOrder() {
       {!canWrite(role) ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
       {step === 1 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('orderQ')}</T>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('orderQ')}</T>
           <T style={{ color: colors.muted }}>{t('orderQSub')}</T>
           <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" />
           <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={set('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
@@ -65,7 +65,7 @@ export default function NewOrder() {
       ) : null}
       {step === 2 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('costQ')}</T>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('costQ')}</T>
           <T style={{ color: colors.muted }}>{t('costQSub')}</T>
           <Field label={t('costAmount')} value={d.costTaka} onChangeText={set('costTaka')} keyboardType="number-pad" suffix="৳" />
           <Field label={t('costDay')} value={d.costDay} onChangeText={set('costDay')} keyboardType="number-pad" suffix={t('day')} />
@@ -73,7 +73,7 @@ export default function NewOrder() {
       ) : null}
       {step === 3 ? (
         <>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 20 }}>{t('reserveQ')}</T>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{t('reserveQ')}</T>
           <T style={{ color: colors.muted }}>{t('reserveQSub')}</T>
           <QueryBoundary q={ov}>
             {(o) => (

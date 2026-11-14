@@ -143,7 +143,14 @@ export function mockEvaluation(dealId: string): EvaluationResultV1 {
   });
 }
 
-const deal = (id: string, ref: string, status: DealView['status'], value: number): DealView =>
+const customerNames = {
+  'cu-1': 'Rahman Traders',
+  'cu-2': 'Mitali Enterprise',
+  'cu-3': 'Noor Builders',
+  'cu-4': 'Sarker Foods',
+};
+
+const deal = (id: string, ref: string, status: DealView['status'], value: number, customerId: keyof typeof customerNames): DealView =>
   cast<DealView>({
     id,
     public_ref: ref,
@@ -156,7 +163,7 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
     start_date: START,
     opening_cash_minor: taka(180000),
     order_value_minor: taka(value),
-    inputs: { opening_cash_minor: taka(180000), reserve_minor: taka(50000), order_value_minor: taka(value), order_date: START, invoice_date: null, delivery_date: null, payment_basis: 'invoice', payment_days: 30, customer_id: 'cu-1', constraints_id: 'co-1', costs: [] },
+    inputs: { opening_cash_minor: taka(180000), reserve_minor: taka(50000), order_value_minor: taka(value), order_date: START, invoice_date: null, delivery_date: null, payment_basis: 'invoice', payment_days: 30, customer_id: customerId, constraints_id: 'co-1', costs: [] },
     live_evaluation_id: status === 'awaiting_confirm' ? null : 'ev-a104',
     is_stale: false,
     findings: status === 'awaiting_confirm' ? [{ code: 'COVERAGE_GAP', field: 'costs', message: 'Cost coverage is incomplete.', blocking: false, resolution: 'acknowledge_coverage' }] : [],
@@ -164,18 +171,11 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
   });
 
 export const mockDeals: DealView[] = [
-  deal('deal-a104', 'A104', 'awaiting_approval', 300000),
-  deal('deal-a102', 'A102', 'awaiting_reply', 185000),
-  deal('deal-a098', 'A098', 'committed', 240000),
-  deal('deal-a091', 'A091', 'awaiting_confirm', 90000),
+  deal('deal-a104', 'A104', 'awaiting_approval', 300000, 'cu-1'),
+  deal('deal-a102', 'A102', 'awaiting_reply', 185000, 'cu-2'),
+  deal('deal-a098', 'A098', 'committed', 240000, 'cu-3'),
+  deal('deal-a091', 'A091', 'awaiting_confirm', 90000, 'cu-4'),
 ];
-
-export const mockCustomerNames: Record<string, string> = {
-  'deal-a104': 'Rahman Traders',
-  'deal-a102': 'Mitali Enterprise',
-  'deal-a098': 'Noor Builders',
-  'deal-a091': 'Sarker Foods',
-};
 
 export const mockOverview = cast<BusinessOverviewView>({
   schema_version: 'overview.v1',
@@ -205,10 +205,10 @@ export const mockOverview = cast<BusinessOverviewView>({
   ],
   verdict_distribution: { feasible_as_is_pct: 25, deposit_required_pct: 50, split_milestones_pct: 0, financing_needed_pct: 25, feasible_as_is_count: 1, deposit_required_count: 2, split_milestones_count: 0, financing_needed_count: 1 },
   recent_settlements: [
-    { id: 's1', deal_id: 'deal-a104', customer_name: 'Rahman Traders', public_ref: 'A104', order_no: null, amount_minor: taka(300000), terms: '', status: 'review', status_label: 'Checking', evaluated_at: `${START}T10:30:00Z` },
-    { id: 's2', deal_id: 'deal-a102', customer_name: 'Mitali Enterprise', public_ref: 'A102', order_no: null, amount_minor: taka(185000), terms: '', status: 'deposit', status_label: 'Offer sent', evaluated_at: `${START}T09:00:00Z` },
-    { id: 's3', deal_id: 'deal-a098', customer_name: 'Noor Builders', public_ref: 'A098', order_no: null, amount_minor: taka(240000), terms: '', status: 'safe', status_label: 'Acknowledged', evaluated_at: `${START}T08:00:00Z` },
-    { id: 's4', deal_id: 'deal-a091', customer_name: 'Sarker Foods', public_ref: 'A091', order_no: null, amount_minor: taka(90000), terms: '', status: 'declined', status_label: 'Needs review', evaluated_at: `${START}T07:00:00Z` },
+    { id: 's1', deal_id: 'deal-a104', customer_name: customerNames['cu-1'], public_ref: 'A104', order_no: null, amount_minor: taka(300000), terms: '', status: 'review', status_label: 'Checking', evaluated_at: `${START}T10:30:00Z` },
+    { id: 's2', deal_id: 'deal-a102', customer_name: customerNames['cu-2'], public_ref: 'A102', order_no: null, amount_minor: taka(185000), terms: '', status: 'deposit', status_label: 'Offer sent', evaluated_at: `${START}T09:00:00Z` },
+    { id: 's3', deal_id: 'deal-a098', customer_name: customerNames['cu-3'], public_ref: 'A098', order_no: null, amount_minor: taka(240000), terms: '', status: 'safe', status_label: 'Acknowledged', evaluated_at: `${START}T08:00:00Z` },
+    { id: 's4', deal_id: 'deal-a091', customer_name: customerNames['cu-4'], public_ref: 'A091', order_no: null, amount_minor: taka(90000), terms: '', status: 'declined', status_label: 'Needs review', evaluated_at: `${START}T07:00:00Z` },
   ],
   currency_balances: [],
   data_warnings: [],
@@ -271,7 +271,7 @@ export const mockMembers: Member[] = [
 ];
 
 export const mockCustomers = cast<Page_CustomerView_>({
-  items: Object.entries({ 'cu-1': 'Rahman Traders', 'cu-2': 'Mitali Enterprise', 'cu-3': 'Noor Builders' }).map(([id, name]) => ({ id, version: 1, financial_revision: 1, archived_at: null, customer: { name, known_domains: [], red_flags: [] } })),
+  items: Object.entries(customerNames).map(([id, name]) => ({ id, version: 1, financial_revision: 1, archived_at: null, customer: { name, known_domains: [], red_flags: [] } })),
   next_cursor: null,
 });
 export const mockPayees = cast<Page_PayeeView_>({
