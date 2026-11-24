@@ -37,6 +37,7 @@ npm run lint
 npm run typecheck
 npx expo-doctor
 node --experimental-strip-types scripts/check-prototype.mjs
+node --experimental-strip-types scripts/check-order-fitting.mjs
 ```
 
 ## Layout

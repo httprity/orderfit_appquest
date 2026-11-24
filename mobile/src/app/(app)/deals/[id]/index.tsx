@@ -10,7 +10,7 @@ import type { ChartMarker } from '@/components/CashChart';
 import { CalculationDetails, CashResult, ResultChart } from '@/components/CashResult';
 import { Banner, Button, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, demoAdvanceTerms, useCashEvents, useDeal, useEvaluation, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
+import { canWrite, demoAdvanceTerms, fitCurrent, fitInput, useCashEvents, useDeal, useEvaluation, useFitPreview, useReopenOrder, useRole, useSeries } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -32,25 +32,36 @@ export default function Verdict() {
   const ev = useEvaluation(evalId, id);
   const events = useCashEvents();
   const names = useCustomerNames();
-  const [selectedTab, setTab] = useState<Tab | null>(null);
+  const [selectedTab, setSelectedTab] = useState<{ tab: Tab; at: number } | null>(null);
+  const customPreview = useFitPreview(id);
 
   const evaluation = ev.data;
-  const tab = selectedTab ?? (evaluation?.recommended_option_key ? 'new' : 'asis');
+  // An unsaved fitted plan from the payment-terms screen is previewed under New terms.
+  const preview = fitCurrent(customPreview.preview?.result, deal.data, evaluation) ? customPreview.preview : null;
+  const defaultTab: Tab = evaluation?.recommended_option_key ? 'new' : 'asis';
+  const tab = selectedTab && (!preview || selectedTab.at > preview.at) ? selectedTab.tab : preview ? 'new' : defaultTab;
+  const setTab = (next: Tab) => setSelectedTab({ tab: next, at: Date.now() });
+  const custom = tab === 'new' ? preview?.result : undefined;
   const recommended = evaluation?.recommended_option_key ?? evaluation?.ranked_candidates[0]?.option_key ?? 'as_is';
   const optionKey = tab === 'new' ? recommended : 'as_is';
   const series = useSeries(evalId, optionKey);
   const option = tab === 'new' ? evaluation?.option_catalogue?.find((o) => o.option_key === recommended) ?? evaluation?.ranked_candidates[0] : evaluation?.as_is;
-  const base = (tab === 'none' ? evaluation?.baseline : option?.scenarios)?.find((s) => s.scenario === 'base');
+  const savedBase = (tab === 'none' ? evaluation?.baseline : option?.scenarios)?.find((s) => s.scenario === 'base');
+  const base = custom ? { lowest_balance_minor: custom.lowest_balance_minor, first_breach_date: custom.first_breach_date, hard_feasible: custom.hard_feasible } : savedBase;
   const unsafe = base?.hard_feasible === false;
   const datedEvents = (events.data?.items ?? []).filter((e) => !e.voided_at && (tab === 'none' ? !e.event.deal_id : e.event.deal_id === id || !e.event.deal_id))
     .filter((e) => series.data?.points.some((point) => point.date === e.event.event_date))
     .filter((e) => config.dataMode !== 'mock' || id !== 'deal-a104' || tab !== 'asis' || !['order_deposit', 'order_final_receipt'].includes(e.event.kind))
     .sort((a, b) => a.event.event_date.localeCompare(b.event.event_date));
-  const markers: ChartMarker[] = datedEvents.map((e) => ({ date: e.event.event_date, tone: e.event.direction === 'in' ? 'in' : 'out' }));
-  const points = series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
+  const customDates = new Set(custom?.series.points.map((p) => p.date));
+  const listed = custom
+    ? custom.flows.filter((f) => customDates.has(f.date)).map((f) => ({ id: f.key, date: f.date, direction: f.direction, amount: f.amountMinor, title: f.kind === 'customer_advance' ? t('advance') : f.kind === 'customer_milestone' ? t('milestone') : f.kind === 'customer_remaining' ? t('rest') : `${[f.label ?? t(f.direction === 'in' ? 'inflow' : 'outflow'), f.counterparty].filter(Boolean).join(' · ')}${f.proposed ? ` (${t('proposedTag')})` : ''}` }))
+    : datedEvents.map(({ id: eventId, event }) => ({ id: eventId, date: event.event_date, direction: event.direction, amount: event.amount_minor, title: event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow') }));
+  const markers: ChartMarker[] = listed.map((e) => ({ date: e.date, tone: e.direction === 'in' ? 'in' : 'out' }));
+  const points = custom ? custom.series.points : series.data?.points.map((p) => (tab === 'none' ? { ...p, candidate_trough_minor: p.baseline_trough_minor } : p)) ?? [];
   const minValue = base?.lowest_balance_minor;
   const currency = deal.data?.currency;
-  const advance = tab === 'none' ? undefined : demoAdvanceTerms(evaluation?.id, option?.option_key);
+  const advance = tab === 'none' || custom ? undefined : demoAdvanceTerms(evaluation?.id, option?.option_key);
   const reserve = points[0]?.reserve_minor;
 
   const st = deal.data ? dealStatus(deal.data.status) : null;
@@ -93,28 +104,35 @@ export default function Verdict() {
                   items={[
                     { key: 'none', label: t('tabNoOrder'), sub: saved.baseline[0] ? formatMoney(saved.baseline.find((s) => s.scenario === 'base')?.lowest_balance_minor, currency) : undefined },
                     { key: 'asis', label: t('tabAsIs') },
-                    ...(saved.recommended_option_key || saved.ranked_candidates.length ? [{ key: 'new' as const, label: t('tabNew') }] : []),
+                    ...(saved.recommended_option_key || saved.ranked_candidates.length || preview ? [{ key: 'new' as const, label: t('tabNew') }] : []),
                   ]}
                 />
+                {custom ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <Pill tone="neutral">{t('fittedLabel')}</Pill>
+                    <Button variant="outline" label={t('backToRecommended')} onPress={() => { customPreview.clear(); setTab(saved.recommended_option_key || saved.ranked_candidates.length ? 'new' : 'asis'); }} />
+                  </View>
+                ) : null}
                 <CashResult minimum={minValue} firstBreach={base?.first_breach_date} unsafe={unsafe} currency={currency}>
                   <QueryBoundary q={series}>
                     {() => <ResultChart points={points} firstBreach={base?.first_breach_date} unsafe={unsafe} minimum={minValue} currency={currency} markers={markers} showBaseline={tab !== 'none'} />}
                   </QueryBoundary>
                 </CashResult>
                 <CalculationDetails />
-                {datedEvents.length > 0 ? (
+                {listed.length > 0 ? (
                   <List>
                     {unsafe ? <T style={{ padding: 12, fontFamily: fonts.textBold }}>{t('whyProblem')}</T> : null}
-                    {datedEvents.map(({ id: eventId, event }) => <Row key={eventId} icon={event.direction === 'in' ? 'wallet' : 'receipt'} title={event.description ?? t(event.direction === 'in' ? 'inflow' : 'outflow')} sub={formatDay(event.event_date, lang)} right={<T fig>{event.direction === 'out' ? '−' : '+'}{formatMoney(event.amount_minor, currency)}</T>} />)}
+                    {listed.map((e) => <Row key={e.id} icon={e.direction === 'in' ? 'wallet' : 'receipt'} title={e.title} sub={formatDay(e.date, lang)} right={<T fig>{e.direction === 'out' ? '−' : '+'}{formatMoney(e.amount, currency)}</T>} />)}
                   </List>
                 ) : null}
                 {base ? <ResultSummary text={[
                   `OrderFit · ${d.public_ref}`,
                   `${t('savedAt')}: ${formatDay(saved.evaluated_at, lang, true)} · ${d.currency}`,
                   `${t('orderValue')}: ${formatMoney(d.order_value_minor, currency)}`,
+                  ...(custom ? custom.payments.map((p) => `${t(p.key === 'advance' ? 'advance' : p.key === 'milestone' ? 'milestone' : 'rest')} ${fitInput.formatBps(p.bps)}: ${formatMoney(p.amountMinor, currency)} · ${formatDay(p.date, lang, true)}`) : []),
                   advance ? `${t(advance.day === 1 ? 'advanceDayOne' : 'advanceDayEight')}: ${formatMoney(advance.amountMinor, currency)}` :
                     tab !== 'none' && option?.parameters.deposit_pct ? `${t('advance')}: ${option.parameters.deposit_pct}%` : null,
-                  `${t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew')}: ${t(unsafe ? 'unsafe' : 'safe')}`,
+                  `${custom ? t('fittedLabel') : t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew')}: ${t(unsafe ? 'unsafe' : 'safe')}`,
                   `${t('minCash')}: ${formatMoney(minValue, currency)}`,
                   reserve ? `${t('reserveLabel')}: ${formatMoney(reserve, currency)}` : null,
                   base.first_breach_date ? `${t('firstShortfall')}: ${formatDay(base.first_breach_date, lang, true)}` : null,

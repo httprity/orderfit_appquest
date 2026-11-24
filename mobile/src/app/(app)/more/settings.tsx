@@ -2,9 +2,11 @@ import { View } from 'react-native';
 
 import { type IconName } from '@/components/Icon';
 import { AccountCard } from '@/components/AccountCard';
-import { Card, IconTile, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
+import { AdvancePolicyPicker, policyLabel, usePolicyForm } from '@/components/AdvancePolicyPicker';
+import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { useReserve } from '@/lib/api/hooks';
+import { ApiError } from '@/lib/api/client';
+import { canManagePolicy, useAdvancePolicy, useReserve, useRole, useSaveAdvancePolicy, type StoredPolicy } from '@/lib/api/hooks';
 import { formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
@@ -45,6 +47,42 @@ export default function Settings() {
           )}
         </QueryBoundary>
       </Card>
+      <PolicyCard />
     </Screen>
+  );
+}
+
+/** Business advance-payment policy: used for every order's recommended terms. */
+function PolicyCard() {
+  const { t } = usePrefs();
+  const policy = useAdvancePolicy();
+  return (
+    <Card>
+      <SettingsHeading title={t('policyTitle')} subtitle={t('policySub')} icon="cash" />
+      {policy.error ? <Banner tone="soft">{t('policyUnavailable')}</Banner> : (
+        <QueryBoundary q={policy}>{(stored) => <PolicyEditor key={stored.version} stored={stored} />}</QueryBoundary>
+      )}
+    </Card>
+  );
+}
+
+function PolicyEditor({ stored }: { stored: StoredPolicy }) {
+  const { t } = usePrefs();
+  const role = useRole();
+  const save = useSaveAdvancePolicy();
+  const form = usePolicyForm(stored.policy.kind === 'unspecified' ? { kind: 'flexible' } : stored.policy);
+  const editable = canManagePolicy(role);
+  const changed = JSON.stringify(form.policy) !== JSON.stringify(stored.policy);
+  return (
+    <View style={{ gap: 10 }}>
+      <Pill tone={stored.policy.kind === 'unspecified' ? 'warn' : 'neutral'}>{policyLabel(t, stored.policy)}</Pill>
+      <AdvancePolicyPicker form={form} disabled={!editable} />
+      {editable ? (
+        <>
+          {save.error ? <Banner tone="bad">{t(save.error instanceof ApiError && save.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+          <Button label={t('policySave')} busy={save.isPending} disabled={!form.policy || !changed} onPress={() => form.policy && save.mutate({ policy: form.policy, expectedVersion: stored.version })} />
+        </>
+      ) : <Banner tone="soft">{t('policyReadOnly')}</Banner>}
+    </View>
   );
 }

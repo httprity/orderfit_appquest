@@ -317,6 +317,33 @@ export const mockCashEvents = cast<Page_CashEventView_>({
   next_cursor: null,
 });
 
+/**
+ * DEMO open items used only by Order fitting (not shown on other screens), so the fitting
+ * engine has real levers to show. Every date is after A104's lowest day, so all existing
+ * balances, verdicts and charts stay exactly as before.
+ * - Two customer invoices still owed (expected, not yet received).
+ * - The A104 fabric payment (ce2) may be paid later: the existing "supplier terms" option
+ *   (supplier_29) already allows up to 26 days; part payment allowed.
+ * - The A104 production plan lets the second fabric lot (up to ৳40,000) be bought by day 14,
+ *   a week before delivery on day 21.
+ */
+export const mockFittingData: Record<string, {
+  openInvoices: { id: string; customer_id: string; invoice_ref: string; amount_minor: string; expected_date: string }[];
+  supplierTerms: { flow_key: string; max_delay_days: number; partial: boolean; payee_id?: string }[];
+  production: { flow_key: string; max_stage_minor: string; latest_date: string; delivery_date: string; reason: string }[];
+  workMilestones: { key: string; date: string; label: string; max_bps: number }[];
+}> = {
+  'deal-a104': {
+    openInvoices: [
+      { id: 'inv-0412', customer_id: 'cu-2', invoice_ref: 'INV-0412', amount_minor: taka(40000), expected_date: day(12) },
+      { id: 'inv-0398', customer_id: 'cu-3', invoice_ref: 'INV-0398', amount_minor: taka(60000), expected_date: day(20) },
+    ],
+    supplierTerms: [{ flow_key: 'ce2', max_delay_days: 26, partial: true, payee_id: 'pa-1' }],
+    production: [{ flow_key: 'ce2', max_stage_minor: taka(40000), latest_date: day(14), delivery_date: day(21), reason: 'Second fabric lot is needed only for the second production stage' }],
+    workMilestones: [],
+  },
+};
+
 export const mockBaseline = { opening_cash_minor: taka(180000), opening_date: START, coverage_through: day(30) };
 
 export const mockConstraints = [{ id: 'co-1', reserve_minor: taka(50000), is_default: true, version: 1, financial_revision: 1 }];

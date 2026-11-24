@@ -3,14 +3,17 @@ import { useState } from 'react';
 
 import { View } from 'react-native';
 
-import { Banner, Button, Card, Field, Heading, IconTile, Screen } from '@/components/ui';
+import { AdvancePolicyPicker, usePolicyForm } from '@/components/AdvancePolicyPicker';
+import { Banner, Button, Card, Field, Heading, IconTile, Screen, T } from '@/components/ui';
+import { fonts } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
+import { saveSignupPolicy } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
 import { useSession } from '@/lib/auth/session';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 export default function SignUp() {
-  const { t } = usePrefs();
+  const { t, colors } = usePrefs();
   const { signUp } = useSession();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -20,7 +23,8 @@ export default function SignUp() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<StringKey | null>(null);
-  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12;
+  const policy = usePolicyForm({ kind: 'unspecified' });
+  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && !!policy.policy;
 
   async function submit() {
     if (!valid || busy) return;
@@ -28,6 +32,7 @@ export default function SignUp() {
     setBusy(true);
     try {
       await signUp({ email: email.trim(), password, full_name: name.trim(), business_name: business.trim(), currency: 'BDT', timezone: 'Asia/Dhaka' });
+      if (policy.policy) await saveSignupPolicy(policy.policy);
       setPassword('');
       setSaved(true);
     } catch (err) {
@@ -52,6 +57,11 @@ export default function SignUp() {
           <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
           <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
           <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+        </Card>
+        <Card style={{ gap: 8 }}>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('policyTitle')}</T>
+          <T style={{ color: colors.muted, fontSize: 12 }}>{t('policySub')}</T>
+          <AdvancePolicyPicker form={policy} allowLater />
         </Card>
         {error ? <Banner tone="bad">{t(error)}</Banner> : null}
         <Button label={t('signUp')} busy={busy} disabled={!valid} onPress={() => void submit()} />

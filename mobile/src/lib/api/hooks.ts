@@ -7,6 +7,9 @@ import { orderfitApi } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
+import * as fitEngine from '@/lib/mock/order-fitting';
+import type { AdvancePolicy, FitAction, FitResult, FitSearch, Recommendation } from '@/lib/mock/order-fitting';
+import { readPolicy, writePolicy, type StoredPolicy } from '@/lib/mock/policy-store';
 import * as mock from '@/lib/mock/data';
 
 const isMock = config.dataMode === 'mock';
@@ -378,6 +381,155 @@ const invalidateCash = (qc: QueryClient, b: string) => {
   qc.invalidateQueries({ queryKey: ['cashflow', b] });
   qc.invalidateQueries({ queryKey: ['overview', b] });
 };
+
+/* ---- Order fitting (fixed advance + corrective actions) ----
+ * The engine runs in the mock server (src/lib/mock/order-fitting.ts). The backend has no
+ * fitting endpoint yet, so live mode reports the feature as unavailable instead of
+ * computing anything in the app. Fitting and previewing never change business records. */
+export type { AdvancePolicy, Approval, EngineFlow, FitAction, FitResult, FitSearch, FitState, MissingInfo, Recommendation } from '@/lib/mock/order-fitting';
+export type { StoredPolicy } from '@/lib/mock/policy-store';
+export const orderFittingAvailable = isMock;
+export const approvalOf = fitEngine.approvalOf;
+/** Input parsing and labels for the fitting form (no money). */
+export const fitInput = { parsePercent: fitEngine.parsePercent, formatBps: fitEngine.formatBps, dateOfDay: fitEngine.dateOfDay, advanceDay: fitEngine.BASELINE_ADVANCE_DAY, policyCapBps: fitEngine.policyCapBps };
+
+/** Engine split of the order value for the form preview; null when the engine is unavailable. */
+export function quoteFit(orderMinor: string | null | undefined, advanceBps: number) {
+  return isMock && orderMinor && /^\d+$/.test(orderMinor) ? fitEngine.quoteTerms(orderMinor, advanceBps) : null;
+}
+
+/** True when a fitting result was computed from the order's current inputs. */
+export const fitCurrent = (result: FitResult | null | undefined, deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) =>
+  !!result && !!deal && !!evaluation && !deal.is_stale && !evaluation.is_stale && result.dealId === deal.id && result.evaluationId === evaluation.id
+  && result.basis.dealVersion === deal.version && result.basis.inputVersion === deal.input_version && result.basis.financialRevision === deal.financial_revision;
+
+function mockFitInput(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
+  if (!isMock) throw new ApiError('Order fitting needs the server engine', 'FITTING_UNAVAILABLE', 0);
+  if (!deal || !evaluation || deal.is_stale || evaluation.is_stale || deal.live_evaluation_id !== evaluation.id) throw new ApiError('Order inputs changed', 'STALE_INPUTS', 409);
+  // Same cash data the order's existing evaluation uses (see useSeries), plus its demo open items.
+  const fixture = evaluation.id === 'ev-a104';
+  const built = fitEngine.engineInputFor({
+    deal,
+    evaluation,
+    businessEvents: fixture ? [...mockRecordedEvents.values(), ...mock.mockCashEvents.items] : [],
+    comparison: (fixture ? mock.mockSeriesFor('as_is', 'base') : mock.draftSeries(deal)).points,
+    source: mock.mockFittingData[deal.id] ?? null,
+    names: {
+      customers: Object.fromEntries(mock.mockCustomers.items.map((c) => [c.id, c.customer.name])),
+      payees: Object.fromEntries(mock.mockPayees.items.map((p) => [p.id, p.payee.name])),
+    },
+  });
+  if (!built.ok) throw new ApiError(`Missing ${built.missing.join(', ')}`, 'MISSING_FINANCIAL_DATA', 422);
+  return built.input;
+}
+
+/* ---- Business advance policy (business level; mock server storage until the profile contract has it) ---- */
+export const canManagePolicy = canManageCash;
+export const useAdvancePolicy = () => {
+  const b = useBusinessId();
+  return useQuery({ queryKey: ['advance-policy', b], queryFn: (): Promise<StoredPolicy> => (isMock ? readPolicy(b) : Promise.reject(new ApiError('Advance policy needs the server', 'POLICY_UNAVAILABLE', 0))) });
+};
+export function useSaveAdvancePolicy() {
+  const b = useBusinessId();
+  const role = useRole();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ policy, expectedVersion }: { policy: AdvancePolicy; expectedVersion: number }) => {
+      if (!isMock) throw new ApiError('Advance policy needs the server', 'POLICY_UNAVAILABLE', 0);
+      if (!canManagePolicy(role)) throw new ApiError('Not allowed', 'FORBIDDEN', 403);
+      if (policy.kind === 'unspecified') throw new ApiError('Choose a policy', 'INVALID_POLICY', 422);
+      try {
+        return await writePolicy(b, policy, expectedVersion);
+      } catch {
+        throw new ApiError('Policy changed', 'VERSION_CONFLICT', 409);
+      }
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['advance-policy', b] }); void qc.invalidateQueries({ queryKey: ['fit-recommend', b] }); },
+  });
+}
+/** Sign-up (mock) records the chosen policy for the business it joins. */
+export const saveSignupPolicy = async (policy: AdvancePolicy) => {
+  if (!isMock || policy.kind === 'unspecified') return;
+  const businessId = mock.mockSession.businessId;
+  await writePolicy(businessId, policy, (await readPolicy(businessId)).version);
+};
+
+/** Policy-aware recommended terms for the order, generated when the screen opens. */
+export function useRecommendedTerms(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined, stored: StoredPolicy | undefined) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['fit-recommend', b, deal?.id, deal?.version, deal?.financial_revision, evaluation?.id, stored?.version, JSON.stringify(stored?.policy)],
+    enabled: isMock && !!deal && !!evaluation && !!stored,
+    queryFn: async (): Promise<Recommendation> => {
+      const input = mockFitInput(deal, evaluation);
+      await wait(null, 100);
+      return fitEngine.recommendTerms(input, stored!.policy);
+    },
+  });
+}
+
+export function useFitOrder(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
+  const b = useBusinessId();
+  return useMutation({
+    mutationFn: async (advanceBps: number): Promise<FitSearch> => {
+      const input = mockFitInput(deal, evaluation);
+      // The saved business policy is enforced by the server, not only by the form.
+      if (advanceBps > fitEngine.policyCapBps((await readPolicy(b)).policy)) throw new ApiError('Above the business advance policy', 'ABOVE_POLICY', 422);
+      await wait(null, 150);
+      return fitEngine.fitOrder(input, advanceBps);
+    },
+  });
+}
+
+/** Re-simulates the user's selection of proposed actions. */
+export function useEvaluateFitPlan(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
+  const b = useBusinessId();
+  return useMutation({
+    mutationFn: async ({ advanceBps, actions }: { advanceBps: number; actions: readonly FitAction[] }): Promise<FitResult> => {
+      if (advanceBps > fitEngine.policyCapBps((await readPolicy(b)).policy)) throw new ApiError('Above the business advance policy', 'ABOVE_POLICY', 422);
+      const outcome = fitEngine.evaluatePlan(mockFitInput(deal, evaluation), advanceBps, actions);
+      if (!outcome.ok) throw new ApiError('Invalid plan', outcome.error, 422);
+      return wait(outcome.result, 100);
+    },
+  });
+}
+
+/** Unsaved fitted plan shown under Cash check → New terms. Session cache only (cleared on sign-out). */
+export type FitPreview = { result: FitResult; at: number };
+export function useFitPreview(dealId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  const queryKey = ['fit-preview', b, dealId];
+  const q = useQuery({ queryKey, queryFn: async (): Promise<FitPreview | null> => null, initialData: null, staleTime: Infinity, gcTime: Infinity });
+  return {
+    preview: q.data,
+    show: (result: FitResult) => { const next: FitPreview = { result, at: Date.now() }; qc.setQueryData(queryKey, next); },
+    clear: () => { qc.setQueryData(queryKey, null); },
+  };
+}
+
+/** A saved plan is a proposal kept apart from the order: no invoice, bill or term changes. */
+const mockSavedPlans = new Map<string, FitResult>();
+export function useSavedFitPlan(dealId: string) {
+  const b = useBusinessId();
+  return useQuery({ queryKey: ['fit-saved', b, dealId], queryFn: () => (isMock ? wait(mockSavedPlans.get(dealId) ?? null, 100) : Promise.resolve(null)) });
+}
+
+export function useSaveFitPlan(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (command: { kind: 'save'; result: FitResult } | { kind: 'remove' }) => {
+      if (!isMock) throw new ApiError('Saving a fitting plan needs the server', 'FITTING_UNAVAILABLE', 0);
+      if (!deal?.allowed_actions.includes('whatif')) throw new ApiError('Order cannot take new terms', 'NOT_ALLOWED', 409);
+      if (command.kind === 'remove') { mockSavedPlans.delete(deal.id); return wait(null); }
+      if (!fitCurrent(command.result, deal, evaluation)) throw new ApiError('Order inputs changed', 'STALE_INPUTS', 409);
+      mockSavedPlans.set(deal.id, command.result);
+      return wait(null);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['fit-saved', b, deal?.id] }),
+  });
+}
 
 /* ---- Plan / Applink (through the OrderFit backend only) ---- */
 let mockSub: SubscriptionView = mock.mockSubscription;
