@@ -58,7 +58,7 @@ verification → recovery**. Example for a CaaS charge:
 | Verification | Charging notification with `statusCode S1000` and `paidAmount` covering the amount |
 | Recovery | Timeout → `UNKNOWN`, wait for the notification; `E1850` → re-prompt the same reference; never re-run step 1 |
 
-System Design writes the same table for OTP linking, SMS alerts and the USSD menu (SD-03).
+Pantha writes the same table for OTP linking, SMS alerts and the USSD menu (SD-03).
 
 ## Mobile app structure
 

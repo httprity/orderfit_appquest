@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """AppQuest task tracker: one task list, one generated page.
 
-Source of truth: docs/appquest/tasks.json. Generated page: TASKS.html (repo root).
+Source of truth: docs/appquest/tasks.json. Generated: TASKS.html (repo root) and the
+README.md progress section (via scripts/update_progress.py).
 
     python scripts/tasks.py mine Tayeb                 # what is on me, in order
     python scripts/tasks.py start FE-02                # mark in progress
@@ -11,7 +12,7 @@ Source of truth: docs/appquest/tasks.json. Generated page: TASKS.html (repo root
     python scripts/tasks.py status                     # team summary
     python scripts/tasks.py render                     # regenerate TASKS.html
 
-Every status change regenerates TASKS.html. Commit both files with your work.
+Every status change regenerates TASKS.html and the README progress section. Commit them with your work.
 
 Commit-message tags also update status, without running anything:
     git commit -m "feat(mobile): sign-in screen [done FE-02]"
@@ -133,7 +134,9 @@ def render_html(data: dict) -> str:
     def person_card(p: dict) -> str:
         mine = [t for t in tasks if t["owner"] == p["name"]]
         d = sum(t["status"] == "done" for t in mine)
-        pct = round(100 * d / len(mine)) if mine else 0
+        total_w = sum(t.get("weight", 1) for t in mine)
+        done_w = sum(t.get("weight", 1) for t in mine if t["status"] == "done")
+        pct = round(100 * done_w / total_w) if total_w else 0
         active = [t for t in mine if t["status"] in ("in_progress", "review", "blocked")]
         upcoming = sorted((t for t in mine if t["status"] == "todo"), key=lambda t: t["due"])
         now_line = ", ".join(f'{_e(t["id"])} ({LABEL[t["status"]].lower()})' for t in active) or "nothing started"
@@ -141,8 +144,8 @@ def render_html(data: dict) -> str:
         return f"""
       <button class="person" data-person="{_e(p['name'])}" aria-pressed="false">
         <span class="person-head"><strong>{_e(p['name'])}</strong><span class="muted">{_e(p['role'])}</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="{len(mine)}" aria-valuenow="{d}"><span style="width:{pct}%"></span></span>
-        <span class="small">{d} of {len(mine)} done</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{pct}"><span style="width:{pct}%"></span></span>
+        <span class="small">{pct}% weighted · {d} of {len(mine)} tasks done</span>
         <span class="small"><span class="muted">Now:</span> {now_line}</span>
         <span class="small"><span class="muted">Next:</span> {next_line}</span>
       </button>"""
@@ -174,7 +177,7 @@ def render_html(data: dict) -> str:
         </header>
         <h3>{_e(t['title'])}</h3>
         <p><span class="muted">Done when:</span> {_e(t['done_when'])}</p>
-        <div class="row"><span class="muted">Owner</span> {_e(t['owner'])}</div>
+        <div class="row"><span class="muted">Owner</span> {_e(t['owner'])} <span class="muted">· {_e(t.get('priority', ''))} · weight {_e(t.get('weight', 1))}</span></div>
 {details}      </article>"""
 
     sections = []
@@ -360,6 +363,8 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
 
 def render() -> None:
     PAGE.write_text(render_html(effective(load())), encoding="utf-8", newline="\n")
+    import update_progress
+    update_progress.write()
 
 
 # ---------------------------------------------------------------------------- commands
@@ -379,7 +384,7 @@ def set_status(task_id: str, status: str, evidence: str | None, note: str | None
         task["notes"] = note
     save(data)
     render()
-    print(f"{task['id']} → {LABEL[status]}. Updated docs/appquest/tasks.json and TASKS.html; commit both.")
+    print(f"{task['id']} → {LABEL[status]}. Updated docs/appquest/tasks.json, TASKS.html and README.md; commit all three.")
 
 
 def cmd_mine(name: str) -> None:
@@ -404,7 +409,10 @@ def cmd_status() -> None:
         mine = [t for t in tasks if t["owner"] == p["name"]]
         counts = {s: sum(t["status"] == s for t in mine) for s in STATUSES}
         summary = ", ".join(f"{LABEL[s].lower()} {n}" for s, n in counts.items() if n)
-        print(f"  {p['name']:9} {p['role']:16} {summary}")
+        total_w = sum(t.get("weight", 1) for t in mine)
+        done_w = sum(t.get("weight", 1) for t in mine if t["status"] == "done")
+        pct = round(100 * done_w / total_w) if total_w else 0
+        print(f"  {p['name']:9} {p['role']:26} {pct:3}%  {summary}")
 
 
 def cmd_check() -> None:
@@ -412,7 +420,10 @@ def cmd_check() -> None:
     actual = PAGE.read_text(encoding="utf-8") if PAGE.exists() else ""
     if actual != expected:
         sys.exit("TASKS.html is out of date. Run: python scripts/tasks.py render")
-    print("TASKS.html is up to date.")
+    import update_progress
+    if not update_progress.is_current():
+        sys.exit("README.md progress section is out of date. Run: python scripts/tasks.py render")
+    print("TASKS.html and the README.md progress section are up to date.")
 
 
 def main(argv: list[str] | None = None) -> None:

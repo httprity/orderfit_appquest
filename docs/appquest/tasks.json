@@ -22,23 +22,23 @@
   "people": [
     {
       "name": "Tayeb",
-      "role": "Frontend",
+      "role": "Mobile Frontend",
       "prefix": "FE"
     },
     {
       "name": "Pantha",
-      "role": "Backend + AI/ML",
+      "role": "Backend & Database",
       "prefix": "BE"
     },
     {
-      "name": "Sazid",
-      "role": "QA",
-      "prefix": "QA"
+      "name": "Samprity",
+      "role": "Financial Engine & AI",
+      "prefix": "EN, AI"
     },
     {
-      "name": "Samprity",
-      "role": "System Design",
-      "prefix": "SD"
+      "name": "Sazid",
+      "role": "DevOps, Testing & Applink",
+      "prefix": "QA, OPS"
     }
   ],
   "tasks": [
@@ -54,23 +54,36 @@
         "mobile lint + typecheck clean; 198 backend tests pass; sign-in → tabs → order → plan verified in browser preview"
       ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "mobile/",
+        "backend/orderfit/applink/",
+        "docs/appquest/",
+        "scripts/tasks.py"
+      ]
     },
     {
       "id": "SD-01",
-      "owner": "Samprity",
+      "owner": "Sazid",
       "title": "Confirm the Applink API-to-feature mapping and prices",
       "done_when": "Plan price (BDT/month) and the CaaS one-off amount and purpose are recorded in APPLINK-INTEGRATION.md",
       "due": "2026-11-18",
       "depends_on": [],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        "docs/appquest/APPLINK-INTEGRATION.md"
+      ]
     },
     {
       "id": "SD-02",
-      "owner": "Samprity",
+      "owner": "Sazid",
       "title": "Freeze the app-facing Applink contract",
       "done_when": "mobile/src/lib/api/applink.ts and APPLINK-INTEGRATION.md agreed by Pantha and Tayeb",
       "due": "2026-11-19",
@@ -79,12 +92,18 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        "mobile/src/lib/api/applink.ts",
+        "docs/appquest/APPLINK-INTEGRATION.md"
+      ]
     },
     {
       "id": "SD-03",
-      "owner": "Samprity",
+      "owner": "Pantha",
       "title": "Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)",
       "done_when": "Both pages drafted, with the operational-contract table for OTP, SMS, USSD and CaaS",
       "due": "2026-11-27",
@@ -93,20 +112,31 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "docs/appquest/SYSTEM-DESIGN.md"
+      ]
     },
     {
       "id": "SD-04",
-      "owner": "Samprity",
+      "owner": "Sazid",
       "title": "Applink SP account, application and both approval emails; public HTTPS backend with static IP",
       "done_when": "Application approved, credentials received, callback URLs registered, server egress IP allow-listed",
       "due": "2026-11-20",
       "depends_on": [],
       "status": "todo",
       "evidence": [],
-      "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "docs/appquest/APPLINK-INTEGRATION.md",
+        "backend/.env.example"
+      ]
     },
     {
       "id": "SD-05",
@@ -120,11 +150,14 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": []
     },
     {
       "id": "SD-06",
-      "owner": "Samprity",
+      "owner": "Sazid",
       "title": "Prior-work, open-source and AI-tool disclosure; assemble and submit the proposal PDF",
       "done_when": "8-page English PDF, GitHub link and video submitted on the portal before 30 Nov 11:59 PM BST",
       "due": "2026-11-30",
@@ -135,8 +168,11 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": []
     },
     {
       "id": "BE-01",
@@ -148,7 +184,14 @@
       "status": "todo",
       "evidence": [],
       "notes": "Unblocks every live write from the app.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/api/routes/identity.py",
+        "backend/orderfit/api/deps.py",
+        "mobile/src/lib/api/orderfit.ts"
+      ]
     },
     {
       "id": "BE-02",
@@ -162,23 +205,35 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/api/routes/identity.py",
+        "backend/orderfit/api/routes/bundles.py"
+      ]
     },
     {
       "id": "BE-03",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "Implement ApplinkClient (backend/orderfit/applink/client.py)",
       "done_when": "All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios",
       "due": "2026-11-22",
       "depends_on": [],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/applink/client.py",
+        "backend/orderfit/applink/models.py"
+      ]
     },
     {
       "id": "BE-04",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "Mount Applink callbacks as durable worker jobs",
       "done_when": "Callbacks ACK fast, replays are idempotent, the subscriber-notification password is never stored or logged",
       "due": "2026-11-23",
@@ -187,12 +242,18 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/applink/callbacks.py",
+        "backend/orderfit/workflow/"
+      ]
     },
     {
       "id": "BE-05",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "Subscription + OTP: consent record, /applink/subscription routes, local mirror",
       "done_when": "Link number → OTP → REGISTERED works with a whitelisted number in Limited Production",
       "due": "2026-11-25",
@@ -204,12 +265,18 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "Prove this API end to end first: it is the eligibility requirement.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/applink/",
+        "mobile/src/lib/api/applink.ts"
+      ]
     },
     {
       "id": "BE-06",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "CaaS charge ledger and /applink/charges routes",
       "done_when": "A charge is PAID only after the charging notification; a timeout never re-runs step 1",
       "due": "2026-11-26",
@@ -219,12 +286,17 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/applink/"
+      ]
     },
     {
       "id": "BE-07",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "SMS alerts and MO keywords (STATUS, STOP/UNSUB)",
       "done_when": "Reserve-breach alert reaches a whitelisted phone; STOP unsubscribes immediately",
       "due": "2026-11-27",
@@ -233,12 +305,17 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/applink/"
+      ]
     },
     {
       "id": "BE-08",
-      "owner": "Pantha",
+      "owner": "Sazid",
       "title": "USSD menu (session store, mt-cont / mt-fin)",
       "done_when": "The menu in APPLINK-INTEGRATION.md works on a feature phone in Limited Production",
       "due": "2026-11-28",
@@ -247,12 +324,17 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/applink/"
+      ]
     },
     {
       "id": "BE-09",
-      "owner": "Pantha",
+      "owner": "Samprity",
       "title": "AI live mode for the demo (what-if from the app)",
       "done_when": "A what-if from the app shows the 'AI live' provenance badge",
       "due": "2026-11-27",
@@ -261,8 +343,14 @@
       ],
       "status": "todo",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "Reassigned from Pantha to Samprity on 2026-11-25 (new team roles).",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/agent/llm.py",
+        "backend/orderfit/workflow/advisory.py"
+      ]
     },
     {
       "id": "FE-01",
@@ -278,7 +366,13 @@
         "Reviewed shared cards, buttons, fields, skeletons and status pills, and verified light and dark Expo web views at 360 × 800. Prototype audit passed 26 text contrast pairs."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:11+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "mobile/src/components/ui.tsx",
+        "mobile/src/constants/theme.ts"
+      ]
     },
     {
       "id": "FE-02",
@@ -295,7 +389,14 @@
         "Verified mock email/password sign-in, sign-out and registration. Live bearer sign-in and native registration are pending BE-01 and the mobile registration contract."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:11+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/sign-in.tsx",
+        "mobile/src/app/sign-up.tsx",
+        "mobile/src/lib/auth/"
+      ]
     },
     {
       "id": "FE-03",
@@ -310,7 +411,13 @@
         "Mobile business and order screens read through shared React Query hooks with typed API and mock adapters. Typecheck and lint passed."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:11+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "mobile/src/lib/api/hooks.ts",
+        "mobile/src/lib/config.ts"
+      ]
     },
     {
       "id": "FE-04",
@@ -327,7 +434,12 @@
         "At 360 × 800 Overview displayed the supplied ৳1,80,000 cash balance, ৳1,30,000 headroom, currency, date and recent verdicts in both themes. Figures are formatted from the query response."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:11+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/(app)/(tabs)/index.tsx"
+      ]
     },
     {
       "id": "FE-05",
@@ -345,7 +457,13 @@
         "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-14T16:21:11+06:00"
+      "updated_at": "2026-11-14T16:21:11+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "mobile/src/app/(app)/(tabs)/orders.tsx",
+        "mobile/src/app/(app)/deals/"
+      ]
     },
     {
       "id": "FE-06",
@@ -363,7 +481,12 @@
         "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:12+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/(app)/(tabs)/cash.tsx"
+      ]
     },
     {
       "id": "FE-07",
@@ -381,7 +504,13 @@
         "At 360 x 800 Expo web, opened customer, payee, financing, team and audit read views with their mock fixtures, the notification empty state, and Settings. Verified viewer restrictions on team and audit."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:23:50+06:00"
+      "updated_at": "2026-11-14T16:23:50+06:00",
+      "priority": "P2",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/(app)/(tabs)/more.tsx",
+        "mobile/src/app/(app)/more/"
+      ]
     },
     {
       "id": "FE-08",
@@ -399,7 +528,13 @@
         "Browser checked day 1/day 8 chart and verdict, supplier and financing comparisons, exact sandbox preview, success and timeline. The acceptance gate still requires running the journey on a phone."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:12+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "mobile/src/app/(app)/deals/[id]/",
+        "mobile/src/components/CashChart.tsx"
+      ]
     },
     {
       "id": "FE-09",
@@ -416,7 +551,12 @@
         "Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified."
       ],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
-      "updated_at": "2026-11-14T16:21:12+06:00"
+      "updated_at": "2026-11-14T16:21:12+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/(app)/plan/"
+      ]
     },
     {
       "id": "FE-10",
@@ -433,7 +573,12 @@
         "Browser switched English and Bangla, reviewed key mobile layouts and measured visible Verdict/share targets. A fluent end-to-end copy review and truncation checks across primary screens on a phone remain open."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:13+06:00"
+      "updated_at": "2026-11-14T16:21:13+06:00",
+      "priority": "P2",
+      "weight": 2,
+      "paths": [
+        "mobile/src/lib/i18n.tsx"
+      ]
     },
     {
       "id": "QA-01",
@@ -445,7 +590,12 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P1",
+      "weight": 2,
+      "paths": [
+        "docs/test-cases.md"
+      ]
     },
     {
       "id": "QA-02",
@@ -459,7 +609,12 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "backend/tests/"
+      ]
     },
     {
       "id": "QA-03",
@@ -468,10 +623,15 @@
       "done_when": "npm run lint and npm run typecheck pass; checklist passes on both platforms",
       "due": "2026-11-21",
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "CI is switched off for now; re-adding it later is part of this task if the team wants it.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "notes": "2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 2,
+      "paths": [
+        "mobile/"
+      ]
     },
     {
       "id": "QA-04",
@@ -486,7 +646,12 @@
       "status": "todo",
       "evidence": [],
       "notes": "Test data only: no real subscriber data.",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "docs/appquest/evidence/"
+      ]
     },
     {
       "id": "QA-05",
@@ -501,7 +666,13 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/applink/",
+        "mobile/"
+      ]
     },
     {
       "id": "QA-06",
@@ -517,7 +688,454 @@
       "status": "todo",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00"
+      "updated_at": "2026-11-13T18:00:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": []
+    },
+    {
+      "id": "FE-11",
+      "owner": "Tayeb",
+      "title": "Payment and cheque tracking screens (receivables, cheque status, dishonour flag)",
+      "done_when": "Payments and cheques from BE-10 are listed, filtered and updated in live mode; no app-side arithmetic",
+      "due": "2026-11-28",
+      "depends_on": [
+        "FE-03",
+        "BE-10"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "No cheque concept exists in mobile/ or backend/ today.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 3,
+      "paths": [
+        "mobile/src/app/(app)/(tabs)/cash.tsx"
+      ]
+    },
+    {
+      "id": "FE-12",
+      "owner": "Tayeb",
+      "title": "Live mode against the deployed backend: loading, error and offline states",
+      "done_when": "EXPO_PUBLIC_DATA_MODE=live against the OPS-01 URL: sign-in, overview, order create/evaluate work; failures show retry states",
+      "due": "2026-11-27",
+      "depends_on": [
+        "BE-01",
+        "OPS-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "mobile/src/lib/api/client.ts",
+        "mobile/src/lib/config.ts"
+      ]
+    },
+    {
+      "id": "BE-10",
+      "owner": "Pantha",
+      "title": "Payment and cheque management APIs (record receipts, cheque status, dishonour)",
+      "done_when": "Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event",
+      "due": "2026-11-27",
+      "depends_on": [
+        "EN-07"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "Cash events exist (/cash-events); there is no cheque entity yet.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/api/routes/",
+        "backend/migrations/"
+      ]
+    },
+    {
+      "id": "BE-11",
+      "owner": "Pantha",
+      "title": "Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts",
+      "done_when": "Every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied",
+      "due": "2026-11-21",
+      "depends_on": [
+        "BE-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        "mobile/src/lib/api/orderfit.ts",
+        "mobile/src/lib/api/generated-api.d.ts",
+        "backend/orderfit/contracts/"
+      ]
+    },
+    {
+      "id": "BE-12",
+      "owner": "Pantha",
+      "title": "Prior work (declared in the submission): FastAPI API, PostgreSQL schema and migrations, customers, payees, cash events, deals",
+      "done_when": "Backend imports, ruff passes, DB-free suite passes and the vertical-slice DB suite passes on disposable PostgreSQL",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25 commit a67093e: cd backend && uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -> 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p3_vertical_slice.py)"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-24T19:19:45+00:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/api/",
+        "backend/orderfit/store/",
+        "backend/migrations/"
+      ]
+    },
+    {
+      "id": "BE-13",
+      "owner": "Pantha",
+      "title": "Prior work (declared in the submission): Authentication, RBAC (owner, risk, commercial, auditor, viewer) and RLS tenant isolation",
+      "done_when": "RBAC and tenant-isolation DB suites pass on disposable PostgreSQL",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25 commit a67093e: cd backend && uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -> 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_account_access.py, test_admin_security.py, tenant/RLS suites)"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-24T19:19:45+00:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/services/identity.py",
+        "backend/orderfit/services/membership.py",
+        "backend/migrations/sql/"
+      ]
+    },
+    {
+      "id": "BE-14",
+      "owner": "Pantha",
+      "title": "Prior work (declared in the submission): Owner approval workflow, password step-up, sandbox execution and audit trail",
+      "done_when": "Approval, execution and event DB suites pass on disposable PostgreSQL",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25 commit a67093e: cd backend && uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -> 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-24T19:19:45+00:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/services/execution.py",
+        "backend/orderfit/services/bundles.py",
+        "backend/orderfit/workflow/"
+      ]
+    },
+    {
+      "id": "EN-01",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): engine-0.2.1 preserved: reference fixtures, independent and edge tests",
+      "done_when": "reference_engine.py --check reports 0 problems and tests/engine passes",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25 on 6ee40c3: reference_engine.py --check: cases=22 problems=0; selftest.py 0 failures; DB-free pytest (incl. tests/engine, ENGINE_VERSION engine-0.2.1) 586 passed, 1 skipped"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/engine/",
+        "docs/architecture/orderfit/fixtures/",
+        "backend/tests/engine/"
+      ]
+    },
+    {
+      "id": "EN-02",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): Integer minor units and exact half-up basis-point rounding",
+      "done_when": "Money tests cover minor units across currencies and decimal-context independence",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: tests/engine/test_money.py and test_independent.py::test_exact_minor_units, ::test_money_is_independent_of_decimal_context pass (DB-free run, 586 passed)"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        "backend/orderfit/engine/money.py",
+        "backend/tests/engine/test_money.py"
+      ]
+    },
+    {
+      "id": "EN-03",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): Daily cash simulation, per-day reserve check, baseline vs order comparison and verdict",
+      "done_when": "Independent tests check outflows-before-inflows, daily baseline floor and breach intervals",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: test_independent.py::test_sweep_against_independent_prefix_and_outflow_first, ::test_baseline_floor_is_daily_not_global_lowest, ::test_breach_intervals_separate_inherited_from_new_shortfalls pass"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/engine/timeline.py",
+        "backend/orderfit/engine/analyse.py",
+        "backend/orderfit/engine/evaluation.py"
+      ]
+    },
+    {
+      "id": "EN-04",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): Minimum advance payment and counter-term options (deposit, supplier extension, financing) with ranking",
+      "done_when": "Option catalogue, deposit rounding, extension eligibility, financing grid and ranking tests pass",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: test_independent.py::test_deposit_rounding_and_extension_only_eligible_costs, ::test_funding_grid_and_repayment_feasibility, ::test_ranking_priorities_tie_breaks_and_absolute_cap pass"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "backend/orderfit/engine/options.py",
+        "backend/orderfit/engine/tolerance.py",
+        "backend/orderfit/engine/financing.py",
+        "backend/orderfit/engine/rank.py"
+      ]
+    },
+    {
+      "id": "EN-05",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): Stress scenarios: customer payment delay, partial payment (haircut), receivable delay, cost increase",
+      "done_when": "stress.apply_scenario is covered by tests for delay, haircut and cost overrun",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: test_independent.py::test_certainty_haircut_and_cost_overrun_scope, ::test_delay_ranking_reuses_only_one_baseline_per_delay pass"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/engine/stress.py"
+      ]
+    },
+    {
+      "id": "EN-06",
+      "owner": "Samprity",
+      "title": "Order cancellation scenario",
+      "done_when": "Engine scenario drops the order's future receipts and keeps committed costs; independent test plus reference case",
+      "due": "2026-11-27",
+      "depends_on": [
+        "EN-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "Not in engine-0.2.1. Version the engine change; never regenerate goldens to pass.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/engine/stress.py",
+        "backend/tests/engine/"
+      ]
+    },
+    {
+      "id": "EN-07",
+      "owner": "Samprity",
+      "title": "Cheque-dishonour scenario",
+      "done_when": "Engine scenario removes or delays a named receipt and adds charges; independent test plus reference case",
+      "due": "2026-11-27",
+      "depends_on": [
+        "EN-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "Not in engine-0.2.1.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/engine/stress.py",
+        "backend/tests/engine/"
+      ]
+    },
+    {
+      "id": "EN-08",
+      "owner": "Samprity",
+      "title": "Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms)",
+      "done_when": "Fields agreed with Tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts",
+      "due": "2026-11-21",
+      "depends_on": [
+        "EN-04"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        "backend/orderfit/contracts/",
+        "docs/contracts/"
+      ]
+    },
+    {
+      "id": "AI-01",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): Structured document and purchase-order extraction (off / recorded modes) with guards",
+      "done_when": "AI evaluation, workflow and guard tests pass with no provider calls",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: DB-free pytest incl. tests/agent, test_ai_eval.py, test_ai_workflow_pure.py, test_multilingual_pdf.py: 586 passed, 1 skipped; selftest.py 0 failures"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/orderfit/agent/",
+        "backend/orderfit/services/pdf_parser.py",
+        "data/ai_workflow/"
+      ]
+    },
+    {
+      "id": "AI-02",
+      "owner": "Samprity",
+      "title": "Prior work (declared in the submission): AI explanations and negotiation wording with number and terms guards",
+      "done_when": "Number, terms and injection guard tests pass; AI never computes figures",
+      "due": "2026-11-13",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25: tests/agent/test_number_guard.py, test_terms_guard.py, test_injection.py, test_hackathon_ai_boundaries.py pass; test_applink_scaffold.py::test_engine_and_agent_never_import_applink passes"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 2,
+      "paths": [
+        "backend/orderfit/agent/guards/",
+        "backend/orderfit/services/explanations.py"
+      ]
+    },
+    {
+      "id": "OPS-01",
+      "owner": "Sazid",
+      "title": "Deploy backend and PostgreSQL behind public HTTPS with a static egress IP",
+      "done_when": "Deployed /health over HTTPS, migrations applied with a separate migrator login, runtime uses the restricted login; URL recorded",
+      "due": "2026-11-22",
+      "depends_on": [],
+      "status": "todo",
+      "evidence": [],
+      "notes": "render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 5,
+      "paths": [
+        "render.yaml",
+        "deploy/azure/",
+        "docs/deployment/"
+      ]
+    },
+    {
+      "id": "OPS-02",
+      "owner": "Sazid",
+      "title": "Environment and secret management (Applink credentials server-side only)",
+      "done_when": "All secrets set in the host's secret store; .env.example lists names only; no secret in EXPO_PUBLIC_* or git",
+      "due": "2026-11-23",
+      "depends_on": [
+        "OPS-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P0",
+      "weight": 2,
+      "paths": [
+        ".env.example",
+        "backend/.env.example",
+        "mobile/.env.example"
+      ]
+    },
+    {
+      "id": "OPS-03",
+      "owner": "Sazid",
+      "title": "CI pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check",
+      "done_when": "GitHub Actions runs the README checks on every pull request and is green on main",
+      "due": "2026-11-26",
+      "depends_on": [],
+      "status": "todo",
+      "evidence": [],
+      "notes": "AGENTS.md says CI is switched off; agree with the team before enabling required checks.",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        ".github/workflows/"
+      ]
+    },
+    {
+      "id": "OPS-04",
+      "owner": "Sazid",
+      "title": "Deployment and runbook documentation for the AppQuest backend",
+      "done_when": "docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo",
+      "due": "2026-11-27",
+      "depends_on": [
+        "OPS-01"
+      ],
+      "status": "todo",
+      "evidence": [],
+      "notes": "",
+      "updated_at": "2026-11-25T01:30:00+06:00",
+      "priority": "P2",
+      "weight": 2,
+      "paths": [
+        "docs/deployment/"
+      ]
+    },
+    {
+      "id": "QA-07",
+      "owner": "Sazid",
+      "title": "Regression: RBAC, tenant isolation, approval and financial DB suites on disposable PostgreSQL",
+      "done_when": "Selected tests/db suites pass in one documented local command; results recorded before the demo",
+      "due": "2026-11-28",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "2026-11-25 commit a67093e: cd backend && uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -> 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped; command documented in README Checks"
+      ],
+      "notes": "",
+      "updated_at": "2026-11-24T19:19:45+00:00",
+      "priority": "P1",
+      "weight": 3,
+      "paths": [
+        "backend/tests/db/"
+      ]
     }
   ]
 }

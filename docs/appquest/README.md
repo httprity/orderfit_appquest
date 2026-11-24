@@ -23,12 +23,12 @@ integrated with Applink (Banglalink) telco APIs. **The product idea does not cha
 | Requirement | Deadline / rule | Owner |
 |---|---|---|
 | Team of 2–4, Team Lead registers | 18 Nov 2026 (grace 20 Nov); team locks 20 Nov | Team Lead |
-| Applink SP account + **email 1** (SP account approval) | Send ≥2 days before integrating | System Design |
-| Applink app + **email 2** (app approval) | Send ≥2 days before integrating; to start 24 Nov, send by 22 Nov | System Design |
+| Applink SP account + **email 1** (SP account approval) | Send ≥2 days before integrating | Sazid (SD-04) |
+| Applink app + **email 2** (app approval) | Send ≥2 days before integrating; to start 24 Nov, send by 22 Nov | Sazid (SD-04) |
 | At least one Applink API working end to end | Required for prize eligibility | Backend |
 | Submission: proposal PDF (8 pages, English), GitHub link, ≤2 min English demo video showing Applink working, portal form | **30 Nov 2026, 11:59 PM BST** | All |
 | If shortlisted: production-ready app on Applink with **live** APIs | 16 Dec 2026 | All |
-| Declare earlier code, ideas or assets; disclose open-source and AI tools | In the submission | System Design |
+| Declare earlier code, ideas or assets; disclose open-source and AI tools | In the submission | Sazid (SD-06) |
 | Test data only during the build; no real subscriber data without consent | Always | QA |
 
 Scoring: Innovation 25%, Applink integration 20%, Technical 20%, Business viability 20%,
