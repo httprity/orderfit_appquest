@@ -6,7 +6,7 @@ These instructions apply throughout the repository. Read additional `AGENTS.md` 
 
 This repository converts the OrderFit web app into a React Native app in `mobile/` (read `mobile/AGENTS.md`) with an Applink telco integration in `backend/orderfit/applink/`. `web/` is kept as the reference the mobile screens are ported from. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
 
-Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json` and `TASKS.html` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` by hand.
+Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html` and the README progress section (`scripts/update_progress.py`). Roles are in `TEAM_ASSIGNMENT.md`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json`, `TASKS.html` and `README.md` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` or the generated README section by hand.
 
 ## Development context and maintenance
 

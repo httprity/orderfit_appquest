@@ -3,18 +3,20 @@
 **The task list lives in [`tasks.json`](tasks.json) and is shown in [`TASKS.html`](../../TASKS.html)**
 (open it in a browser after pulling the latest `main`). This file covers who owns what and how to work.
 
-Four roles. Each owns directories, so two people rarely edit the same files. Task IDs appear
-in the code (`TODO(BE-03)`, screen placeholders) so anyone can find the owner.
+Four roles, updated 2026-11-25. Full responsibilities, dependencies, Definition of Done and Git
+workflow: [`TEAM_ASSIGNMENT.md`](../../TEAM_ASSIGNMENT.md). Task IDs appear in the code
+(`TODO(BE-03)`, screen placeholders); the task's `owner` in `tasks.json` names who owns it now.
 
-| Role | Who | Tasks | Owns | Does not touch without asking |
-|---|---|---|---|---|
-| **Frontend** | Tayeb | FE-01 … FE-10 | `mobile/src/app/`, `mobile/src/components/`, `mobile/src/lib/` | backend code, migrations |
-| **Backend + AI/ML** | Pantha | BE-01 … BE-09 | `backend/orderfit/applink/`, new API routes, migrations, worker jobs, `backend/orderfit/agent/` | `mobile/` screens |
-| **QA** | Sazid | QA-01 … QA-06 | `backend/tests/` (new Applink tests), `mobile` test setup, `docs/appquest/evidence/` | production code, except to fix a test harness |
-| **System Design** | Samprity | SD-00 … SD-06 | `docs/appquest/`, Applink provisioning, contracts, the proposal PDF | implementation, except contract files |
+| Role | Who | Owns | Does not touch without asking |
+|---|---|---|---|
+| **Mobile Frontend** | Tayeb | `mobile/` | backend code, migrations |
+| **Backend & Database** | Pantha | API routes, services, store, worker, contracts, migrations | `mobile/` screens, `engine/` |
+| **Financial Engine & AI** | Samprity | `backend/orderfit/engine/`, `backend/orderfit/agent/`, reference fixtures | API routes, migrations |
+| **DevOps, Testing & Applink** | Sazid | `backend/orderfit/applink/`, deployment, CI, integration tests, `docs/appquest/evidence/` | production code outside Applink, except to fix a test harness |
 
-Contract files changed by two roles together (System Design + the implementing role):
-`mobile/src/lib/api/applink.ts`, `mobile/src/lib/api/orderfit.ts`, `docs/appquest/APPLINK-INTEGRATION.md`.
+Contract files changed by two roles together:
+`mobile/src/lib/api/applink.ts`, `mobile/src/lib/api/orderfit.ts`, `docs/appquest/APPLINK-INTEGRATION.md`,
+`backend/orderfit/contracts/`.
 
 ## Order of work
 
@@ -34,7 +36,7 @@ python scripts/tasks.py review QA-02               # ready for someone to check
 python scripts/tasks.py status                     # team summary
 ```
 
-Each command updates `tasks.json` and regenerates `TASKS.html`; commit both with your work.
+Each command updates `tasks.json` and regenerates `TASKS.html` and the README progress section; commit all three with your work.
 Or put a tag in a commit message: `[start FE-02]`, `[review FE-02]`, `[block FE-02]`,
 `[done FE-02]`. The tracker replays tags from git history, so the page updates on the next
 render or push without anyone editing JSON.
@@ -42,5 +44,5 @@ render or push without anyone editing JSON.
 Rules:
 - Mark a task done only when its "Done when" is true and you can name the evidence.
 - Change only your own tasks. To add, split or reassign a task, edit `tasks.json` and tell the
-  team (System Design keeps the list tidy).
+  team.
 - Never edit `TASKS.html` by hand: it is generated.
