@@ -118,7 +118,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
 | Pantha | Backend & Database | 3 | 0 | 0 | 0 | 5 | **33%** `███░░░░░░░` |
 | Samprity | Financial Engine & AI | 8 | 0 | 0 | 0 | 5 | **65%** `██████░░░░` |
-| Sazid | DevOps, Testing & Applink | 1 | 1 | 0 | 0 | 19 | **5%** `░░░░░░░░░░` |
+| Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
 Completion is weighted: done weight ÷ total weight of the member's tasks. Only `done` counts, and every done task cites evidence in [`tasks.json`](docs/appquest/tasks.json). Open [TASKS.html](TASKS.html) for done-when criteria, dependencies and evidence.
 
@@ -126,10 +126,11 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 
 Nothing is marked blocked.
 
-#### In progress and in review (7)
+#### In progress and in review (8)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
+| [OPS-01](TASKS.html#OPS-01) | Sazid | In progress | P0 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [QA-03](TASKS.html#QA-03) | Sazid | In progress | P1 | Mobile checks and a device test checklist (Android + iOS) | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
 | [FE-05](TASKS.html#FE-05) | Tayeb | In review | P0 | Orders: list, manual new-order form, detail (review, confirm, evaluate) | BE-01 |
@@ -139,7 +140,7 @@ Nothing is marked blocked.
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (31)</strong></summary>
+<summary><strong>Pending (30)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
@@ -151,7 +152,6 @@ Nothing is marked blocked.
 | [BE-11](TASKS.html#BE-11) | Pantha | P0 | 2 | Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts | BE-01 |
 | [EN-08](TASKS.html#EN-08) | Samprity | P0 | 2 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [BE-03](TASKS.html#BE-03) | Sazid | P0 | 5 | Implement ApplinkClient (backend/orderfit/applink/client.py) | - |
-| [OPS-01](TASKS.html#OPS-01) | Sazid | P0 | 5 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [BE-04](TASKS.html#BE-04) | Sazid | P0 | 3 | Mount Applink callbacks as durable worker jobs | BE-03 |
 | [OPS-02](TASKS.html#OPS-02) | Sazid | P0 | 2 | Environment and secret management (Applink credentials server-side only) | OPS-01 |
 | [QA-02](TASKS.html#QA-02) | Sazid | P0 | 3 | Backend Applink tests against the mock server | BE-03 |
@@ -230,7 +230,7 @@ A commit tag such as `[done FE-02]` also works; the `Team progress` workflow reg
 | Engine reference fixtures; AI guard self-test | Pass; 22 cases, 0 problems |
 | Backend DB suites (`pytest -q tests/db`, disposable PostgreSQL via Docker) | Pass; 251 passed, 1 skipped |
 | Android / iOS device run | Not run (QA-03) |
-| Backend deployment for AppQuest | Not done (OPS-01) |
+| Backend deployment for AppQuest | Live at https://orderfit-api.onrender.com (Render Free + Neon); `/health` 200, `/ready` 503 without worker; shared egress IPs only, see [docs/deployment/render.md](docs/deployment/render.md) (OPS-01 in progress) |
 | Applink, any API end to end | Not done (BE-03, BE-05) |
 
 ## Quick start
