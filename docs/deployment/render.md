@@ -13,6 +13,37 @@ The frontend runs on Vercel (`web/`), the database on Neon.
 See [Vercel deployment](vercel.md) for the frontend side and
 [Neon connection review](../evidence/reports/neon_connection_review.md) for database setup.
 
+## 0. Current AppQuest deployment (verified 24 Nov 2026)
+
+| Item | Value |
+|---|---|
+| Public URL | https://orderfit-api.onrender.com |
+| Liveness | https://orderfit-api.onrender.com/health (200 `{"status":"ok"}`) |
+| Readiness | https://orderfit-api.onrender.com/ready (503 by design: `database`, `schema_current`, `storage` true; `worker` false) |
+| API docs | Disabled in production (`/docs`, `/openapi.json` return 404) |
+| Render service | `orderfit-api`, Docker, Free plan, Singapore, branch `main`, auto-deploy on commit |
+| Build | `./backend/Dockerfile`, context `./backend`, image `CMD` (`python -m orderfit.api.serve`, binds `0.0.0.0:$PORT`) |
+| Health check | `/health` |
+| Database | Neon project `orderfit-appquest` (free, AWS ap-southeast-1, Postgres 17), database `orderfit`, schema `0025_admin_read_isolation` |
+| Runtime login | `orderfit_runtime` via the Neon pooler (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE`); `DATABASE_URL_DIRECT` is never set on Render |
+| Outbound IPs | Shared Render Singapore ranges `74.220.52.0/24`, `74.220.60.0/24` (not dedicated; a Render Dedicated IP is needed for a unique static IP) |
+
+Environment variables set on the service: `DATABASE_URL`, `SESSION_SECRET`, `ACCOUNT_FINGERPRINT_KEY` (secrets) and the non-secret values in `render.yaml`, including `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (psycopg's bundled libpq otherwise fails `sslrootcert=system` verification) and `ALLOWED_ORIGINS=["http://localhost:8081"]`.
+
+Free-plan limits: the instance sleeps after 15 idle minutes (about 50 s cold start); there is no pre-deploy step and no worker, so background jobs (evaluations, extraction) do not run; `/tmp` document storage is lost on restart.
+
+Schema changes: before deploying a new migration, run from an operator shell with the Neon owner **direct** URL in `DATABASE_URL_DIRECT` (`postgresql+psycopg://...@<endpoint>.c-5.ap-southeast-1.aws.neon.tech/orderfit?sslmode=verify-full&sslrootcert=system`):
+
+```text
+cd backend
+uv run --frozen alembic upgrade head
+RUNTIME_LOGIN=orderfit_runtime WORKER_LOGIN=orderfit_worker_login uv run --frozen python -m orderfit.store.provision
+```
+
+Applink callbacks: the routes in `backend/orderfit/applink/callbacks.py` are not mounted, so `/applink/callbacks/*` returns 404. They must not be registered with Applink until BE-04 mounts them with verified authentication, persistence and idempotency.
+
+Troubleshooting: `certificate verify failed` → `SSL_CERT_FILE` missing; `Remote database connections require sslmode=verify-full` → fix the URL query; `Migration credentials must not be injected into API` → remove `DATABASE_URL_DIRECT` from the service.
+
 ## 1. How requests flow
 
 ```

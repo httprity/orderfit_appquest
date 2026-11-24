@@ -120,7 +120,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Sazid</strong><span class="muted">DevOps, Testing &amp; Applink</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><span style="width:5%"></span></span>
         <span class="small">5% weighted · 1 of 21 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> QA-03 (in progress)</span>
+        <span class="small"><span class="muted">Now:</span> QA-03 (in progress), OPS-01 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> SD-01 — Confirm the Applink API-to-feature mapping and prices</span>
       </button></div>
 
@@ -202,7 +202,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Live mode against the deployed backend: loading, error and offline states</h3>
         <p><span class="muted">Done when:</span> EXPO_PUBLIC_DATA_MODE=live against the OPS-01 URL: sign-in, overview, order create/evaluate work; failures show retry states</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <a class="dep s-todo" href="#OPS-01" title="To do">OPS-01</a> <span class="waiting">waiting on BE-01, OPS-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on BE-01, OPS-01</span></div>
       </article>
       <article class="task" id="FE-10" data-owner="Tayeb" data-status="review" data-due="2026-11-28" data-text="fe-10 bengali strings for core screens tayeb language toggle works with no truncation ">
         <header>
@@ -576,16 +576,17 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
         <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="OPS-01" data-owner="Sazid" data-status="todo" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render.yaml still points at md-sazid9089/order_fit branch deployment; update it for this repo.">
+      <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render.yaml still points at md-sazid9089/order_fit branch deployment; update it for this repo.">
         <header>
           <span class="id">OPS-01</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-22">due 2026-11-22</span>
         </header>
         <h3>Deploy backend and PostgreSQL behind public HTTPS with a static egress IP</h3>
         <p><span class="muted">Done when:</span> Deployed /health over HTTPS, migrations applied with a separate migrator login, runtime uses the restricted login; URL recorded</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
         <p class="note">render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.</p>
+        <details><summary>Evidence (1)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li></ul></details>
       </article>
       <article class="task" id="BE-04" data-owner="Sazid" data-status="todo" data-due="2026-11-23" data-text="be-04 mount applink callbacks as durable worker jobs sazid callbacks ack fast, replays are idempotent, the subscriber-notification password is never stored or logged reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -608,7 +609,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Environment and secret management (Applink credentials server-side only)</h3>
         <p><span class="muted">Done when:</span> All secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in EXPO_PUBLIC_* or git</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 2</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#OPS-01" title="To do">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
       </article>
       <article class="task" id="QA-02" data-owner="Sazid" data-status="todo" data-due="2026-11-24" data-text="qa-02 backend applink tests against the mock server sazid success, /fail-e1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command ">
         <header>
@@ -677,7 +678,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Deployment and runbook documentation for the AppQuest backend</h3>
         <p><span class="muted">Done when:</span> docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P2 · weight 2</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#OPS-01" title="To do">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
       </article>
       <article class="task" id="BE-08" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="be-08 ussd menu (session store, mt-cont / mt-fin) sazid the menu in applink-integration.md works on a feature phone in limited production reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
