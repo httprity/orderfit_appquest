@@ -27,15 +27,15 @@ export function CashResult({ minimum, firstBreach, unsafe, currency, children }:
   );
 }
 
-export function ResultChart({ points, firstBreach, minimum, unsafe, currency, markers, showBaseline }: {
+export function ResultChart({ points, firstBreach, minimum, unsafe, currency, markers, showBaseline, domain }: {
   points: readonly SeriesPoint[]; firstBreach?: string | null; minimum?: string; unsafe: boolean;
-  currency?: string; markers: readonly ChartMarker[]; showBaseline?: boolean;
+  currency?: string; markers: readonly ChartMarker[]; showBaseline?: boolean; domain?: { lo: number; hi: number };
 }) {
   const { t } = usePrefs();
   return (
     <CashChart points={points} breachDate={firstBreach ?? null} unsafe={unsafe} minLabel={formatMoney(minimum, currency)}
       reserveLabel={`${t('reserveLabel')} ${formatMoney(points[0]?.reserve_minor, currency)}`}
-      markers={markers} showBaseline={showBaseline} />
+      markers={markers} showBaseline={showBaseline} domain={domain} />
   );
 }
 

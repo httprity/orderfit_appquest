@@ -398,6 +398,9 @@ export function quoteFit(orderMinor: string | null | undefined, advanceBps: numb
   return isMock && orderMinor && /^\d+$/.test(orderMinor) ? fitEngine.quoteTerms(orderMinor, advanceBps) : null;
 }
 
+/** Engine difference of two amounts (fitted − original lowest cash); null when the engine is unavailable. */
+export const cashDifference = (a: string | undefined, b: string | undefined) => (isMock && a && b && /^-?\d+$/.test(a) && /^-?\d+$/.test(b) ? fitEngine.differenceMinor(a, b) : null);
+
 /** True when a fitting result was computed from the order's current inputs. */
 export const fitCurrent = (result: FitResult | null | undefined, deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) =>
   !!result && !!deal && !!evaluation && !deal.is_stale && !evaluation.is_stale && result.dealId === deal.id && result.evaluationId === evaluation.id
@@ -495,7 +498,9 @@ export function useEvaluateFitPlan(deal: DealView | undefined, evaluation: Evalu
 }
 
 /** Unsaved fitted plan shown under Cash check → New terms. Session cache only (cleared on sign-out). */
-export type FitPreview = { result: FitResult; at: number };
+/** Where a previewed plan came from, so Payment Terms can reopen it exactly as it was. */
+export type FitOrigin = { kind: 'rec' } | { kind: 'custom'; search: FitSearch } | { kind: 'saved' };
+export type FitPreview = { result: FitResult; at: number; origin: FitOrigin };
 export function useFitPreview(dealId: string) {
   const b = useBusinessId();
   const qc = useQueryClient();
@@ -503,7 +508,7 @@ export function useFitPreview(dealId: string) {
   const q = useQuery({ queryKey, queryFn: async (): Promise<FitPreview | null> => null, initialData: null, staleTime: Infinity, gcTime: Infinity });
   return {
     preview: q.data,
-    show: (result: FitResult) => { const next: FitPreview = { result, at: Date.now() }; qc.setQueryData(queryKey, next); },
+    show: (result: FitResult, origin: FitOrigin) => { const next: FitPreview = { result, at: Date.now(), origin }; qc.setQueryData(queryKey, next); },
     clear: () => { qc.setQueryData(queryKey, null); },
   };
 }

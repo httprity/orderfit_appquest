@@ -14,7 +14,7 @@ import type { DealView, EvaluationResultV1, SeriesPoint } from '@/lib/api/genera
 import {
   approvalOf, canManagePolicy, canWrite, fitCurrent, fitInput, orderFittingAvailable, quoteFit, useAdvancePolicy, useEvaluateFitPlan, useFitOrder, useFitPreview,
   useRecommendedTerms, useRole, useSaveFitPlan, useSavedFitPlan,
-  type FitAction, type FitResult, type FitSearch, type MissingInfo, type Recommendation,
+  type FitAction, type FitOrigin, type FitResult, type FitSearch, type MissingInfo, type Recommendation,
 } from '@/lib/api/hooks';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
@@ -49,14 +49,18 @@ export function useOrderFitting(dealId: string, deal: DealView | undefined, eval
   const customFit = useFitOrder(deal, evaluation);
   const customEval = useEvaluateFitPlan(deal, evaluation);
   const preview = useFitPreview(dealId);
-  const [recSelected, setRecSelected] = useState<{ at: number; result: FitResult } | null>(null);
-  const [percentText, setPercentText] = useState<string | null>(null);
-  const [custom, setCustom] = useState<FitSearch | null>(null);
-  const [customSelected, setCustomSelected] = useState<FitResult | null>(null);
+  // Reopening from Order impact ("Edit fitted plan") restores the plan that was previewed.
+  const restored = preview.preview;
+  const [recSelected, setRecSelected] = useState<FitResult | null>(() => (restored?.origin.kind === 'rec' ? restored.result : null));
+  const [percentText, setPercentText] = useState<string | null>(() => (restored?.origin.kind === 'custom' ? pctText(restored.result.advanceBps) : null));
+  const [custom, setCustom] = useState<FitSearch | null>(() => (restored?.origin.kind === 'custom' ? restored.origin.search : null));
+  const [customSelected, setCustomSelected] = useState<FitResult | null>(() => (restored?.origin.kind === 'custom' ? restored.result : null));
 
   const cap = stored ? fitInput.policyCapBps(stored.policy) : null;
   const recData: Recommendation | null = rec.data && fitCurrent(rec.data.before, deal, evaluation) ? rec.data : null;
-  const recShown = recData ? (recSelected && recSelected.at === rec.dataUpdatedAt && fitCurrent(recSelected.result, deal, evaluation) ? recSelected.result : recData.plan) : null;
+  const recIds = new Set(recData?.candidates.map((a) => a.id));
+  const recSelectionValid = !!recData && !!recSelected && recSelected.advanceBps === recData.advanceBps && fitCurrent(recSelected, deal, evaluation) && recSelected.actions.every((a) => recIds.has(a.id));
+  const recShown = recData ? (recSelectionValid ? recSelected : recData.plan) : null;
   const percent = percentText ?? (recData ? pctText(recData.advanceBps) : '0');
   const pct = fitInput.parsePercent(asciiDigits(percent));
   const bps = pct.ok ? pct.bps : null;
@@ -65,8 +69,8 @@ export function useOrderFitting(dealId: string, deal: DealView | undefined, eval
   const customShown = customCurrent ? (customSelected && fitCurrent(customSelected, deal, evaluation) ? customSelected : customCurrent.plan) : null;
   const stale = !!deal?.is_stale || !!evaluation?.is_stale;
 
-  const goToCashCheck = (r: FitResult) => {
-    preview.show(r);
+  const goToCashCheck = (r: FitResult, origin: FitOrigin) => {
+    preview.show(r, origin);
     if (router.canGoBack()) router.back(); else router.replace({ pathname: '/deals/[id]', params: { id: dealId } });
   };
 
@@ -75,6 +79,7 @@ export function useOrderFitting(dealId: string, deal: DealView | undefined, eval
     percent, setPercent: (v: string) => setPercentText(asciiDigits(v)), pct, bps, overCap, custom, customCurrent, customShown, customFit, customEval, stale,
     /** The plan the sticky CTA previews: the custom plan when one is showing, otherwise the recommendation. */
     active: customShown ?? recShown,
+    activeOrigin: (customShown && customCurrent ? { kind: 'custom', search: customCurrent } : { kind: 'rec' }) as FitOrigin,
     canFitCustom: bps !== null && !overCap && !stale && orderFittingAvailable && !!deal && !!evaluation && !!stored,
     runCustom: () => {
       if (bps === null || overCap) return;
@@ -89,8 +94,7 @@ export function useOrderFitting(dealId: string, deal: DealView | undefined, eval
       const on = shown.actions.some((a) => a.id === action.id);
       const next = on ? shown.actions.filter((a) => a.id !== action.id) : [...shown.actions.filter((a) => conflictKey(a) !== conflictKey(action)), action];
       if (kind === 'rec') {
-        const at = rec.dataUpdatedAt;
-        recEval.mutate({ advanceBps: search.advanceBps, actions: next }, { onSuccess: (result) => setRecSelected({ at, result }) });
+        recEval.mutate({ advanceBps: search.advanceBps, actions: next }, { onSuccess: setRecSelected });
       } else {
         customEval.mutate({ advanceBps: search.advanceBps, actions: next }, { onSuccess: setCustomSelected });
       }
@@ -104,7 +108,7 @@ export type Fitting = ReturnType<typeof useOrderFitting>;
 export function FittingCta({ f }: { f: Fitting }) {
   const { t } = usePrefs();
   const busy = f.rec.isLoading || f.recEval.isPending || f.customEval.isPending;
-  return <Button label={t('previewFitted')} trailingIcon="chevron" busy={busy} disabled={!f.active} onPress={() => f.active && f.goToCashCheck(f.active)} />;
+  return <Button label={t('previewFitted')} trailingIcon="chevron" busy={busy} disabled={!f.active} onPress={() => f.active && f.goToCashCheck(f.active, f.activeOrigin)} />;
 }
 
 /** Collapsible section header; content renders only when open. */
@@ -239,7 +243,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
     const quote = f.bps !== null ? quoteFit(deal.order_value_minor, f.bps) : null;
     const index = stops.indexOf(String(f.bps !== null && f.bps % 100 === 0 ? f.bps / 100 : -1));
     return (
-      <Disclosure title={t('customTitle')} subtitle={t('customSub')}>
+      <Disclosure title={t('customTitle')} subtitle={t('customSub')} initiallyOpen={!!f.custom}>
         <View style={{ gap: 10 }}>
           {f.stored ? <Pill tone="neutral">{policyLabel(t, f.stored.policy)}</Pill> : null}
           {cap === 0 ? <Banner tone="soft">{t('noAdvanceLocked')}</Banner> : null}
@@ -504,7 +508,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
           <Pill tone={ok ? value.hard_feasible ? 'good' : 'bad' : 'warn'}>{ok ? t(value.hard_feasible ? 'safe' : 'unsafe') : t('stale')}</Pill>
         </View>
         {value.actions.map((a) => <T key={a.id} fig>{money(a.amountMinor)} · {day(a.fromDate)} → {day(a.toDate)}</T>)}
-        {ok ? <Button variant="outline" label={t('previewFitted')} onPress={() => f.goToCashCheck(value)} /> : null}
+        {ok ? <Button variant="outline" label={t('previewFitted')} onPress={() => f.goToCashCheck(value, { kind: 'saved' })} /> : null}
         {canWrite(role) ? <Button variant="outline" tone="danger" label={t('removeSaved')} busy={save.isPending} onPress={() => save.mutate({ kind: 'remove' })} /> : null}
       </Card>
     );
@@ -515,7 +519,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
  * Large figure that shrinks to the width it is given, so long ৳ amounts never clip on 320px
  * screens. Presentation only: the text is an engine value already formatted.
  */
-function BigNumber({ text, size, color }: { text: string; size: number; color: string }) {
+export function BigNumber({ text, size, color }: { text: string; size: number; color: string }) {
   const [width, setWidth] = useState(0);
   const fitted = width ? Math.max(16, Math.min(size, Math.floor(width / (text.length * 0.64)))) : size;
   return (

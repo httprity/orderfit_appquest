@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { mockCashEvents, mockCustomers, mockDeals, mockEvaluation, mockFittingData, mockPayees, mockSeriesFor } from '../src/lib/mock/data.ts';
-import { dateOfDay, engineInputFor, evaluatePlan, fitOrder, parsePercent, policyCapBps, quoteTerms, recommendTerms } from '../src/lib/mock/order-fitting.ts';
+import { dateOfDay, differenceMinor, engineInputFor, evaluatePlan, fitOrder, parsePercent, policyCapBps, quoteTerms, recommendTerms } from '../src/lib/mock/order-fitting.ts';
 
 const taka = (n) => String(n * 100);
 const day = (n) => dateOfDay('2026-06-18', n);
@@ -186,5 +186,10 @@ assert.equal(strict.state, 'unresolved');
 assert.equal(strict.advanceBps, 0);
 assert.ok(strict.plan.funding_needed?.amountMinor);
 function runLowest(input, bps) { return Number(evaluatePlan(input, bps, []).result.lowest_balance_minor); }
+
+// Cash improvement = fitted lowest − original lowest (e.g. ৳52,000 − (−৳50,000) = ৳1,02,000).
+assert.equal(differenceMinor(taka(52000), taka(-50000)), taka(102000));
+assert.equal(differenceMinor(taka(-20000), taka(-50000)), taka(30000));
+assert.equal(differenceMinor(taka(1000), taka(5000)), taka(-4000));
 
 console.log('Order fitting: policy-aware recommendations, preservation, funding gap, plans, partial/no-feasible states, data limits and integrity checks passed.');

@@ -20,7 +20,7 @@ const PB = 34;
  * Cash chart. Every value comes from the server series. Number() is used ONLY to place pixels
  * (layout); no balance, minimum or breach is computed here. Labels are server strings.
  */
-export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, markers, showBaseline = true }: { points: readonly SeriesPoint[]; breachDate: string | null; unsafe: boolean; minLabel: string; reserveLabel: string; markers: readonly ChartMarker[]; showBaseline?: boolean }) {
+export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, markers, showBaseline = true, domain }: { points: readonly SeriesPoint[]; breachDate: string | null; unsafe: boolean; minLabel: string; reserveLabel: string; markers: readonly ChartMarker[]; showBaseline?: boolean; domain?: { lo: number; hi: number } }) {
   const { colors, t, lang } = usePrefs();
   const fillId = useId();
   if (points.length < 2) return null;
@@ -28,8 +28,9 @@ export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, 
   const base = points.map((p) => Number(p.baseline_trough_minor));
   const reserve = Number(points[0].reserve_minor);
   const all = [...cand, ...base, reserve];
-  const lo = Math.min(...all);
-  const hi = Math.max(...all);
+  // An optional shared domain keeps the vertical scale the same when comparing scenarios.
+  const lo = Math.min(...all, ...(domain ? [domain.lo] : []));
+  const hi = Math.max(...all, ...(domain ? [domain.hi] : []));
   const span = hi - lo || 1;
   const x = (i: number) => PL + (i / (points.length - 1)) * (W - PL - PR);
   const y = (v: number) => PT + (1 - (v - lo) / span) * (H - PT - PB);

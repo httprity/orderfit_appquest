@@ -188,6 +188,9 @@ export function quoteTerms(orderMinor: string, advanceBps: number, milestoneBps 
   return { advanceMinor: String(advance), milestoneMinor: String(milestone), remainingMinor: String(BigInt(orderMinor) - advance - milestone), remainingBps: 10000 - advanceBps - milestoneBps };
 }
 
+/** a − b in minor units (e.g. fitted lowest cash − original lowest cash). */
+export const differenceMinor = (a: string, b: string) => String(BigInt(a) - BigInt(b));
+
 const safeInt = (minor: string, what: string) => {
   const n = Number(minor);
   if (!/^-?\d+$/.test(minor) || !Number.isSafeInteger(n)) throw new Error(`${what} is not an exact amount`);
