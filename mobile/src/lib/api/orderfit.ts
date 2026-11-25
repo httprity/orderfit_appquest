@@ -1,12 +1,12 @@
 /**
- * OrderFit API endpoints used by the app. Types come from generated-api.d.ts, which is a
- * copy of web/lib/generated-api.d.ts (regenerate with `python -m orderfit.contracts.export`
- * in backend_legacy/ for the reference types).
+ * Split between the standalone mobile contracts and legacy screen bindings.
+ * See docs/appquest/MOBILE-API.md for the migration inventory.
  *
  * Add endpoints here as screens need them. Money stays integer minor units as strings;
  * the app never does financial arithmetic or derives verdicts.
  */
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import type { components as MobileContract } from '@/lib/api/mobile-generated-api';
 import type {
   ApprovalRequest,
   ApprovalView,
@@ -49,22 +49,19 @@ import type {
   ReplyIntake,
   ReasonCommand,
   Series,
-  SessionView,
-  SignIn,
   SnapshotConfirmed,
   StepUp,
   StepUpView,
 } from '@/lib/api/generated-api';
 
-/**
- * Proposed by task BE-01: a mobile sign-in that returns the session token in the body
- * instead of only a cookie. Shape to be confirmed by the Backend role.
- */
-export type MobileSession = { readonly token: string; readonly session: SessionView };
+type MobileSchema = MobileContract['schemas'];
+export type MobileSession = MobileSchema['MobileSession'];
+export type MobileSessionView = MobileSchema['SessionView'];
 
 export const orderfitApi = {
-  signIn: (body: SignIn) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
-  me: () => get<SessionView>('/auth/me'),
+  signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
+  me: () => get<MobileSessionView>('/auth/me'),
+  signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

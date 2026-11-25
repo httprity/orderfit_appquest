@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { AccountCard } from '@/components/AccountCard';
-import { Button, List, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Button, List, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canAudit, useRole } from '@/lib/api/hooks';
 import { useSession } from '@/lib/auth/session';
@@ -11,6 +12,20 @@ export default function More() {
   const router = useRouter();
   const role = useRole();
   const { signOut } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+
+  async function submitSignOut() {
+    setSigningOut(true);
+    setSignOutFailed(false);
+    try {
+      await signOut();
+    } catch {
+      setSignOutFailed(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return (
     <Screen title={t('more')}>
       <AccountCard />
@@ -27,7 +42,8 @@ export default function More() {
         ))}
         <Row icon="info" title={t('designSystem')} onPress={() => router.push('/more/design')} />
       </List>
-      <Button variant="outline" tone="danger" label={t('signOut')} onPress={() => void signOut()} />
+      {signOutFailed ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      <Button variant="outline" tone="danger" label={t('signOut')} busy={signingOut} onPress={() => void submitSignOut()} />
     </Screen>
   );
 }

@@ -3,12 +3,15 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from orderfit_mobile.api.routes import identity, orders
 from orderfit_mobile.config import Settings
+from orderfit_mobile.errors import ApiError, ErrorEnvelope
 
 
 class Liveness(BaseModel):
@@ -39,6 +42,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 engine.dispose()
 
     app = FastAPI(title="OrderFit Mobile API", version="0.1.0", lifespan=lifespan)
+    errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
+    app.include_router(identity.router, prefix="/api/v1", responses=errors)
+    app.include_router(orders.router, prefix="/api/v1", responses=errors)
+
+    @app.middleware("http")
+    async def private_api(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ApiError)
+    async def api_error(_request: Request, error: ApiError) -> JSONResponse:
+        body = ErrorEnvelope(error=error.detail)
+        return JSONResponse(
+            status_code=error.status, content=body.model_dump(), headers=error.headers
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, _error: RequestValidationError) -> JSONResponse:
+        return await api_error(request, ApiError(422, "INVALID_INPUT", "Invalid request fields."))
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, _error: SQLAlchemyError) -> JSONResponse:
+        return await api_error(
+            request,
+            ApiError(503, "DATABASE_UNAVAILABLE", "The service is temporarily unavailable."),
+        )
 
     @app.get("/health", response_model=Liveness)
     def health() -> Liveness:
