@@ -459,10 +459,11 @@
       "status": "review",
       "evidence": [
         "Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.",
-        "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend."
+        "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.",
+        "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-14T16:21:11+06:00",
+      "updated_at": "2026-11-25T15:28:08+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [

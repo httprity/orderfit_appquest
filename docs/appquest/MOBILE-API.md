@@ -173,9 +173,11 @@ its backend slice.
 
 ### Review and verdict
 
-Review resolves a dated opening balance, existing obligations, and a reserve
-policy revision from the business. Confirmation binds the order revision and
-those exact inputs. Changed terms, obligations, or reserve require fresh review.
+Review resolves a dated opening balance with its recorded source, existing
+obligations, and a reserve policy revision from the business. Confirmation binds
+the order revision and those exact inputs. Changes to terms, opening cash,
+obligations, or reserve require fresh review. An exact confirmation retry
+still returns its original receipt after the inputs change.
 If a required input or coverage is missing, return a finding for the user to
 resolve before evaluation. The engine owns the persisted verdict and cash series.
 Evaluation recovery must return the same operation for an exact retry.

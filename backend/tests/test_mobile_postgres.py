@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
@@ -520,6 +520,20 @@ def test_order_review_and_missing_inputs(database, provisioned):
     assert len(body["assumptions"]) >= 1
     assert body["confirmed_snapshot"] is None
 
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business SET opening_cash_source = NULL WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+    missing_source = client.get(review_path, headers=headers)
+    assert missing_source.status_code == 200
+    assert missing_source.json()["snapshot_hash"] is None
+    assert [
+        finding["code"] for finding in missing_source.json()["findings"] if finding["blocking"]
+    ] == ["MISSING_OPENING_CASH_SOURCE"]
+
 
 def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisioned):
     admin, _ = database
@@ -598,12 +612,20 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
 
     # Successful confirmation
     ack_body = confirm_body | {"acknowledged_warning_codes": ["OPENING_CASH_PRIOR_DATE"]}
-    confirmed = client.post(
-        confirm_path,
-        headers=owner_headers | {"Idempotency-Key": key},
-        json=ack_body,
-    )
+    def send_confirmation():
+        return client.post(
+            confirm_path,
+            headers=owner_headers | {"Idempotency-Key": key},
+            json=ack_body,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(send_confirmation)
+        second = pool.submit(send_confirmation)
+        confirmed, concurrent_retry = first.result(), second.result()
     assert confirmed.status_code == 200
+    assert concurrent_retry.status_code == 200
+    assert concurrent_retry.json() == confirmed.json()
     snap = confirmed.json()
     assert snap["order_id"] == order_id
     assert snap["snapshot_hash"] == review["snapshot_hash"]
@@ -639,6 +661,17 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
     review_after = client.get(review_path, headers=owner_headers).json()
     assert review_after["confirmed_snapshot"] == snap
 
+    another = post_draft(client, orders_path, owner_headers, draft(data))
+    assert another.status_code == 201
+    with pytest.raises(IntegrityError), admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.order_draft SET status = 'confirmed', confirmed_snapshot_id = :snapshot
+            WHERE id = :order_id
+        """),
+            {"snapshot": snap["snapshot_id"], "order_id": another.json()["id"]},
+        )
+
     with admin.begin() as db:
         audit_count = db.execute(
             text("""
@@ -651,15 +684,15 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
         ).scalar_one()
         assert audit_count == 1
 
-    # Changing reserve policy bumps financial_revision and invalidates old review
+    # Changing opening cash bumps financial_revision and invalidates old review.
     with admin.begin() as db:
         db.execute(
             text("""
-            UPDATE mobile.reserve_policy
-            SET min_reserve_minor = 150000000, revision = revision + 1
-            WHERE id = :id
+            UPDATE mobile.business
+            SET opening_cash_minor = opening_cash_minor + 1
+            WHERE id = :business
         """),
-            {"id": policy_id},
+            {"business": data["business"]},
         )
 
     fresh_review = client.get(review_path, headers=owner_headers).json()
@@ -668,6 +701,9 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
     assert fresh_review["is_stale"] is True
     assert fresh_review["order"]["status"] == "draft"
     assert fresh_review["snapshot_hash"] != review["snapshot_hash"]
+    retry = send_confirmation()
+    assert retry.status_code == 200
+    assert retry.json() == snap
 
     # Confirming with stale versions -> 409
     stale = client.post(

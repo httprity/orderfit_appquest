@@ -223,14 +223,18 @@ def _resolve_review(
         .all()
     )
 
+    opening_cash_source = biz["opening_cash_source"] or ""
+    has_opening_cash = (
+        biz["opening_cash_minor"] is not None and biz["opening_cash_date"] is not None
+    )
     opening_cash = (
         OpeningCashView(
             amount_minor=str(biz["opening_cash_minor"]),
             as_of_date=biz["opening_cash_date"],
             currency=biz["currency"],
-            source=biz["opening_cash_source"] or "Synthetic opening ledger",
+            source=opening_cash_source,
         )
-        if biz["opening_cash_minor"] is not None and biz["opening_cash_date"] is not None
+        if has_opening_cash and opening_cash_source.strip()
         else None
     )
     reserve_policy = (
@@ -262,9 +266,13 @@ def _resolve_review(
     if opening_cash is None:
         findings.append(
             ReviewFinding(
-                code="MISSING_OPENING_CASH",
+                code="MISSING_OPENING_CASH_SOURCE" if has_opening_cash else "MISSING_OPENING_CASH",
                 field="opening_cash",
-                message="Dated opening cash balance is missing for this business.",
+                message=(
+                    "Record the source of the dated opening cash balance."
+                    if has_opening_cash
+                    else "Dated opening cash balance is missing for this business."
+                ),
                 blocking=True,
                 resolution="correct_input",
             )
@@ -378,7 +386,8 @@ def _resolve_review(
             .one_or_none()
         )
         if (
-            snap is not None
+            candidate is not None
+            and snap is not None
             and snap["input_version"] == order.input_version
             and snap["financial_revision"] == biz["financial_revision"]
         ):
@@ -428,6 +437,13 @@ def confirm_order_inputs(
     body: ConfirmOrderInputs,
 ) -> ConfirmedSnapshotView:
     request_digest = sha256(canonical_bytes(body)).digest()
+    # Serialize the receipt lookup with confirmation and financial input changes.
+    fin_rev = db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+        {"business": business_id},
+    ).scalar_one_or_none()
+    if fin_rev is None:
+        raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot confirm order inputs.")
     existing = (
         db.execute(
             text("""
@@ -448,10 +464,6 @@ def confirm_order_inputs(
             )
         return _confirmed_snapshot_view(existing)
 
-    fin_rev = db.execute(
-        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
-        {"business": business_id},
-    ).scalar_one()
     if fin_rev != body.expected_financial_revision:
         raise ApiError(
             409, "STALE_INPUT_VERSION", "Financial inputs changed. Refresh and review again."
