@@ -59,6 +59,9 @@ export type MobileSessionView = MobileSchema['SessionView'];
 export type MobileCustomerView = MobileSchema['CustomerView'];
 export type MobileCreateOrder = MobileSchema['CreateOrder'];
 export type MobileOrderView = MobileSchema['OrderView'];
+export type MobileOrderReviewView = MobileSchema['OrderReviewView'];
+export type MobileConfirmOrderInputs = MobileSchema['ConfirmOrderInputs'];
+export type MobileConfirmedSnapshotView = MobileSchema['ConfirmedSnapshotView'];
 
 export const orderfitApi = {
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
@@ -70,6 +73,9 @@ export const orderfitApi = {
     `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
   ),
   order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
+  orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
+  confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
+    mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

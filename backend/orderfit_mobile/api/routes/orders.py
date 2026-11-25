@@ -5,9 +5,23 @@ from fastapi import APIRouter, Header
 from sqlalchemy import text
 
 from orderfit_mobile.api.deps import Business
-from orderfit_mobile.contracts.orders import CreateOrder, CustomerView, OrderPage, OrderView
+from orderfit_mobile.contracts.orders import (
+    ConfirmedSnapshotView,
+    ConfirmOrderInputs,
+    CreateOrder,
+    CustomerView,
+    OrderPage,
+    OrderReviewView,
+    OrderView,
+)
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.orders import create_order, get_order, list_orders
+from orderfit_mobile.services.orders import (
+    build_order_review,
+    confirm_order_inputs,
+    create_order,
+    get_order,
+    list_orders,
+)
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["orders"])
 
@@ -40,3 +54,17 @@ def drafts(scope: Business, cursor: UUID | None = None) -> OrderPage:
 @router.get("/orders/{order_id}", response_model=OrderView)
 def read_draft(order_id: UUID, scope: Business) -> OrderView:
     return get_order(scope.db, scope.business_id, order_id)
+
+
+@router.get("/orders/{order_id}/review", response_model=OrderReviewView)
+def read_review(order_id: UUID, scope: Business) -> OrderReviewView:
+    return build_order_review(scope.db, scope.business_id, order_id)
+
+
+@router.post("/orders/{order_id}/confirm", response_model=ConfirmedSnapshotView)
+def confirm_review(
+    order_id: UUID, body: ConfirmOrderInputs, key: OrderKey, scope: Business
+) -> ConfirmedSnapshotView:
+    if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+        raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot confirm order inputs.")
+    return confirm_order_inputs(scope.db, scope.business_id, scope.user_id, key, order_id, body)

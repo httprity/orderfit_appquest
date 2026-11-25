@@ -19,6 +19,8 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/customers": {"get"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {"post"},
     }
     assert set(paths.keys()) == set(expected_paths.keys())
     for path, methods in expected_paths.items():
@@ -34,12 +36,19 @@ def test_openapi_schema_is_deterministic_and_complete():
 
     schemas = first["components"]["schemas"]
     for name in (
+        "ConfirmedSnapshotView",
+        "ConfirmOrderInputs",
         "CreateOrder",
         "CustomerView",
         "ErrorEnvelope",
         "MobileSession",
+        "ObligationView",
+        "OpeningCashView",
         "OrderPage",
+        "OrderReviewView",
         "OrderView",
+        "ReservePolicyView",
+        "ReviewFinding",
         "SessionView",
         "SignIn",
         "SupplierCost",

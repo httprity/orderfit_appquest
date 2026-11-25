@@ -107,6 +107,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Review */
+        get: operations["read_review_api_v1_businesses__business_id__orders__order_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Review */
+        post: operations["confirm_review_api_v1_businesses__business_id__orders__order_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -145,6 +179,50 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ConfirmOrderInputs */
+        ConfirmOrderInputs: {
+            /** Expected Version */
+            expected_version: number;
+            /** Expected Input Version */
+            expected_input_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /** Acknowledged Warning Codes */
+            acknowledged_warning_codes?: string[];
+        };
+        /** ConfirmedSnapshotView */
+        ConfirmedSnapshotView: {
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /** Order Version */
+            order_version: number;
+            /** Input Version */
+            input_version: number;
+            /** Financial Revision */
+            financial_revision: number;
+            /**
+             * Confirmed By
+             * Format: uuid
+             */
+            confirmed_by: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
         /** CreateOrder */
         CreateOrder: {
             /** Public Ref */
@@ -219,12 +297,87 @@ export interface components {
             token: string;
             session: components["schemas"]["SessionView"];
         };
+        /** ObligationView */
+        ObligationView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /** Description */
+            description: string;
+            /** Source */
+            source: string;
+        };
+        /** OpeningCashView */
+        OpeningCashView: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /** Source */
+            source: string;
+        };
         /** OrderPage */
         OrderPage: {
             /** Items */
             items: components["schemas"]["OrderView"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** OrderReviewView */
+        OrderReviewView: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            order: components["schemas"]["OrderView"];
+            /** Version */
+            version: number;
+            /** Input Version */
+            input_version: number;
+            /** Financial Revision */
+            financial_revision: number;
+            opening_cash: components["schemas"]["OpeningCashView"] | null;
+            reserve_policy: components["schemas"]["ReservePolicyView"] | null;
+            /** Obligations */
+            obligations: components["schemas"]["ObligationView"][];
+            /** Assumptions */
+            assumptions: string[];
+            /** Findings */
+            findings: components["schemas"]["ReviewFinding"][];
+            /** Snapshot Hash */
+            snapshot_hash: string | null;
+            confirmed_snapshot: components["schemas"]["ConfirmedSnapshotView"] | null;
+            /**
+             * Is Stale
+             * @default false
+             */
+            is_stale: boolean;
         };
         /** OrderView */
         OrderView: {
@@ -269,9 +422,21 @@ export interface components {
             /**
              * Status
              * @default draft
-             * @constant
+             * @enum {string}
              */
-            status: "draft";
+            status: "draft" | "confirmed";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Input Version
+             * @default 1
+             */
+            input_version: number;
+            /** Confirmed Snapshot Id */
+            confirmed_snapshot_id?: string | null;
         };
         /** Readiness */
         Readiness: {
@@ -280,6 +445,47 @@ export interface components {
              * @enum {string}
              */
             status: "ready" | "unavailable";
+        };
+        /** ReservePolicyView */
+        ReservePolicyView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Min Reserve Minor */
+            min_reserve_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /** Source */
+            source: string;
+        };
+        /** ReviewFinding */
+        ReviewFinding: {
+            /** Code */
+            code: string;
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Resolution
+             * @enum {string}
+             */
+            resolution: "correct_input" | "provide_evidence" | "acknowledge_coverage" | "refresh";
         };
         /** SessionView */
         SessionView: {
@@ -855,6 +1061,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_review_api_v1_businesses__business_id__orders__order_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReviewView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    confirm_review_api_v1_businesses__business_id__orders__order_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOrderInputs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedSnapshotView"];
                 };
             };
             /** @description Unauthorized */

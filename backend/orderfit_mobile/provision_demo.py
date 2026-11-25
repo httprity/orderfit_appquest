@@ -2,6 +2,7 @@
 
 import argparse
 import os
+from datetime import date, timedelta
 from getpass import getpass
 from uuid import uuid4
 
@@ -34,10 +35,50 @@ def main() -> None:
                 {"id": user_id, "email": email, "password_hash": PASSWORDS.hash(password)},
             )
             db.execute(
-                text("INSERT INTO mobile.business (id, name) VALUES (:id, :name)"),
+                text("""
+                INSERT INTO mobile.business (
+                    id, name, opening_cash_minor, opening_cash_date, opening_cash_source
+                ) VALUES (
+                    :id, :name, 450000000, :today, 'Synthetic opening ledger'
+                )
+            """),
                 {
                     "id": business_id,
                     "name": args.business,
+                    "today": date.today(),
+                },
+            )
+            db.execute(
+                text("""
+                INSERT INTO mobile.reserve_policy (
+                    id, business_id, revision, min_reserve_minor, effective_date, source
+                ) VALUES (
+                    :id, :business, 1, 100000000, :today, 'Synthetic owner reserve policy'
+                )
+            """),
+                {"id": uuid4(), "business": business_id, "today": date.today()},
+            )
+            db.execute(
+                text("""
+                INSERT INTO mobile.obligation (
+                    id, business_id, revision, direction, amount_minor,
+                    event_date, description, source
+                ) VALUES
+                    (
+                        :in_id, :business, 1, 'in', 120000000,
+                        :in_date, 'Confirmed buyer receivable', 'Synthetic receivable'
+                    ),
+                    (
+                        :out_id, :business, 1, 'out', 75000000,
+                        :out_date, 'Scheduled supplier payment', 'Synthetic payable'
+                    )
+            """),
+                {
+                    "in_id": uuid4(),
+                    "out_id": uuid4(),
+                    "business": business_id,
+                    "in_date": date.today() + timedelta(days=7),
+                    "out_date": date.today() + timedelta(days=14),
                 },
             )
             db.execute(

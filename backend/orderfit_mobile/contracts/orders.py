@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -8,11 +8,14 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictInt,
     StringConstraints,
     model_validator,
 )
 
 MinorUnits = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,17}$")]
+NonnegativeMinorUnits = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,17})$")]
+HashHex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 def validate_date(value: object) -> object:
@@ -64,7 +67,10 @@ class OrderView(CreateOrder):
     id: UUID
     business_id: UUID
     currency: Literal["BDT"] = "BDT"
-    status: Literal["draft"] = "draft"
+    status: Literal["draft", "confirmed"] = "draft"
+    version: int = 1
+    input_version: int = 1
+    confirmed_snapshot_id: UUID | None = None
 
 
 class OrderPage(BaseModel):
@@ -75,3 +81,76 @@ class OrderPage(BaseModel):
 class CustomerView(BaseModel):
     id: UUID
     name: str
+
+
+class OpeningCashView(BaseModel):
+    amount_minor: NonnegativeMinorUnits
+    as_of_date: CalendarDate
+    currency: Literal["BDT"] = "BDT"
+    source: str
+
+
+class ReservePolicyView(BaseModel):
+    id: UUID
+    revision: int
+    min_reserve_minor: NonnegativeMinorUnits
+    effective_date: CalendarDate
+    currency: Literal["BDT"] = "BDT"
+    source: str
+
+
+class ObligationView(BaseModel):
+    id: UUID
+    revision: int
+    direction: Literal["in", "out"]
+    amount_minor: MinorUnits
+    event_date: CalendarDate
+    description: str
+    source: str
+
+
+class ReviewFinding(BaseModel):
+    code: str
+    field: str | None
+    message: str
+    blocking: bool
+    resolution: Literal["correct_input", "provide_evidence", "acknowledge_coverage", "refresh"]
+
+
+class ConfirmedSnapshotView(BaseModel):
+    snapshot_id: UUID
+    order_id: UUID
+    snapshot_hash: HashHex
+    order_version: int
+    input_version: int
+    financial_revision: int
+    confirmed_by: UUID
+    confirmed_at: datetime
+
+
+class OrderReviewView(BaseModel):
+    order_id: UUID
+    order: OrderView
+    version: int
+    input_version: int
+    financial_revision: int
+    opening_cash: OpeningCashView | None
+    reserve_policy: ReservePolicyView | None
+    obligations: list[ObligationView]
+    assumptions: list[str]
+    findings: list[ReviewFinding]
+    snapshot_hash: HashHex | None
+    confirmed_snapshot: ConfirmedSnapshotView | None
+    is_stale: bool = False
+
+
+class ConfirmOrderInputs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: Annotated[StrictInt, Field(ge=1)]
+    expected_input_version: Annotated[StrictInt, Field(ge=1)]
+    expected_financial_revision: Annotated[StrictInt, Field(ge=1)]
+    snapshot_hash: HashHex
+    acknowledged_warning_codes: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=64)]
+    ] = Field(default_factory=list, max_length=50)

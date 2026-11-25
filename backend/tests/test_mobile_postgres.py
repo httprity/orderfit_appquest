@@ -416,3 +416,300 @@ def test_failed_signin_admission_and_sanitized_validation(provisioned):
     result = client.post(path, json=credentials | {"extra": "secret-extra"})
     assert result.status_code == 422
     assert "secret-extra" not in result.text
+
+
+def test_order_review_and_missing_inputs(database, provisioned):
+    admin, _ = database
+    client, data = provisioned
+    headers = signin(client, data)
+    orders_path = f"/api/v1/businesses/{data['business']}/orders"
+    created = post_draft(client, orders_path, headers, draft(data))
+    assert created.status_code == 201
+    order_id = created.json()["id"]
+    review_path = f"{orders_path}/{order_id}/review"
+
+    # Cross-business denial
+    assert (
+        client.get(
+            f"/api/v1/businesses/{data['other']}/orders/{order_id}/review", headers=headers
+        ).status_code
+        == 403
+    )
+
+    # Missing opening cash & reserve policy -> blocking findings and null snapshot_hash
+    missing = client.get(review_path, headers=headers)
+    assert missing.status_code == 200
+    missing_body = missing.json()
+    assert missing_body["order_id"] == order_id
+    assert missing_body["snapshot_hash"] is None
+    assert missing_body["opening_cash"] is None
+    assert missing_body["reserve_policy"] is None
+    codes = {f["code"]: f for f in missing_body["findings"]}
+    assert codes["MISSING_OPENING_CASH"]["blocking"] is True
+    assert codes["MISSING_RESERVE_POLICY"]["blocking"] is True
+
+    # Provision opening cash, reserve policy, and obligations
+    policy_id, ob_in_id, ob_out_id = uuid4(), uuid4(), uuid4()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 450000000,
+                opening_cash_date = DATE '2026-11-25',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            )
+            VALUES (
+                :id, :business, 1, 100000000,
+                DATE '2026-11-25', 'Synthetic owner reserve policy'
+            )
+        """),
+            {"id": policy_id, "business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.obligation (
+                id, business_id, revision, direction, amount_minor,
+                event_date, description, source
+            )
+            VALUES
+                (
+                    :in_id, :business, 1, 'in', 120000000,
+                    DATE '2026-12-03', 'Confirmed receivable', 'Synthetic receivable'
+                ),
+                (
+                    :out_id, :business, 1, 'out', 75000000,
+                    DATE '2026-12-10', 'Scheduled supplier payment', 'Synthetic payable'
+                )
+        """),
+            {"in_id": ob_in_id, "out_id": ob_out_id, "business": data["business"]},
+        )
+
+    ready = client.get(review_path, headers=headers)
+    assert ready.status_code == 200
+    body = ready.json()
+    assert body["order_id"] == order_id
+    assert body["version"] == 1
+    assert body["input_version"] == 1
+    assert body["financial_revision"] >= 1
+    assert isinstance(body["snapshot_hash"], str) and len(body["snapshot_hash"]) == 64
+    assert body["opening_cash"] == {
+        "amount_minor": "450000000",
+        "as_of_date": "2026-11-25",
+        "currency": "BDT",
+        "source": "Synthetic opening ledger",
+    }
+    assert body["reserve_policy"] == {
+        "id": str(policy_id),
+        "revision": 1,
+        "min_reserve_minor": "100000000",
+        "effective_date": "2026-11-25",
+        "currency": "BDT",
+        "source": "Synthetic owner reserve policy",
+    }
+    assert len(body["obligations"]) == 2
+    assert [o["direction"] for o in body["obligations"]] == ["in", "out"]
+    assert body["findings"] == []
+    assert len(body["assumptions"]) >= 1
+    assert body["confirmed_snapshot"] is None
+
+
+def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisioned):
+    admin, _ = database
+    client, data = provisioned
+    owner_headers = signin(client, data)
+    viewer_headers = signin(client, {"email": data["viewer_email"], "password": data["password"]})
+    orders_path = f"/api/v1/businesses/{data['business']}/orders"
+    created = post_draft(client, orders_path, owner_headers, draft(data))
+    assert created.status_code == 201
+    order_id = created.json()["id"]
+    review_path = f"{orders_path}/{order_id}/review"
+    confirm_path = f"{orders_path}/{order_id}/confirm"
+
+    policy_id = uuid4()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 450000000,
+                opening_cash_date = DATE '2026-11-24',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            )
+            VALUES (
+                :id, :business, 1, 100000000,
+                DATE '2026-11-24', 'Synthetic owner reserve policy'
+            )
+        """),
+            {"id": policy_id, "business": data["business"]},
+        )
+
+    review = client.get(review_path, headers=owner_headers).json()
+    assert [f["code"] for f in review["findings"]] == ["OPENING_CASH_PRIOR_DATE"]
+    confirm_body = {
+        "expected_version": review["version"],
+        "expected_input_version": review["input_version"],
+        "expected_financial_revision": review["financial_revision"],
+        "snapshot_hash": review["snapshot_hash"],
+        "acknowledged_warning_codes": [],
+    }
+    key = str(uuid4())
+
+    # Viewer denied (403)
+    assert (
+        client.post(
+            confirm_path,
+            headers=viewer_headers | {"Idempotency-Key": key},
+            json=confirm_body | {"acknowledged_warning_codes": ["OPENING_CASH_PRIOR_DATE"]},
+        ).status_code
+        == 403
+    )
+    # Cross-business denied (403)
+    assert (
+        client.post(
+            f"/api/v1/businesses/{data['other']}/orders/{order_id}/confirm",
+            headers=owner_headers | {"Idempotency-Key": key},
+            json=confirm_body | {"acknowledged_warning_codes": ["OPENING_CASH_PRIOR_DATE"]},
+        ).status_code
+        == 403
+    )
+    # Unacknowledged warning (422)
+    unack = client.post(
+        confirm_path,
+        headers=owner_headers | {"Idempotency-Key": key},
+        json=confirm_body,
+    )
+    assert unack.status_code == 422
+    assert unack.json()["error"]["code"] == "UNACKNOWLEDGED_WARNINGS"
+
+    # Successful confirmation
+    ack_body = confirm_body | {"acknowledged_warning_codes": ["OPENING_CASH_PRIOR_DATE"]}
+    confirmed = client.post(
+        confirm_path,
+        headers=owner_headers | {"Idempotency-Key": key},
+        json=ack_body,
+    )
+    assert confirmed.status_code == 200
+    snap = confirmed.json()
+    assert snap["order_id"] == order_id
+    assert snap["snapshot_hash"] == review["snapshot_hash"]
+    assert snap["order_version"] == 1
+    assert snap["input_version"] == 1
+    assert snap["financial_revision"] == review["financial_revision"]
+    assert snap["confirmed_by"] == str(data["owner"])
+
+    # Exact retry recovers original confirmation
+    retry = client.post(
+        confirm_path,
+        headers=owner_headers | {"Idempotency-Key": key},
+        json=ack_body,
+    )
+    assert retry.status_code == 200
+    assert retry.json() == snap
+
+    # Same key with different payload -> 409
+    assert (
+        client.post(
+            confirm_path,
+            headers=owner_headers | {"Idempotency-Key": key},
+            json=ack_body | {"expected_version": 99},
+        ).status_code
+        == 409
+    )
+
+    # Persisted readback on order and review
+    order_read = client.get(f"{orders_path}/{order_id}", headers=owner_headers).json()
+    assert order_read["status"] == "confirmed"
+    assert order_read["version"] == 2
+    assert order_read["confirmed_snapshot_id"] == snap["snapshot_id"]
+    review_after = client.get(review_path, headers=owner_headers).json()
+    assert review_after["confirmed_snapshot"] == snap
+
+    with admin.begin() as db:
+        audit_count = db.execute(
+            text("""
+            SELECT count(*) FROM mobile.audit_log
+            WHERE business_id = :business
+              AND order_id = :order_id
+              AND action = 'confirm_order_inputs'
+        """),
+            {"business": data["business"], "order_id": order_id},
+        ).scalar_one()
+        assert audit_count == 1
+
+    # Changing reserve policy bumps financial_revision and invalidates old review
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.reserve_policy
+            SET min_reserve_minor = 150000000, revision = revision + 1
+            WHERE id = :id
+        """),
+            {"id": policy_id},
+        )
+
+    fresh_review = client.get(review_path, headers=owner_headers).json()
+    assert fresh_review["financial_revision"] == review["financial_revision"] + 1
+    assert fresh_review["confirmed_snapshot"] is None
+    assert fresh_review["is_stale"] is True
+    assert fresh_review["order"]["status"] == "draft"
+    assert fresh_review["snapshot_hash"] != review["snapshot_hash"]
+
+    # Confirming with stale versions -> 409
+    stale = client.post(
+        confirm_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json=ack_body,
+    )
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "STALE_INPUT_VERSION"
+
+    # Concurrent confirmation vs reserve edit cannot confirm mismatched evidence
+    def do_confirm():
+        return client.post(
+            confirm_path,
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "expected_version": fresh_review["version"],
+                "expected_input_version": fresh_review["input_version"],
+                "expected_financial_revision": fresh_review["financial_revision"],
+                "snapshot_hash": fresh_review["snapshot_hash"],
+                "acknowledged_warning_codes": ["OPENING_CASH_PRIOR_DATE"],
+            },
+        )
+
+    def do_edit():
+        with admin.begin() as db:
+            db.execute(
+                text("""
+                UPDATE mobile.reserve_policy
+                SET min_reserve_minor = 200000000, revision = revision + 1
+                WHERE id = :id
+            """),
+                {"id": policy_id},
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_confirm = pool.submit(do_confirm)
+        f_edit = pool.submit(do_edit)
+        r_confirm = f_confirm.result()
+        f_edit.result()
+
+    assert r_confirm.status_code in (200, 409)
+    if r_confirm.status_code == 200:
+        assert r_confirm.json()["snapshot_hash"] == fresh_review["snapshot_hash"]
+        assert r_confirm.json()["financial_revision"] == fresh_review["financial_revision"]

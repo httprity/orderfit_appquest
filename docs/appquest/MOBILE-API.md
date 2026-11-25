@@ -25,6 +25,8 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
 | `GET /businesses/{business_id}/orders` | Optional UUID query parameter `cursor` | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
+| `GET /businesses/{business_id}/orders/{order_id}/review` | — | `200 OrderReviewView` | Current member of `business_id` | Safe read. Resolves dated opening cash, reserve policy, obligations, provenance, findings, and `snapshot_hash`. |
+| `POST /businesses/{business_id}/orders/{order_id}/confirm` | `ConfirmOrderInputs` (`extra="forbid"`) + `Idempotency-Key` UUID header | `200 ConfirmedSnapshotView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `ConfirmedSnapshotView`. Stale version/revision or hash mismatch returns `409`. |
 
 ### Types, units, dates, nullability, errors, and permissions
 
@@ -79,8 +81,8 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Orders (legacy) | `createDeal` | `POST /businesses/{b}/deals` | Missing | Replaced by `createOrder` on `deals/new`. |
 | Orders (legacy) | `writeDeal` | `PATCH /businesses/{b}/deals/{d}` | Missing | No standalone edit endpoint yet. |
 | Orders (legacy) | `reopen` | `POST /businesses/{b}/deals/{d}/reopen-for-review` | Missing | Reopening a confirmed order for review remains pending. |
-| Review & verdict | `review` | `GET /businesses/{b}/deals/{d}/review` | Missing | Agree result fields with Samprity under EN-08. |
-| Review & verdict | `confirm` | `POST /businesses/{b}/deals/{d}/confirm` | Missing | Depends on review & EN-08. |
+| Review & verdict | `orderReview` | `GET /businesses/{b}/orders/{o}/review` | **Available** | Uses `OrderReviewView` from `mobile-generated-api.d.ts`. |
+| Review & verdict | `confirmOrder` | `POST /businesses/{b}/orders/{o}/confirm` | **Available** | Uses `ConfirmOrderInputs` / `ConfirmedSnapshotView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `evaluate` | `POST /businesses/{b}/deals/{d}/evaluations` | Missing | Async evaluation under EN-08. |
 | Review & verdict | `evaluation` | `GET /businesses/{b}/evaluations/{e}` | Missing | Governed by EN-08. |
 | Review & verdict | `catalogue` | `GET /businesses/{b}/evaluations/{e}/catalogue` | Missing | Governed by EN-08. |

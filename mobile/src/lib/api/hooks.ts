@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { orderfitApi, type MobileCreateOrder, type MobileOrderView } from '@/lib/api/orderfit';
+import { orderfitApi, type MobileConfirmedSnapshotView, type MobileConfirmOrderInputs, type MobileCreateOrder, type MobileOrderReviewView, type MobileOrderView } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
@@ -78,6 +78,34 @@ export const useOrder = (id: string) => {
     queryFn: () => orderfitApi.order(b, id),
   });
 };
+
+export const useStandaloneOrderReview = (id: string) => {
+  const b = useBusinessId();
+  return useQuery<MobileOrderReviewView>({
+    queryKey: ['order-review', b, id],
+    enabled: !isMock && !!id,
+    queryFn: () => orderfitApi.orderReview(b, id),
+  });
+};
+
+export function useConfirmOrderInputs(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileConfirmedSnapshotView, Error, { body: MobileConfirmOrderInputs; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.confirmOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
 
 export const useDeal = (id: string) => {
   const b = useBusinessId();
