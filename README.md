@@ -237,16 +237,54 @@ A commit tag such as `[done FE-02]` also works; the `Team progress` workflow reg
 
 ## Quick start
 
-Mobile (mock data, no backend needed):
+### Run the mobile stack with Docker
+
+Start Docker Desktop or a Docker Engine with Compose v2. Run these commands from
+the repository root. On a new checkout, create the two local environment files:
+
+```sh
+cp backend/.env.example backend/.env
+cp mobile/.env.example mobile/.env.local
+```
+
+In `backend/.env`, replace the three password placeholders with distinct
+random URL-safe passwords. Generate each value with
+`python -c "import secrets; print(secrets.token_hex(24))"` if Python is installed.
+If you're reusing an existing PostgreSQL volume, keep its existing credentials.
+
+```sh
+# First start, or after changing source or dependencies
+docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --wait
+
+# Subsequent starts using the existing images
+docker compose --env-file backend/.env -f backend/compose.yaml up -d --wait
+
+# Stop Expo, the API, and PostgreSQL while keeping database data
+docker compose --env-file backend/.env -f backend/compose.yaml down
+```
+
+Open [Expo Web](http://127.0.0.1:8081) and [API docs](http://127.0.0.1:8001/docs).
+The stack applies database migrations before the API starts. For a fresh local
+database, create a demo account and sign in with the password you enter at the prompt:
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate python -m orderfit_mobile.provision_demo owner@example.com "Demo business"
+```
+
+See the [mobile app guide](mobile/README.md#run) for Expo Go on a phone, emulator
+addresses, or running Expo separately. The [legacy development guide](docs/development.md)
+covers the original web stack.
+
+### Run the mobile app with mock data
+
+For an Expo preview without the API or database, set
+`EXPO_PUBLIC_DATA_MODE=mock` in `mobile/.env.local` and run:
 
 ```sh
 cd mobile
-npm install
-cp .env.example .env.local
+npm ci
 npm start
 ```
-
-See the [mobile backend setup](backend/README.md) for starting the dedicated API and database. The [legacy development guide](docs/development.md) covers the web stack.
 
 ## Checks
 
