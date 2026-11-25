@@ -23,7 +23,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /auth/signout` | — | `204` (empty body) | Bearer token | Idempotent revocation; repeated calls with the same token return `204`. |
 | `GET /businesses/{business_id}/customers` | — | `200 list[CustomerView]` (`id`, `name`) | Current member of `business_id` | Safe read. |
 | `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
-| `GET /businesses/{business_id}/orders` | Query `cursor` (`UUID \| null`, optional) | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
+| `GET /businesses/{business_id}/orders` | Optional UUID query parameter `cursor` | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
 
 ### Types, units, dates, nullability, errors, and permissions
@@ -31,9 +31,9 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 - **IDs & roles:** `user_id`, `business_id`, `customer_id`, `order_id`, and `cursor` are UUIDs. `Role` is `"owner" | "risk_officer" | "commercial_lead" | "auditor" | "viewer"`.
 - **Money units:** `currency` is `"BDT"`. Amounts (`order_value_minor`, `supplier_cost.amount_minor`) are positive BDT minor units encoded as decimal strings matching `^[1-9][0-9]{0,17}$`. Client-supplied cash/reserve fields or JSON numbers are rejected with `422`.
 - **Dates & terms:** `order_date`, `delivery_date`, and `supplier_cost.event_date` are ISO calendar dates (`YYYY-MM-DD`). `delivery_date >= order_date` and `supplier_cost.event_date >= order_date`. `payment_days` is a strict integer `0..999` counted from `order_date`, and `order_date + payment_days` must not exceed `9999-12-31`.
-- **Nullability:** `CreateOrder.supplier_cost` and `OrderView.supplier_cost` are `SupplierCost | null` (optional, default `null`). `OrderPage.next_cursor` is `UUID | null` (`null` when no further page exists). `GET /orders?cursor=` accepts `UUID | null`.
+- **Nullability:** `CreateOrder.supplier_cost` and `OrderView.supplier_cost` are `SupplierCost | null` (optional, default `null`). `OrderPage.next_cursor` is `UUID | null` (`null` when no further page exists). Omit `cursor` for the first page. An empty value or the literal string `null` returns `422`.
 - **Auth & caching:** Passwords use Argon2id. Session tokens expire after 8 hours absolute or 30 minutes of inactivity. All `/api/v1/*` responses set `Cache-Control: no-store`.
-- **Errors:** All `/api/v1/*` errors use `ErrorEnvelope`: `{"error": {"code": "...", "message": "..."}}`.
+- **Errors:** Application, request validation, and database errors use `ErrorEnvelope` (`{"error": {"code": "...", "message": "..."}}`). Routing failures such as an unmounted path or unsupported method use FastAPI's `detail` response.
   - `401`: Invalid credentials (generic message), invalid token, or expired session.
   - `403`: Missing business membership or insufficient role (e.g. `ORDER_WRITE_FORBIDDEN` for `auditor`/`viewer` on `POST /orders`).
   - `404`: Unknown resource in an authorized business scope, customer outside the business, or `cursor` outside the current business.
@@ -41,7 +41,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
   - `422`: `INVALID_INPUT` (request validation failure).
   - `429`: Sign-in admission limit reached (includes `Retry-After`).
   - `503`: `DATABASE_UNAVAILABLE`.
-- **Client retry handling:** Every write through `mobile/src/lib/api/client.ts` (`mutate`) sends an `Idempotency-Key` UUID header. `useCreateOrder` in `mobile/src/lib/api/hooks.ts` caches the key across retries/navigation and clears it on non-retryable 4xx responses (`400`, `401`, `403`, `404`, `422`, `429`).
+- **Client retry handling:** Every write through `mobile/src/lib/api/client.ts` (`mutate`) sends an `Idempotency-Key` UUID header. `useCreateOrder` in `mobile/src/lib/api/hooks.ts` caches the key for the same business and request body across retries and navigation. It clears the key after success or when the first attempt returns `400`, `401`, `403`, `404`, `422`, or `429`. A retry that returns one of those statuses preserves the cached key because an earlier attempt may already have saved the draft.
 
 Example `CreateOrder` request body:
 
@@ -69,7 +69,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Session | `signIn` | `POST /auth/mobile/signin` | **Available** | Uses `MobileSession` / `SignIn` from `mobile-generated-api.d.ts`. |
 | Session | `me` | `GET /auth/me` | **Available** | Uses `SessionView` from `mobile-generated-api.d.ts`. |
 | Session | `signOut` | `POST /auth/signout` | **Available** | Revokes Bearer token; returns `204`. |
-| Overview | `overview` | `GET /businesses/{b}/overview` | Missing | Live app links directly to Orders; only called in mock mode. |
+| Overview | `overview` | `GET /businesses/{b}/overview` | Missing | The live home screen links to Orders. The live Cash tab still requests this endpoint. |
 | Overview | `business` | `GET /businesses/{b}/profile` | Missing | Used by `useRecordCashEvent` to read `financial_revision`. |
 | Orders | `orders` | `GET /businesses/{b}/orders` | **Available** | Uses `OrderPage` from `mobile-generated-api.d.ts`. |
 | Orders | `createOrder` | `POST /businesses/{b}/orders` | **Available** | Uses `CreateOrder` / `OrderView` from `mobile-generated-api.d.ts`. |

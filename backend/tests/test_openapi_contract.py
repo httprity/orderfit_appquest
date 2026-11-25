@@ -27,9 +27,10 @@ def test_openapi_schema_is_deterministic_and_complete():
     for path, operations in paths.items():
         if not path.startswith("/api/v1/"):
             continue
-        for op in operations.values():
+        for operation in operations.values():
             for status in ("401", "403", "404", "409", "422", "429", "503"):
-                assert status in op["responses"]
+                schema = operation["responses"][status]["content"]["application/json"]["schema"]
+                assert schema["$ref"] == "#/components/schemas/ErrorEnvelope"
 
     schemas = first["components"]["schemas"]
     for name in (

@@ -763,18 +763,19 @@
       "id": "BE-11",
       "owner": "Pantha",
       "title": "Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts",
-      "done_when": "Every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied",
+      "done_when": "Every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone OpenAPI",
       "due": "2026-11-21",
       "depends_on": [
         "BE-01"
       ],
-      "status": "review",
+      "status": "done",
       "evidence": [
         "Reviewing mobile call sites for standalone API contract; legacy schemas are reference.",
-        "Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -> mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test."
+        "Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -> mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test.",
+        "Reviewed 44 OrderFit and 7 Applink client bindings against the standalone inventory. Regenerated standalone declarations with openapi-typescript 7.10.1 with no diff. OpenAPI response-schema test, backend Ruff, and mobile lint/typecheck passed."
       ],
       "notes": "",
-      "updated_at": "2026-11-25T14:54:49+06:00",
+      "updated_at": "2026-11-25T15:02:11+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [

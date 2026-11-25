@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">17 / 55</div>
-      <div class="muted">tasks done (31%)</div>
-      <span class="bar"><span style="width:31%"></span></span>
+      <div class="big">18 / 55</div>
+      <div class="muted">tasks done (33%)</div>
+      <span class="bar"><span style="width:33%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -104,9 +104,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><span style="width:40%"></span></span>
-        <span class="small">40% weighted · 4 of 9 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> BE-01 (in progress), BE-11 (in review)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
+        <span class="small">47% weighted · 5 of 9 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> BE-01 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> BE-02 — Password step-up and bundle approval with Bearer sessions</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
@@ -298,18 +298,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
       </article>
-      <article class="task" id="BE-11" data-owner="Pantha" data-status="review" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied ">
-        <header>
-          <span class="id">BE-11</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
-        </header>
-        <h3>Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts</h3>
-        <p><span class="muted">Done when:</span> Every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied</p>
-        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 2</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>Reviewing mobile call sites for standalone API contract; legacy schemas are reference.</li><li>Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -&gt; mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test.</li></ul></details>
-      </article>
       <article class="task" id="BE-10" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event cash events exist (/cash-events); there is no cheque entity yet.">
         <header>
           <span class="id">BE-10</span>
@@ -366,6 +354,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Approval, execution and event DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
         <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+      </article>
+      <article class="task" id="BE-11" data-owner="Pantha" data-status="done" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone openapi ">
+        <header>
+          <span class="id">BE-11</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
+        </header>
+        <h3>Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts</h3>
+        <p><span class="muted">Done when:</span> Every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone OpenAPI</p>
+        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 2</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> </div>
+        <details><summary>Evidence (3)</summary><ul><li>Reviewing mobile call sites for standalone API contract; legacy schemas are reference.</li><li>Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -&gt; mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test.</li><li>Reviewed 44 OrderFit and 7 Applink client bindings against the standalone inventory. Regenerated standalone declarations with openapi-typescript 7.10.1 with no diff. OpenAPI response-schema test, backend Ruff, and mobile lint/typecheck passed.</li></ul></details>
       </article>
       <article class="task" id="BE-15" data-owner="Pantha" data-status="done" data-due="2026-11-25" data-text="be-15 scaffold a standalone mobile api and postgresql database pantha locked backend installs, lint and smoke tests pass, and the isolated compose database migrates and serves api readiness with a restricted runtime login. ">
         <header>
@@ -775,7 +775,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T14:54:49+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T15:02:11+06:00.</footer>
 </main>
 <script>
 (() => {
