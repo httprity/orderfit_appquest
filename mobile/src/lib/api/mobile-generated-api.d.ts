@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/v1/businesses/{business_id}/cash-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Settings */
+        get: operations["cash_settings_api_v1_businesses__business_id__cash_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Cash Settings */
+        patch: operations["update_cash_settings_api_v1_businesses__business_id__cash_settings_patch"];
+        trace?: never;
+    };
     "/api/v1/auth/mobile/signin": {
         parameters: {
             query?: never;
@@ -316,6 +334,73 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CashReserve */
+        CashReserve: {
+            /** Min Reserve Minor */
+            min_reserve_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Source */
+            source: string;
+        };
+        /** CashReserveInput */
+        CashReserveInput: {
+            /** Min Reserve Minor */
+            min_reserve_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Source */
+            source: string;
+        };
+        /** CashSettingsInput */
+        CashSettingsInput: {
+            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
+            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+        };
+        /** CashSettingsUpdate */
+        CashSettingsUpdate: {
+            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
+            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+        };
+        /** CashSettingsView */
+        CashSettingsView: {
+            /** Financial Revision */
+            financial_revision: number;
+            opening_cash: components["schemas"]["OpeningCash"] | null;
+            reserve_policy: components["schemas"]["CashReserve"] | null;
+        };
+        /** OpeningCash */
+        OpeningCash: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Source */
+            source: string;
+        };
+        /** OpeningCashInput */
+        OpeningCashInput: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Source */
+            source: string;
+        };
         /** ApprovalView */
         ApprovalView: {
             /**
@@ -1071,6 +1156,7 @@ export interface components {
              * @default Asia/Dhaka
              */
             timezone?: string;
+            cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
         /** StepUpRequest */
         StepUpRequest: {
@@ -1132,6 +1218,180 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    cash_settings_api_v1_businesses__business_id__cash_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_cash_settings_api_v1_businesses__business_id__cash_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     mobile_signin_api_v1_auth_mobile_signin_post: {
         parameters: {
             query?: never;

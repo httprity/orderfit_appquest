@@ -706,9 +706,9 @@ export function useSaveAdvancePolicy() {
   });
 }
 /** Sign-up (mock) records the chosen policy for the business it joins. */
-export const saveSignupPolicy = async (policy: AdvancePolicy) => {
+export const saveSignupPolicy = async (email: string, policy: AdvancePolicy) => {
   if (!isMock || policy.kind === 'unspecified') return;
-  const businessId = mock.mockSession.businessId;
+  const businessId = `demo:${email.trim().toLowerCase()}`;
   await writePolicy(businessId, policy, (await readPolicy(businessId)).version);
 };
 

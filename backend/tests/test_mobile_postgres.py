@@ -733,16 +733,17 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
         ).scalar_one()
         assert audit_count == 1
 
-    # Changing opening cash bumps financial_revision and invalidates old review.
-    with admin.begin() as db:
-        db.execute(
-            text("""
-            UPDATE mobile.business
-            SET opening_cash_minor = opening_cash_minor + 1
-            WHERE id = :business
-        """),
-            {"business": data["business"]},
-        )
+    # A settings edit invalidates the current order review through the restricted runtime role.
+    settings_path = f"/api/v1/businesses/{data['business']}/cash-settings"
+    cash = client.get(settings_path, headers=owner_headers).json()
+    opening = cash["opening_cash"]
+    opening["amount_minor"] = str(int(opening["amount_minor"]) + 1)
+    saved = client.patch(
+        settings_path,
+        headers=owner_headers,
+        json={"opening_cash": opening, "expected_financial_revision": cash["financial_revision"]},
+    )
+    assert saved.status_code == 200, saved.text
 
     fresh_review = client.get(review_path, headers=owner_headers).json()
     assert fresh_review["financial_revision"] == review["financial_revision"] + 1
@@ -2335,3 +2336,74 @@ def test_mobile_signup_creates_owner_and_rejects_duplicates(database):
         )
         assert signed_in.status_code == 200
         assert signed_in.json()["session"]["user_id"] == session["user_id"]
+
+def test_cash_settings_signup_and_versioned_updates(database):
+    admin, runtime_url = database
+    email = f"cash-{uuid4().hex}@example.com"
+    password = token_hex(16)
+    opening = {"amount_minor": "1250000", "as_of_date": "2026-11-25", "source": "Ledger"}
+    reserve = {"min_reserve_minor": "500000", "effective_date": "2026-11-25", "source": "Owner"}
+    signup = {
+        "email": email,
+        "password": password,
+        "full_name": "Cash Owner",
+        "business_name": "Cash Test",
+        "cash_settings": {"opening_cash": opening, "reserve_policy": reserve},
+    }
+    with TestClient(create_app(Settings(database_url=runtime_url))) as client:
+        invalid = signup | {
+            "cash_settings": {"opening_cash": opening | {"as_of_date": "2026-02-30"}}
+        }
+        assert client.post("/api/v1/auth/mobile/signup", json=invalid).status_code == 422
+        created = client.post("/api/v1/auth/mobile/signup", json=signup)
+        assert created.status_code == 201, created.text
+        business = created.json()["memberships"][0]["business_id"]
+        path = f"/api/v1/businesses/{business}/cash-settings"
+        credentials = {"email": email, "password": password}
+        token = client.post("/api/v1/auth/mobile/signin", json=credentials).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.get(path).status_code == 401
+        current = client.get(path, headers=headers).json()
+        assert current["opening_cash"] == opening
+        assert current["reserve_policy"] == reserve
+        revision = current["financial_revision"]
+
+        unchanged = {"expected_financial_revision": revision, "opening_cash": opening}
+        repeated = client.patch(path, headers=headers, json=unchanged)
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json() == current
+
+        for invalid_reserve in (
+            reserve | {"min_reserve_minor": 0},
+            reserve | {"min_reserve_minor": "-1"},
+            reserve | {"source": " "},
+            reserve | {"effective_date": "20261125"},
+        ):
+            assert client.patch(path, headers=headers, json={
+                "expected_financial_revision": revision, "reserve_policy": invalid_reserve,
+            }).status_code == 422
+        updated_reserve = reserve | {"min_reserve_minor": "0", "source": "Revised policy"}
+        updated_opening = opening | {"amount_minor": "1500000"}
+        update = unchanged | {"opening_cash": updated_opening, "reserve_policy": updated_reserve}
+        saved = client.patch(path, headers=headers, json=update)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["opening_cash"] == updated_opening
+        assert saved.json()["reserve_policy"] == updated_reserve
+        assert saved.json()["financial_revision"] > revision
+        assert client.patch(path, headers=headers, json=update).status_code == 409
+        assert client.get(path, headers=headers).json() == saved.json()
+        assert client.get(
+            f"/api/v1/businesses/{uuid4()}/cash-settings", headers=headers,
+        ).status_code == 403
+
+        with admin.begin() as db:
+            policies = db.execute(text("""
+                SELECT revision, min_reserve_minor, is_active
+                FROM mobile.reserve_policy WHERE business_id = :business ORDER BY revision
+            """), {"business": business}).all()
+            assert policies == [(1, 500000, False), (2, 0, True)]
+            db.execute(text("""
+                UPDATE mobile.membership SET role = 'viewer' WHERE business_id = :business
+            """), {"business": business})
+        assert client.get(path, headers=headers).status_code == 200
+        assert client.patch(path, headers=headers, json=update).status_code == 403

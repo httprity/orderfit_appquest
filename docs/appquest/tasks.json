@@ -491,10 +491,12 @@
       "status": "review",
       "evidence": [
         "Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.",
-        "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open."
+        "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.",
+        "Implementing the dated opening balance and active reserve policy through mobile signup and More > Settings.",
+        "Expo Web mock verified cash settings entered at signup and edited through More > Settings. Mobile lint and typecheck passed. The 27-test backend suite with disposable PostgreSQL verified restricted-runtime persistence, stale-write rejection, reserve history, and order-review invalidation. Hosted and native acceptance remain open, along with the broader cash-event workflow."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:12+06:00",
+      "updated_at": "2026-11-25T23:39:31+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [

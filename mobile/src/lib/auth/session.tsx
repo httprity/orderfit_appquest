@@ -4,6 +4,7 @@ import { ApiError, onSessionExpired } from '@/lib/api/client';
 import { orderfitApi, type MobileSessionView, type MobileSignUp } from '@/lib/api/orderfit';
 import { clearToken, getToken, setToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
+import { startMockCashSettings } from '@/lib/mock/cash-settings';
 import { mockMembers, mockSession } from '@/lib/mock/data';
 
 /**
@@ -76,6 +77,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     if (config.dataMode === 'mock') {
+      const demoEmail = email.toLowerCase();
+      if (demoAccounts.has(demoEmail)) {
+        setState({ status: 'signed-in', email, businessId: `demo:${demoEmail}`, role: 'owner' });
+        return;
+      }
       const member = mockMembers.find((entry) => entry.email === email.toLowerCase());
       setState({ status: 'signed-in', email, businessId: mockSession.businessId, role: member?.role ?? 'viewer' });
       return;
@@ -91,6 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const email = body.email.toLowerCase();
       if (demoAccounts.has(email) || mockMembers.some((entry) => entry.email === email)) throw new ApiError('Email in use', 'EMAIL_IN_USE', 409);
       demoAccounts.add(email);
+      startMockCashSettings(`demo:${email}`, body.cash_settings);
       return;
     }
     await orderfitApi.signUp(body);

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from orderfit_mobile.api.routes import bundles, evaluations, identity, orders
+from orderfit_mobile.api.routes import bundles, cash_settings, evaluations, identity, orders
 from orderfit_mobile.config import Settings
 from orderfit_mobile.errors import ApiError, ErrorEnvelope
 
@@ -45,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="OrderFit Mobile API", version="0.1.0", lifespan=lifespan)
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
+    app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
     app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
     app.include_router(bundles.router, prefix="/api/v1", responses=errors)

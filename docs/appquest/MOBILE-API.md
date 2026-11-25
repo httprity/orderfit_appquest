@@ -111,6 +111,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Cash timeline read. |
 | Cash | `cashEvents` | `GET /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10 (gated by EN-07). |
 | Cash | `createCashEvent` | `POST /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10. |
+| Cash | `cashSettings`, `saveCashSettings` | `GET/PATCH /businesses/{b}/cash-settings` | **Available** | Dated opening cash and active reserve in More > Settings. |
 | Cash | `constraints` | `GET /businesses/{b}/constraints` | Missing | Reserve policy read. |
 | Records | `mobileCustomers` | `GET /businesses/{b}/customers` | **Available** | Shared by `deals/new` and `more/customers`. |
 | Records | `createCustomer` | `POST /businesses/{b}/customers` | **Available** | The Add buyer form is shared by order entry and the customer register. |
@@ -223,3 +224,17 @@ The phone needs distinct states for ready to review, approved, dispatch pending,
 and dispatch recorded. If the dispatch outcome is unknown after a timeout, read
 the saved run before enabling a new action. The negotiation and approval screens
 must show the same channel.
+# Business cash settings
+
+Signup accepts optional `cash_settings` with either or both of these records:
+
+- `opening_cash`: `amount_minor`, `as_of_date`, `source`.
+- `reserve_policy`: `min_reserve_minor`, `effective_date`, `source`.
+
+For example, `{"opening_cash":{"amount_minor":"1250000","as_of_date":"2026-11-25","source":"Cash ledger"},"reserve_policy":{"min_reserve_minor":"500000","effective_date":"2026-11-25","source":"Owner policy"}}` records BDT 12,500.00 and BDT 5,000.00. Signup persists the provided records in the account creation transaction.
+
+`GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one complete record. Omitted or null records leave that input unchanged. A stale revision returns 409. An identical save at the current revision has no financial side effects. After an uncertain response, reload the saved settings before retrying.
+
+Amounts are unsigned minor-unit strings with up to 18 digits, including zero. JSON numbers, negative amounts, malformed calendar dates, and blank sources are rejected with 422. Dates use YYYY-MM-DD. Sources are trimmed and limited to 240 characters. The effective date of the active reserve and the opening cash date are checked against the order date by the existing review rules.
+
+A changed reserve retires the previous active rows and creates a new revision. Existing financial revision triggers invalidate current review and evaluation pointers while preserving historical snapshots. The cash settings are separate from the customer advance-payment policy.

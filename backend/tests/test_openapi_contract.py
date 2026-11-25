@@ -18,6 +18,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/auth/me": {"get"},
         "/api/v1/auth/signout": {"post"},
         "/api/v1/auth/step-up": {"post"},
+        "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
         "/api/v1/businesses/{business_id}/customers": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get"},

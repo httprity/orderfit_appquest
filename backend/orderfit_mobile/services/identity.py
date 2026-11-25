@@ -17,6 +17,7 @@ from orderfit_mobile.contracts.identity import (
     StepUpView,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.cash_settings import save_cash_settings
 
 PASSWORDS = PasswordHasher(
     type=Type.ID, memory_cost=65536, time_cost=3, parallelism=4, hash_len=32, salt_len=16
@@ -82,8 +83,15 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
             """),
                 {"user": user_id, "business": business_id},
             )
+            if body.cash_settings is not None:
+                save_cash_settings(db, business_id, body.cash_settings, expected_revision=1)
             return session_view(db, user_id)
     except IntegrityError as exc:
+        if (
+            getattr(exc.orig, "sqlstate", None) != "23505"
+            or getattr(exc.orig.diag, "constraint_name", None) != "app_user_email_key"
+        ):
+            raise
         raise ApiError(409, "EMAIL_IN_USE", "An account with this email already exists.") from exc
 
 
@@ -223,9 +231,7 @@ def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
             {"user": user_id, "business": body.business_id},
         ).scalar_one_or_none()
         if role not in {"owner", "risk_officer"}:
-            raise ApiError(
-                403, "STEP_UP_FORBIDDEN", "This role cannot approve action bundles."
-            )
+            raise ApiError(403, "STEP_UP_FORBIDDEN", "This role cannot approve action bundles.")
         set_scope(db, "business_id", body.business_id)
 
         bundle = (

@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints, field_validator
 
+from orderfit_mobile.contracts.cash_settings import CashSettingsInput
 from orderfit_mobile.contracts.orders import HashHex
 
 Role = Literal["owner", "risk_officer", "commercial_lead", "auditor", "viewer"]
@@ -51,6 +52,7 @@ class SignUp(BaseModel):
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=64),
     ] = "Asia/Dhaka"
+    cash_settings: CashSettingsInput | None = None
 
     @field_validator("password")
     @classmethod

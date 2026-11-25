@@ -33,7 +33,7 @@ export default function More() {
       <List>
         <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t('sandboxBadge')}</Pill>} onPress={() => router.push('/plan')} />
         <Row icon="message" title={t('messages')} sub={t('messagesOverview')} onPress={() => router.push('/more/messages')} />
-        <Row icon="language" title={t('settings')} sub={t('languageSub')} onPress={() => router.push('/more/settings')} />
+        <Row icon="language" title={t('settings')} sub={t('cashSettingsMenu')} onPress={() => router.push('/more/settings')} />
       </List>
       <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('records')}</T>
       <List>

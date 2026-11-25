@@ -56,6 +56,9 @@ import type {
 type MobileSchema = MobileContract['schemas'];
 export type MobileSession = MobileSchema['MobileSession'];
 export type MobileSessionView = MobileSchema['SessionView'];
+export type MobileCashSettingsInput = MobileSchema['CashSettingsInput'];
+export type MobileCashSettingsUpdate = MobileSchema['CashSettingsUpdate'];
+export type MobileCashSettingsView = MobileSchema['CashSettingsView'];
 export type MobileSignUp = MobileSchema['SignUp'];
 export type MobileCustomerView = MobileSchema['CustomerView'];
 export type MobileCreateOrder = MobileSchema['CreateOrder'];
@@ -80,6 +83,9 @@ export const orderfitApi = {
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
   signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
+  saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
+    mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
   mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
   createCustomer: (b: string, body: MobileSchema['CreateCustomer'], options?: WriteOptions) =>
     mutate<MobileCustomerView>(`/businesses/${b}/customers`, 'POST', body, options),
