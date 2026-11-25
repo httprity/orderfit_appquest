@@ -241,6 +241,11 @@ def test_order_access_and_idempotency(database, provisioned):
         ).status_code
         == 422
     )
+    for amount in (500, "0", "050", "1" * 19):
+        assert (
+            post_draft(client, orders, token, body | {"order_value_minor": amount}).status_code
+            == 422
+        )
     with admin.begin() as db:
         assert (
             db.execute(
@@ -271,6 +276,46 @@ def test_order_access_and_idempotency(database, provisioned):
     )
 
 
+def test_saved_drafts_are_pageable_and_business_scoped(database, provisioned, monkeypatch):
+    from orderfit_mobile.services import orders as order_service
+
+    monkeypatch.setattr(order_service, "PAGE_SIZE", 2)
+    admin, _runtime_url = database
+    client, data = provisioned
+    owner = signin(client, data)
+    viewer = signin(client, data, viewer=True)
+    path = f"/api/v1/businesses/{data['business']}/orders"
+    other_path = f"/api/v1/businesses/{data['other']}/orders"
+    assert client.get(path, headers=viewer).json() == {"items": [], "next_cursor": None}
+
+    body = draft(data) | {"order_value_minor": "1250"}
+    drafts = []
+    for order_date in ("2026-11-24", "2026-11-25", "2026-11-25"):
+        saved = post_draft(client, path, owner, body | {"order_date": order_date})
+        assert saved.status_code == 201
+        drafts.append(saved.json())
+    with admin.begin() as db:
+        db.execute(
+            text("INSERT INTO mobile.membership VALUES (:owner, :other, 'owner')"),
+            {"owner": data["owner"], "other": data["other"]},
+        )
+    foreign = post_draft(
+        client, other_path, owner, body | {"customer_id": str(data["other_customer"])}
+    )
+    assert foreign.status_code == 201
+    assert client.get(other_path, headers=viewer).status_code == 403
+    assert (
+        client.get(path, headers=owner, params={"cursor": foreign.json()["id"]}).status_code == 404
+    )
+
+    drafts.sort(key=lambda item: (item["order_date"], item["id"]), reverse=True)
+    first = client.get(path, headers=viewer)
+    assert first.json() == {"items": drafts[:2], "next_cursor": drafts[1]["id"]}
+    second = client.get(path, headers=viewer, params={"cursor": drafts[1]["id"]})
+    assert second.json() == {"items": drafts[2:], "next_cursor": None}
+    assert client.get(f"{path}/{drafts[2]['id']}", headers=viewer).json() == drafts[2]
+
+
 def test_sessions_expire_revoke_and_use_current_membership(database, provisioned):
     admin, runtime_url = database
     client, data = provisioned
@@ -290,6 +335,18 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
 
     digest = token_digest(headers["Authorization"].split()[1])
     orders = f"/api/v1/businesses/{data['business']}/orders"
+    base = f"/api/v1/businesses/{data['business']}"
+    assert client.get(f"{base}/customers", headers=headers).json() == [
+        {"id": str(data["customer"]), "name": "Customer"}
+    ]
+    with client.app.state.engine.connect() as pooled:
+        assert pooled.execute(
+            text("""
+            SELECT nullif(current_setting('mobile.user_id', true), ''),
+                   nullif(current_setting('mobile.business_id', true), '')
+        """)
+        ).one() == (None, None)
+
     for column, interval in (("last_seen_at", "-31 minutes"), ("expires_at", "-1 second")):
         with admin.begin() as db:
             db.execute(
@@ -306,12 +363,19 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
 
     with admin.begin() as db:
         db.execute(
+            text("UPDATE mobile.membership SET role = 'viewer' WHERE user_id = :owner"),
+            {"owner": data["owner"]},
+        )
+    assert post_draft(client, orders, headers, draft(data)).status_code == 403
+    assert client.get(orders, headers=headers).status_code == 200
+
+    with admin.begin() as db:
+        db.execute(
             text("DELETE FROM mobile.membership WHERE user_id = :owner"),
             {
                 "owner": data["owner"],
             },
         )
-    base = f"/api/v1/businesses/{data['business']}"
     assert client.get(f"{base}/customers", headers=headers).status_code == 403
     assert post_draft(client, orders, headers, draft(data)).status_code == 403
     assert client.get("/api/v1/auth/me", headers=headers).json()["memberships"] == []
@@ -319,16 +383,6 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
     assert post_draft(client, orders, headers, draft(data)).status_code == 401
     assert client.post("/api/v1/auth/signout", headers=headers).status_code == 204
-
-    with client.app.state.engine.connect() as pooled:
-        user_setting, business_setting = pooled.execute(
-            text("""
-            SELECT nullif(current_setting('mobile.user_id', true), ''),
-                   nullif(current_setting('mobile.business_id', true), '')
-        """)
-        ).one()
-        assert user_setting is None
-        assert business_setting is None
 
     runtime = create_engine(runtime_url, hide_parameters=True)
     try:

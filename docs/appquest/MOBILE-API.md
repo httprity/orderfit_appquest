@@ -10,6 +10,7 @@ the first live milestone. [System design](SYSTEM-DESIGN.md) describes its scope.
 | POST `/auth/signout` | Revoke the presented Bearer token. Repeated requests with the same token return 204. |
 | GET `/businesses/{business_id}/customers` | List customers in the selected business. |
 | POST `/businesses/{business_id}/orders` | Save one complete draft. Owner, risk officer or commercial lead. Requires a UUID `Idempotency-Key`. |
+| GET `/businesses/{business_id}/orders` | List up to 25 saved drafts for a current member, newest order dates first. |
 | GET `/businesses/{business_id}/orders/{order_id}` | Read the saved order. |
 
 A user ID and business ID are UUIDs. Business access requires current
@@ -43,6 +44,10 @@ cash and reserve fields are invalid. A customer from another business is
 unavailable. An exact draft retry by the same actor and business returns the
 same resource, and a different payload for that key returns 409.
 
+The order list returns `{"items": [OrderView], "next_cursor": UUID or null}`.
+Use `?cursor=<next_cursor>` to continue. Drafts with the same order date sort
+by descending ID. A cursor outside the current business returns 404.
+
 ## Mobile client inventory
 
 Paths in this table omit `/api/v1`. `{b}` means business ID and `{o}` means
@@ -52,15 +57,15 @@ migrated to the standalone API.
 | Screen or workflow | Current client calls | Standalone status |
 |---|---|---|
 | Session | `signIn`, `me`, `signOut` | Available using the standalone schema |
-| Overview | `overview`, `business` | Missing overview and profile reads |
-| Orders | `deals`, `deal`, `createDeal`, `writeDeal`, `reopen` | Standalone `POST /businesses/{b}/orders` and `GET /businesses/{b}/orders/{o}` exist. Wire the draft flow to them after agreeing read models with Tayeb. Order list and reopen are missing. |
+| Overview | Live app links to Orders | Overview and profile reads remain pending |
+| Orders | `orders`, `createOrder`, `order` | Live users can list, save and read drafts through the standalone API. Reopening a previously confirmed order for editing remains pending. |
 | Review and verdict | `review`, `confirm`, `evaluate`, `evaluation`, `catalogue`, `series`, `operation` | Missing. Agree result fields with Samprity under EN-08. |
 | What-if | `fork`, `whatif`, `applyWhatif` | Missing |
 | Message draft and review | `draft`, `preparation`, `messages`, `reviewMessage` | Missing. First milestone targets one deterministic customer email. |
 | Approval | `prepareBundle`, `stepUp`, `approve`, `execute`, `execution` | Missing under BE-02 |
 | Reply thread | `intakeReply`, `reviewReply` | Missing |
 | Cash | `cashFlow`, `cashEvents`, `createCashEvent`, `constraints` | Missing cash and reserve reads and writes. Receipt and cheque lifecycle is BE-10. |
-| Records | `customers`, `payees`, `offers`, `members`, `audit`, `notifications` | Standalone customers returns a simple list. The existing register still expects a legacy page. Other reads are missing. |
+| Records | `mobileCustomers`, `payees`, `offers`, `members`, `audit`, `notifications` | The draft form and customer register share the standalone customer list. Other reads are pending. |
 
 Advanced Order Fitting, the advance policy, saving plans, and self-service
 registration have no standalone endpoint. Applink has its own

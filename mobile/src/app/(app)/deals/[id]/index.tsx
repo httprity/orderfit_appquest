@@ -9,11 +9,12 @@ import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import type { ChartMarker } from '@/components/CashChart';
 import { CalculationDetails, ResultChart } from '@/components/CashResult';
 import { BigNumber, Disclosure } from '@/components/OrderFitting';
-import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, SummaryRow, T } from '@/components/ui';
+import { StandaloneOrderDraft } from '@/components/StandaloneOrderDraft';
 import { fonts } from '@/constants/theme';
 import type { SeriesPoint } from '@/lib/api/generated-api';
 import {
-  approvalOf, canApprove, canWrite, cashDifference, fitCurrent, fitInput, useCashEvents, useDeal, useEvaluation, useFitPreview, useOrder, useReopenOrder, useRole, useSaveFitPlan, useSavedFitPlan, useSeries,
+  approvalOf, canApprove, canWrite, cashDifference, fitCurrent, fitInput, useCashEvents, useDeal, useEvaluation, useFitPreview, useReopenOrder, useRole, useSaveFitPlan, useSavedFitPlan, useSeries,
   type FitResult,
 } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
@@ -35,45 +36,6 @@ const DEPENDENCY: Record<ReturnType<typeof approvalOf>, StringKey> = { customer:
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
 /** Headroom is lowest − reserve from the engine; a negative headroom is the funding gap (string sign only). */
 const gapOf = (headroom: string) => (headroom.startsWith('-') ? headroom.slice(1) : '0');
-
-function StandaloneOrderDraft({ id }: { id: string }) {
-  const { t, lang, colors } = usePrefs();
-  const order = useOrder(id);
-  const names = useCustomerNames();
-
-  return (
-    <Screen title={t('cashCheck')} back>
-      <QueryBoundary q={order}>
-        {(o) => (
-          <>
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <T style={{ flex: 1, color: colors.muted }}>{[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}</T>
-                <T fig style={{ fontFamily: fonts.figBold, fontSize: 16 }}>{formatMoney(o.order_value_minor, o.currency)}</T>
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                <Pill tone="neutral">{t('statusDraft')}</Pill>
-              </View>
-            </View>
-            <Card style={{ padding: 0, overflow: 'hidden' }}>
-              <SummaryRow label={t('dateOrder')} value={formatDay(o.order_date, lang, true)} />
-              <SummaryRow label={t('deliveryDate')} value={formatDay(o.delivery_date, lang, true)} />
-              <SummaryRow label={t('paymentDay')} value={`${o.payment_days} ${t('day')} · ${t('paymentAnchor')}`} last={!o.supplier_cost} />
-              {o.supplier_cost ? (
-                <SummaryRow
-                  label={t('costAmount')}
-                  value={`${formatMoney(o.supplier_cost.amount_minor, o.currency)} · ${formatDay(o.supplier_cost.event_date, lang, true)}`}
-                  last
-                />
-              ) : null}
-            </Card>
-            <Banner tone="soft">{t('reserveResolvedSeparately')}</Banner>
-          </>
-        )}
-      </QueryBoundary>
-    </Screen>
-  );
-}
 
 /**
  * Order impact (route: the order's Cash check). Compares the business without the order, the

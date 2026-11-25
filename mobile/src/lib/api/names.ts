@@ -1,12 +1,7 @@
-import { useRecords } from '@/lib/api/hooks';
+import { useCustomers } from '@/lib/api/hooks';
 
-/** customer id -> name, from the customers register (display only). */
+/** Customer ID to display name, shared with the draft form and register. */
 export function useCustomerNames(): Record<string, string> {
-  const q = useRecords('customers');
-  const out: Record<string, string> = {};
-  for (const it of q.data?.items ?? []) {
-    const c = it as unknown as { id: string; customer: { name: string } };
-    out[c.id] = c.customer.name;
-  }
-  return out;
+  const customers = useCustomers();
+  return Object.fromEntries(customers.data?.items.map(({ id, name }) => [id, name]) ?? []);
 }

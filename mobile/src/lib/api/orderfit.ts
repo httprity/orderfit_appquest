@@ -67,6 +67,9 @@ export const orderfitApi = {
   signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
   mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
   createOrder: (b: string, body: MobileCreateOrder, o?: WriteOptions) => mutate<MobileOrderView>(`/businesses/${b}/orders`, 'POST', body, o),
+  orders: (b: string, cursor: string | null, signal: AbortSignal) => get<MobileSchema['OrderPage']>(
+    `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
+  ),
   order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),

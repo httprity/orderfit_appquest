@@ -3,13 +3,14 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, RowMapping, text
 
-from orderfit_mobile.contracts.orders import CreateOrder, OrderView, SupplierCost
+from orderfit_mobile.contracts.orders import CreateOrder, OrderPage, OrderView, SupplierCost
 from orderfit_mobile.errors import ApiError
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
     payment_days, order_value_minor, cost_date, cost_minor, request_digest
 """
+PAGE_SIZE = 25
 
 
 def order_view(row: RowMapping) -> OrderView:
@@ -99,3 +100,25 @@ def get_order(db: Connection, business_id: UUID, order_id: UUID) -> OrderView:
     if row is None:
         raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
     return order_view(row)
+
+
+def list_orders(db: Connection, business_id: UUID, cursor: UUID | None) -> OrderPage:
+    anchor = get_order(db, business_id, cursor) if cursor is not None else None
+    boundary = "AND (order_date, id) < (:order_date, :cursor)" if anchor else ""
+    params = {"business": business_id, "limit": PAGE_SIZE + 1}
+    if anchor:
+        params.update(order_date=anchor.order_date, cursor=anchor.id)
+    rows = (
+        db.execute(
+            text(f"""
+        SELECT {ORDER_COLUMNS} FROM mobile.order_draft
+        WHERE business_id = :business {boundary}
+        ORDER BY order_date DESC, id DESC LIMIT :limit
+    """),
+            params,
+        )
+        .mappings()
+        .all()
+    )
+    items = [order_view(row) for row in rows[:PAGE_SIZE]]
+    return OrderPage(items=items, next_cursor=items[-1].id if len(rows) > PAGE_SIZE else None)

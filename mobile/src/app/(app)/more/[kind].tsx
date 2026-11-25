@@ -21,7 +21,7 @@ export default function RecordsScreen() {
     const o = r as Record<string, any>;
     switch (k) {
       case 'customers':
-        return { title: String(o.customer?.name ?? ''), sub: undefined, right: undefined };
+        return { title: String(o.name ?? ''), sub: undefined, right: undefined };
       case 'payees':
         return { title: String(o.payee?.name ?? ''), sub: undefined, right: undefined };
       case 'offers':

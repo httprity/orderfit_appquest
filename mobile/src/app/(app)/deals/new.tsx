@@ -1,17 +1,26 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCreateOrder, useOverview, useRecords, useRole, type OrderDraft } from '@/lib/api/hooks';
-import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
+import { canWrite, useCreateOrder, useCustomers, useOverview, useRole } from '@/lib/api/hooks';
+import { ApiError, NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { asciiDigits, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
+type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
+
+function positiveTakaToMinor(value: string): string | null {
+  if (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.replace(/,/g, '').split('.');
+  const minor = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
+  return minor.length >= 1 && minor.length <= 18 ? minor : null;
+}
+
 function validDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(value + 'T00:00:00Z');
   return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
@@ -23,39 +32,45 @@ export default function NewOrder() {
   const isMock = config.dataMode === 'mock';
   const ov = useOverview(isMock);
   const create = useCreateOrder();
-  const customersQuery = useRecords('customers');
-  const customers: Record<string, string> = {};
-  for (const it of customersQuery.data?.items ?? []) {
-    const c = it as unknown as { id: string; customer: { name: string } };
-    customers[c.id] = c.customer.name;
-  }
-  const previous = useRef<{ body: string; key: string } | null>(null);
+  const customersQuery = useCustomers();
   const [step, setStep] = useState(1);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
 
-  const positiveTaka = (value: string) => {
-    const clean = value.replace(/,/g, '');
-    if (!/^\d+$/.test(clean)) return false;
-    const significant = clean.replace(/^0+/, '');
-    return significant.length >= 1 && significant.length <= 16;
-  };
-  const valid = step === 1
-    ? !!d.ref.trim() && !!d.customerId && positiveTaka(d.orderValueTaka) && /^\d{1,3}$/.test(d.paymentDays) && validDate(d.startDate) && validDate(d.deliveryDate) && d.deliveryDate >= d.startDate
-    : (!d.costTaka && !d.costDate) || (positiveTaka(d.costTaka) && validDate(d.costDate) && d.costDate >= d.startDate);
+  const reference = d.ref.trim();
+  const customer = customersQuery.data?.items.find(({ id }) => id === d.customerId);
+  const orderMinor = positiveTakaToMinor(d.orderValueTaka);
+  const costMinor = positiveTakaToMinor(d.costTaka);
+  const paymentDays = Number(d.paymentDays);
+  const validPaymentDays = /^\d{1,3}$/.test(d.paymentDays);
+  const validOrderDate = validDate(d.startDate);
+  const paymentDateOutOfRange = validOrderDate && validPaymentDays &&
+    Date.parse(d.startDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
+  const validDetails = !!reference && !/[\u0000-\u001f\u007f]/.test(reference) &&
+    !!customer && !!orderMinor && validPaymentDays && validOrderDate &&
+    !paymentDateOutOfRange && validDate(d.deliveryDate) && d.deliveryDate >= d.startDate;
+  const noCost = !d.costTaka && !d.costDate;
+  const validCost = noCost || (!!costMinor && validDate(d.costDate) && d.costDate >= d.startDate);
+  const canSave = validDetails && validCost && canWrite(role) && (!isMock || !!ov.data);
 
   const submit = () => {
-    if (isMock && !ov.data) return;
-    const payload = {
-      ...d,
-      ref: d.ref.trim(),
-      ...(ov.data ? { reserveMinor: ov.data.reserve_floor_minor, openingMinor: ov.data.kpis.total_balance_minor } : {}),
-    };
-    const body = JSON.stringify(payload);
-    if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
+    if (!canSave || create.isPending || !customer || !orderMinor) return;
     create.mutate(
-      { ...payload, key: previous.current.key },
+      {
+        body: {
+          public_ref: reference,
+          customer_id: customer.id,
+          order_date: d.startDate,
+          delivery_date: d.deliveryDate,
+          payment_days: paymentDays,
+          order_value_minor: orderMinor,
+          supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
+        },
+        mockCash: isMock && ov.data
+          ? { reserveMinor: ov.data.reserve_floor_minor, openingMinor: ov.data.kpis.total_balance_minor }
+          : undefined,
+      },
       { onSuccess: (id) => router.replace({ pathname: '/deals/[id]', params: { id } }) },
     );
   };
@@ -64,15 +79,15 @@ export default function NewOrder() {
     <StickyBar>
       {step > 1 ? <Button variant="outline" label={t('back')} onPress={() => setStep(step - 1)} disabled={create.isPending} /> : null}
       {step < 3 ? (
-        <Button label={t('next')} trailingIcon="chevron" disabled={!valid} onPress={() => setStep(step + 1)} />
+        <Button label={t('next')} trailingIcon="chevron" disabled={step === 1 ? !validDetails : !validCost} onPress={() => setStep(step + 1)} />
       ) : (
-        <Button label={t('draftSave')} busy={create.isPending} disabled={!canWrite(role) || (isMock && !ov.data)} onPress={submit} />
+        <Button label={t('draftSave')} busy={create.isPending} disabled={!canSave} onPress={submit} />
       )}
     </StickyBar>
   );
 
   const saveErrorMessage = create.error instanceof ApiError
-    ? (create.error.status === 409 ? t('conflict') : create.error.message)
+    ? (create.error.status === 409 ? t('draftConflict') : create.error.message)
     : create.error instanceof NetworkError
       ? t('errorNetwork')
       : t('errorGeneric');
@@ -84,48 +99,50 @@ export default function NewOrder() {
         <>
           <Heading title={t('orderQ')} subtitle={t('orderQSub')} />
           <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" maxLength={64} />
-          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="number-pad" suffix="৳" />
+          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
           <Field label={t('dateOrder')} value={d.startDate} onChangeText={setNumber('startDate')} placeholder="YYYY-MM-DD" />
           <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={setNumber('deliveryDate')} placeholder="YYYY-MM-DD" />
-          <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {d.customerId ? customers[d.customerId] : t('noBuyer')}</T>
+          <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {customer?.name ?? t('noBuyer')}</T>
           <QueryBoundary q={customersQuery}>
-            {() => (
+            {({ items }) => items.length === 0 ? <Banner tone="soft">{t('emptyCustomers')}</Banner> : (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {Object.entries(customers).map(([id, name]) => <Button key={id} label={name} variant={id === d.customerId ? 'primary' : 'outline'} onPress={() => set('customerId')(id)} />)}
+                {items.map(({ id, name }) => <Button key={id} label={name} variant={id === d.customerId ? 'primary' : 'outline'} onPress={() => set('customerId')(id)} />)}
               </View>
             )}
           </QueryBoundary>
           <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
           <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
+          {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
         </>
       ) : null}
       {step === 2 ? (
         <>
           <Heading title={t('costQ')} subtitle={t('costQSub')} />
-          <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="number-pad" suffix="৳" />
+          <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="decimal-pad" suffix="৳" />
           <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
         </>
       ) : null}
       {step === 3 ? (
         <>
-          <Heading title={t('reserveQ')} subtitle={t('reserveQSub')} />
           {isMock ? (
-            <QueryBoundary q={ov}>
-              {(o) => (
-                <Card style={{ padding: 0, overflow: 'hidden' }}>
-                  <SummaryRow label={t('openingCash')} value={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} />
-                  <SummaryRow label={t('minReserve')} value={formatMoney(o.reserve_floor_minor, o.primary_currency)} hi last />
-                </Card>
-              )}
-            </QueryBoundary>
+            <>
+              <Heading title={t('reserveQ')} subtitle={t('reserveQSub')} />
+              <QueryBoundary q={ov}>
+                {(o) => (
+                  <Card style={{ padding: 0, overflow: 'hidden' }}>
+                    <SummaryRow label={t('openingCash')} value={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} />
+                    <SummaryRow label={t('minReserve')} value={formatMoney(o.reserve_floor_minor, o.primary_currency)} hi last />
+                  </Card>
+                )}
+              </QueryBoundary>
+              <Card tone="tip">
+                <T style={{ fontFamily: fonts.textBold }}>{t('whyReserve')}</T>
+                <T style={{ color: colors.muted }}>{t('whyReserveSub')}</T>
+              </Card>
+            </>
           ) : (
             <Banner tone="soft">{t('reserveResolvedSeparately')}</Banner>
           )}
-          <Card tone="tip">
-            <T style={{ fontFamily: fonts.textBold }}>{t('whyReserve')}</T>
-            <T style={{ color: colors.muted }}>{t('whyReserveSub')}</T>
-          </Card>
-          {create.isPending ? <Banner tone="soft">{t('computing')}</Banner> : null}
           {create.isError ? <Banner tone="bad">{saveErrorMessage}</Banner> : null}
         </>
       ) : null}

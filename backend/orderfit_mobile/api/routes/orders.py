@@ -5,9 +5,9 @@ from fastapi import APIRouter, Header
 from sqlalchemy import text
 
 from orderfit_mobile.api.deps import Business
-from orderfit_mobile.contracts.orders import CreateOrder, CustomerView, OrderView
+from orderfit_mobile.contracts.orders import CreateOrder, CustomerView, OrderPage, OrderView
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.orders import create_order, get_order
+from orderfit_mobile.services.orders import create_order, get_order, list_orders
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["orders"])
 
@@ -30,6 +30,11 @@ def save_draft(body: CreateOrder, key: OrderKey, scope: Business) -> OrderView:
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
         raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot save order drafts.")
     return create_order(scope.db, scope.business_id, scope.user_id, key, body)
+
+
+@router.get("/orders", response_model=OrderPage)
+def drafts(scope: Business, cursor: UUID | None = None) -> OrderPage:
+    return list_orders(scope.db, scope.business_id, cursor)
 
 
 @router.get("/orders/{order_id}", response_model=OrderView)

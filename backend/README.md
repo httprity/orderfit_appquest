@@ -62,8 +62,8 @@ docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate 
 
 The command prompts for a password. It creates a synthetic business, owner
 membership, and customer. Use a dedicated local database for this command.
-The current Expo order screens still need their standalone read models and
-wiring. Mock mode continues to cover the full UI preview.
+In live mode, the Expo Orders tab lists, saves, and reopens these drafts.
+Mock mode continues to cover the full UI preview.
 
 To run the integration checks from `backend/`, set
 `ORDERFIT_MOBILE_TEST_DOCKER=1` before running `uv run --locked pytest`.

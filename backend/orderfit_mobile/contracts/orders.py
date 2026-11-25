@@ -67,6 +67,11 @@ class OrderView(CreateOrder):
     status: Literal["draft"] = "draft"
 
 
+class OrderPage(BaseModel):
+    items: list[OrderView]
+    next_cursor: UUID | None
+
+
 class CustomerView(BaseModel):
     id: UUID
     name: str
