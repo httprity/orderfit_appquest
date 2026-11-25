@@ -21,7 +21,6 @@ import {
   useSeries,
   useStandaloneOrderReview,
 } from '@/lib/api/hooks';
-import type { MobileBundleView } from '@/lib/api/orderfit';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 
@@ -39,8 +38,7 @@ function LiveNegotiate() {
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const ev = useMobileEvaluation(evalId);
   const prepare = usePrepareMobileBundle(id);
-  const [recipient, setRecipient] = useState('buyer@example.com');
-  const [prepared, setPrepared] = useState<MobileBundleView | null>(null);
+  const [recipient, setRecipient] = useState('');
   const keyRef = useRef<{ scope: string; key: string } | null>(null);
 
   const options = ev.data ? [ev.data.as_is, ...ev.data.counter_terms] : [];
@@ -54,6 +52,21 @@ function LiveNegotiate() {
   const writable = canPrepare(role);
   const approvable = canApprove(role);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim());
+
+  const returnedBundle = prepare.data;
+  const prepared =
+    returnedBundle &&
+    !returnedBundle.is_stale &&
+    returnedBundle.order_id === id &&
+    returnedBundle.business_id === review.data?.order.business_id &&
+    returnedBundle.evaluation_id === ev.data?.id &&
+    returnedBundle.option_key === selected?.option_key &&
+    returnedBundle.recipient === recipient.trim() &&
+    returnedBundle.order_version === review.data?.version &&
+    returnedBundle.input_version === review.data?.input_version &&
+    returnedBundle.financial_revision === review.data?.financial_revision
+      ? returnedBundle
+      : undefined;
 
   const bar = prepared ? (
     <StickyBar>
@@ -107,10 +120,7 @@ function LiveNegotiate() {
                   autoCapitalize="none"
                   keyboardType="email-address"
                   value={recipient}
-                  onChangeText={(value) => {
-                    setRecipient(value);
-                    setPrepared(null);
-                  }}
+                  onChangeText={setRecipient}
                 />
                 {prepare.error ? (
                   <Banner tone="bad">
@@ -125,6 +135,8 @@ function LiveNegotiate() {
                     if (!review.data || !ev.data) return;
                     const trimmed = recipient.trim();
                     const scope = JSON.stringify([
+                      review.data.order.business_id,
+                      id,
                       ev.data.id,
                       selected.option_key,
                       trimmed,
@@ -132,7 +144,9 @@ function LiveNegotiate() {
                       review.data.input_version,
                       review.data.financial_revision,
                     ]);
-                    if (keyRef.current?.scope !== scope) {
+                    const previousBundleExpired = prepared &&
+                      new Date(prepared.expires_at).getTime() <= Date.now();
+                    if (keyRef.current?.scope !== scope || previousBundleExpired) {
                       keyRef.current = { scope, key: newIdempotencyKey() };
                     }
                     prepare.mutate(
@@ -147,7 +161,6 @@ function LiveNegotiate() {
                           expected_financial_revision: review.data.financial_revision,
                         },
                       },
-                      { onSuccess: (bundle) => setPrepared(bundle) },
                     );
                   }}
                 />

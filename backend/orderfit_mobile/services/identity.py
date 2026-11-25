@@ -249,6 +249,7 @@ def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
                        :bundle_id, :purpose, :bundle_hash,
                        t.now, LEAST(t.now + interval '5 minutes', :bundle_expiry)
                 FROM (SELECT clock_timestamp() AS now) AS t
+                WHERE t.now < :bundle_expiry
                 RETURNING id, expires_at
             """),
                 {
@@ -263,8 +264,10 @@ def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
                 },
             )
             .mappings()
-            .one()
+            .one_or_none()
         )
+        if grant is None:
+            raise ApiError(409, "BUNDLE_UNAVAILABLE", "Bundle is unavailable or expired.")
         return StepUpView(
             grant_id=grant["id"],
             expires_at=grant["expires_at"],

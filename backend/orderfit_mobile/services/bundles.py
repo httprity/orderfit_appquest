@@ -177,6 +177,33 @@ def get_bundle(db: Connection, business_id: UUID, bundle_id: UUID) -> BundleView
     return _bundle_view(db, row, approval)
 
 
+def _find_idempotent_bundle(
+    db: Connection,
+    business_id: UUID,
+    actor_id: UUID,
+    command_key: UUID,
+    request_digest: bytes,
+) -> BundleView | None:
+    existing = (
+        db.execute(
+            text("""
+            SELECT * FROM mobile.action_bundle
+            WHERE business_id = :business AND created_by = :actor AND command_key = :key
+        """),
+            {"business": business_id, "actor": actor_id, "key": command_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is None:
+        return None
+    if bytes(existing["request_digest"]) != request_digest:
+        raise ApiError(
+            409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was reused with a different request."
+        )
+    return _bundle_view(db, existing, _load_approval_row(db, business_id, existing["id"]))
+
+
 def prepare_bundle(
     db: Connection,
     business_id: UUID,
@@ -194,30 +221,16 @@ def prepare_bundle(
         )
     ).digest()
 
-    existing = (
-        db.execute(
-            text("""
-            SELECT * FROM mobile.action_bundle
-            WHERE business_id = :business AND created_by = :actor AND command_key = :key
-        """),
-            {"business": business_id, "actor": actor_id, "key": command_key},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if existing is not None:
-        if bytes(existing["request_digest"]) != request_digest:
-            raise ApiError(
-                409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was reused with a different request."
-            )
-        return _bundle_view(db, existing, _load_approval_row(db, business_id, existing["id"]))
+    replayed = _find_idempotent_bundle(db, business_id, actor_id, command_key, request_digest)
+    if replayed is not None:
+        return replayed
 
+    financial_revision = _lock_financial_revision(db, business_id)
     order = (
         db.execute(
             text("""
-            SELECT o.*, b.financial_revision, c.name AS customer_name
+            SELECT o.*, c.name AS customer_name
             FROM mobile.order_draft AS o
-            JOIN mobile.business AS b ON b.id = o.business_id
             JOIN mobile.customer AS c ON c.business_id = o.business_id AND c.id = o.customer_id
             WHERE o.business_id = :business AND o.id = :order
             FOR UPDATE OF o
@@ -230,6 +243,10 @@ def prepare_bundle(
     if order is None:
         raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
 
+    replayed = _find_idempotent_bundle(db, business_id, actor_id, command_key, request_digest)
+    if replayed is not None:
+        return replayed
+
     if (
         order["status"] != "confirmed"
         or order["confirmed_snapshot_id"] is None
@@ -240,7 +257,7 @@ def prepare_bundle(
     if (
         order["version"],
         order["input_version"],
-        order["financial_revision"],
+        financial_revision,
     ) != (
         body.expected_version,
         body.expected_input_version,
@@ -269,7 +286,7 @@ def prepare_bundle(
     if (
         evaluation is None
         or evaluation["snapshot_id"] != order["confirmed_snapshot_id"]
-        or evaluation["financial_revision"] != order["financial_revision"]
+        or evaluation["financial_revision"] != financial_revision
     ):
         raise ApiError(409, "STALE_EVALUATION", "Evaluation is no longer current.")
 
@@ -305,7 +322,7 @@ def prepare_bundle(
         "snapshot_hash": bytes(evaluation["snapshot_hash"]).hex(),
         "order_version": order["version"],
         "input_version": order["input_version"],
-        "financial_revision": order["financial_revision"],
+        "financial_revision": financial_revision,
         "engine_version": evaluation["engine_version"],
         "purpose": "send_message",
         "channel": "email",
@@ -353,7 +370,7 @@ def prepare_bundle(
                         "snapshot": evaluation["snapshot_id"],
                         "order_version": order["version"],
                         "input_version": order["input_version"],
-                        "financial_revision": order["financial_revision"],
+                        "financial_revision": financial_revision,
                         "option_key": body.option_key,
                         "recipient": body.recipient,
                         "subject": subject,
@@ -371,27 +388,9 @@ def prepare_bundle(
                 .one()
             )
     except IntegrityError as exc:
-        existing = (
-            db.execute(
-                text("""
-                SELECT * FROM mobile.action_bundle
-                WHERE business_id = :business AND created_by = :actor AND command_key = :key
-            """),
-                {"business": business_id, "actor": actor_id, "key": command_key},
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if existing is not None:
-            if bytes(existing["request_digest"]) != request_digest:
-                raise ApiError(
-                    409,
-                    "IDEMPOTENCY_CONFLICT",
-                    "Idempotency-Key was reused with a different request.",
-                ) from exc
-            return _bundle_view(
-                db, existing, _load_approval_row(db, business_id, existing["id"])
-            )
+        replayed = _find_idempotent_bundle(db, business_id, actor_id, command_key, request_digest)
+        if replayed is not None:
+            return replayed
         raise ApiError(409, "BUNDLE_CONFLICT", "Bundle could not be created.") from exc
 
     return _bundle_view(db, row)
@@ -424,6 +423,17 @@ def _find_idempotent_approval(
     return _approval_view(existing)
 
 
+def _lock_financial_revision(db: Connection, business_id: UUID) -> int:
+    # Follow evaluation's lock order so revision updates and approval serialize.
+    revision = db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR SHARE"),
+        {"business": business_id},
+    ).scalar_one_or_none()
+    if revision is None:
+        raise ApiError(403, "BUSINESS_FORBIDDEN", "Business access is unavailable.")
+    return revision
+
+
 def approve_bundle(
     db: Connection,
     business_id: UUID,
@@ -445,17 +455,17 @@ def approve_bundle(
     if bundle is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
 
+    financial_revision = _lock_financial_revision(db, business_id)
     order_state = (
         db.execute(
             text("""
             SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
-                   b.financial_revision
+                   CAST(:revision AS bigint) AS financial_revision
             FROM mobile.order_draft AS o
-            JOIN mobile.business AS b ON b.id = o.business_id
             WHERE o.business_id = :business AND o.id = :order
             FOR UPDATE OF o
         """),
-            {"business": business_id, "order": bundle["order_id"]},
+            {"business": business_id, "order": bundle["order_id"], "revision": financial_revision},
         )
         .mappings()
         .one()
@@ -568,25 +578,11 @@ def approve_bundle(
                 },
             )
     except IntegrityError as exc:
-        existing = (
-            db.execute(
-                text("""
-                SELECT * FROM mobile.bundle_approval
-                WHERE business_id = :business AND approved_by = :actor AND command_key = :key
-            """),
-                {"business": business_id, "actor": actor_id, "key": command_key},
-            )
-            .mappings()
-            .one_or_none()
+        replayed = _find_idempotent_approval(
+            db, business_id, actor_id, command_key, request_digest
         )
-        if existing is not None:
-            if bytes(existing["request_digest"]) != request_digest:
-                raise ApiError(
-                    409,
-                    "IDEMPOTENCY_CONFLICT",
-                    "Idempotency-Key was reused with a different request.",
-                ) from exc
-            return _approval_view(existing)
+        if replayed is not None:
+            return replayed
         raise ApiError(409, "BUNDLE_ALREADY_APPROVED", "Bundle has already been approved.") from exc
 
     return _approval_view(row)

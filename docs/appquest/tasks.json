@@ -207,12 +207,13 @@
       "depends_on": [
         "BE-01"
       ],
-      "status": "done",
+      "status": "review",
       "evidence": [
-        "22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired"
+        "22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired",
+        "Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification."
       ],
       "notes": "",
-      "updated_at": "2026-11-25T16:17:57+06:00",
+      "updated_at": "2026-11-25T16:32:27+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [

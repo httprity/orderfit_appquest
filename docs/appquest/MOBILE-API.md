@@ -99,11 +99,12 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Message draft & review | `preparation` | `GET /businesses/{b}/deals/{d}/preparation` | Missing | — |
 | Message draft & review | `messages` | `GET /businesses/{b}/deals/{d}/messages` | Missing | — |
 | Message draft & review | `reviewMessage` | `POST /businesses/{b}/messages/{m}/review` | Missing | — |
-| Approval & dispatch | `prepareBundle` | `POST /businesses/{b}/deals/{d}/bundles` | Missing (BE-02) | — |
-| Approval & dispatch | `stepUp` | `POST /auth/step-up` | Missing (BE-02) | Password step-up grant. |
-| Approval & dispatch | `approve` | `POST /businesses/{b}/bundles/{bun}/approvals` | Missing (BE-02) | — |
-| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | Missing (BE-02) | Sandbox dispatch. |
-| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | Missing (BE-02) | Read back simulated dispatch receipt. |
+| Approval & dispatch | `mobilePrepareBundle` | `POST /businesses/{b}/orders/{d}/bundles` | Implemented | Returns the exact sandbox email and bundle hash. Requires an `Idempotency-Key`. |
+| Approval & dispatch | `mobileBundle` | `GET /businesses/{b}/bundles/{bun}` | Implemented | Reads the saved preview, freshness and any recorded approval. |
+| Approval & dispatch | `mobileStepUp` | `POST /auth/step-up` | Implemented | Verifies the password and issues a short-lived grant for the exact bundle and Bearer session. |
+| Approval & dispatch | `mobileApproveBundle` | `POST /businesses/{b}/bundles/{bun}/approvals` | Implemented | Requires an `Idempotency-Key` and consumes a valid grant to record approval. Exact retries return the saved approval. |
+| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | Planned (FE-08 dependency) | Sandbox dispatch is a separate operation. |
+| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | Planned (FE-08 dependency) | Read back simulated dispatch receipt. |
 | Reply thread | `intakeReply` | `POST /businesses/{b}/deals/{d}/replies` | Missing | Out of scope for first live milestone. |
 | Reply thread | `reviewReply` | `POST /businesses/{b}/deals/{d}/replies/{r}/review` | Missing | Out of scope for first live milestone. |
 | Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Cash timeline read. |

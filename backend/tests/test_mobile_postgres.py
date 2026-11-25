@@ -1297,8 +1297,10 @@ def test_prepare_sandbox_email_bundle(database, provisioned):
     assert earlier_bundle["bundle_hash"] != bundle["bundle_hash"]
 
 
-def test_password_step_up_grant(database, provisioned):
+def test_password_step_up_grant(database, provisioned, monkeypatch):
     from datetime import UTC, datetime, timedelta
+
+    from orderfit_mobile.services import identity
 
     admin, _runtime_url = database
     data = _setup_evaluated_order(admin, provisioned)
@@ -1407,6 +1409,45 @@ def test_password_step_up_grant(database, provisioned):
     assert datetime.fromisoformat(short_grant["expires_at"]) <= datetime.fromisoformat(
         short_bundle["expires_at"]
     )
+
+    expiring_bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+            "source_expires_at": (datetime.now(UTC) + timedelta(seconds=3)).isoformat(),
+        },
+    ).json()
+    password_hasher = identity.PASSWORDS
+
+    class VerifyAcrossExpiry:
+        def verify(self, encoded, password):
+            assert password_hasher.verify(encoded, password)
+            with admin.connect() as db:
+                db.execute(
+                    text("SELECT pg_sleep_until(:expires_at)"),
+                    {"expires_at": datetime.fromisoformat(expiring_bundle["expires_at"])},
+                )
+            return True
+
+    with monkeypatch.context() as patch:
+        patch.setattr(identity, "PASSWORDS", VerifyAcrossExpiry())
+        expired = client.post(
+            "/api/v1/auth/step-up",
+            headers=owner_headers,
+            json={
+                **step_up_body,
+                "bundle_id": expiring_bundle["id"],
+                "bundle_hash": expiring_bundle["bundle_hash"],
+            },
+        )
+    assert expired.status_code == 409, expired.text
+    assert expired.json()["error"]["code"] == "BUNDLE_UNAVAILABLE"
 
     # Stale bundle (financial_revision changed) -> 409
     with admin.begin() as db:
