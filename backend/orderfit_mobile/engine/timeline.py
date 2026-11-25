@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.dishonour import scenario_dishonours
 from orderfit_mobile.engine.events import build_events, meta_fin_cost, parse_events
 from orderfit_mobile.engine.horizon import horizon_end
 from orderfit_mobile.engine.models import CashEvent as Ev
@@ -74,7 +75,13 @@ def scenario_metrics(
     # counterfactual baseline under the same scenario
     key = scname
     if key not in base_series_cache:
-        be = apply_scenario(parse_events(case["baseline_events"], "baseline", case["currency"]), sc)
+        # Recorded and this scenario's what-if dishonours change the counterfactual too, so a
+        # baseline cheque moves the required level with the baseline (EN-07 research 2.7).
+        be = apply_scenario(
+            parse_events(case["baseline_events"], "baseline", case["currency"]),
+            sc,
+            scenario_dishonours(case, sc),
+        )
         base_series_cache[key] = sweep(opening, be, as_of, end)
     bseries = base_series_cache[key]
     lowest, lowest_day = min(
@@ -88,7 +95,7 @@ def scenario_metrics(
             viol.append(dy)
             max_gap = max(max_gap, req - tr)
         abs_gap = max(abs_gap, reserve - tr)
-    return {
+    metrics = {
         "scenario": scname,
         "lowest_balance": lowest,
         "headroom": lowest - reserve,
@@ -105,6 +112,9 @@ def scenario_metrics(
         "_events": events,
         "_meta": meta,
     }
+    if "dishonours" in meta:
+        metrics["dishonours"] = meta["dishonours"]
+    return metrics
 
 
 def bruteforce_series(opening: int, events: list[Ev], start: date, end: date):
