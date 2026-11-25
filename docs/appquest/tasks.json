@@ -993,10 +993,10 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "Not in engine-0.2.1.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Research ready for review: docs/architecture/orderfit/EN-07-RESEARCH.md. Implementation waits on decisions U1-U8.",
+      "updated_at": "2026-11-25T23:49:48+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
