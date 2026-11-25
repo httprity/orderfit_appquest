@@ -199,7 +199,16 @@ def draft(data):
     }
 
 
-def test_order_access_and_idempotency(provisioned):
+def post_draft(client, orders, headers, body):
+    return client.post(
+        orders,
+        headers={"Idempotency-Key": str(uuid4())} | headers,
+        json=body,
+    )
+
+
+def test_order_access_and_idempotency(database, provisioned):
+    admin, _runtime_url = database
     client, data = provisioned
     token = signin(client, data)
     second_token = signin(client, data)
@@ -209,6 +218,8 @@ def test_order_access_and_idempotency(provisioned):
     foreign_orders = f"/api/v1/businesses/{data['other']}/orders"
 
     assert client.post(orders, headers=key, json=body).status_code == 401
+    bad_token = {"Authorization": "Bearer " + "x" * 43}
+    assert post_draft(client, orders, bad_token, body).status_code == 401
     assert client.post(foreign_orders, headers=key | token, json=body).status_code == 403
     viewer = signin(client, data, viewer=True)
     assert client.post(orders, headers=key | viewer, json=body).status_code == 403
@@ -230,6 +241,14 @@ def test_order_access_and_idempotency(provisioned):
         ).status_code
         == 422
     )
+    with admin.begin() as db:
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM mobile.order_draft WHERE business_id = :b"),
+                {"b": data["business"]},
+            ).scalar_one()
+            == 0
+        )
 
     with ThreadPoolExecutor(max_workers=2) as workers:
         first = workers.submit(client.post, orders, headers=key | token, json=body)
@@ -270,6 +289,7 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
     )
 
     digest = token_digest(headers["Authorization"].split()[1])
+    orders = f"/api/v1/businesses/{data['business']}/orders"
     for column, interval in (("last_seen_at", "-31 minutes"), ("expires_at", "-1 second")):
         with admin.begin() as db:
             db.execute(
@@ -280,6 +300,7 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
                 {"digest": digest, "delta": interval},
             )
         assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+        assert post_draft(client, orders, headers, draft(data)).status_code == 401
         headers = signin(client, data)
         digest = token_digest(headers["Authorization"].split()[1])
 
@@ -292,10 +313,22 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
         )
     base = f"/api/v1/businesses/{data['business']}"
     assert client.get(f"{base}/customers", headers=headers).status_code == 403
+    assert post_draft(client, orders, headers, draft(data)).status_code == 403
     assert client.get("/api/v1/auth/me", headers=headers).json()["memberships"] == []
     assert client.post("/api/v1/auth/signout", headers=headers).status_code == 204
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    assert post_draft(client, orders, headers, draft(data)).status_code == 401
     assert client.post("/api/v1/auth/signout", headers=headers).status_code == 204
+
+    with client.app.state.engine.connect() as pooled:
+        user_setting, business_setting = pooled.execute(
+            text("""
+            SELECT nullif(current_setting('mobile.user_id', true), ''),
+                   nullif(current_setting('mobile.business_id', true), '')
+        """)
+        ).one()
+        assert user_setting is None
+        assert business_setting is None
 
     runtime = create_engine(runtime_url, hide_parameters=True)
     try:
@@ -315,6 +348,9 @@ def test_sessions_expire_revoke_and_use_current_membership(database, provisioned
 def test_failed_signin_admission_and_sanitized_validation(provisioned):
     client, data = provisioned
     path = "/api/v1/auth/mobile/signin"
+    unknown = client.post(path, json={"email": "missing@example.com", "password": "wrong"})
+    assert unknown.status_code == 401
+    assert unknown.json()["error"]["code"] == "INVALID_CREDENTIALS"
     credentials = {"email": data["email"], "password": "a-bad-demo-password"}
     for _ in range(10):
         result = client.post(path, json=credentials)

@@ -57,11 +57,17 @@ import type {
 type MobileSchema = MobileContract['schemas'];
 export type MobileSession = MobileSchema['MobileSession'];
 export type MobileSessionView = MobileSchema['SessionView'];
+export type MobileCustomerView = MobileSchema['CustomerView'];
+export type MobileCreateOrder = MobileSchema['CreateOrder'];
+export type MobileOrderView = MobileSchema['OrderView'];
 
 export const orderfitApi = {
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
   signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
+  createOrder: (b: string, body: MobileCreateOrder, o?: WriteOptions) => mutate<MobileOrderView>(`/businesses/${b}/orders`, 'POST', body, o),
+  order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

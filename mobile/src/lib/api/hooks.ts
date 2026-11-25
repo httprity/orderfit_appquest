@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { orderfitApi } from '@/lib/api/orderfit';
+import { orderfitApi, type MobileOrderView } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
@@ -50,14 +50,23 @@ export function demoAdvanceTerms(evaluationId: string | undefined, optionKey: st
   return optionKey === 'dep_40' || optionKey === 'dep_40_day8' ? mock.mockAdvanceTerms[optionKey] : undefined;
 }
 
-export const useOverview = () => {
+export const useOverview = (enabled = true) => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['overview', b], queryFn: () => (isMock ? wait(mock.mockOverview) : orderfitApi.overview(b)) });
+  return useQuery({ queryKey: ['overview', b], enabled, queryFn: () => (isMock ? wait(mock.mockOverview) : orderfitApi.overview(b)) });
 };
 
 export const useDeals = () => {
   const b = useBusinessId();
   return useQuery({ queryKey: ['deals', b], queryFn: () => (isMock ? wait(page([...mockDrafts.values(), ...mock.mockDeals.filter((d) => !mockDrafts.has(d.id))])) : orderfitApi.deals(b)) });
+};
+
+export const useOrder = (id: string) => {
+  const b = useBusinessId();
+  return useQuery<MobileOrderView>({
+    queryKey: ['order', b, id],
+    enabled: !isMock && !!id,
+    queryFn: () => orderfitApi.order(b, id),
+  });
 };
 
 export const useDeal = (id: string) => {
@@ -147,6 +156,10 @@ export const useRecords = (kind: RecordKind) => {
         const m = { customers: mock.mockCustomers, payees: mock.mockPayees, offers: mock.mockOffers, audit: mock.mockAudit, members: page(mock.mockMembers), notifications: page([]) };
         return wait(m[kind] as { items: readonly Record<string, unknown>[] });
       }
+      if (kind === 'customers') {
+        const rows = await orderfitApi.mobileCustomers(b);
+        return { items: rows.map((c) => ({ id: c.id, customer: { name: c.name } })) } as unknown as { items: readonly Record<string, unknown>[] };
+      }
       return (await orderfitApi[kind](b)) as unknown as { items: readonly Record<string, unknown>[] };
     },
   });
@@ -170,21 +183,42 @@ async function pollOperation(b: string, op: OperationAccepted): Promise<Operatio
 export type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
 
 /** "12,000" -> "1200000" minor units, by string concatenation (no arithmetic). */
-export const takaToMinor = (s: string) => `${s.replace(/[^0-9]/g, '') || '0'}00`;
+export const takaToMinor = (s: string) => {
+  const digits = s.replace(/[^0-9]/g, '').replace(/^0+/, '');
+  return digits ? `${digits}00` : '0';
+};
 
 /** Save the draft first. Review and confirmation are separate actions on the saved order. */
 export function useCreateOrder() {
   const b = useBusinessId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (d: OrderDraft & { reserveMinor: string; openingMinor: string; key: string }): Promise<string> => {
-      const cons = isMock ? mock.mockConstraints.find((c) => c.is_default) : (await orderfitApi.constraints(b)).items.find((c) => c.is_default);
+    mutationFn: async (d: OrderDraft & { reserveMinor?: string; openingMinor?: string; key: string }): Promise<string> => {
+      if (!d.customerId) throw new ApiError('Customer is required', 'INVALID_INPUT', 422);
+      if (!isMock) {
+        const created = await orderfitApi.createOrder(
+          b,
+          {
+            public_ref: d.ref,
+            customer_id: d.customerId,
+            order_date: d.startDate,
+            delivery_date: d.deliveryDate,
+            payment_days: parseInt(d.paymentDays, 10),
+            order_value_minor: takaToMinor(d.orderValueTaka),
+            supplier_cost: d.costTaka.trim()
+              ? { amount_minor: takaToMinor(d.costTaka), event_date: d.costDate }
+              : null,
+          },
+          { idempotencyKey: d.key },
+        );
+        return created.id;
+      }
+      const cons = mock.mockConstraints.find((c) => c.is_default);
       if (!cons) throw new ApiError('Default reserve policy missing', 'NO_CONSTRAINTS', 422);
-      const created = isMock ? null : await orderfitApi.createDeal(b, { public_ref: d.ref, start_date: d.startDate, constraints_id: cons.id, customer_id: d.customerId }, { idempotencyKey: d.key });
-      const id = created?.id ?? `demo-${d.key}`;
+      const id = `demo-${d.key}`;
       const inputs: DraftInputs = {
-          opening_cash_minor: d.openingMinor,
-          reserve_minor: d.reserveMinor,
+          opening_cash_minor: d.openingMinor ?? '0',
+          reserve_minor: d.reserveMinor ?? '0',
           order_value_minor: takaToMinor(d.orderValueTaka),
           order_date: d.startDate,
           invoice_date: null,
@@ -212,11 +246,7 @@ export function useCreateOrder() {
               ]
             : [],
       };
-      if (created) {
-        await orderfitApi.writeDeal(b, id, { ...orderVersions(created), inputs }, { idempotencyKey: d.key.replace(/^./, (c) => c === '0' ? '1' : '0') });
-      } else {
-        mockDrafts.set(id, { ...mock.mockDeals[3], id, public_ref: d.ref, start_date: d.startDate, opening_cash_minor: inputs.opening_cash_minor, order_value_minor: inputs.order_value_minor, inputs, findings: [], allowed_actions: ['review', 'confirm'] });
-      }
+      mockDrafts.set(id, { ...mock.mockDeals[3], id, public_ref: d.ref, start_date: d.startDate, opening_cash_minor: inputs.opening_cash_minor, order_value_minor: inputs.order_value_minor, inputs, findings: [], allowed_actions: ['review', 'confirm'] });
       return id;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['deals', b] }),
