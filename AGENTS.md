@@ -16,6 +16,20 @@ the relevant current contract. For continuation work, read the concise
 Reconcile its snapshot with the checkout; it describes the pre-AppQuest web project.
 AppQuest progress is tracked only in `docs/appquest/tasks.json` / `TASKS.html`.
 
+## Agent skills
+
+### Issue tracker
+
+Engineering specs and tickets live in `.scratch/`. See [Issue tracker](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Local tickets use the default triage roles. See [Triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+OrderFit uses a single-context glossary. See [Domain docs](docs/agents/domain.md) for the guides and ADRs.
+
 ## Purpose and working style
 
 OrderFit helps a small business assess whether it can afford an order, compare revised terms and financing, and record human-approved sandbox actions. AI proposes extracted facts and language; a deterministic engine owns financial calculations; an authorized person approves outgoing actions.
