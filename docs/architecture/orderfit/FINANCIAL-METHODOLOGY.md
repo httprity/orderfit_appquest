@@ -152,6 +152,7 @@ loan also means a larger repayment on a fixed date.
 | `order_receipt_haircut_bps` | reduces the receipt amount (partial payment) | the same events as the delay, after the move | `stress.py:26` |
 | `ar_delay_days` | moves other customers' collections later | non-confirmed `ar_collection` | `stress.py:31` |
 | `cost_overrun_bps` | increases order costs | order-scope outflows of kinds supplier, labour, freight, subcontract | `stress.py:33` |
+| `dishonours` (added in `engine-0.3.0`, EN-07) | removes or reverses a named receipt and adds owner-entered recoveries and charges; the target is excluded from every other stress; losses are reported separately and profit is unchanged | the named baseline or order receipt, in this scenario only (`known_dishonours` apply in every scenario) | `dishonour.py`; [EN-07-RESEARCH.md](EN-07-RESEARCH.md) |
 
 Confirmed events never move. Financing events are added after stress and are never
 stressed. The baseline counterfactual is re-run under the same scenario, so the order is
