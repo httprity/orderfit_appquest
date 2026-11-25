@@ -28,6 +28,38 @@ class SignIn(BaseModel):
         return value
 
 
+class SignUp(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=3, max_length=254, pattern=r"^[^\s\x00]+@[^\s\x00]+$"
+        ),
+    ]
+    password: SecretStr
+    full_name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+    ]
+    business_name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=160),
+    ]
+    currency: Literal["BDT"] = "BDT"
+    timezone: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=64),
+    ] = "Asia/Dhaka"
+
+    @field_validator("password")
+    @classmethod
+    def limit_password(cls, value: SecretStr) -> SecretStr:
+        if not 12 <= len(value.get_secret_value().encode("utf-8")) <= 1024:
+            raise ValueError("Invalid password length")
+        return value
+
+
 class MembershipView(BaseModel):
     business_id: UUID
     role: Role

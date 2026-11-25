@@ -5,12 +5,14 @@ from uuid import UUID, uuid4
 
 from argon2 import PasswordHasher, Type, exceptions
 from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import IntegrityError
 
 from orderfit_mobile.contracts.identity import (
     MembershipView,
     MobileSession,
     SessionView,
     SignIn,
+    SignUp,
     StepUpRequest,
     StepUpView,
 )
@@ -48,6 +50,41 @@ def admit_sign_in(engine: Engine, email: str, peer: str) -> None:
                 raise ApiError(
                     429, "SIGNIN_LIMIT", "Too many sign-in attempts.", {"Retry-After": "300"}
                 )
+
+
+def signup(engine: Engine, body: SignUp) -> SessionView:
+    email = body.email.strip().lower()
+    password_hash = PASSWORDS.hash(body.password.get_secret_value())
+    user_id = uuid4()
+    business_id = uuid4()
+    try:
+        with engine.begin() as db:
+            db.execute(
+                text("""
+                INSERT INTO mobile.app_user (id, email, password_hash)
+                VALUES (:id, :email, :password_hash)
+            """),
+                {"id": user_id, "email": email, "password_hash": password_hash},
+            )
+            db.execute(
+                text("""
+                INSERT INTO mobile.business (id, name, currency)
+                VALUES (:id, :name, :currency)
+            """),
+                {"id": business_id, "name": body.business_name, "currency": body.currency},
+            )
+            set_scope(db, "user_id", user_id)
+            set_scope(db, "business_id", business_id)
+            db.execute(
+                text("""
+                INSERT INTO mobile.membership (user_id, business_id, role)
+                VALUES (:user, :business, 'owner')
+            """),
+                {"user": user_id, "business": business_id},
+            )
+            return session_view(db, user_id)
+    except IntegrityError as exc:
+        raise ApiError(409, "EMAIL_IN_USE", "An account with this email already exists.") from exc
 
 
 def signin(engine: Engine, body: SignIn, peer: str) -> MobileSession:

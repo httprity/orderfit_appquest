@@ -44,13 +44,13 @@ export default function SignUp() {
 
   return (
     <Screen title={t('signUp')} back>
-      {config.dataMode !== 'mock' ? <Banner tone="warn">{t('signupUnavailable')}</Banner> : saved ? <>
+      {saved ? <>
         <Banner tone="good">{t('signupSaved')}</Banner>
         <Button label={t('signInCta')} onPress={() => router.replace('/sign-in')} />
       </> : <>
         <View style={{ gap: 8, alignItems: 'center' }}>
           <IconTile name="store" size={56} />
-          <Heading title={t('signUp')} subtitle={t('demoData')} centered />
+          <Heading title={t('signUp')} subtitle={config.dataMode === 'mock' ? t('demoData') : undefined} centered />
         </View>
         <Card style={{ gap: 12 }}>
           <Field label={t('fullName')} value={name} onChangeText={setName} />

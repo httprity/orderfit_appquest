@@ -1041,6 +1041,31 @@ export interface components {
              */
             password: string;
         };
+        /** SignUp */
+        SignUp: {
+            /** Email */
+            email: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /** Full Name */
+            full_name: string;
+            /** Business Name */
+            business_name: string;
+            /**
+             * Currency
+             * @default BDT
+             * @enum {string}
+             */
+            currency?: "BDT";
+            /**
+             * Timezone
+             * @default Asia/Dhaka
+             */
+            timezone?: string;
+        };
         /** StepUpRequest */
         StepUpRequest: {
             /**

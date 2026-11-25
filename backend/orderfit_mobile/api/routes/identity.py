@@ -6,12 +6,18 @@ from orderfit_mobile.contracts.identity import (
     MobileSession,
     SessionView,
     SignIn,
+    SignUp,
     StepUpRequest,
     StepUpView,
 )
-from orderfit_mobile.services.identity import session_view, signin, step_up
+from orderfit_mobile.services.identity import session_view, signin, signup, step_up
 
 router = APIRouter(prefix="/auth", tags=["identity"])
+
+
+@router.post("/mobile/signup", response_model=SessionView, status_code=201)
+def mobile_signup(body: SignUp, engine: Database) -> SessionView:
+    return signup(engine, body)
 
 
 @router.post("/mobile/signin", response_model=MobileSession)

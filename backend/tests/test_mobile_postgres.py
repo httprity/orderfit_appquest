@@ -2252,3 +2252,38 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
         ).status_code
         == 409
     )
+
+
+def test_mobile_signup_creates_owner_and_rejects_duplicates(database):
+    _admin, runtime_url = database
+    email = f"Signup-{uuid4().hex}@example.com"
+    password = token_hex(16)
+    payload = {
+        "email": email,
+        "password": password,
+        "full_name": "Nadia Rahman",
+        "business_name": "Rahman Knitwear",
+        "currency": "BDT",
+        "timezone": "Asia/Dhaka",
+    }
+    with TestClient(create_app(Settings(database_url=runtime_url))) as client:
+        created = client.post("/api/v1/auth/mobile/signup", json=payload)
+        assert created.status_code == 201
+        session = created.json()
+        assert session["email"] == email.lower()
+        assert len(session["memberships"]) == 1
+        assert session["memberships"][0]["role"] == "owner"
+
+        duplicate = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=payload | {"email": email.upper()},
+        )
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "EMAIL_IN_USE"
+
+        signed_in = client.post(
+            "/api/v1/auth/mobile/signin",
+            json={"email": email.lower(), "password": password},
+        )
+        assert signed_in.status_code == 200
+        assert signed_in.json()["session"]["user_id"] == session["user_id"]

@@ -56,6 +56,7 @@ import type {
 type MobileSchema = MobileContract['schemas'];
 export type MobileSession = MobileSchema['MobileSession'];
 export type MobileSessionView = MobileSchema['SessionView'];
+export type MobileSignUp = MobileSchema['SignUp'];
 export type MobileCustomerView = MobileSchema['CustomerView'];
 export type MobileCreateOrder = MobileSchema['CreateOrder'];
 export type MobileOrderView = MobileSchema['OrderView'];
@@ -75,6 +76,7 @@ export type MobileApproveBundleRequest = MobileSchema['ApproveBundleRequest'];
 export type MobileApprovalView = MobileSchema['ApprovalView'];
 
 export const orderfitApi = {
+  signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
   signOut: () => mutate<void>('/auth/signout', 'POST', undefined),

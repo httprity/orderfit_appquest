@@ -13,6 +13,7 @@ def test_openapi_schema_is_deterministic_and_complete():
     expected_paths = {
         "/health": {"get"},
         "/ready": {"get"},
+        "/api/v1/auth/mobile/signup": {"post"},
         "/api/v1/auth/mobile/signin": {"post"},
         "/api/v1/auth/me": {"get"},
         "/api/v1/auth/signout": {"post"},
@@ -75,6 +76,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "ScenarioSummaryView",
         "SessionView",
         "SignIn",
+        "SignUp",
         "StepUpRequest",
         "StepUpView",
         "SupplierCost",

@@ -1,10 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ApiError, onSessionExpired } from '@/lib/api/client';
-import { orderfitApi, type MobileSessionView } from '@/lib/api/orderfit';
+import { orderfitApi, type MobileSessionView, type MobileSignUp } from '@/lib/api/orderfit';
 import { clearToken, getToken, setToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
-import type { SignUp } from '@/lib/api/generated-api';
 import { mockMembers, mockSession } from '@/lib/mock/data';
 
 /**
@@ -19,7 +18,7 @@ type SessionState =
 type SessionContextValue = {
   state: SessionState;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (body: SignUp) => Promise<void>;
+  signUp: (body: MobileSignUp) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -87,11 +86,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState(session);
   }, []);
 
-  const signUp = useCallback(async (body: SignUp) => {
-    if (config.dataMode !== 'mock') throw new ApiError('Mobile registration is unavailable', 'MOBILE_SIGNUP_UNAVAILABLE', 503);
-    const email = body.email.toLowerCase();
-    if (demoAccounts.has(email) || mockMembers.some((entry) => entry.email === email)) throw new ApiError('Email in use', 'EMAIL_IN_USE', 409);
-    demoAccounts.add(email);
+  const signUp = useCallback(async (body: MobileSignUp) => {
+    if (config.dataMode === 'mock') {
+      const email = body.email.toLowerCase();
+      if (demoAccounts.has(email) || mockMembers.some((entry) => entry.email === email)) throw new ApiError('Email in use', 'EMAIL_IN_USE', 409);
+      demoAccounts.add(email);
+      return;
+    }
+    await orderfitApi.signUp(body);
   }, []);
   const value = useMemo(() => ({ state, signIn, signUp, signOut }), [state, signIn, signUp, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
