@@ -117,7 +117,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 | Team member | Responsibility | Done | In progress | Review | Blocked | To do | Completion |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
-| Pantha | Backend & Database | 5 | 1 | 1 | 0 | 2 | **47%** `█████░░░░░` |
+| Pantha | Backend & Database | 5 | 1 | 2 | 0 | 1 | **47%** `█████░░░░░` |
 | Samprity | Financial Engine & AI | 8 | 0 | 0 | 0 | 5 | **65%** `██████░░░░` |
 | Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
@@ -127,7 +127,7 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 
 Nothing is marked blocked.
 
-#### In progress and in review (10)
+#### In progress and in review (11)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
@@ -140,10 +140,11 @@ Nothing is marked blocked.
 | [FE-09](TASKS.html#FE-09) | Tayeb | In review | P0 | Plan screens: subscription state, link number (OTP), unsubscribe, one-off CaaS payment | SD-02 |
 | [FE-08](TASKS.html#FE-08) | Tayeb | In review | P0 | Evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute) | FE-05, BE-02 |
 | [FE-06](TASKS.html#FE-06) | Tayeb | In review | P1 | Cash tab: baseline, cash events, reserve constraints | BE-01 |
+| [SD-03](TASKS.html#SD-03) | Pantha | In review | P1 | Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows) | SD-02 |
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (27)</strong></summary>
+<summary><strong>Pending (26)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
@@ -165,7 +166,6 @@ Nothing is marked blocked.
 | [OPS-03](TASKS.html#OPS-03) | Sazid | P1 | 3 | CI pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check | - |
 | [BE-07](TASKS.html#BE-07) | Sazid | P1 | 3 | SMS alerts and MO keywords (STATUS, STOP/UNSUB) | BE-05 |
 | [BE-09](TASKS.html#BE-09) | Samprity | P1 | 3 | AI live mode for the demo (what-if from the app) | BE-01 |
-| [SD-03](TASKS.html#SD-03) | Pantha | P1 | 3 | Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows) | SD-02 |
 | [QA-05](TASKS.html#QA-05) | Sazid | P1 | 3 | Security review of the Applink and mobile paths | BE-05, BE-06 |
 | [SD-05](TASKS.html#SD-05) | Samprity | P1 | 3 | Revenue model, 6-month plan, promotion (P7) and Blank Page (P8) | SD-01 |
 | [BE-10](TASKS.html#BE-10) | Pantha | P2 | 5 | Payment and cheque management APIs (record receipts, cheque status, dishonour) | EN-07 |

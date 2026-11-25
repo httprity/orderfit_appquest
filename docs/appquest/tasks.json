@@ -110,10 +110,12 @@
       "depends_on": [
         "SD-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "P5 and P6 refined in docs/appquest/SYSTEM-DESIGN.md; awaiting Sazid's SD-02 freeze and review gate before marking done."
+      ],
       "notes": "Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-25T16:53:02+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [

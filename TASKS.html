@@ -106,8 +106,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
         <span class="small">47% weighted · 5 of 9 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> BE-01 (in progress), BE-02 (in review)</span>
-        <span class="small"><span class="muted">Next:</span> SD-03 — Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)</span>
+        <span class="small"><span class="muted">Now:</span> SD-03 (in review), BE-01 (in progress), BE-02 (in review)</span>
+        <span class="small"><span class="muted">Next:</span> BE-10 — Payment and cheque management APIs (record receipts, cheque status, dishonour)</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
@@ -311,10 +311,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#EN-07" title="To do">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
         <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
       </article>
-      <article class="task" id="SD-03" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
+      <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-03</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-review">In review</span>
           <span class="due" data-due="2026-11-27">due 2026-11-27</span>
         </header>
         <h3>Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)</h3>
@@ -322,6 +322,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
         <p class="note">Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>P5 and P6 refined in docs/appquest/SYSTEM-DESIGN.md; awaiting Sazid&#x27;s SD-02 freeze and review gate before marking done.</li></ul></details>
       </article>
       <article class="task" id="BE-12" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-12 prior work (declared in the submission): fastapi api, postgresql schema and migrations, customers, payees, cash events, deals pantha backend imports, ruff passes, db-free suite passes and the vertical-slice db suite passes on disposable postgresql ">
         <header>
@@ -750,7 +751,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior-work, open-source and AI-tool disclosure; assemble and submit the proposal PDF</h3>
         <p><span class="muted">Done when:</span> 8-page English PDF, GitHub link and video submitted on the portal before 30 Nov 11:59 PM BST</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-03" title="To do">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#SD-03" title="In review">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
       <article class="task" id="QA-07" data-owner="Sazid" data-status="done" data-due="2026-11-28" data-text="qa-07 regression: rbac, tenant isolation, approval and financial db suites on disposable postgresql sazid selected tests/db suites pass in one documented local command; results recorded before the demo ">
@@ -776,7 +777,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T16:49:31+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T16:53:02+06:00.</footer>
 </main>
 <script>
 (() => {
