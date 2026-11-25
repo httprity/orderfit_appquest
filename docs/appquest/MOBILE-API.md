@@ -135,6 +135,7 @@ Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05
 ### Screens using standalone bindings (`mobile-generated-api.d.ts`)
 
 - `mobile/src/lib/auth/session.tsx` & `mobile/src/app/sign-in.tsx`: `signIn`, `me`, `signOut` (`MobileSession`, `MobileSessionView`).
+- `mobile/src/app/sign-up.tsx`: `POST /auth/mobile/signup` creates the account, business and initial owner membership in one transaction. It returns HTTP 201 with the session view. The user signs in separately.
 - `mobile/src/app/(app)/(tabs)/orders.tsx` -> `mobile/src/components/StandaloneOrders.tsx`: `orders` (`OrderPage`) in live mode.
 - `mobile/src/app/(app)/deals/new.tsx`: `createOrder` (`CreateOrder`, `OrderView`) and `mobileCustomers` (`CustomerView[]`) in live mode.
 - `mobile/src/app/(app)/deals/[id]/index.tsx` -> `mobile/src/components/StandaloneOrderDraft.tsx`: `order` (`OrderView`) in live mode.
@@ -157,7 +158,6 @@ Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05
 
 - **Order Fitting** (`mobile/src/lib/mock/order-fitting.ts`, `mobile/src/components/OrderFitting.tsx`, `orderFittingAvailable = isMock`): `useRecommendedTerms`, `useFitOrder`, `useEvaluateFitPlan`, `useFitPreview`, `useSavedFitPlan`, `useSaveFitPlan`. Live mode displays `fitUnavailable`.
 - **Business Advance Policy** (`mobile/src/lib/mock/policy-store.ts`, `mobile/src/app/(app)/more/settings.tsx`, `mobile/src/app/sign-up.tsx`): `useAdvancePolicy`, `useSaveAdvancePolicy`, `saveSignupPolicy`.
-- **Self-service registration** (`mobile/src/app/sign-up.tsx`, `signUp` in `session.tsx`): Returns `503 MOBILE_SIGNUP_UNAVAILABLE` in live mode; `SignUp` type is only used in mock mode.
 
 ## Generating TypeScript declarations
 

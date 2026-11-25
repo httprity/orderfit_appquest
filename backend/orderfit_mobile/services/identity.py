@@ -59,6 +59,8 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
     business_id = uuid4()
     try:
         with engine.begin() as db:
+            set_scope(db, "user_id", user_id)
+            set_scope(db, "business_id", business_id)
             db.execute(
                 text("""
                 INSERT INTO mobile.app_user (id, email, password_hash)
@@ -73,8 +75,6 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
             """),
                 {"id": business_id, "name": body.business_name, "currency": body.currency},
             )
-            set_scope(db, "user_id", user_id)
-            set_scope(db, "business_id", business_id)
             db.execute(
                 text("""
                 INSERT INTO mobile.membership (user_id, business_id, role)
