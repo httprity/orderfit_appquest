@@ -6,7 +6,15 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    model_validator,
+)
 
 
 def business_date(value):
@@ -145,12 +153,100 @@ class Space(Frozen):
     stages: list[Literal[1]] = [1]
 
 
+Certainty = Literal["confirmed", "expected", "assumed"]
+ORDER_RECEIPT_TARGETS = ("order_deposit", "order_receipt_1")
+
+
+class Recovery(Frozen):
+    """One owner-entered recovery of a dishonoured cheque. Never generated or defaulted.
+
+    A baseline target takes an absolute ``amount``; an order receipt takes ``bps_of_target``
+    because its amount differs per plan (EN-07 research U2).
+    """
+
+    date: Date
+    amount: Positive | None = None
+    bps_of_target: Annotated[int, Field(ge=1, le=10000)] | None = None
+    via: Literal["re_presentment", "direct_payment", "legal_recovery", "other"]
+    certainty: Certainty
+    recovery_ref: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def one_measure(self):
+        if (self.amount is None) == (self.bps_of_target is None):
+            raise ValueError("a recovery needs exactly one of amount or bps_of_target")
+        return self
+
+
+class Charge(Frozen):
+    """A bank charge actually debited to the business (from the bank statement)."""
+
+    date: Date
+    amount: Positive
+    certainty: Certainty
+    charge_ref: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+
+class Dishonour(Frozen):
+    """A returned cheque on a named receipt (EN-07).
+
+    ``not_cleared``: the expected receipt never reaches the account.
+    ``reversed``: the account was credited and the amount is later debited back.
+    The remainder after recoveries is declared, never inferred.
+    """
+
+    id: Annotated[str, Field(min_length=1, max_length=100)]
+    mode: Literal["not_cleared", "reversed"]
+    target_scope: Literal["baseline", "order"] | None = None
+    target_event_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    reversed_amount: Positive | None = None
+    reversal_date: Date | None = None
+    return_reason_code: Annotated[int, Field(ge=1, le=29)] | None = None
+    cheque_issue_date: Date | None = None
+    recoveries: list[Recovery] = Field(default_factory=list, max_length=10)
+    charges: list[Charge] = Field(default_factory=list, max_length=10)
+    remainder: Literal["outstanding", "irrecoverable"]
+
+    @model_validator(mode="after")
+    def shape(self):
+        has_target = self.target_event_id is not None
+        if has_target != (self.target_scope is not None):
+            raise ValueError("target_scope and target_event_id go together")
+        if self.target_scope == "order" and self.target_event_id not in ORDER_RECEIPT_TARGETS:
+            raise ValueError("an order target is order_deposit or order_receipt_1")
+        if self.mode == "not_cleared":
+            if not has_target or self.reversed_amount is not None or self.reversal_date:
+                raise ValueError("not_cleared needs a target and no reversal fields")
+        else:
+            if self.reversal_date is None:
+                raise ValueError("reversed needs a reversal_date")
+            if has_target == (self.reversed_amount is not None):
+                raise ValueError("reversed needs either a target or a reversed_amount")
+        if self.target_scope == "order" and any(r.amount is not None for r in self.recoveries):
+            raise ValueError("order-receipt recoveries use bps_of_target")
+        if sum(r.bps_of_target or 0 for r in self.recoveries) > 10000:
+            raise ValueError("recoveries exceed the dishonoured amount")
+        return self
+
+
+def _no_empty_dishonours(value):
+    # An empty list means "no dishonour": normalise it to None so the input hash of an
+    # input without dishonours stays exactly what engine-0.2.1 produced.
+    return value or None
+
+
+ScenarioDishonours = Annotated[list[Dishonour], Field(max_length=20)]
+RecordedDishonours = Annotated[list[Dishonour], Field(max_length=50)]
+
+
 class Stress(Frozen):
     order_receipt_delay_days: Days = 0
     ar_delay_days: Days = 0
     cost_overrun_bps: Bps = 0
     deposit_follows_customer_delay: bool = True
     order_receipt_haircut_bps: Bps = 0
+    # What-if dishonours applied in this scenario only.
+    dishonours: Annotated[ScenarioDishonours | None, AfterValidator(_no_empty_dishonours)] = None
 
 
 SENSITIVITY_PATHS = Literal[
@@ -218,6 +314,10 @@ class EngineInput(Frozen):
     uncertain_inputs: list[Uncertainty] = Field(default_factory=list, max_length=20)
     review_issues: list[Issue] = Field(default_factory=list, max_length=100)
     max_work_units: Annotated[int, Field(ge=1, le=100_000_000)] = 100_000_000
+    # Recorded (actual) dishonours: facts applied in every scenario and scan.
+    known_dishonours: Annotated[
+        RecordedDishonours | None, AfterValidator(_no_empty_dishonours)
+    ] = None
 
     @model_validator(mode="after")
     def dimensions(self):
@@ -336,6 +436,28 @@ class BreachInterval(Frozen):
     max_gap: Annotated[int, Field(ge=1)]
 
 
+class DishonourEffect(Frozen):
+    """Separately reported money of one dishonour in one scenario of one plan.
+
+    The cash shortfall itself is in the scenario's existing series and metrics. These
+    figures are never added to order profit (base profit semantics are unchanged).
+    """
+
+    dishonour_id: str
+    source: Literal["recorded", "what_if"]
+    target_scope: Literal["baseline", "order"] | None
+    target_event_id: str | None
+    mode: Literal["not_cleared", "reversed"]
+    applicable: bool
+    attributed_to: Literal["baseline", "order"]
+    dishonoured_minor: Annotated[int, Field(ge=0)]
+    recovered_minor: Annotated[int, Field(ge=0)]
+    unrecovered_minor: Annotated[int, Field(ge=0)]
+    outstanding_receivable_minor: Annotated[int, Field(ge=0)]
+    irrecoverable_loss_minor: Annotated[int, Field(ge=0)]
+    bank_charges_minor: Annotated[int, Field(ge=0)]
+
+
 class ScenarioMetrics(Frozen):
     scenario: str
     lowest_balance: int
@@ -351,6 +473,7 @@ class ScenarioMetrics(Frozen):
     financing_cost: int
     inherited_baseline_breaches: list[BreachInterval] = Field(default_factory=list)
     order_caused_breaches: list[BreachInterval] = Field(default_factory=list)
+    dishonours: list[DishonourEffect] | None = None
 
 
 class Candidate(Frozen):
