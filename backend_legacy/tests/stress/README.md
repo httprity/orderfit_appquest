@@ -2,7 +2,7 @@
 
 This opt-in runner provisions the repository's labeled disposable PostgreSQL 17
 fixture and starts a private loopback API process. It refuses inherited database
-or provider credentials and accepts no external target. Run from `backend/` with
+or provider credentials and accepts no external target. Run from `backend_legacy/` with
 locked dev dependencies and Docker access:
 
 ```powershell

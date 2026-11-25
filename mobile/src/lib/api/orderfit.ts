@@ -1,7 +1,7 @@
 /**
  * OrderFit API endpoints used by the app. Types come from generated-api.d.ts, which is a
  * copy of web/lib/generated-api.d.ts (regenerate with `python -m orderfit.contracts.export`
- * in backend/ and copy it here; do not edit by hand).
+ * in backend_legacy/ for the reference types).
  *
  * Add endpoints here as screens need them. Money stays integer minor units as strings;
  * the app never does financial arithmetic or derives verdicts.

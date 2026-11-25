@@ -11,12 +11,12 @@ workflow: [`TEAM_ASSIGNMENT.md`](../../TEAM_ASSIGNMENT.md). Task IDs appear in t
 |---|---|---|---|
 | **Mobile Frontend** | Tayeb | `mobile/` | backend code, migrations |
 | **Backend & Database** | Pantha | API routes, services, store, worker, contracts, migrations | `mobile/` screens, `engine/` |
-| **Financial Engine & AI** | Samprity | `backend/orderfit/engine/`, `backend/orderfit/agent/`, reference fixtures | API routes, migrations |
-| **DevOps, Testing & Applink** | Sazid | `backend/orderfit/applink/`, deployment, CI, integration tests, `docs/appquest/evidence/` | production code outside Applink, except to fix a test harness |
+| **Financial Engine & AI** | Samprity | `backend/orderfit_mobile/engine/`, `backend/orderfit_mobile/agent/`, reference fixtures | API routes, migrations |
+| **DevOps, Testing & Applink** | Sazid | `backend/orderfit_mobile/applink/`, deployment, CI, integration tests, `docs/appquest/evidence/` | production code outside Applink, except to fix a test harness |
 
 Contract files changed by two roles together:
 `mobile/src/lib/api/applink.ts`, `mobile/src/lib/api/orderfit.ts`, `docs/appquest/APPLINK-INTEGRATION.md`,
-`backend/orderfit/contracts/`.
+`backend/orderfit_mobile/contracts/`.
 
 ## Order of work
 

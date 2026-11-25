@@ -11,7 +11,7 @@ Use the [shared contract](../contracts/account-access-v1.md) and
    Alembic revision using read-only inspection. Verify backup/restore readiness
    and migrator versus API/worker credentials. No migration to Neon was performed
    by this implementation task. Do not create a second account-access migration.
-2. Review `backend/migrations/versions/0023_account_access.py` and its manual SQL.
+2. Review `backend_legacy/migrations/versions/0023_account_access.py` and its manual SQL.
    This revision follows `0022_baseline_duplicates`. If deployed at 0020, apply
    0021 and 0022 before 0023, with their own earlier handoffs/backfill review.
    Reconcile any newer deployed graph before using these instructions.
@@ -113,7 +113,7 @@ fingerprint. There is no owner-facing suppression override or public recovery
 delivery lookup. Review the provider and protected DB evidence before an operator
 clears suppression; this release intentionally provides no generic clear endpoint.
 
-Migrator-only diagnostics, from `backend/` with a separately reviewed target:
+Migrator-only diagnostics, from `backend_legacy/` with a separately reviewed target:
 
 ```text
 uv run python -m orderfit.store.account_mail_maintenance status

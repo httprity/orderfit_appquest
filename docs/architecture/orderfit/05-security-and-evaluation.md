@@ -247,7 +247,7 @@ The greedy ladder is the honest comparison: it matches the engine in 9 of 14 cas
 
 ### 6.5 Offline evaluation with recorded model outputs
 
-The suite runs without a network. `LLM_MODE=recorded` replays `tests/fixtures/llm/<prompt>__<case>.json` keyed by prompt name and input hash `[R: backend/tests/fixtures/llm/README.md]`; extraction fixtures include their documents (synthetic PDFs from `scripts/make_demo_pdfs.py` `[R]` and the generator); the live-mode tests are marked `e2e`, excluded by default `[R: pyproject.toml]`, and run once before submission to refresh recordings and to produce the live adversarial run. The recorded adversarial run alone is not evidence of injection resistance: with a recorded model the injected text is never read. No timing figure is claimed for the reference scripts or the product.
+The suite runs without a network. `LLM_MODE=recorded` replays `tests/fixtures/llm/<prompt>__<case>.json` keyed by prompt name and input hash `[R: backend_legacy/tests/fixtures/llm/README.md]`; extraction fixtures include their documents (synthetic PDFs from `scripts/make_demo_pdfs.py` `[R]` and the generator); the live-mode tests are marked `e2e`, excluded by default `[R: pyproject.toml]`, and run once before submission to refresh recordings and to produce the live adversarial run. The recorded adversarial run alone is not evidence of injection resistance: with a recorded model the injected text is never read. No timing figure is claimed for the reference scripts or the product.
 
 ### 6.6 Statistical honesty and the larger set
 

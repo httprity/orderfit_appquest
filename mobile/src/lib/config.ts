@@ -9,7 +9,7 @@
 export type DataMode = 'mock' | 'live';
 
 export const config = {
-  apiUrl: (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000').trim().replace(/\/+$/, ''),
+  apiUrl: (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8001').trim().replace(/\/+$/, ''),
   dataMode: (process.env.EXPO_PUBLIC_DATA_MODE === 'live' ? 'live' : 'mock') as DataMode,
   requestTimeoutMs: 15000,
 } as const;

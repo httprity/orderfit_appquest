@@ -15,7 +15,7 @@ import sys
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 
-load_dotenv("backend/.env", override=True)
+load_dotenv("backend_legacy/.env", override=True)
 load_dotenv(".env")
 
 DATABASE_URL = os.environ.get("DATABASE_URL_DIRECT") or os.environ.get("DATABASE_URL")

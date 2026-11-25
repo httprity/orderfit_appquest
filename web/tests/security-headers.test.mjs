@@ -24,7 +24,7 @@ test("Git and container contexts exclude local secrets and diagnostics", () => {
   for (const rule of [".env", ".env.*", "*.pem", "*.key", "*.log"]) {
     assert.ok(ignore.split(/\r?\n/).includes(rule));
   }
-  for (const file of ["../../backend/.dockerignore", "../.dockerignore"]) {
+  for (const file of ["../../backend_legacy/.dockerignore", "../.dockerignore"]) {
     const rules = readFileSync(new URL(file, import.meta.url), "utf8").split(/\r?\n/);
     assert.ok(rules.includes(".env") && rules.includes(".env.*"));
     for (const rule of ["*.log", "**/*.pem", "**/*.key", "**/*.p12", "**/id_rsa*", "**/.npmrc"]) {

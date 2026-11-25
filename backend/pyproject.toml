@@ -3,46 +3,25 @@ requires = ["hatchling==1.32.4"]
 build-backend = "hatchling.build"
 
 [project]
-name = "orderfit"
+name = "orderfit-mobile-backend"
 version = "0.1.0"
-description = "Order decision assistant: AI reads and writes, a deterministic engine decides."
+description = "OrderFit mobile API"
 requires-python = ">=3.12,<3.13"
-# Direct compatibility bounds; uv.lock pins the entire resolved dependency graph.
 dependencies = [
-  "pydantic>=2.9",
-  "pydantic-settings>=2.5",
-  "python-dotenv>=1,<2",
-  "fastapi>=0.115",
-  "uvicorn[standard]>=0.30",
-  "python-multipart>=0.0.9",
-  "psycopg[binary,pool]>=3.2",
-  "sqlalchemy>=2.0.36",
-  "alembic>=1.14",
-  "openai>=2,<3",
-  "argon2-cffi>=25,<26",
-  "tzdata>=2025",
-  "pypdf>=6.21.4,<7",
-  "boto3>=1.37.32,<2",
-  "webauthn==3.0.1",
-  "cryptography>=49,<51",
-  "svix>=1.80,<2",
-  "httpx>=0.28,<1",
+  "alembic>=1.14,<2",
+  "fastapi>=0.115,<1",
+  "psycopg[binary]>=3.2,<4",
+  "pydantic-settings>=2.5,<3",
+  "sqlalchemy>=2.0.36,<3",
+  "uvicorn>=0.30,<1",
 ]
 
-[project.optional-dependencies]
-dev = [
-  "pip-audit==2.10.1",
-  "pytest>=8",
-  "ruff>=0.6",
-  "httpx>=0.28,<1",
-  "jsonschema>=4.23,<5",
-  "openapi-spec-validator>=0.7,<0.9",
-]
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.6,<1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["orderfit"]
+packages = ["orderfit_mobile"]
 
-# Isolated wheel builds do not inherit runtime uv.lock constraints.
 [tool.uv]
 build-constraint-dependencies = [
   "hatchling==1.32.4",
@@ -55,8 +34,6 @@ build-constraint-dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["live: opt-in external model calls; paid providers require explicit credentials and budget"]
-addopts = "-m 'not live'"
 
 [tool.ruff]
 line-length = 100
@@ -64,4 +41,3 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]  # the formatter owns code width; long docstrings are fine

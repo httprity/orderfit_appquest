@@ -18,7 +18,7 @@ Optional `currency`: `BDT`, `USD`, `EUR`, `GBP`; omit it for the business curren
 Another valid currency returns HTTP 422 / `OVERVIEW_CURRENCY_UNSUPPORTED`.
 There is no FX conversion or cross-currency account ledger in the current model.
 
-Contract sources: `backend/orderfit/contracts/resources.py`, generated
+Contract sources: `backend_legacy/orderfit/contracts/resources.py`, generated
 `docs/contracts/openapi.json` and `docs/contracts/frontend-api.d.ts`.
 Example: `docs/contracts/overview.example.json`.
 
@@ -36,7 +36,7 @@ Example: `docs/contracts/overview.example.json`.
 | Chart data currently uses thousands as JavaScript numbers | Preserve API minor-unit strings. Use existing exact money formatting and bigint/decimal arithmetic; convert only bounded/scaled chart coordinates. Never compute financial totals from floating point chart values. |
 
 The backend generator now supports `--backend-only` for docs-only contract
-exports/checks. From `backend/`, the frontend developer can run the existing full
+exports/checks. From `backend_legacy/`, the frontend developer can run the existing full
 `uv run --frozen python -m orderfit.contracts.export` to synchronize the browser
 declaration. Until that is done, the full generator's `--check` will correctly
 report browser declaration drift; do not suppress that gate in CI.

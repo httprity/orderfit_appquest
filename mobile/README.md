@@ -22,7 +22,8 @@ npm start                     # scan the QR code with Expo Go
   The `@rahmantraders.example` accounts use `rafiq` for owner, `risk` for risk officer,
   `sales` for commercial lead, `audit` for auditor, and `nasrin` for viewer.
 - `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. A phone cannot reach your laptop's
-  `localhost`: use the laptop's LAN IP or the deployed HTTPS backend. Live writes need task BE-01.
+  `localhost`. The [mobile backend scaffold](../backend/README.md) currently serves health
+  probes on loopback. Keep the app in mock mode until mobile auth and business routes land.
 - Never put secrets in `EXPO_PUBLIC_*`: they are bundled into the app. Applink credentials live
   only on the backend. See the [prototype review](../docs/appquest/MOBILE-DESIGN-REVIEW.md)
   for verified behavior and live acceptance gaps.
@@ -50,5 +51,5 @@ node --experimental-strip-types scripts/check-order-fitting.mjs
 | `src/lib/auth/` | SecureStore token and session provider |
 | `src/lib/mock/` | Synthetic demo data |
 
-`src/lib/api/generated-api.d.ts` is copied from `web/lib/generated-api.d.ts`. Regenerate with
-`python -m orderfit.contracts.export` in `backend/`, then copy. Do not edit by hand.
+`src/lib/api/generated-api.d.ts` currently comes from the legacy web API. Its exporter
+runs in `backend_legacy/`. BE-11 will regenerate the types from the mobile API contract.

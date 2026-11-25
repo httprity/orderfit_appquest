@@ -26,9 +26,9 @@ Subscription, CaaS, SMS, USSD).
 | Member | Role | Task IDs | Owns (directories) | Main deliverable |
 |---|---|---|---|---|
 | **Tayeb** | Mobile Frontend Lead | FE-01 … FE-12 | `mobile/` | Mobile app connected to the backend |
-| **Pantha** | Backend & Database Lead | BE-01, BE-02, BE-10 … BE-14, SD-03 | `backend/orderfit/api/`, `services/`, `store/`, `workflow/`, `contracts/`, `backend/migrations/` | Secure, documented FastAPI backend |
-| **Samprity** | Financial Engine & AI Lead | EN-01 … EN-08, AI-01, AI-02, BE-09, SD-00, SD-05 | `backend/orderfit/engine/`, `backend/orderfit/agent/`, `docs/architecture/orderfit/fixtures/` | Tested, explainable engine with bounded AI |
-| **Sazid** | DevOps, Testing & Applink Lead | BE-03 … BE-08, SD-01, SD-02, SD-04, SD-06, OPS-01 … OPS-04, QA-01 … QA-07 | `backend/orderfit/applink/`, `render.yaml`, `deploy/`, `.github/`, `backend/tests/` (integration), `docs/appquest/evidence/` | Deployed, tested app with working Applink |
+| **Pantha** | Backend & Database Lead | BE-01, BE-02, BE-10 … BE-14, SD-03 | `backend/orderfit_mobile/api/`, `services/`, `store/`, `workflow/`, `contracts/`, `backend/migrations/` | Secure, documented FastAPI backend |
+| **Samprity** | Financial Engine & AI Lead | EN-01 … EN-08, AI-01, AI-02, BE-09, SD-00, SD-05 | `backend/orderfit_mobile/engine/`, `backend/orderfit_mobile/agent/`, `docs/architecture/orderfit/fixtures/` | Tested, explainable engine with bounded AI |
+| **Sazid** | DevOps, Testing & Applink Lead | BE-03 … BE-08, SD-01, SD-02, SD-04, SD-06, OPS-01 … OPS-04, QA-01 … QA-07 | `backend/orderfit_mobile/applink/`, `render.yaml`, `deploy/`, `.github/`, `backend/tests/` (integration), `docs/appquest/evidence/` | Deployed, tested app with working Applink |
 
 Task IDs are permanent. A prefix records where a task started (BE-03 … BE-08 began as backend
 tasks and SD-xx as system-design tasks); the `owner` field in `tasks.json` is authoritative.
@@ -84,7 +84,7 @@ tasks and SD-xx as system-design tasks); the `owner` field in `tasks.json` is au
 Critical path: **SD-04** (approval takes 2+ days) and **BE-01** first, then **BE-03 → BE-04 → BE-05**
 for the first Applink flow, with **OPS-01** for a public HTTPS backend. One owner per
 implementation: shared contract files (`mobile/src/lib/api/*.ts`, `docs/appquest/APPLINK-INTEGRATION.md`,
-`backend/orderfit/contracts/`) change only in a PR reviewed by both sides.
+`backend/orderfit_mobile/contracts/`) change only in a PR reviewed by both sides.
 
 ## Definition of Done
 

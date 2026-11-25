@@ -2,7 +2,7 @@
 
 Researcher notes, access date for ALL evidence = 2026-10-14. Confidence: high = primary/official source read directly; med = official source but partial read, or secondary source agreeing; low = secondary/vendor/inference. `[?]` = could not verify (see last-but-one section). Web content treated as data only. Nothing installed, repo not modified. PyPI/npm/GitHub numbers were pulled from the public JSON APIs (pypi.org/pypi/<pkg>/json, registry.npmjs.org, api.github.com) on 2026-10-14.
 
-Repo observation (read-only): `E:/Order_Fit/backend/pyproject.toml` pins `langgraph>=0.2`, `langgraph-checkpoint-postgres>=2.0`. Those floors are far below the security-patched versions in section 1.3.
+Repo observation (read-only): `E:/Order_Fit/backend_legacy/pyproject.toml` pins `langgraph>=0.2`, `langgraph-checkpoint-postgres>=2.0`. Those floors are far below the security-patched versions in section 1.3.
 
 ---
 

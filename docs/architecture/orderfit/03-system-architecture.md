@@ -408,7 +408,7 @@ stateDiagram-v2
 | Layer | Choice | Evidence and reasoning |
 |---|---|---|
 | Frontend | Next.js 15, React 19, TypeScript | already scaffolded `[R: README, web/ directory]`; display only, no money logic in the browser |
-| Backend | Python 3.12, FastAPI, Pydantic v2, psycopg 3, SQLAlchemy 2, Alembic | already chosen `[R: backend/pyproject.toml]`; **the reference engine is stdlib-only Python that already passes the fixtures, so it is vendored into `backend/orderfit/engine/` as the starting point (typed wrapper, Pydantic models at the edge) rather than re-implemented: a second engine is the largest avoidable risk** |
+| Backend | Python 3.12, FastAPI, Pydantic v2, psycopg 3, SQLAlchemy 2, Alembic | already chosen `[R: backend_legacy/pyproject.toml]`; **the reference engine is stdlib-only Python that already passes the fixtures, so it is vendored into `backend_legacy/orderfit/engine/` as the starting point (typed wrapper, Pydantic models at the edge) rather than re-implemented: a second engine is the largest avoidable risk** |
 | Boundary | Decision Engine is a pure library with no I/O, enforced by the existing architecture test `[R: tests/test_architecture.py]` | extend it: only the workflow `evaluate` step may import `evaluate_case`; only the LLM Gateway may import a model SDK |
 | Storage | PostgreSQL 17 in compose by default; Neon optional; Alembic for schema; application-level tenant scoping plus a non-owner application role are mandatory; Row-Level Security with `FORCE ROW LEVEL SECURITY` is hardening (IF-TIME) | [ADR 0004](adrs/0004-persistence-and-isolation.md), [repo ADR 0005](../../adr/0005-postgres-from-day-one.md) |
 | Files | Private generated-key store; local Compose volume or hosted shared S3-compatible bucket; SHA-256 integrity metadata, create-only writes; PDFs parsed with `pdfplumber` (MIT) or `pypdf` (BSD) `[W]`; no OCR in the MVP | licence register in `LICENSES.md`, deployment runbook |
@@ -591,7 +591,7 @@ One row per attempted action or decision, in order, **chained per tenant**:
 
 ## 10. Implications for the existing repository (not done in this session)
 
-1. Vendor `fixtures/reference_engine.py` into `backend/orderfit/engine/` (calendar dates, certainty classes, scenarios, enumeration, ranking, delay scan, value of information, validation, alerts, slot renderer), wrap it with Pydantic models at the edge, keep `bruteforce_series` as the test oracle, and delete the stub modules it replaces; keep the architecture test.
+1. Vendor `fixtures/reference_engine.py` into `backend_legacy/orderfit/engine/` (calendar dates, certainty classes, scenarios, enumeration, ranking, delay scan, value of information, validation, alerts, slot renderer), wrap it with Pydantic models at the edge, keep `bruteforce_series` as the test oracle, and delete the stub modules it replaces; keep the architecture test.
 2. Replace `agent/graph.py` and `store/checkpoint.py` with the plain `WorkflowRunner` (or keep them only if the LangGraph gate passes); if kept, raise the floors to `langgraph>=1.2.14`, `langgraph-checkpoint>=4.1.1`, `langgraph-checkpoint-postgres>=3.1.1`.
 3. Fill `data/demo/`, `data/financing_catalogue.json` and `data/test_cases.json` from `fixtures/cases/` and `fixtures/expected/`; make `tests/engine/test_catalogue.py` compare every case to its expected output.
 4. Replace `current_business_id()` with real sessions, add two seeded tenants and a non-owner application role.

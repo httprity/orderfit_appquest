@@ -16,6 +16,7 @@ integrated with Applink (Banglalink) telco APIs. **The product idea does not cha
 | [APPLINK-INTEGRATION.md](APPLINK-INTEGRATION.md) | How SMS, Subscription, CaaS, USSD and OTP fit OrderFit, and the rules |
 | [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) | Architecture, boundaries and the operational contract |
 | [../../mobile/README.md](../../mobile/README.md) | Running the app |
+| [../../backend/README.md](../../backend/README.md) | Running the standalone mobile API and database |
 | [MOBILE-DESIGN-REVIEW.md](MOBILE-DESIGN-REVIEW.md) | Prototype verification and remaining frontend work |
 
 ## What the booklet requires (AppQuest 2.0 Delegate Booklet v0.0.3)
@@ -38,8 +39,9 @@ Problem-solution fit 10%, Presentation 5%.
 
 OrderFit's backend, engine, AI boundary and web app were built before AppQuest 2.0 (the
 `Order_Fit` repository, October 2026, for an earlier FinTechathon). Work done for AppQuest
-starts at branch `appquest/scaffold`: the `mobile/` app, `backend/orderfit/applink/`, the mobile
-auth path and everything under `docs/appquest/`. Keep this boundary visible in git history.
+starts at branch `appquest/scaffold` with the Expo app, Applink stubs and project docs.
+The original web API and the early Applink stubs are in `backend_legacy/`. New mobile API,
+database and integration work lives in `backend/`. Keep this boundary visible in git history.
 
 ## Tools
 

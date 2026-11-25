@@ -3,12 +3,12 @@
 These are executable procedures, **not executed hosted evidence**. No approved
 disposable hosted target, explicit paid model budget, restore target, or historical
 rotation confirmation was supplied for this remediation. Do not use an available
-application `.env` as authorization. Run from `backend/` with locked dependencies.
+application `.env` as authorization. Run from `backend_legacy/` with locked dependencies.
 Keep evidence sanitized: target identity, code manifest, UTC timestamps, booleans,
 counts, hashes, model/prompt/schema versions; never URLs containing credentials,
 cookies, keys, private documents or provider exception bodies.
 
-The opt-in [probe module](../../backend/tests/external_acceptance.py) has no `.env`
+The opt-in [probe module](../../backend_legacy/tests/external_acceptance.py) has no `.env`
 fallback and performs no network calls without `--execute`. Dry run:
 
 ```powershell

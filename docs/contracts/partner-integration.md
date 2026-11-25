@@ -24,7 +24,7 @@ Rejected for now:
 
 - **Iframe embedding / browser extension.** Both apps deny framing
   (`frame-ancestors 'none'` and `X-Frame-Options: DENY` in `web/next.config.ts`
-  and `backend/orderfit/api/security_headers.py`). The session cookie is
+  and `backend_legacy/orderfit/api/security_headers.py`). The session cookie is
   `SameSite=Lax` with no `Domain`, so a third-party frame would not be signed in.
   Relaxing either control would expose approval screens to clickjacking. Reconsider
   only with a separate design (popup sign-in, per-partner `frame-ancestors`,
@@ -44,7 +44,7 @@ to exactly one business.
   rejects any higher role for an integration principal.
 - The principal has no password, passkey or browser session and cannot sign in.
 - Requests set the same transaction-local `app.user_id`, `app.session_id` and
-  `app.business_id` used by existing RLS (`backend/orderfit/store/db.py`), so
+  `app.business_id` used by existing RLS (`backend_legacy/orderfit/store/db.py`), so
   tenant isolation reuses existing policies instead of adding a bypass. `app.session_id`
   carries the key ID; the key is checked as unexpired and unrevoked in the same
   transaction, exactly like a session.
@@ -73,7 +73,7 @@ operations that have not started.
 
 ### Distinguishing keys from sessions
 
-`session_token()` in `backend/orderfit/api/deps.py` already accepts
+`session_token()` in `backend_legacy/orderfit/api/deps.py` already accepts
 `Authorization: Bearer` as a session token. Key authentication must be a separate
 dependency selected by the `ofk_` prefix:
 
@@ -88,7 +88,7 @@ dependency selected by the `ofk_` prefix:
 
 Keys use the existing `/api/v1` routes and DTOs. A key may call only operations
 listed in an explicit allowlist in the endpoint catalogue
-(`backend/orderfit/contracts/catalogue.py`); every other operation returns
+(`backend_legacy/orderfit/contracts/catalogue.py`); every other operation returns
 `403 SCOPE_NOT_ALLOWED`. This avoids a second copy of each endpoint and keeps one
 confirmed-input pipeline.
 

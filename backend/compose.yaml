@@ -1,0 +1,48 @@
+name: orderfit-mobile
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: orderfit_mobile
+      POSTGRES_USER: mobile_bootstrap
+      POSTGRES_PASSWORD: ${ORDERFIT_MOBILE_BOOTSTRAP_PASSWORD:?Set a mobile bootstrap password}
+      ORDERFIT_MOBILE_MIGRATOR_PASSWORD: ${ORDERFIT_MOBILE_MIGRATOR_PASSWORD:?Set a mobile migrator password}
+      ORDERFIT_MOBILE_RUNTIME_PASSWORD: ${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}
+    volumes:
+      - mobile-pg-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-mobile-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mobile_bootstrap", "-d", "orderfit_mobile"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: orderfit-mobile-api:local
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      ORDERFIT_MOBILE_MIGRATION_URL: postgresql+psycopg://mobile_migrator:${ORDERFIT_MOBILE_MIGRATOR_PASSWORD:?Set a mobile migrator password}@db:5432/orderfit_mobile
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    image: orderfit-mobile-api:local
+    environment:
+      ORDERFIT_MOBILE_DATABASE_URL: postgresql+psycopg://mobile_runtime:${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}@db:5432/orderfit_mobile
+    ports:
+      - "127.0.0.1:${ORDERFIT_MOBILE_API_PORT:-8001}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  mobile-pg-data:

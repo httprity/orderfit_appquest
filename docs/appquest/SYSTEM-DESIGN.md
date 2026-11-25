@@ -1,9 +1,10 @@
 # System design
 
-OrderFit already follows the core ideas of the reference design (Cerebloom): AI proposes but
-never writes, a deterministic engine owns every figure, a durable Postgres-backed worker runs
-background jobs, writes are idempotent, and AI runs in explicit off/recorded/live modes. The
-mobile work adds a client and a telco channel. It does not restructure the backend.
+OrderFit Mobile has a standalone FastAPI service and PostgreSQL database. The current
+[scaffold](../../backend/README.md) provides health checks and a migration baseline. The
+diagram describes the target design. AI proposes, a deterministic engine owns financial
+figures, a durable PostgreSQL-backed worker runs background jobs, and writes are idempotent.
+The legacy implementation in `backend_legacy/` is a reference for ports.
 
 ## Components
 
@@ -40,9 +41,9 @@ flowchart LR
 | Boundary | Rule | Enforced by |
 |---|---|---|
 | App ↔ API | Bearer session token in SecureStore; every write has an `Idempotency-Key`; the app does no financial arithmetic | `mobile/src/lib/api/client.ts`, BE-01 |
-| API ↔ Applink | Only `orderfit/applink/client.py` calls Applink; credentials only in backend env | Code review, QA-05 |
-| Engine / AI ↔ Applink | `engine/` and `agent/` never import `orderfit.applink` | `tests/test_applink_scaffold.py` |
-| Engine ↔ everything | Only `agent/nodes/compute.py` calls the engine | `tests/test_architecture.py` |
+| API ↔ Applink | The server-side Applink client owns provider calls and credentials | Code review, QA-05 |
+| Engine / AI ↔ Applink | Engine and agent code never import the Applink adapter | Architecture tests when those modules land |
+| Engine ↔ everything | Workflows call the engine through one compute boundary | Architecture tests when those modules land |
 | Money movement | Order actions stay sandbox-only. The only real money is the Applink subscription and CaaS charges, both user-consented and OTP-authorised | APPLINK-INTEGRATION.md rules |
 
 ## Operational contract (from the reference design)

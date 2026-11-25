@@ -1,4 +1,4 @@
-# Render Blueprint — OrderFit Backend
+# Render Blueprint — Legacy OrderFit Web Backend
 # https://docs.render.com/blueprint-spec
 #
 # Only the FastAPI backend is deployed here (not mobile/ or web/).
@@ -22,8 +22,8 @@ services:
     runtime: docker
     repo: https://github.com/md-sazid9089/orderfit_appquest
     branch: main
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerfilePath: ./backend_legacy/Dockerfile
+    dockerContext: ./backend_legacy
     plan: free               # $0; sleeps after 15 min idle, ~1 min cold start
     region: singapore        # same AWS region as the Neon project (ap-southeast-1)
     healthCheckPath: /health
@@ -84,8 +84,8 @@ services:
   #   runtime: docker
   #   repo: https://github.com/md-sazid9089/orderfit_appquest
   #   branch: main
-  #   dockerfilePath: ./backend/Dockerfile
-  #   dockerContext: ./backend
+  #   dockerfilePath: ./backend_legacy/Dockerfile
+  #   dockerContext: ./backend_legacy
   #   plan: starter
   #   region: oregon
 

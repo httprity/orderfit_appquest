@@ -59,7 +59,7 @@
       "weight": 3,
       "paths": [
         "mobile/",
-        "backend/orderfit/applink/",
+        "backend_legacy/orderfit/applink/",
         "docs/appquest/",
         "scripts/tasks.py"
       ]
@@ -177,10 +177,12 @@
     {
       "id": "BE-01",
       "owner": "Pantha",
-      "title": "Mobile auth: token sign-in and Bearer writes without CSRF",
-      "done_when": "POST /api/v1/auth/mobile/signin returns {token, session}; Bearer mutations skip the CSRF/Origin check; web cookie flow and its tests unchanged",
+      "title": "Mobile auth: token sign-in and Bearer writes",
+      "done_when": "POST /api/v1/auth/mobile/signin returns {token, session}; authenticated Bearer mutations enforce tenant authorization and reject invalid or expired sessions",
       "due": "2026-11-19",
-      "depends_on": [],
+      "depends_on": [
+        "BE-15"
+      ],
       "status": "todo",
       "evidence": [],
       "notes": "Unblocks every live write from the app.",
@@ -188,8 +190,8 @@
       "priority": "P0",
       "weight": 5,
       "paths": [
-        "backend/orderfit/api/routes/identity.py",
-        "backend/orderfit/api/deps.py",
+        "backend/orderfit_mobile/api/routes/identity.py",
+        "backend/orderfit_mobile/api/deps.py",
         "mobile/src/lib/api/orderfit.ts"
       ]
     },
@@ -209,14 +211,14 @@
       "priority": "P0",
       "weight": 3,
       "paths": [
-        "backend/orderfit/api/routes/identity.py",
-        "backend/orderfit/api/routes/bundles.py"
+        "backend/orderfit_mobile/api/routes/identity.py",
+        "backend/orderfit_mobile/api/routes/bundles.py"
       ]
     },
     {
       "id": "BE-03",
       "owner": "Sazid",
-      "title": "Implement ApplinkClient (backend/orderfit/applink/client.py)",
+      "title": "Implement ApplinkClient (backend/orderfit_mobile/applink/client.py)",
       "done_when": "All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios",
       "due": "2026-11-22",
       "depends_on": [],
@@ -227,8 +229,8 @@
       "priority": "P0",
       "weight": 5,
       "paths": [
-        "backend/orderfit/applink/client.py",
-        "backend/orderfit/applink/models.py"
+        "backend/orderfit_mobile/applink/client.py",
+        "backend/orderfit_mobile/applink/models.py"
       ]
     },
     {
@@ -247,8 +249,8 @@
       "priority": "P0",
       "weight": 3,
       "paths": [
-        "backend/orderfit/applink/callbacks.py",
-        "backend/orderfit/workflow/"
+        "backend/orderfit_mobile/applink/callbacks.py",
+        "backend/orderfit_mobile/workflow/"
       ]
     },
     {
@@ -270,7 +272,7 @@
       "priority": "P0",
       "weight": 5,
       "paths": [
-        "backend/orderfit/applink/",
+        "backend/orderfit_mobile/applink/",
         "mobile/src/lib/api/applink.ts"
       ]
     },
@@ -291,7 +293,7 @@
       "priority": "P1",
       "weight": 5,
       "paths": [
-        "backend/orderfit/applink/"
+        "backend/orderfit_mobile/applink/"
       ]
     },
     {
@@ -310,7 +312,7 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/applink/"
+        "backend/orderfit_mobile/applink/"
       ]
     },
     {
@@ -329,7 +331,7 @@
       "priority": "P2",
       "weight": 3,
       "paths": [
-        "backend/orderfit/applink/"
+        "backend/orderfit_mobile/applink/"
       ]
     },
     {
@@ -348,8 +350,8 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/agent/llm.py",
-        "backend/orderfit/workflow/advisory.py"
+        "backend/orderfit_mobile/agent/llm.py",
+        "backend/orderfit_mobile/workflow/advisory.py"
       ]
     },
     {
@@ -670,7 +672,7 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/applink/",
+        "backend/orderfit_mobile/applink/",
         "mobile/"
       ]
     },
@@ -750,7 +752,7 @@
       "priority": "P2",
       "weight": 5,
       "paths": [
-        "backend/orderfit/api/routes/",
+        "backend/orderfit_mobile/api/routes/",
         "backend/migrations/"
       ]
     },
@@ -772,7 +774,7 @@
       "paths": [
         "mobile/src/lib/api/orderfit.ts",
         "mobile/src/lib/api/generated-api.d.ts",
-        "backend/orderfit/contracts/"
+        "backend/orderfit_mobile/contracts/"
       ]
     },
     {
@@ -791,9 +793,9 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/api/",
-        "backend/orderfit/store/",
-        "backend/migrations/"
+        "backend_legacy/orderfit/api/",
+        "backend_legacy/orderfit/store/",
+        "backend_legacy/migrations/"
       ]
     },
     {
@@ -812,9 +814,9 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/services/identity.py",
-        "backend/orderfit/services/membership.py",
-        "backend/migrations/sql/"
+        "backend_legacy/orderfit/services/identity.py",
+        "backend_legacy/orderfit/services/membership.py",
+        "backend_legacy/migrations/sql/"
       ]
     },
     {
@@ -833,9 +835,30 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/services/execution.py",
-        "backend/orderfit/services/bundles.py",
-        "backend/orderfit/workflow/"
+        "backend_legacy/orderfit/services/execution.py",
+        "backend_legacy/orderfit/services/bundles.py",
+        "backend_legacy/orderfit/workflow/"
+      ]
+    },
+    {
+      "id": "BE-15",
+      "owner": "Pantha",
+      "title": "Scaffold a standalone mobile API and PostgreSQL database",
+      "done_when": "Locked backend installs, lint and smoke tests pass, and the isolated Compose database migrates and serves API readiness with a restricted runtime login.",
+      "due": "2026-11-25",
+      "depends_on": [],
+      "status": "done",
+      "evidence": [
+        "Legacy backend moved to backend_legacy; the independent mobile FastAPI, Alembic and PostgreSQL scaffold is in backend.",
+        "Locked uv install and Ruff checks passed; 2 scaffold tests passed; Docker Compose migrated a fresh orderfit_mobile database to 0001_mobile_schema; /health and /ready returned 200; read-only SQL verified a separate non-superuser migration owner and a restricted API login without CREATE privileges."
+      ],
+      "notes": "",
+      "updated_at": "2026-11-25T13:18:38+06:00",
+      "priority": "P0",
+      "weight": 3,
+      "paths": [
+        "backend/",
+        "backend_legacy/"
       ]
     },
     {
@@ -854,9 +877,9 @@
       "priority": "P0",
       "weight": 3,
       "paths": [
-        "backend/orderfit/engine/",
+        "backend_legacy/orderfit/engine/",
         "docs/architecture/orderfit/fixtures/",
-        "backend/tests/engine/"
+        "backend_legacy/tests/engine/"
       ]
     },
     {
@@ -875,8 +898,8 @@
       "priority": "P0",
       "weight": 2,
       "paths": [
-        "backend/orderfit/engine/money.py",
-        "backend/tests/engine/test_money.py"
+        "backend_legacy/orderfit/engine/money.py",
+        "backend_legacy/tests/engine/test_money.py"
       ]
     },
     {
@@ -895,9 +918,9 @@
       "priority": "P0",
       "weight": 5,
       "paths": [
-        "backend/orderfit/engine/timeline.py",
-        "backend/orderfit/engine/analyse.py",
-        "backend/orderfit/engine/evaluation.py"
+        "backend_legacy/orderfit/engine/timeline.py",
+        "backend_legacy/orderfit/engine/analyse.py",
+        "backend_legacy/orderfit/engine/evaluation.py"
       ]
     },
     {
@@ -916,10 +939,10 @@
       "priority": "P0",
       "weight": 5,
       "paths": [
-        "backend/orderfit/engine/options.py",
-        "backend/orderfit/engine/tolerance.py",
-        "backend/orderfit/engine/financing.py",
-        "backend/orderfit/engine/rank.py"
+        "backend_legacy/orderfit/engine/options.py",
+        "backend_legacy/orderfit/engine/tolerance.py",
+        "backend_legacy/orderfit/engine/financing.py",
+        "backend_legacy/orderfit/engine/rank.py"
       ]
     },
     {
@@ -938,7 +961,7 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/engine/stress.py"
+        "backend_legacy/orderfit/engine/stress.py"
       ]
     },
     {
@@ -957,7 +980,7 @@
       "priority": "P2",
       "weight": 3,
       "paths": [
-        "backend/orderfit/engine/stress.py",
+        "backend/orderfit_mobile/engine/stress.py",
         "backend/tests/engine/"
       ]
     },
@@ -977,7 +1000,7 @@
       "priority": "P2",
       "weight": 3,
       "paths": [
-        "backend/orderfit/engine/stress.py",
+        "backend/orderfit_mobile/engine/stress.py",
         "backend/tests/engine/"
       ]
     },
@@ -997,7 +1020,7 @@
       "priority": "P0",
       "weight": 2,
       "paths": [
-        "backend/orderfit/contracts/",
+        "backend/orderfit_mobile/contracts/",
         "docs/contracts/"
       ]
     },
@@ -1017,8 +1040,8 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/orderfit/agent/",
-        "backend/orderfit/services/pdf_parser.py",
+        "backend_legacy/orderfit/agent/",
+        "backend_legacy/orderfit/services/pdf_parser.py",
         "data/ai_workflow/"
       ]
     },
@@ -1038,8 +1061,8 @@
       "priority": "P1",
       "weight": 2,
       "paths": [
-        "backend/orderfit/agent/guards/",
-        "backend/orderfit/services/explanations.py"
+        "backend_legacy/orderfit/agent/guards/",
+        "backend_legacy/orderfit/services/explanations.py"
       ]
     },
     {
@@ -1079,7 +1102,6 @@
       "priority": "P0",
       "weight": 2,
       "paths": [
-        ".env.example",
         "backend/.env.example",
         "mobile/.env.example"
       ]
@@ -1136,7 +1158,7 @@
       "priority": "P1",
       "weight": 3,
       "paths": [
-        "backend/tests/db/"
+        "backend_legacy/tests/db/"
       ]
     }
   ]

@@ -1,6 +1,6 @@
 # OrderFit database: audit and backend connection guide
 
-> Use [Development](../development.md), [current contracts](../contracts/README.md), and `backend/orderfit/store/db.py` for current connection/session handling. The original-schema audit and illustrative code below are historical; do not copy their checkpoint or authorization examples into runtime code.
+> Use [Development](../development.md), [current contracts](../contracts/README.md), and `backend_legacy/orderfit/store/db.py` for current connection/session handling. The original-schema audit and illustrative code below are historical; do not copy their checkpoint or authorization examples into runtime code.
 
 _Status as of 15 Oct 2026, branch `database` (migration `0001_core_schema`)._
 
@@ -62,8 +62,8 @@ All checks ran on a throwaway PostgreSQL 16 container. No shared or real databas
 |---|---|
 | Alembic `upgrade head` → `downgrade base` → `upgrade head` | Clean. After downgrade only `alembic_version` remains (no functions, triggers, policies or domain) |
 | `alembic revision --autogenerate` | Refuses to run (`target_metadata = None`), so it can no longer emit `DROP TABLE` for the schema |
-| `backend/migrations/tests/test_schema.sql` (runs as the real roles under RLS) | **296 / 296 pass** |
-| `backend/migrations/tests/test_concurrency.sh` | **Pass:** 8 writers × 50 → 400 rows, seq 1..400, chain valid; optimistic lock blocks the second writer |
+| `backend_legacy/migrations/tests/test_schema.sql` (runs as the real roles under RLS) | **296 / 296 pass** |
+| `backend_legacy/migrations/tests/test_concurrency.sh` | **Pass:** 8 writers × 50 → 400 rows, seq 1..400, chain valid; optimistic lock blocks the second writer |
 | Acceptance fixtures (`docs/architecture/orderfit/fixtures/cases/*.json`) | Every cash-event kind and payment anchor used by the 22 cases can be stored |
 | Rina golden case from stored rows | R-01 lowest $13,000 on day 60, R-02 lowest $2,000 on day 30: exact |
 | Scale (50 businesses, 100k deals, 1M cash events, 250k log rows) | All main queries use indexes under RLS. Warm timings: pipeline page 2.7 ms, engine input for one deal 3.8 ms, chain verification 0.18 s per 5,000 rows |
@@ -115,7 +115,7 @@ These hold even if the API has a bug. Each is covered by `test_schema.sql`.
 
 ---
 
-## Part B. Connecting the backend
+## Part B. Connecting the backend_legacy
 
 ### B1. Overview
 
@@ -159,7 +159,7 @@ GRANT orderfit_readonly TO orderfit_report;
 - **Local Docker:** compose creates `orderfit` as a **superuser**. Keep that role for migrations only, run the SQL above once, and point the API at `orderfit_api`.
 - **Neon:** run it as `neondb_owner` on the direct endpoint. Creating roles through SQL there has not been verified yet (A6 #4). If it is refused, create the role in the Neon console and run only the `GRANT` and `ALTER ROLE` lines.
 
-### B3. Environment variables (`backend/.env`, never committed)
+### B3. Environment variables (`backend_legacy/.env`, never committed)
 
 | Variable | Value | Used by |
 |---|---|---|
@@ -338,7 +338,7 @@ Use the **constraint name** (`exc.orig.diag.constraint_name`), not the message t
 ### B10. Migrations and tests
 
 ```bash
-# from backend/ (uses DATABASE_URL_DIRECT = migrator)
+# from backend_legacy/ (uses DATABASE_URL_DIRECT = migrator)
 alembic upgrade head
 alembic downgrade base        # dev only: drops everything
 
@@ -349,7 +349,7 @@ PGDATABASE=orderfit_test bash migrations/tests/test_concurrency.sh
 
 New migrations are written by hand: `alembic revision -m "…"`, then raw SQL in `migrations/sql/` run the same way as `0001`. Autogenerate is disabled.
 
-To run the schema test in CI, add this to the `backend` job in `.github/workflows/tests.yml`, after `alembic upgrade head`. The service user `orderfit` is a superuser there:
+To run the schema test in CI, add this to the `backend_legacy` job in `.github/workflows/tests.yml`, after `alembic upgrade head`. The service user `orderfit` is a superuser there:
 
 ```yaml
       - run: psql -v ON_ERROR_STOP=1 -f migrations/tests/test_schema.sql

@@ -524,7 +524,7 @@ def test_state_matrix_matches_current_sql_plus_one_forward_edge():
     import re
 
     root = Path(__file__).resolve().parents[3]
-    sql = (root / "backend/migrations/sql/0004_reference_data.sql").read_text()
+    sql = (root / "backend_legacy/migrations/sql/0004_reference_data.sql").read_text()
     section = sql.split("INSERT INTO deal_transition", 1)[1]
     current = set(re.findall(r"\('([a-z_]+)',\s*'([a-z_]+)'\)", section))
     target = {(source, dest) for source, targets in STATE_EDGES.items() for dest in targets}
