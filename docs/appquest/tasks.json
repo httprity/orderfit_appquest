@@ -1013,10 +1013,10 @@
       "depends_on": [
         "EN-04"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Contract proposal ready for Tayeb and Pantha: docs/appquest/proposals/EN-08-financial-result-contract.md. Engine ported to backend/orderfit_mobile/engine (engine-0.2.1, byte-identical). Contract merge waits on ConfirmedInputV1 and joint review.",
+      "updated_at": "2026-11-25T23:20:57+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [

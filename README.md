@@ -118,7 +118,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
 | Pantha | Backend & Database | 4 | 0 | 0 | 0 | 5 | **40%** `████░░░░░░` |
-| Samprity | Financial Engine & AI | 8 | 0 | 0 | 0 | 5 | **65%** `██████░░░░` |
+| Samprity | Financial Engine & AI | 8 | 1 | 0 | 0 | 4 | **65%** `██████░░░░` |
 | Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
 Completion is weighted: done weight ÷ total weight of the member's tasks. Only `done` counts, and every done task cites evidence in [`tasks.json`](docs/appquest/tasks.json). Open [TASKS.html](TASKS.html) for done-when criteria, dependencies and evidence.
@@ -127,10 +127,11 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 
 Nothing is marked blocked.
 
-#### In progress and in review (8)
+#### In progress and in review (9)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
+| [EN-08](TASKS.html#EN-08) | Samprity | In progress | P0 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [OPS-01](TASKS.html#OPS-01) | Sazid | In progress | P0 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [QA-03](TASKS.html#QA-03) | Sazid | In progress | P1 | Mobile checks and a device test checklist (Android + iOS) | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
@@ -141,7 +142,7 @@ Nothing is marked blocked.
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (30)</strong></summary>
+<summary><strong>Pending (29)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
@@ -151,7 +152,6 @@ Nothing is marked blocked.
 | [SD-04](TASKS.html#SD-04) | Sazid | P0 | 3 | Applink SP account, application and both approval emails; public HTTPS backend with static IP | - |
 | [BE-02](TASKS.html#BE-02) | Pantha | P0 | 3 | Password step-up and bundle approval with Bearer sessions | BE-01 |
 | [BE-11](TASKS.html#BE-11) | Pantha | P0 | 2 | Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts | BE-01 |
-| [EN-08](TASKS.html#EN-08) | Samprity | P0 | 2 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [BE-03](TASKS.html#BE-03) | Sazid | P0 | 5 | Implement ApplinkClient (backend/orderfit_mobile/applink/client.py) | - |
 | [BE-04](TASKS.html#BE-04) | Sazid | P0 | 3 | Mount Applink callbacks as durable worker jobs | BE-03 |
 | [OPS-02](TASKS.html#OPS-02) | Sazid | P0 | 2 | Environment and secret management (Applink credentials server-side only) | OPS-01 |
