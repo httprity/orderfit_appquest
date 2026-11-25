@@ -125,6 +125,10 @@ Not touched:
 - any shared contract file
 - `uv.lock`
 
+## Later change
+
+`engine-0.3.0` (2026-11-26) adds EN-07 cheque dishonours. Without dishonour inputs, the outputs and input hashes are still identical to `engine-0.2.1`; only the calculator version and a null `dishonours` field differ (see `check_legacy_equivalence.py` and the [EN-07 handoff](EN-07-BE10-HANDOFF.md)).
+
 ## Next phase
 
 1. Tayeb and Pantha review the [EN-08 proposal](proposals/EN-08-financial-result-contract.md).
