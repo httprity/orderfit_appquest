@@ -1,0 +1,168 @@
+{
+  "id": "D4",
+  "source": "EN-07-RESEARCH.md section 7 (hand-calculated)",
+  "title": "Credit already in the opening balance reversed after the start date",
+  "input": {
+    "as_of": "2026-12-01",
+    "currency": "BDT",
+    "opening_balance": 80000000,
+    "reserve": 10000000,
+    "baseline_events": [
+      {
+        "id": "pay1",
+        "date": "2026-12-10",
+        "amount": 20000000,
+        "direction": "out",
+        "kind": "payroll",
+        "certainty": "confirmed"
+      },
+      {
+        "id": "ar1",
+        "date": "2026-12-20",
+        "amount": 15000000,
+        "direction": "in",
+        "kind": "ar_collection",
+        "certainty": "expected"
+      }
+    ],
+    "order": {
+      "revenue": 60000000,
+      "anchor_dates": {
+        "order": "2026-12-01",
+        "invoice": null,
+        "delivery": "2026-12-15"
+      },
+      "terms": {
+        "anchor": "delivery",
+        "days": 30,
+        "convention": "calendar"
+      },
+      "costs": [
+        {
+          "id": "sup1",
+          "date": "2026-12-05",
+          "amount": 35000000,
+          "kind": "supplier_payment",
+          "incremental": true,
+          "deferrable": true
+        },
+        {
+          "id": "lab1",
+          "date": "2026-12-12",
+          "amount": 5000000,
+          "kind": "labour",
+          "incremental": true,
+          "deferrable": false
+        },
+        {
+          "id": "inv1",
+          "date": "2026-12-05",
+          "amount": 4000000,
+          "kind": "existing_inventory",
+          "incremental": false,
+          "deferrable": false
+        }
+      ],
+      "deposit_discount_bps": 0,
+      "deposit_discount_bps_per_10pct": 50
+    },
+    "financing_offers": [],
+    "owner": {
+      "priorities": [
+        "profit",
+        "independence_any",
+        "simplicity"
+      ],
+      "min_order_profit": 0,
+      "max_financing_cost": null,
+      "target_scenario": "base",
+      "close_call_bps": 200
+    },
+    "strategy_space": {
+      "deposit_pcts": [
+        0,
+        30
+      ],
+      "deposit_lead_days": 7,
+      "extensions": [
+        {
+          "days": 0,
+          "surcharge_bps": 0
+        }
+      ],
+      "offer_ids": []
+    },
+    "scenarios": {
+      "downside": {},
+      "severe": {}
+    },
+    "scan_days": 5,
+    "known_dishonours": [
+      {
+        "id": "D4",
+        "mode": "reversed",
+        "reversed_amount": 12000000,
+        "reversal_date": "2026-12-03",
+        "recoveries": [],
+        "charges": [
+          {
+            "date": "2026-12-03",
+            "amount": 20000,
+            "certainty": "confirmed"
+          }
+        ],
+        "remainder": "irrecoverable"
+      }
+    ]
+  },
+  "expect": {
+    "candidates": {
+      "accept_as_is": {
+        "net_profit": 20000000,
+        "base": {
+          "lowest_balance": 7980000,
+          "lowest_date": "2026-12-12",
+          "feasible": false,
+          "order_caused_violation_days": 9,
+          "max_funding_gap": 2020000,
+          "first_violation_date": "2026-12-12",
+          "final_balance": 82980000,
+          "dishonours": [
+            {
+              "source": "recorded",
+              "applicable": true,
+              "attributed_to": "baseline",
+              "dishonoured_minor": 12000000,
+              "recovered_minor": 0,
+              "unrecovered_minor": 12000000,
+              "outstanding_receivable_minor": 0,
+              "irrecoverable_loss_minor": 12000000,
+              "bank_charges_minor": 20000
+            }
+          ]
+        }
+      },
+      "decline": {
+        "base": {
+          "lowest_balance": 47980000,
+          "lowest_date": "2026-12-10",
+          "first_shortfall_date": null,
+          "feasible": true,
+          "dishonours": [
+            {
+              "source": "recorded",
+              "applicable": true,
+              "attributed_to": "baseline",
+              "dishonoured_minor": 12000000,
+              "recovered_minor": 0,
+              "unrecovered_minor": 12000000,
+              "outstanding_receivable_minor": 0,
+              "irrecoverable_loss_minor": 12000000,
+              "bank_charges_minor": 20000
+            }
+          ]
+        }
+      }
+    }
+  }
+}
