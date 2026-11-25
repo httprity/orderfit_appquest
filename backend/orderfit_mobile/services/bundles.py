@@ -11,7 +11,10 @@ from orderfit_mobile.contracts.bundles import (
     ApprovalView,
     ApproveBundleRequest,
     BundleView,
+    ExecuteBundleRequest,
+    ExecutionRunView,
     PrepareBundleRequest,
+    SandboxReceiptView,
 )
 from orderfit_mobile.errors import ApiError
 
@@ -96,10 +99,32 @@ def _approval_view(row: RowMapping) -> ApprovalView:
     )
 
 
+def _execution_run_view(row: RowMapping) -> ExecutionRunView:
+    return ExecutionRunView(
+        id=row["id"],
+        business_id=row["business_id"],
+        bundle_id=row["bundle_id"],
+        approval_id=row["approval_id"],
+        order_id=row["order_id"],
+        bundle_hash=bytes(row["bundle_hash"]).hex(),
+        purpose="send_message",
+        channel="email",
+        sandbox_mode=True,
+        status="recorded",
+        recipient=row["recipient"],
+        subject=row["subject"],
+        body=row["body"],
+        receipt=SandboxReceiptView.model_validate(row["receipt"]),
+        executed_by=row["executed_by"],
+        executed_at=row["executed_at"],
+    )
+
+
 def _bundle_view(
     db: Connection,
     row: RowMapping,
     approval_row: RowMapping | None = None,
+    execution_row: RowMapping | None = None,
 ) -> BundleView:
     order_state = (
         db.execute(
@@ -116,6 +141,7 @@ def _bundle_view(
         .one()
     )
     approval = _approval_view(approval_row) if approval_row is not None else None
+    execution = _execution_run_view(execution_row) if execution_row is not None else None
     return BundleView(
         id=row["id"],
         business_id=row["business_id"],
@@ -138,6 +164,7 @@ def _bundle_view(
         expires_at=row["expires_at"],
         is_stale=_is_bundle_stale(order_state, row),
         approval=approval,
+        execution=execution,
     )
 
 
@@ -169,12 +196,27 @@ def _load_approval_row(db: Connection, business_id: UUID, bundle_id: UUID) -> Ro
     )
 
 
+def _load_execution_row(db: Connection, business_id: UUID, bundle_id: UUID) -> RowMapping | None:
+    return (
+        db.execute(
+            text("""
+            SELECT * FROM mobile.execution_run
+            WHERE business_id = :business AND bundle_id = :bundle
+        """),
+            {"business": business_id, "bundle": bundle_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+
 def get_bundle(db: Connection, business_id: UUID, bundle_id: UUID) -> BundleView:
     row = _load_bundle_row(db, business_id, bundle_id)
     if row is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
     approval = _load_approval_row(db, business_id, bundle_id)
-    return _bundle_view(db, row, approval)
+    execution = _load_execution_row(db, business_id, bundle_id)
+    return _bundle_view(db, row, approval, execution)
 
 
 def _find_idempotent_bundle(
@@ -201,7 +243,12 @@ def _find_idempotent_bundle(
         raise ApiError(
             409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was reused with a different request."
         )
-    return _bundle_view(db, existing, _load_approval_row(db, business_id, existing["id"]))
+    return _bundle_view(
+        db,
+        existing,
+        _load_approval_row(db, business_id, existing["id"]),
+        _load_execution_row(db, business_id, existing["id"]),
+    )
 
 
 def prepare_bundle(
@@ -434,6 +481,56 @@ def _lock_financial_revision(db: Connection, business_id: UUID) -> int:
     return revision
 
 
+def _lock_and_validate_bundle(
+    db: Connection,
+    business_id: UUID,
+    bundle: RowMapping,
+    expected_version: int,
+    expected_input_version: int,
+    expected_financial_revision: int,
+    bundle_hash: str,
+    recheck_idempotency,
+):
+    financial_revision = _lock_financial_revision(db, business_id)
+    order_state = (
+        db.execute(
+            text("""
+            SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
+                   CAST(:revision AS bigint) AS financial_revision
+            FROM mobile.order_draft AS o
+            WHERE o.business_id = :business AND o.id = :order
+            FOR UPDATE OF o
+        """),
+            {"business": business_id, "order": bundle["order_id"], "revision": financial_revision},
+        )
+        .mappings()
+        .one()
+    )
+    replayed = recheck_idempotency()
+    if replayed is not None:
+        return None, replayed
+
+    if (
+        order_state["version"],
+        order_state["input_version"],
+        order_state["financial_revision"],
+    ) != (
+        expected_version,
+        expected_input_version,
+        expected_financial_revision,
+    ) or _is_bundle_stale(order_state, bundle):
+        raise ApiError(409, "STALE_INPUT_VERSION", "Inputs changed. Prepare a fresh bundle.")
+
+    now = db.execute(text("SELECT clock_timestamp()")).scalar_one()
+    if bundle["expires_at"] <= now:
+        raise ApiError(409, "BUNDLE_EXPIRED", "Bundle has expired.")
+
+    if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), bundle_hash):
+        raise ApiError(409, "BUNDLE_HASH_MISMATCH", "Bundle hash does not match.")
+
+    return now, None
+
+
 def approve_bundle(
     db: Connection,
     business_id: UUID,
@@ -455,42 +552,18 @@ def approve_bundle(
     if bundle is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
 
-    financial_revision = _lock_financial_revision(db, business_id)
-    order_state = (
-        db.execute(
-            text("""
-            SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
-                   CAST(:revision AS bigint) AS financial_revision
-            FROM mobile.order_draft AS o
-            WHERE o.business_id = :business AND o.id = :order
-            FOR UPDATE OF o
-        """),
-            {"business": business_id, "order": bundle["order_id"], "revision": financial_revision},
-        )
-        .mappings()
-        .one()
-    )
-    replayed = _find_idempotent_approval(db, business_id, actor_id, command_key, request_digest)
-    if replayed is not None:
-        return replayed
-
-    if (
-        order_state["version"],
-        order_state["input_version"],
-        order_state["financial_revision"],
-    ) != (
+    _now, replayed = _lock_and_validate_bundle(
+        db,
+        business_id,
+        bundle,
         body.expected_version,
         body.expected_input_version,
         body.expected_financial_revision,
-    ) or _is_bundle_stale(order_state, bundle):
-        raise ApiError(409, "STALE_INPUT_VERSION", "Inputs changed. Prepare a fresh bundle.")
-
-    now = db.execute(text("SELECT clock_timestamp()")).scalar_one()
-    if bundle["expires_at"] <= now:
-        raise ApiError(409, "BUNDLE_EXPIRED", "Bundle has expired.")
-
-    if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), body.bundle_hash):
-        raise ApiError(409, "BUNDLE_HASH_MISMATCH", "Bundle hash does not match.")
+        body.bundle_hash,
+        lambda: _find_idempotent_approval(db, business_id, actor_id, command_key, request_digest),
+    )
+    if replayed is not None:
+        return replayed
 
     if _load_approval_row(db, business_id, bundle_id) is not None:
         raise ApiError(409, "BUNDLE_ALREADY_APPROVED", "Bundle has already been approved.")
@@ -586,3 +659,175 @@ def approve_bundle(
         raise ApiError(409, "BUNDLE_ALREADY_APPROVED", "Bundle has already been approved.") from exc
 
     return _approval_view(row)
+
+
+def _find_idempotent_execution(
+    db: Connection,
+    business_id: UUID,
+    actor_id: UUID,
+    command_key: UUID,
+    request_digest: bytes,
+) -> ExecutionRunView | None:
+    existing = (
+        db.execute(
+            text("""
+            SELECT * FROM mobile.execution_run
+            WHERE business_id = :business AND executed_by = :actor AND command_key = :key
+        """),
+            {"business": business_id, "actor": actor_id, "key": command_key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is None:
+        return None
+    if bytes(existing["request_digest"]) != request_digest:
+        raise ApiError(
+            409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was reused with a different request."
+        )
+    return _execution_run_view(existing)
+
+
+def execute_bundle(
+    db: Connection,
+    business_id: UUID,
+    actor_id: UUID,
+    command_key: UUID,
+    bundle_id: UUID,
+    body: ExecuteBundleRequest,
+) -> ExecutionRunView:
+    request_digest = sha256(
+        _canonical_json_bytes({"bundle_id": str(bundle_id), **body.model_dump(mode="json")})
+    ).digest()
+    replayed = _find_idempotent_execution(db, business_id, actor_id, command_key, request_digest)
+    if replayed is not None:
+        return replayed
+
+    bundle = _load_bundle_row(db, business_id, bundle_id)
+    if bundle is None:
+        raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
+
+    now, replayed = _lock_and_validate_bundle(
+        db,
+        business_id,
+        bundle,
+        body.expected_version,
+        body.expected_input_version,
+        body.expected_financial_revision,
+        body.bundle_hash,
+        lambda: _find_idempotent_execution(db, business_id, actor_id, command_key, request_digest),
+    )
+    if replayed is not None:
+        return replayed
+
+    approval = _load_approval_row(db, business_id, bundle_id)
+    if approval is None:
+        raise ApiError(409, "BUNDLE_NOT_APPROVED", "Bundle must be approved before execution.")
+    if approval["id"] != body.approval_id:
+        raise ApiError(409, "APPROVAL_MISMATCH", "Approval ID does not match the approved bundle.")
+
+    if _load_execution_row(db, business_id, bundle_id) is not None:
+        raise ApiError(409, "BUNDLE_ALREADY_EXECUTED", "Bundle has already been executed.")
+
+    run_id = uuid4()
+    receipt = {
+        "mode": "sandbox",
+        "simulated_transport": "none",
+        "channel": "email",
+        "purpose": "send_message",
+        "recipient": bundle["recipient"],
+        "subject": bundle["subject"],
+        "bundle_hash": body.bundle_hash,
+        "approval_id": str(approval["id"]),
+        "recorded_at": now.astimezone(UTC).isoformat(),
+    }
+    try:
+        with db.begin_nested():
+            row = (
+                db.execute(
+                    text("""
+                    INSERT INTO mobile.execution_run (
+                        id, business_id, bundle_id, approval_id, order_id, bundle_hash,
+                        purpose, channel, sandbox_mode, status,
+                        recipient, subject, body, receipt,
+                        executed_by, command_key, request_digest, executed_at
+                    ) VALUES (
+                        :id, :business, :bundle_id, :approval_id, :order_id, :bundle_hash,
+                        'send_message', 'email', true, 'recorded',
+                        :recipient, :subject, :body, CAST(:receipt AS jsonb),
+                        :executed_by, :command_key, :request_digest, :executed_at
+                    )
+                    RETURNING *
+                """),
+                    {
+                        "id": run_id,
+                        "business": business_id,
+                        "bundle_id": bundle_id,
+                        "approval_id": approval["id"],
+                        "order_id": bundle["order_id"],
+                        "bundle_hash": bytes.fromhex(body.bundle_hash),
+                        "recipient": bundle["recipient"],
+                        "subject": bundle["subject"],
+                        "body": bundle["body"],
+                        "receipt": json.dumps(receipt),
+                        "executed_by": actor_id,
+                        "command_key": command_key,
+                        "request_digest": request_digest,
+                        "executed_at": now,
+                    },
+                )
+                .mappings()
+                .one()
+            )
+            db.execute(
+                text("""
+                INSERT INTO mobile.audit_log (
+                    id, business_id, actor_id, action, order_id, payload
+                ) VALUES (
+                    :id, :business, :actor, 'execute_action_bundle', :order_id,
+                    CAST(:payload AS jsonb)
+                )
+            """),
+                {
+                    "id": uuid4(),
+                    "business": business_id,
+                    "actor": actor_id,
+                    "order_id": bundle["order_id"],
+                    "payload": json.dumps(
+                        {
+                            "execution_run_id": str(run_id),
+                            "bundle_id": str(bundle_id),
+                            "approval_id": str(approval["id"]),
+                            "bundle_hash": body.bundle_hash,
+                            "sandbox_mode": True,
+                            "status": "recorded",
+                        }
+                    ),
+                },
+            )
+    except IntegrityError as exc:
+        replayed = _find_idempotent_execution(
+            db, business_id, actor_id, command_key, request_digest
+        )
+        if replayed is not None:
+            return replayed
+        raise ApiError(409, "BUNDLE_ALREADY_EXECUTED", "Bundle has already been executed.") from exc
+
+    return _execution_run_view(row)
+
+
+def get_execution_run(db: Connection, business_id: UUID, run_id: UUID) -> ExecutionRunView:
+    row = (
+        db.execute(
+            text("""
+            SELECT * FROM mobile.execution_run
+            WHERE business_id = :business AND id = :run_id
+        """),
+            {"business": business_id, "run_id": run_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ApiError(404, "EXECUTION_RUN_NOT_FOUND", "Execution run not found.")
+    return _execution_run_view(row)

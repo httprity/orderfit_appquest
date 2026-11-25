@@ -8,10 +8,18 @@ from orderfit_mobile.contracts.bundles import (
     ApprovalView,
     ApproveBundleRequest,
     BundleView,
+    ExecuteBundleRequest,
+    ExecutionRunView,
     PrepareBundleRequest,
 )
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.bundles import approve_bundle, get_bundle, prepare_bundle
+from orderfit_mobile.services.bundles import (
+    approve_bundle,
+    execute_bundle,
+    get_bundle,
+    get_execution_run,
+    prepare_bundle,
+)
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["bundles"])
 
@@ -48,3 +56,20 @@ def create_approval(
     return approve_bundle(
         scope.db, scope.business_id, scope.user_id, digest, key, bundle_id, body
     )
+
+
+@router.post("/bundles/{bundle_id}/execute", response_model=ExecutionRunView, status_code=201)
+def create_execution_run(
+    bundle_id: UUID,
+    body: ExecuteBundleRequest,
+    key: IdempotencyKey,
+    scope: Business,
+) -> ExecutionRunView:
+    if scope.role not in {"owner", "risk_officer"}:
+        raise ApiError(403, "EXECUTION_FORBIDDEN", "This role cannot execute action bundles.")
+    return execute_bundle(scope.db, scope.business_id, scope.user_id, key, bundle_id, body)
+
+
+@router.get("/execution-runs/{run_id}", response_model=ExecutionRunView)
+def read_execution_run(run_id: UUID, scope: Business) -> ExecutionRunView:
+    return get_execution_run(scope.db, scope.business_id, run_id)

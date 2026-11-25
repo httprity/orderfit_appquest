@@ -29,6 +29,8 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}/series": {"get"},
         "/api/v1/businesses/{business_id}/bundles/{bundle_id}": {"get"},
         "/api/v1/businesses/{business_id}/bundles/{bundle_id}/approvals": {"post"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/execute": {"post"},
+        "/api/v1/businesses/{business_id}/execution-runs/{run_id}": {"get"},
     }
     assert set(paths.keys()) == set(expected_paths.keys())
     for path, methods in expected_paths.items():
@@ -57,6 +59,8 @@ def test_openapi_schema_is_deterministic_and_complete():
         "ErrorEnvelope",
         "EvaluateOrderRequest",
         "EvaluationView",
+        "ExecuteBundleRequest",
+        "ExecutionRunView",
         "MobileSession",
         "ObligationView",
         "OpeningCashView",
@@ -67,6 +71,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "PrepareBundleRequest",
         "ReservePolicyView",
         "ReviewFinding",
+        "SandboxReceiptView",
         "ScenarioSummaryView",
         "SessionView",
         "SignIn",
