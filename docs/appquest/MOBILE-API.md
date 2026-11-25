@@ -22,6 +22,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `GET /auth/me` | — | `200 SessionView` (`user_id`, `email`, `memberships`) | Valid Bearer session | Safe read. |
 | `POST /auth/signout` | — | `204` (empty body) | Bearer token | Idempotent revocation; repeated calls with the same token return `204`. |
 | `GET /businesses/{business_id}/customers` | — | `200 list[CustomerView]` (`id`, `name`) | Current member of `business_id` | Safe read. |
+| `POST /businesses/{business_id}/customers` | `CreateCustomer`, e.g. `{"name":"Shapla Trading"}` | `201 CustomerView` (`id`, `name`) | Owner, risk officer or commercial lead | UUID idempotency key scoped to business and actor. The same trimmed name with the same key returns the original buyer. A changed name under the same key returns `409 IDEMPOTENCY_CONFLICT`. Names must be 1–120 characters after trimming, without ASCII control characters. A blank name returns 422. |
 | `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
 | `GET /businesses/{business_id}/orders` | Optional UUID query parameter `cursor` | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
@@ -112,6 +113,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Cash | `createCashEvent` | `POST /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10. |
 | Cash | `constraints` | `GET /businesses/{b}/constraints` | Missing | Reserve policy read. |
 | Records | `mobileCustomers` | `GET /businesses/{b}/customers` | **Available** | Shared by `deals/new` and `more/customers`. |
+| Records | `createCustomer` | `POST /businesses/{b}/customers` | **Available** | The Add buyer form is shared by order entry and the customer register. |
 | Records | `payees` | `GET /businesses/{b}/payees` | Missing | — |
 | Records | `offers` | `GET /businesses/{b}/financing-offers` | Missing | — |
 | Records | `members` | `GET /businesses/{b}/members` | Missing | — |

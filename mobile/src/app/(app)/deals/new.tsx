@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AddBuyer } from '@/components/AddBuyer';
 import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canWrite, useCreateOrder, useCustomers, useOverview, useRole } from '@/lib/api/hooks';
@@ -34,6 +35,7 @@ export default function NewOrder() {
   const create = useCreateOrder();
   const customersQuery = useCustomers();
   const [step, setStep] = useState(1);
+  const [addingBuyer, setAddingBuyer] = useState(false);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
@@ -79,7 +81,7 @@ export default function NewOrder() {
     <StickyBar>
       {step > 1 ? <Button variant="outline" label={t('back')} onPress={() => setStep(step - 1)} disabled={create.isPending} /> : null}
       {step < 3 ? (
-        <Button label={t('next')} trailingIcon="chevron" disabled={step === 1 ? !validDetails : !validCost} onPress={() => setStep(step + 1)} />
+        <Button label={t('next')} trailingIcon="chevron" disabled={step === 1 ? !validDetails || addingBuyer : !validCost} onPress={() => setStep(step + 1)} />
       ) : (
         <Button label={t('draftSave')} busy={create.isPending} disabled={!canSave} onPress={submit} />
       )}
@@ -110,6 +112,9 @@ export default function NewOrder() {
               </View>
             )}
           </QueryBoundary>
+          {canWrite(role) ? (
+            <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} onCreated={set('customerId')} />
+          ) : null}
           <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
           <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
           {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}

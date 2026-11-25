@@ -11,6 +11,7 @@ import {
   type MobileConfirmedSnapshotView,
   type MobileConfirmOrderInputs,
   type MobileCreateOrder,
+  type MobileCustomerView,
   type MobileEvaluateOrderRequest,
   type MobileEvaluationView,
   type MobileOperationView,
@@ -30,6 +31,7 @@ const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const mockDrafts = new Map<string, DealView>();
+const mockCreatedCustomers = new Map<string, MobileCustomerView>();
 const mockRecordedEvents = new Map<string, CashEventView>();
 const mockDispatches = new Map<string, string>();
 const mockResults = new Map<string, EvaluationResultV1>();
@@ -309,7 +311,10 @@ export function useReplyWorkflow(deal: DealView | undefined) {
 
 async function customerRecords(businessId: string) {
   if (isMock) {
-    return wait({ items: mock.mockCustomers.items.map(({ id, customer }) => ({ id, name: customer.name })) });
+    return wait({ items: [
+      ...mock.mockCustomers.items.map(({ id, customer }) => ({ id, name: customer.name })),
+      ...mockCreatedCustomers.values(),
+    ] });
   }
   return { items: await orderfitApi.mobileCustomers(businessId) };
 }
@@ -317,6 +322,44 @@ async function customerRecords(businessId: string) {
 export function useCustomers() {
   const b = useBusinessId();
   return useQuery({ queryKey: ['records', 'customers', b], queryFn: () => customerRecords(b) });
+}
+
+export function useCreateCustomer() {
+  const b = useBusinessId();
+  const role = useRole();
+  const qc = useQueryClient();
+  const queryKey = ['records', 'customers', b];
+  return useMutation({
+    mutationFn: async (name: string) => {
+      if (!canWrite(role)) throw new ApiError('Permission denied', 'CUSTOMER_WRITE_FORBIDDEN', 403);
+      const attemptKey = ['customer-create-attempt', b, name];
+      const previousKey = qc.getQueryData<string>(attemptKey);
+      const key = previousKey ?? newIdempotencyKey();
+      qc.setQueryData(attemptKey, key);
+      try {
+        const customer = isMock
+          ? { id: key, name }
+          : await orderfitApi.createCustomer(b, { name }, { idempotencyKey: key });
+        if (!customer?.id) throw new NetworkError();
+        if (isMock) mockCreatedCustomers.set(key, customer);
+        await qc.cancelQueries({ queryKey });
+        // Logout clears the attempt with the rest of the authenticated cache.
+        if (qc.getQueryData(attemptKey) === key) {
+          qc.removeQueries({ queryKey: attemptKey, exact: true });
+          qc.setQueryData<{ items: MobileCustomerView[] }>(queryKey, (previous) => ({
+            items: [...(previous?.items ?? []).filter(({ id }) => id !== customer.id), customer],
+          }));
+          void qc.invalidateQueries({ queryKey });
+        }
+        return customer;
+      } catch (error) {
+        if (!previousKey && error instanceof ApiError && [400, 401, 403, 404, 422, 429].includes(error.status)) {
+          qc.removeQueries({ queryKey: attemptKey, exact: true });
+        }
+        throw error;
+      }
+    },
+  });
 }
 
 export type RecordKind = 'customers' | 'payees' | 'offers' | 'audit' | 'members' | 'notifications';
@@ -627,7 +670,10 @@ function mockFitInput(deal: DealView | undefined, evaluation: EvaluationResultV1
     comparison: (fixture ? mock.mockSeriesFor('as_is', 'base') : mock.draftSeries(deal)).points,
     source: mock.mockFittingData[deal.id] ?? null,
     names: {
-      customers: Object.fromEntries(mock.mockCustomers.items.map((c) => [c.id, c.customer.name])),
+      customers: Object.fromEntries([
+        ...mock.mockCustomers.items.map((c) => [c.id, c.customer.name]),
+        ...Array.from(mockCreatedCustomers.values(), (c) => [c.id, c.name]),
+      ]),
       payees: Object.fromEntries(mock.mockPayees.items.map((p) => [p.id, p.payee.name])),
     },
   });

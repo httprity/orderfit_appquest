@@ -25,6 +25,7 @@ function Guarded() {
   const [client] = useState(() => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
     queryClient.setQueryDefaults(['order-draft-attempt'], { gcTime: Infinity });
+    queryClient.setQueryDefaults(['customer-create-attempt'], { gcTime: Infinity });
     return queryClient;
   });
   const signedIn = state.status === 'signed-in';

@@ -8,6 +8,7 @@ from orderfit_mobile.api.deps import Business
 from orderfit_mobile.contracts.orders import (
     ConfirmedSnapshotView,
     ConfirmOrderInputs,
+    CreateCustomer,
     CreateOrder,
     CustomerView,
     OrderPage,
@@ -15,6 +16,7 @@ from orderfit_mobile.contracts.orders import (
     OrderView,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.customers import create_customer
 from orderfit_mobile.services.orders import (
     build_order_review,
     confirm_order_inputs,
@@ -37,6 +39,13 @@ def customers(scope: Business) -> list[CustomerView]:
         {"business": scope.business_id},
     ).mappings()
     return [CustomerView.model_validate(row) for row in rows]
+
+
+@router.post("/customers", response_model=CustomerView, status_code=201)
+def save_customer(body: CreateCustomer, key: OrderKey, scope: Business) -> CustomerView:
+    if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+        raise ApiError(403, "CUSTOMER_WRITE_FORBIDDEN", "This role cannot create customers.")
+    return create_customer(scope.db, scope.business_id, scope.user_id, key, body)
 
 
 @router.post("/orders", response_model=OrderView, status_code=201)

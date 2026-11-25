@@ -79,6 +79,17 @@ class OrderPage(BaseModel):
     next_cursor: UUID | None
 
 
+class CreateCustomer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$"
+        ),
+    ]
+
+
 class CustomerView(BaseModel):
     id: UUID
     name: str

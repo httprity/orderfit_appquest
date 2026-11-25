@@ -208,6 +208,54 @@ def post_draft(client, orders, headers, body):
     )
 
 
+def test_customer_creation_replays_and_can_be_used_in_an_order(provisioned):
+    client, data = provisioned
+    base = f"/api/v1/businesses/{data['business']}"
+    path = f"{base}/customers"
+    owner = signin(client, data)
+    second_owner_session = signin(client, data)
+    viewer = signin(client, data, viewer=True)
+    key = {"Idempotency-Key": str(uuid4())}
+
+    assert client.post(path, headers=key, json={"name": "Buyer"}).status_code == 401
+    assert client.post(path, headers=owner | key, json={"name": " "}).status_code == 422
+    assert client.post(path, headers=viewer | key, json={"name": "Buyer"}).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/businesses/{data['other']}/customers",
+            headers=owner | key,
+            json={"name": "Buyer"},
+        ).status_code
+        == 403
+    )
+
+    barrier = Barrier(2)
+
+    def submit(headers, name):
+        barrier.wait(timeout=5)
+        return client.post(path, headers=headers | key, json={"name": name})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, replay = pool.map(
+            submit, [owner, second_owner_session], ["  New buyer  ", "New buyer"]
+        )
+    assert first.status_code == replay.status_code == 201
+    buyer = first.json()
+    assert buyer == replay.json()
+    assert buyer["name"] == "New buyer"
+    assert client.get(path, headers=viewer).json().count(buyer) == 1
+
+    conflict = client.post(path, headers=owner | key, json={"name": "Different buyer"})
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+    assert (
+        post_draft(
+            client, f"{base}/orders", owner, draft(data) | {"customer_id": buyer["id"]}
+        ).status_code
+        == 201
+    )
+
+
 def test_order_access_and_idempotency(database, provisioned):
     admin, _runtime_url = database
     client, data = provisioned

@@ -466,10 +466,11 @@
       "evidence": [
         "Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.",
         "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.",
-        "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open."
+        "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open.",
+        "Expo Web mock verified buyer creation from More > Customers and from the order wizard, with automatic selection and existing order fields preserved. Mobile lint and typecheck passed. The disposable PostgreSQL suite passed buyer creation, replay, access control and order linkage checks. Hosted rollout and native-device acceptance remain open."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-25T15:28:08+06:00",
+      "updated_at": "2026-11-25T23:03:48+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [

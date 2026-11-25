@@ -81,6 +81,8 @@ export const orderfitApi = {
   me: () => get<MobileSessionView>('/auth/me'),
   signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
   mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
+  createCustomer: (b: string, body: MobileSchema['CreateCustomer'], options?: WriteOptions) =>
+    mutate<MobileCustomerView>(`/businesses/${b}/customers`, 'POST', body, options),
   createOrder: (b: string, body: MobileCreateOrder, o?: WriteOptions) => mutate<MobileOrderView>(`/businesses/${b}/orders`, 'POST', body, o),
   orders: (b: string, cursor: string | null, signal: AbortSignal) => get<MobileSchema['OrderPage']>(
     `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,

@@ -1,7 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 
+import { AddBuyer } from '@/components/AddBuyer';
 import { Banner, Empty, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
-import { canAudit, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
+import { canAudit, canWrite, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
 import { usePrefs } from '@/lib/i18n';
 import { roleKey } from '@/lib/status';
 
@@ -15,6 +17,7 @@ export default function RecordsScreen() {
   const { t } = usePrefs();
   const q = useRecords(k);
   const role = useRole();
+  const [addingBuyer, setAddingBuyer] = useState(false);
   if ((k === 'audit' && !canAudit(role)) || (k === 'members' && role !== 'owner')) return <Screen title={t(k)} back><Banner tone="warn">{t('riskOnly')}</Banner></Screen>;
 
   const view = (r: Rec) => {
@@ -37,6 +40,7 @@ export default function RecordsScreen() {
 
   return (
     <Screen title={t(k)} back>
+      {k === 'customers' && canWrite(role) ? <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} /> : null}
       <QueryBoundary q={q}>
         {(p) =>
           p.items.length === 0 ? (
