@@ -7,6 +7,7 @@ import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
   canWrite,
+  useBusinessId,
   useConfirmOrderInputs,
   useEvaluateOrder,
   useMobileEvaluation,
@@ -15,11 +16,13 @@ import {
   useStandaloneOrderReview,
 } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
+import type { MobileEvaluateOrderRequest } from '@/lib/api/orderfit';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
+  const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
@@ -28,13 +31,15 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
   const commandRef = useRef<{ hash: string; key: string } | null>(null);
-  const evalCommandRef = useRef<{ snapshotId: string; key: string } | null>(null);
+  const evalCommandRef = useRef<{
+    businessId: string;
+    orderId: string;
+    body: MobileEvaluateOrderRequest;
+    key: string;
+  } | null>(null);
   const writable = canWrite(role);
 
-  const evalId =
-    evaluate.data?.status === 'succeeded' && evaluate.data.evaluation_id
-      ? evaluate.data.evaluation_id
-      : review.data?.latest_evaluation_id ?? null;
+  const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
   const activeOptionKey =
     evaluation.data &&
@@ -141,26 +146,52 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </Banner>
                   ) : null}
 
-                  {writable && (!evalId || evaluation.data?.is_stale) ? (
+                  {writable && (!r.order.live_evaluation_id || evaluation.data?.is_stale) ? (
                     <Button
                       label={t('evaluateOrder')}
                       busy={evaluate.isPending}
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
-                        if (evalCommandRef.current?.snapshotId !== snap.snapshot_id) {
-                          evalCommandRef.current = {
-                            snapshotId: snap.snapshot_id,
+                        let command = evalCommandRef.current;
+                        if (
+                          !command ||
+                          command.businessId !== businessId ||
+                          command.orderId !== id ||
+                          command.body.snapshot_id !== snap.snapshot_id
+                        ) {
+                          command = {
+                            businessId,
+                            orderId: id,
                             key: newIdempotencyKey(),
+                            body: {
+                              snapshot_id: snap.snapshot_id,
+                              expected_version: r.version,
+                              expected_input_version: r.input_version,
+                              expected_financial_revision: r.financial_revision,
+                            },
                           };
+                          evalCommandRef.current = command;
                         }
-                        evaluate.mutate({
-                          key: evalCommandRef.current.key,
-                          body: {
-                            snapshot_id: snap.snapshot_id,
-                            expected_version: r.version,
-                            expected_input_version: r.input_version,
-                            expected_financial_revision: r.financial_revision,
+                        const sent = command;
+                        evaluate.mutate(sent, {
+                          onSuccess: (op) => {
+                            if (
+                              evalCommandRef.current === sent &&
+                              (op.status === 'succeeded' || op.status === 'failed')
+                            ) {
+                              evalCommandRef.current = null;
+                            }
+                          },
+                          onError: (error) => {
+                            if (
+                              evalCommandRef.current === sent &&
+                              error instanceof ApiError &&
+                              error.status >= 400 && error.status < 500 &&
+                              error.status !== 408 && error.status !== 429
+                            ) {
+                              evalCommandRef.current = null;
+                            }
                           },
                         });
                       }}
@@ -190,7 +221,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                         return (
                           <View style={{ gap: 12 }}>
-                            {ev.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+                            {ev.is_stale || ev.id !== r.order.live_evaluation_id ||
+                            ev.snapshot_id !== r.confirmed_snapshot?.snapshot_id ? (
+                              <Banner tone="warn">{t('stale')}</Banner>
+                            ) : null}
 
                             <Card style={{ gap: 8 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -215,27 +249,34 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               ) : null}
                             </Card>
 
-                            {series.data && series.data.points.length > 0 ? (
-                              <Card style={{ gap: 8 }}>
-                                <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>
-                                  {t('cashTimeline')} · {activeOption.option_key}
-                                </T>
-                                <ResultChart
-                                  points={series.data.points}
-                                  firstBreach={activeBase.first_breach_date}
-                                  minimum={activeBase.lowest_balance_minor}
-                                  unsafe={!activeBase.hard_feasible}
-                                  currency={ev.currency}
-                                  markers={[]}
-                                  showBaseline
-                                />
-                              </Card>
-                            ) : null}
+                            <QueryBoundary q={series}>
+                              {(chart) => chart.points.length > 0 ? (
+                                <Card style={{ gap: 8 }}>
+                                  <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                                    {t('cashTimeline')} · {activeOption.option_key}
+                                  </T>
+                                  <ResultChart
+                                    points={chart.points}
+                                    firstBreach={activeBase.first_breach_date}
+                                    minimum={activeBase.lowest_balance_minor}
+                                    unsafe={!activeBase.hard_feasible}
+                                    currency={ev.currency}
+                                    markers={[]}
+                                    showBaseline
+                                  />
+                                </Card>
+                              ) : null}
+                            </QueryBoundary>
 
                             {ev.counter_terms.length > 0 ? (
                               <View style={{ gap: 6 }}>
                                 <T style={{ color: colors.tealDark }}>{t('counterTerms')}</T>
                                 <List>
+                                  <Row
+                                    icon={ev.as_is.meets_target ? 'check' : 'alert'}
+                                    title={t('tabAsIs')}
+                                    onPress={() => setSelectedOption('accept_as_is')}
+                                  />
                                   {ev.counter_terms.map((opt) => {
                                     const parts = [
                                       opt.deposit_pct > 0 ? `${t('depositTerm')} ${opt.deposit_pct}%` : null,
@@ -258,6 +299,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               </View>
                             ) : null}
 
+                            {ev.assumptions.filter((item) => !r.assumptions.includes(item)).map((item) => (
+                              <T key={item} style={{ color: colors.muted, fontSize: 12 }}>{item}</T>
+                            ))}
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>

@@ -75,7 +75,8 @@ def upgrade() -> None:
             WHERE id = target_business;
             UPDATE mobile.order_draft
             SET status = 'draft', confirmed_snapshot_id = NULL, live_evaluation_id = NULL
-            WHERE business_id = target_business AND (status = 'confirmed' OR live_evaluation_id IS NOT NULL);
+            WHERE business_id = target_business
+                AND (status = 'confirmed' OR live_evaluation_id IS NOT NULL);
             RETURN NULL;
         END;
         $$;

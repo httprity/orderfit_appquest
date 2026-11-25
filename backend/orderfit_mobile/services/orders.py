@@ -19,6 +19,7 @@ from orderfit_mobile.contracts.orders import (
     ReviewFinding,
     SupplierCost,
 )
+from orderfit_mobile.engine.models import MAX_BUSINESS_DATE, MAX_PAYMENT_DAYS, MIN_BUSINESS_DATE
 from orderfit_mobile.errors import ApiError
 
 ORDER_COLUMNS = """
@@ -332,6 +333,48 @@ def _resolve_review(
                 resolution="correct_input",
             )
         )
+
+    if order.payment_days > MAX_PAYMENT_DAYS:
+        findings.append(
+            ReviewFinding(
+                code="UNSUPPORTED_PAYMENT_TERM",
+                field="payment_days",
+                message=f"Evaluation supports payment terms up to {MAX_PAYMENT_DAYS} days.",
+                blocking=True,
+                resolution="correct_input",
+            )
+        )
+
+    evaluation_dates = [
+        ("order_date", order.order_date),
+        ("delivery_date", order.delivery_date),
+        *((f"obligations.{ob.id}.event_date", ob.event_date) for ob in obligations),
+    ]
+    if opening_cash is not None:
+        evaluation_dates.append(("opening_cash", opening_cash.as_of_date))
+    if order.supplier_cost is not None:
+        evaluation_dates.append(("supplier_cost.event_date", order.supplier_cost.event_date))
+    for field, event_date in evaluation_dates:
+        if not MIN_BUSINESS_DATE <= event_date <= MAX_BUSINESS_DATE:
+            findings.append(
+                ReviewFinding(
+                    code="UNSUPPORTED_EVALUATION_DATE",
+                    field=field,
+                    message=f"Date must be between {MIN_BUSINESS_DATE} and {MAX_BUSINESS_DATE}.",
+                    blocking=True,
+                    resolution="correct_input",
+                )
+            )
+        elif opening_cash is not None and event_date < opening_cash.as_of_date:
+            findings.append(
+                ReviewFinding(
+                    code="EVENT_BEFORE_OPENING_CASH",
+                    field=field,
+                    message="Reconcile this date against the opening cash balance.",
+                    blocking=True,
+                    resolution="correct_input",
+                )
+            )
 
     assumptions = [
         (

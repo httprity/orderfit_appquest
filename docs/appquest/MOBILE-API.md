@@ -87,11 +87,11 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Orders (legacy) | `reopen` | `POST /businesses/{b}/deals/{d}/reopen-for-review` | Missing | Reopening a confirmed order for review remains pending. |
 | Review & verdict | `orderReview` | `GET /businesses/{b}/orders/{o}/review` | **Available** | Uses `OrderReviewView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `confirmOrder` | `POST /businesses/{b}/orders/{o}/confirm` | **Available** | Uses `ConfirmOrderInputs` / `ConfirmedSnapshotView` from `mobile-generated-api.d.ts`. |
-| Review & verdict | `evaluate` | `POST /businesses/{b}/deals/{d}/evaluations` | Missing | Async evaluation under EN-08. |
-| Review & verdict | `evaluation` | `GET /businesses/{b}/evaluations/{e}` | Missing | Governed by EN-08. |
+| Review & verdict | `evaluateOrder` | `POST /businesses/{b}/orders/{o}/evaluations` | **Available** | Evaluates a confirmed order and persists an operation receipt. |
+| Review & verdict | `mobileEvaluation` | `GET /businesses/{b}/evaluations/{e}` | **Available** | Returns the persisted evaluation and counter-terms. |
 | Review & verdict | `catalogue` | `GET /businesses/{b}/evaluations/{e}/catalogue` | Missing | Governed by EN-08. |
-| Review & verdict | `series` | `GET /businesses/{b}/evaluations/{e}/series` | Missing | Governed by EN-08. |
-| Review & verdict | `operation` | `GET /businesses/{b}/operations/{id}` | Missing | Async operation polling. |
+| Review & verdict | `mobileSeries` | `GET /businesses/{b}/evaluations/{e}/series` | **Available** | Returns dated points for an option and scenario. |
+| Review & verdict | `mobileOperation` | `GET /businesses/{b}/operations/{id}` | **Available** | Reads the durable operation status. |
 | What-if | `fork` | `POST /businesses/{b}/deals/{d}/whatifs` | Missing | — |
 | What-if | `whatif` | `GET /businesses/{b}/whatifs/{f}` | Missing | — |
 | What-if | `applyWhatif` | `POST /businesses/{b}/whatifs/{f}/apply` | Missing | — |
@@ -184,7 +184,10 @@ obligations, or reserve require fresh review. An exact confirmation retry
 still returns its original receipt after the inputs change.
 If a required input or coverage is missing, return a finding for the user to
 resolve before evaluation. The engine owns the persisted verdict and cash series.
-Evaluation recovery must return the same operation for an exact retry.
+An exact evaluation retry returns the same operation and resumes work if it
+was interrupted. Review blocks confirmation for payment terms beyond 365 days
+and engine dates outside 2000–2100. Supplier payments stay on their confirmed
+dates. Evaluation responses include deposit and stress assumptions.
 
 ### First sandbox approval
 

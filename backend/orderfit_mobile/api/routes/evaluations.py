@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Query
 
-from orderfit_mobile.api.deps import Business, Database
+from orderfit_mobile.api.deps import Actor, BearerDigest, Business, Database, access
 from orderfit_mobile.contracts.evaluations import (
     CashSeriesView,
     EvaluateOrderRequest,
@@ -17,6 +17,7 @@ from orderfit_mobile.services.evaluations import (
     get_operation,
     start_and_run_evaluation,
 )
+from orderfit_mobile.services.identity import authenticate
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["evaluations"])
 
@@ -29,17 +30,20 @@ EvalKey = Annotated[UUID, Header(alias="Idempotency-Key")]
     status_code=202,
 )
 def evaluate_order(
+    business_id: UUID,
     order_id: UUID,
     body: EvaluateOrderRequest,
     key: EvalKey,
-    scope: Business,
+    digest: BearerDigest,
     engine: Database,
 ) -> OperationView:
-    if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
-        raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
-    return start_and_run_evaluation(
-        engine, scope.business_id, scope.user_id, key, order_id, body
-    )
+    # Authentication updates the session row. Release that lock before computation.
+    with engine.begin() as db:
+        user_id = authenticate(db, digest)
+        scope = access(business_id, Actor(db=db, user_id=user_id))
+        if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
+    return start_and_run_evaluation(engine, business_id, user_id, key, order_id, body)
 
 
 @router.get("/operations/{operation_id}", response_model=OperationView)

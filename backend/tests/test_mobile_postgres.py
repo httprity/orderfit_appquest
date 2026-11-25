@@ -4,6 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_hex
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -812,13 +813,31 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
             "delivery_date": "2026-12-10",
             "payment_days": 45,
             "order_value_minor": "200000000",
-            "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-01"},
+            "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-03"},
         },
     ).json()
     order_id = order["id"]
     review_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/review"
     confirm_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/confirm"
     eval_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/evaluations"
+
+    unsupported_draft = post_draft(
+        client,
+        f"/api/v1/businesses/{data['business']}/orders",
+        owner_headers,
+        {**draft(data), "public_ref": "PO-EVAL-LONG", "payment_days": 366},
+    )
+    assert unsupported_draft.status_code == 201
+    unsupported_id = unsupported_draft.json()["id"]
+    unsupported_review = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{unsupported_id}/review",
+        headers=owner_headers,
+    ).json()
+    assert any(
+        finding["code"] == "UNSUPPORTED_PAYMENT_TERM" and finding["blocking"]
+        for finding in unsupported_review["findings"]
+    )
+    assert unsupported_review["snapshot_hash"] is None
 
     # Evaluating an unconfirmed draft returns 409 ORDER_NOT_CONFIRMED
     unconfirmed = client.post(
@@ -862,15 +881,60 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     )
     assert forbidden.status_code == 403
 
-    # Owner triggers evaluation -> 202 OperationView (succeeded)
+    from orderfit_mobile.services import evaluations as eval_svc
+
+    # Simulate a failure after admission, before the result transaction can commit.
     eval_key = str(uuid4())
-    op_resp = client.post(
-        eval_path,
-        headers=owner_headers | {"Idempotency-Key": eval_key},
-        json=eval_body,
-    )
+    original_find_operation = eval_svc._find_operation
+
+    def interrupt_finalization(db, business_id, actor, key):
+        result = original_find_operation(db, business_id, actor, key)
+        if result is not None:
+            raise RuntimeError("Interrupted finalization")
+        return result
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(eval_svc, "_find_operation", interrupt_finalization)
+        with pytest.raises(RuntimeError, match="Interrupted finalization"):
+            client.post(
+                eval_path,
+                headers=owner_headers | {"Idempotency-Key": eval_key},
+                json=eval_body,
+            )
+
+    with admin.connect() as db:
+        admitted = db.execute(
+            text("SELECT id, status FROM mobile.evaluation_operation WHERE command_key = :key"),
+            {"key": eval_key},
+        ).one()
+        assert admitted.status == "running"
+
+    # Concurrent exact retries both resume, but only one publishes a verdict.
+    ready = Barrier(2, timeout=10)
+    original_compute = eval_svc.compute_order_evaluation
+
+    def concurrent_compute(payload):
+        ready.wait()
+        return original_compute(payload)
+
+    def resume():
+        return client.post(
+            eval_path,
+            headers=owner_headers | {"Idempotency-Key": eval_key},
+            json=eval_body,
+        )
+
+    with monkeypatch.context() as concurrent:
+        concurrent.setattr(eval_svc, "compute_order_evaluation", concurrent_compute)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.submit(resume), pool.submit(resume)
+            op_resp, concurrent_retry = first.result(), second.result()
+
     assert op_resp.status_code == 202
     op = op_resp.json()
+    assert concurrent_retry.status_code == 202
+    assert concurrent_retry.json() == op
+    assert op["operation_id"] == str(admitted.id)
     assert op["status"] == "succeeded"
     eval_id = op["evaluation_id"]
     assert eval_id is not None
@@ -921,7 +985,8 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     assert len(ev["counter_terms"]) > 0
     as_is_base = next(s for s in ev["as_is"]["scenarios"] if s["scenario"] == "base")
     assert int(as_is_base["shortfall_minor"]) > 0
-    assert as_is_base["first_breach_date"] is not None
+    # Payroll breaches the absolute reserve before the order adds a new shortfall.
+    assert as_is_base["first_breach_date"] == "2026-11-30"
 
     series = client.get(
         f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}/series",
@@ -955,8 +1020,7 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     assert restarted["latest_evaluation_id"] == eval_id
 
     # Input change DURING work prevents superseded result from becoming current
-    from orderfit_mobile.services import evaluations as eval_svc
-
+    monkeypatch.undo()
     orig_compute = eval_svc.compute_order_evaluation
 
     def mutate_during_compute(payload):
@@ -971,7 +1035,6 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
             )
         return orig_compute(payload)
 
-    monkeypatch.undo()
     monkeypatch.setattr(
         "orderfit_mobile.services.evaluations.compute_order_evaluation", mutate_during_compute
     )
@@ -990,3 +1053,11 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
         headers=owner_headers,
     ).json()
     assert stale_ev["is_stale"] is True
+
+    stale_retry = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": eval_key},
+        json=eval_body,
+    )
+    assert stale_retry.status_code == 202
+    assert stale_retry.json() == op

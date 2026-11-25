@@ -129,6 +129,7 @@ def test_compute_tight_cash_produces_shortfall_and_counter_terms():
     payload["opening_cash"]["amount_minor"] = "95000000"
     payload["order"]["order_value_minor"] = "160000000"
     payload["order"]["supplier_cost"]["amount_minor"] = "60000000"
+    payload["order"]["supplier_cost"]["event_date"] = "2026-11-20"
 
     computed = compute_order_evaluation(payload)
 
@@ -139,7 +140,32 @@ def test_compute_tight_cash_produces_shortfall_and_counter_terms():
     assert int(as_is_base.shortfall_minor) > 0
     assert as_is_base.first_breach_date is not None
     assert len(computed.counter_terms) > 0
+    assert all(option.extension_days == 0 for option in computed.counter_terms)
     assert computed.recommended_option_key is not None
+    assert "Supplier payment dates are fixed. Financing is excluded." in computed.assumptions
+
+
+def test_fixed_supplier_payment_before_deposit_cannot_be_deferred():
+    payload = _load_of01_snapshot_payload()
+    payload["opening_cash"]["amount_minor"] = "95000000"
+    payload["order"]["order_value_minor"] = "160000000"
+    payload["order"]["supplier_cost"]["amount_minor"] = "60000000"
+    payload["order"]["supplier_cost"]["event_date"] = payload["order"]["order_date"]
+
+    computed = compute_order_evaluation(payload)
+
+    assert computed.decision == "decline_or_renegotiate"
+    assert computed.recommended_option_key is None
+
+
+def test_excessive_terms_in_existing_snapshot_return_non_verdict():
+    payload = _load_of01_snapshot_payload()
+    payload["order"]["payment_days"] = 366
+
+    with pytest.raises(EvaluationNonVerdictError) as exc_info:
+        compute_order_evaluation(payload)
+
+    assert exc_info.value.code == "UNSUPPORTED_INPUT"
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
+from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, RowMapping, text
 
 from orderfit_mobile.contracts.evaluations import (
@@ -61,6 +62,7 @@ class ComputedEvaluation:
     counter_terms: list[CounterTermOptionView]
     recommended_option_key: str | None
     alerts: list[ReviewFinding]
+    assumptions: list[str]
     series_by_option: dict[str, dict[str, list[CashSeriesPointView]]]
 
 
@@ -84,7 +86,7 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
                 amount=int(supplier_cost["amount_minor"]),
                 kind="supplier_payment",
                 incremental=True,
-                deferrable=True,
+                deferrable=False,
             )
         )
 
@@ -128,11 +130,7 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         strategy_space=Space(
             deposit_pcts=[0, 10, 20, 25, 30, 40, 50],
             deposit_lead_days=7,
-            extensions=[
-                Extension(days=0, surcharge_bps=0),
-                Extension(days=15, surcharge_bps=0),
-                Extension(days=30, surcharge_bps=0),
-            ],
+            extensions=[Extension(days=0, surcharge_bps=0)],
             offer_ids=[],
         ),
         scenarios={
@@ -150,7 +148,7 @@ def _scenario_summary(name: str, m, target_level: int, resilience: int) -> Scena
         lowest_balance_minor=str(m.lowest_balance),
         lowest_headroom_minor=str(m.headroom),
         lowest_date=m.lowest_date,
-        first_breach_date=m.first_violation_date or m.first_shortfall_date,
+        first_breach_date=m.first_shortfall_date,
         shortfall_minor=str(shortfall),
         hard_feasible=m.feasible,
         meets_target=m.feasible and resilience >= target_level,
@@ -188,7 +186,14 @@ def _non_verdict_code(decision: str) -> str:
 
 def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
     """Single compute boundary: evaluates an immutable snapshot using the deterministic engine."""
-    engine_input = _to_engine_input(snapshot_payload)
+    try:
+        engine_input = _to_engine_input(snapshot_payload)
+    except ValidationError as exc:
+        raise EvaluationNonVerdictError(
+            "unsupported_escalate",
+            "UNSUPPORTED_INPUT",
+            "The confirmed inputs exceed the supported evaluation limits.",
+        ) from exc
     ref_body = engine_input.model_dump(mode="json", exclude_none=True)
     for k in ("sensitivity", "review_issues", "max_work_units"):
         ref_body.pop(k, None)
@@ -296,6 +301,23 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
         counter_terms=counter_terms,
         recommended_option_key=recommended,
         alerts=alerts,
+        assumptions=[
+            *snapshot_payload.get("assumptions", []),
+            (
+                f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
+                f"from the order date and a discount of "
+                f"{engine_input.order.deposit_discount_bps_per_10pct} basis points "
+                "per 10% deposited."
+            ),
+            "Supplier payment dates are fixed. Financing is excluded.",
+            *(
+                f"{name.capitalize()} assumes {stress.order_receipt_delay_days} extra days for "
+                f"customer receipts, {stress.ar_delay_days} extra days for baseline receivables "
+                f"and a cost increase of {stress.cost_overrun_bps} basis points."
+                for name, stress in engine_input.scenarios.items()
+            ),
+            f"Recommendations target the {engine_input.owner.target_scenario} scenario.",
+        ],
         series_by_option=series_by_option,
     )
 
@@ -342,6 +364,22 @@ def _fail_operation(
     return _operation_view(row)
 
 
+def _find_operation(db: Connection, business_id: UUID, actor: UUID, key: UUID) -> RowMapping | None:
+    return (
+        db.execute(
+            text("""
+            SELECT id, order_id, snapshot_id, status, evaluation_id, error_code, error_message,
+                   created_at, completed_at, request_digest
+            FROM mobile.evaluation_operation
+            WHERE business_id = :business AND actor_id = :actor AND command_key = :key
+        """),
+            {"business": business_id, "actor": actor, "key": key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+
 def start_and_run_evaluation(
     engine: Engine,
     business_id: UUID,
@@ -362,51 +400,44 @@ def start_and_run_evaluation(
         if fin_rev is None:
             raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
 
-        existing = (
-            db.execute(
-                text("""
-                SELECT id, order_id, snapshot_id, status, evaluation_id, error_code, error_message,
-                       created_at, completed_at, request_digest
-                FROM mobile.evaluation_operation
-                WHERE business_id = :business AND actor_id = :actor AND command_key = :key
-            """),
-                {"business": business_id, "actor": actor, "key": key},
-            )
-            .mappings()
-            .one_or_none()
-        )
+        existing = _find_operation(db, business_id, actor, key)
         if existing is not None:
             if existing["order_id"] != order_id or existing["request_digest"] != request_digest:
                 raise ApiError(
                     409, "IDEMPOTENCY_CONFLICT", "This key already evaluated different inputs."
                 )
-            return _operation_view(existing)
+            if existing["status"] in {"succeeded", "failed"}:
+                return _operation_view(existing)
+            op_id = existing["id"]
 
-        order_row = (
-            db.execute(
-                text("""
-                SELECT version, input_version, status, confirmed_snapshot_id
-                FROM mobile.order_draft
-                WHERE business_id = :business AND id = :order_id FOR UPDATE
-            """),
-                {"business": business_id, "order_id": order_id},
+        if existing is None:
+            order_row = (
+                db.execute(
+                    text("""
+                    SELECT version, input_version, status, confirmed_snapshot_id
+                    FROM mobile.order_draft
+                    WHERE business_id = :business AND id = :order_id FOR UPDATE
+                """),
+                    {"business": business_id, "order_id": order_id},
+                )
+                .mappings()
+                .one_or_none()
             )
-            .mappings()
-            .one_or_none()
-        )
-        if order_row is None:
-            raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
-        if order_row["status"] != "confirmed" or order_row["confirmed_snapshot_id"] is None:
-            raise ApiError(409, "ORDER_NOT_CONFIRMED", "Confirm order inputs before evaluation.")
-        if (
-            order_row["confirmed_snapshot_id"] != body.snapshot_id
-            or order_row["version"] != body.expected_version
-            or order_row["input_version"] != body.expected_input_version
-            or fin_rev != body.expected_financial_revision
-        ):
-            raise ApiError(
-                409, "STALE_INPUT_VERSION", "Inputs changed. Refresh review and confirm again."
-            )
+            if order_row is None:
+                raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
+            if order_row["status"] != "confirmed" or order_row["confirmed_snapshot_id"] is None:
+                raise ApiError(
+                    409, "ORDER_NOT_CONFIRMED", "Confirm order inputs before evaluation."
+                )
+            if (
+                order_row["confirmed_snapshot_id"] != body.snapshot_id
+                or order_row["version"] != body.expected_version
+                or order_row["input_version"] != body.expected_input_version
+                or fin_rev != body.expected_financial_revision
+            ):
+                raise ApiError(
+                    409, "STALE_INPUT_VERSION", "Inputs changed. Refresh review and confirm again."
+                )
 
         snap_row = (
             db.execute(
@@ -424,25 +455,26 @@ def start_and_run_evaluation(
         snap_hash = bytes(snap_row["snapshot_hash"])
         snap_input_version = snap_row["input_version"]
         snap_fin_rev = snap_row["financial_revision"]
-        db.execute(
-            text("""
-            INSERT INTO mobile.evaluation_operation (
-                id, business_id, order_id, snapshot_id, actor_id, command_key, request_digest,
-                status
-            ) VALUES (
-                :id, :business, :order_id, :snapshot_id, :actor, :key, :digest, 'running'
+        if existing is None:
+            db.execute(
+                text("""
+                INSERT INTO mobile.evaluation_operation (
+                    id, business_id, order_id, snapshot_id, actor_id, command_key, request_digest,
+                    status
+                ) VALUES (
+                    :id, :business, :order_id, :snapshot_id, :actor, :key, :digest, 'running'
+                )
+            """),
+                {
+                    "id": op_id,
+                    "business": business_id,
+                    "order_id": order_id,
+                    "snapshot_id": body.snapshot_id,
+                    "actor": actor,
+                    "key": key,
+                    "digest": request_digest,
+                },
             )
-        """),
-            {
-                "id": op_id,
-                "business": business_id,
-                "order_id": order_id,
-                "snapshot_id": body.snapshot_id,
-                "actor": actor,
-                "key": key,
-                "digest": request_digest,
-            },
-        )
 
     computed: ComputedEvaluation | None = None
     failure: tuple[str, str] | None = None
@@ -459,11 +491,19 @@ def start_and_run_evaluation(
         cur_fin_rev = db.execute(
             text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
             {"business": business_id},
-        ).scalar_one()
+        ).scalar_one_or_none()
+        if cur_fin_rev is None:
+            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
+        # A retry can recompute an interrupted or in-flight operation. The business
+        # lock serializes publication so only the first finalizer writes its result.
+        current = _find_operation(db, business_id, actor, key)
+        if current is not None and current["status"] in {"succeeded", "failed"}:
+            return _operation_view(current)
+
         cur_order = (
             db.execute(
                 text("""
-                SELECT status, confirmed_snapshot_id, input_version
+                SELECT version, status, confirmed_snapshot_id, input_version
                 FROM mobile.order_draft
                 WHERE business_id = :business AND id = :order_id FOR UPDATE
             """),
@@ -475,6 +515,7 @@ def start_and_run_evaluation(
         superseded = (
             cur_order["status"] != "confirmed"
             or cur_order["confirmed_snapshot_id"] != body.snapshot_id
+            or cur_order["version"] != body.expected_version
             or cur_order["input_version"] != body.expected_input_version
             or cur_fin_rev != body.expected_financial_revision
         )
@@ -502,7 +543,7 @@ def start_and_run_evaluation(
             "baseline": [b.model_dump(mode="json") for b in computed.baseline],
             "as_is": computed.as_is.model_dump(mode="json"),
             "counter_terms": [c.model_dump(mode="json") for c in computed.counter_terms],
-            "assumptions": snap_payload.get("assumptions", []),
+            "assumptions": computed.assumptions,
             "alerts": [a.model_dump(mode="json") for a in computed.alerts],
         }
         series_json = {

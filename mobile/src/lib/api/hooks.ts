@@ -123,12 +123,12 @@ export function useEvaluateOrder(orderId: string) {
   const qc = useQueryClient();
   return useMutation<MobileOperationView, Error, { body: MobileEvaluateOrderRequest; key: string }>({
     mutationFn: ({ body, key }) => orderfitApi.evaluateOrder(b, orderId, body, { idempotencyKey: key }),
-    onSuccess: (op) => {
+    onSuccess: async (op) => {
       void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
-      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
       if (op.evaluation_id) {
         void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
       }
+      await qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
