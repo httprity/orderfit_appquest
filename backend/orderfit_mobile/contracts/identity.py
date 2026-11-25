@@ -1,7 +1,10 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints, field_validator
+
+from orderfit_mobile.contracts.orders import HashHex
 
 Role = Literal["owner", "risk_officer", "commercial_lead", "auditor", "viewer"]
 
@@ -39,3 +42,26 @@ class SessionView(BaseModel):
 class MobileSession(BaseModel):
     token: str
     session: SessionView
+
+
+class StepUpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    business_id: UUID
+    bundle_id: UUID
+    bundle_hash: HashHex
+    purpose: Literal["send_message"] = "send_message"
+    password: SecretStr
+
+    @field_validator("password")
+    @classmethod
+    def limit_password(cls, value: SecretStr) -> SecretStr:
+        if not 1 <= len(value.get_secret_value().encode("utf-8")) <= 1024:
+            raise ValueError("Invalid password length")
+        return value
+
+
+class StepUpView(BaseModel):
+    grant_id: UUID
+    expires_at: datetime
+    bundle_hash: HashHex

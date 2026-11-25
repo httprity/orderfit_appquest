@@ -67,6 +67,12 @@ export type MobileOperationView = MobileSchema['OperationView'];
 export type MobileEvaluationView = MobileSchema['EvaluationView'];
 export type MobileCashSeriesView = MobileSchema['CashSeriesView'];
 export type MobileCounterTermOptionView = MobileSchema['CounterTermOptionView'];
+export type MobilePrepareBundleRequest = MobileSchema['PrepareBundleRequest'];
+export type MobileBundleView = MobileSchema['BundleView'];
+export type MobileStepUpRequest = MobileSchema['StepUpRequest'];
+export type MobileStepUpView = MobileSchema['StepUpView'];
+export type MobileApproveBundleRequest = MobileSchema['ApproveBundleRequest'];
+export type MobileApprovalView = MobileSchema['ApprovalView'];
 
 export const orderfitApi = {
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
@@ -89,6 +95,14 @@ export const orderfitApi = {
     get<MobileEvaluationView>(`/businesses/${b}/evaluations/${evaluationId}`),
   mobileSeries: (b: string, evaluationId: string, optionKey: string, scenario: 'base' | 'downside' | 'severe' = 'base') =>
     get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
+  mobilePrepareBundle: (b: string, orderId: string, body: MobilePrepareBundleRequest, o?: WriteOptions) =>
+    mutate<MobileBundleView>(`/businesses/${b}/orders/${orderId}/bundles`, 'POST', body, o),
+  mobileBundle: (b: string, bundleId: string) =>
+    get<MobileBundleView>(`/businesses/${b}/bundles/${bundleId}`),
+  mobileStepUp: (body: MobileStepUpRequest) =>
+    mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
+  mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
+    mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

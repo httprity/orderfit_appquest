@@ -16,15 +16,19 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/auth/mobile/signin": {"post"},
         "/api/v1/auth/me": {"get"},
         "/api/v1/auth/signout": {"post"},
+        "/api/v1/auth/step-up": {"post"},
         "/api/v1/businesses/{business_id}/customers": {"get"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/bundles": {"post"},
         "/api/v1/businesses/{business_id}/operations/{operation_id}": {"get"},
         "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}": {"get"},
         "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}/series": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/approvals": {"post"},
     }
     assert set(paths.keys()) == set(expected_paths.keys())
     for path, methods in expected_paths.items():
@@ -40,6 +44,9 @@ def test_openapi_schema_is_deterministic_and_complete():
 
     schemas = first["components"]["schemas"]
     for name in (
+        "ApprovalView",
+        "ApproveBundleRequest",
+        "BundleView",
         "CashSeriesPointView",
         "CashSeriesView",
         "ConfirmedSnapshotView",
@@ -57,11 +64,14 @@ def test_openapi_schema_is_deterministic_and_complete():
         "OrderPage",
         "OrderReviewView",
         "OrderView",
+        "PrepareBundleRequest",
         "ReservePolicyView",
         "ReviewFinding",
         "ScenarioSummaryView",
         "SessionView",
         "SignIn",
+        "StepUpRequest",
+        "StepUpView",
         "SupplierCost",
     ):
         assert name in schemas

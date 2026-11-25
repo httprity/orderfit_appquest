@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -22,6 +23,7 @@ import { usePrefs } from '@/lib/i18n';
 
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
+  const router = useRouter();
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
   const confirm = useConfirmOrderInputs(id);
@@ -305,6 +307,18 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>
+                            {writable && activeOption.kind === 'accept' && activeOption.hard_feasible && !ev.is_stale ? (
+                              <Button
+                                label={t('prepareMessage')}
+                                trailingIcon="send"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/negotiate',
+                                    params: { id, optionKey: activeOption.option_key },
+                                  })
+                                }
+                              />
+                            ) : null}
                           </View>
                         );
                       }}

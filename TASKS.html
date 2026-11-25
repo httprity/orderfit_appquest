@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">18 / 55</div>
-      <div class="muted">tasks done (33%)</div>
-      <span class="bar"><span style="width:33%"></span></span>
+      <div class="big">19 / 55</div>
+      <div class="muted">tasks done (35%)</div>
+      <span class="bar"><span style="width:35%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -104,10 +104,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
-        <span class="small">47% weighted · 5 of 9 tasks done</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="57"><span style="width:57%"></span></span>
+        <span class="small">57% weighted · 6 of 9 tasks done</span>
         <span class="small"><span class="muted">Now:</span> BE-01 (in progress)</span>
-        <span class="small"><span class="muted">Next:</span> BE-02 — Password step-up and bundle approval with Bearer sessions</span>
+        <span class="small"><span class="muted">Next:</span> SD-03 — Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
@@ -190,7 +190,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute)</h3>
         <p><span class="muted">Done when:</span> The full demo journey runs on a phone</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-05" title="In review">FE-05</a> <a class="dep s-todo" href="#BE-02" title="To do">BE-02</a> <span class="waiting">waiting on FE-05, BE-02</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-05" title="In review">FE-05</a> <a class="dep s-done" href="#BE-02" title="Done">BE-02</a> <span class="waiting">waiting on FE-05</span></div>
         <details><summary>Evidence (2)</summary><ul><li>Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open.</li><li>Browser checked day 1/day 8 chart and verdict, supplier and financing comparisons, exact sandbox preview, success and timeline. The acceptance gate still requires running the journey on a phone.</li></ul></details>
       </article>
       <article class="task" id="FE-12" data-owner="Tayeb" data-status="todo" data-due="2026-11-27" data-text="fe-12 live mode against the deployed backend: loading, error and offline states tayeb expo_public_data_mode=live against the ops-01 url: sign-in, overview, order create/evaluate work; failures show retry states ">
@@ -287,17 +287,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p class="note">Unblocks every live write from the app.</p>
         <details><summary>Evidence (2)</summary><ul><li>Agreed standalone mobile Bearer sessions and atomic first order draft.</li><li>Review follow-up: 6 backend tests passed with disposable PostgreSQL and the restricted runtime role, covering draft replay, pagination, tenant authorization, expiry, and context cleanup. Mobile lint and typecheck passed. Expo web mock saved and reopened QA-REVIEW-01 with a fractional order amount and supplier cost. Native live walkthrough pending.</li></ul></details>
       </article>
-      <article class="task" id="BE-02" data-owner="Pantha" data-status="todo" data-due="2026-11-21" data-text="be-02 password step-up and bundle approval with bearer sessions pantha the app can approve a bundle after password step-up ">
-        <header>
-          <span class="id">BE-02</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
-        </header>
-        <h3>Password step-up and bundle approval with Bearer sessions</h3>
-        <p><span class="muted">Done when:</span> The app can approve a bundle after password step-up</p>
-        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-      </article>
       <article class="task" id="BE-10" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event cash events exist (/cash-events); there is no cheque entity yet.">
         <header>
           <span class="id">BE-10</span>
@@ -354,6 +343,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Approval, execution and event DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
         <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+      </article>
+      <article class="task" id="BE-02" data-owner="Pantha" data-status="done" data-due="2026-11-21" data-text="be-02 password step-up and bundle approval with bearer sessions pantha the app can approve a bundle after password step-up ">
+        <header>
+          <span class="id">BE-02</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
+        </header>
+        <h3>Password step-up and bundle approval with Bearer sessions</h3>
+        <p><span class="muted">Done when:</span> The app can approve a bundle after password step-up</p>
+        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> </div>
+        <details><summary>Evidence (1)</summary><ul><li>22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired</li></ul></details>
       </article>
       <article class="task" id="BE-11" data-owner="Pantha" data-status="done" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone openapi ">
         <header>
@@ -775,7 +776,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T15:28:08+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T16:17:57+06:00.</footer>
 </main>
 <script>
 (() => {

@@ -207,10 +207,12 @@
       "depends_on": [
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired"
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-25T16:17:57+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [

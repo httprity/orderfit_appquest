@@ -2,8 +2,14 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
 
 from orderfit_mobile.api.deps import BearerDigest, Database, SignedIn
-from orderfit_mobile.contracts.identity import MobileSession, SessionView, SignIn
-from orderfit_mobile.services.identity import session_view, signin
+from orderfit_mobile.contracts.identity import (
+    MobileSession,
+    SessionView,
+    SignIn,
+    StepUpRequest,
+    StepUpView,
+)
+from orderfit_mobile.services.identity import session_view, signin, step_up
 
 router = APIRouter(prefix="/auth", tags=["identity"])
 
@@ -29,3 +35,8 @@ def signout(digest: BearerDigest, engine: Database) -> Response:
             },
         )
     return Response(status_code=204)
+
+
+@router.post("/step-up", response_model=StepUpView, status_code=201)
+def create_step_up(body: StepUpRequest, digest: BearerDigest, engine: Database) -> StepUpView:
+    return step_up(engine, digest, body)

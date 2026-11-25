@@ -1,11 +1,19 @@
+import hmac
 from hashlib import sha256
 from secrets import token_urlsafe
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from argon2 import PasswordHasher, Type, exceptions
 from sqlalchemy import Connection, Engine, text
 
-from orderfit_mobile.contracts.identity import MembershipView, MobileSession, SessionView, SignIn
+from orderfit_mobile.contracts.identity import (
+    MembershipView,
+    MobileSession,
+    SessionView,
+    SignIn,
+    StepUpRequest,
+    StepUpView,
+)
 from orderfit_mobile.errors import ApiError
 
 PASSWORDS = PasswordHasher(
@@ -132,3 +140,133 @@ def session_view(db: Connection, user_id: UUID) -> SessionView:
         email=email,
         memberships=[MembershipView.model_validate(row) for row in memberships],
     )
+
+
+def admit_step_up(engine: Engine, user_id: UUID, session_digest: bytes) -> None:
+    scopes = [
+        sha256(f"user:{user_id}".encode()).digest(),
+        sha256(b"session:" + session_digest).digest(),
+    ]
+    with engine.begin() as db:
+        db.execute(
+            text("""
+            DELETE FROM mobile.step_up_window WHERE starts_at < now() - interval '20 minutes'
+        """)
+        )
+        for scope in scopes:
+            admitted = db.execute(
+                text("""
+                INSERT INTO mobile.step_up_window (scope, starts_at, attempts)
+                VALUES (:scope, date_bin('5 minutes', now(), '2000-01-01'::timestamptz), 1)
+                ON CONFLICT (scope, starts_at) DO UPDATE
+                    SET attempts = step_up_window.attempts + 1
+                    WHERE step_up_window.attempts < 10
+                RETURNING attempts
+            """),
+                {"scope": scope},
+            ).scalar_one_or_none()
+            if admitted is None:
+                raise ApiError(
+                    429, "STEP_UP_LIMIT", "Too many verification attempts.", {"Retry-After": "300"}
+                )
+
+
+def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
+    with engine.begin() as db:
+        user_id = authenticate(db, digest)
+    admit_step_up(engine, user_id, digest)
+
+    with engine.begin() as db:
+        user_id = authenticate(db, digest)
+        role = db.execute(
+            text("""
+            SELECT role FROM mobile.membership
+            WHERE user_id = :user AND business_id = :business
+        """),
+            {"user": user_id, "business": body.business_id},
+        ).scalar_one_or_none()
+        if role not in {"owner", "risk_officer"}:
+            raise ApiError(
+                403, "STEP_UP_FORBIDDEN", "This role cannot approve action bundles."
+            )
+        set_scope(db, "business_id", body.business_id)
+
+        bundle = (
+            db.execute(
+                text("""
+                SELECT ab.purpose, ab.bundle_hash, ab.expires_at,
+                       ab.order_version, ab.input_version, ab.financial_revision,
+                       ab.snapshot_id, ab.evaluation_id,
+                       o.version AS current_order_version,
+                       o.input_version AS current_input_version,
+                       o.confirmed_snapshot_id, o.live_evaluation_id,
+                       b.financial_revision AS current_financial_revision
+                FROM mobile.action_bundle AS ab
+                JOIN mobile.order_draft AS o
+                  ON o.business_id = ab.business_id AND o.id = ab.order_id
+                JOIN mobile.business AS b ON b.id = ab.business_id
+                WHERE ab.business_id = :business AND ab.id = :bundle_id
+                  AND ab.expires_at > clock_timestamp()
+            """),
+                {"business": body.business_id, "bundle_id": body.bundle_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if bundle is None or bundle["purpose"] != body.purpose:
+            raise ApiError(409, "BUNDLE_UNAVAILABLE", "Bundle is unavailable or expired.")
+        if (
+            bundle["order_version"] != bundle["current_order_version"]
+            or bundle["input_version"] != bundle["current_input_version"]
+            or bundle["financial_revision"] != bundle["current_financial_revision"]
+            or bundle["snapshot_id"] != bundle["confirmed_snapshot_id"]
+            or bundle["evaluation_id"] != bundle["live_evaluation_id"]
+        ):
+            raise ApiError(409, "STALE_BUNDLE", "Order or business inputs changed.")
+        if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), body.bundle_hash):
+            raise ApiError(409, "BUNDLE_HASH_MISMATCH", "Bundle hash does not match.")
+
+        password_hash = db.execute(
+            text("SELECT password_hash FROM mobile.app_user WHERE id = :user"),
+            {"user": user_id},
+        ).scalar_one_or_none()
+        encoded = DUMMY_HASH if password_hash is None else password_hash
+        try:
+            verified = PASSWORDS.verify(encoded, body.password.get_secret_value())
+        except (exceptions.VerificationError, exceptions.InvalidHashError):
+            verified = False
+        if password_hash is None or not verified:
+            raise ApiError(401, "INVALID_CREDENTIALS", "Password is incorrect.")
+
+        grant = (
+            db.execute(
+                text("""
+                INSERT INTO mobile.step_up_grant (
+                    id, business_id, user_id, session_token_digest,
+                    bundle_id, purpose, bundle_hash, created_at, expires_at
+                )
+                SELECT :id, :business, :user, :session_digest,
+                       :bundle_id, :purpose, :bundle_hash,
+                       t.now, LEAST(t.now + interval '5 minutes', :bundle_expiry)
+                FROM (SELECT clock_timestamp() AS now) AS t
+                RETURNING id, expires_at
+            """),
+                {
+                    "id": uuid4(),
+                    "business": body.business_id,
+                    "user": user_id,
+                    "session_digest": digest,
+                    "bundle_id": body.bundle_id,
+                    "purpose": body.purpose,
+                    "bundle_hash": bytes.fromhex(body.bundle_hash),
+                    "bundle_expiry": bundle["expires_at"],
+                },
+            )
+            .mappings()
+            .one()
+        )
+        return StepUpView(
+            grant_id=grant["id"],
+            expires_at=grant["expires_at"],
+            bundle_hash=body.bundle_hash,
+        )

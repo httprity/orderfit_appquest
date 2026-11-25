@@ -1061,3 +1061,715 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     )
     assert stale_retry.status_code == 202
     assert stale_retry.json() == op
+
+
+def _setup_evaluated_order(admin, provisioned):
+    client, data = provisioned
+    owner_headers = signin(client, data)
+    viewer_headers = signin(client, data, viewer=True)
+
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 100000000,
+                opening_cash_date = DATE '2026-11-25',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            ) VALUES (
+                :id, :business, 1, 60000000, DATE '2026-11-25', 'Synthetic reserve'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.obligation (
+                id, business_id, revision, direction, amount_minor,
+                event_date, description, source
+            ) VALUES (
+                :id, :business, 1, 'out', 45000000,
+                DATE '2026-11-30', 'Payroll', 'Synthetic payroll'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+
+    order = client.post(
+        f"/api/v1/businesses/{data['business']}/orders",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-BUNDLE-01",
+            "customer_id": str(data["customer"]),
+            "order_date": "2026-11-25",
+            "delivery_date": "2026-12-10",
+            "payment_days": 45,
+            "order_value_minor": "200000000",
+            "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-03"},
+        },
+    ).json()
+    order_id = order["id"]
+    review = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/review",
+        headers=owner_headers,
+    ).json()
+    snap_resp = client.post(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/confirm",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert snap_resp.status_code == 200, snap_resp.text
+    snap = snap_resp.json()
+    confirmed_review = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/review",
+        headers=owner_headers,
+    ).json()
+    op_resp = client.post(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/evaluations",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": snap["snapshot_id"],
+            "expected_version": confirmed_review["version"],
+            "expected_input_version": confirmed_review["input_version"],
+            "expected_financial_revision": confirmed_review["financial_revision"],
+        },
+    )
+    assert op_resp.status_code == 202, op_resp.text
+    op = op_resp.json()
+    assert op.get("evaluation_id") is not None, op
+    ev = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{op['evaluation_id']}",
+        headers=owner_headers,
+    ).json()
+    return {
+        "client": client,
+        "data": data,
+        "owner_headers": owner_headers,
+        "viewer_headers": viewer_headers,
+        "business": data["business"],
+        "order": confirmed_review["order"],
+        "review": confirmed_review,
+        "snapshot": snap,
+        "evaluation": ev,
+    }
+
+
+def test_prepare_sandbox_email_bundle(database, provisioned):
+    from datetime import UTC, datetime, timedelta
+
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    owner_headers = data["owner_headers"]
+    viewer_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    # Pick a feasible accept option (counter_terms has feasible options when as_is is unsafe)
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    bundle_path = f"/api/v1/businesses/{business}/orders/{order_id}/bundles"
+    req_body = {
+        "evaluation_id": eval_id,
+        "option_key": feasible["option_key"],
+        "recipient": "buyer@example.com",
+        "expected_version": data["review"]["version"],
+        "expected_input_version": data["review"]["input_version"],
+        "expected_financial_revision": data["review"]["financial_revision"],
+    }
+
+    # Viewer cannot prepare bundle -> 403
+    assert (
+        client.post(
+            bundle_path,
+            headers=viewer_headers | {"Idempotency-Key": str(uuid4())},
+            json=req_body,
+        ).status_code
+        == 403
+    )
+
+    # Non-feasible option -> 409
+    assert (
+        client.post(
+            bundle_path,
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={**req_body, "option_key": "accept_as_is"},
+        ).status_code
+        == 409
+    )
+
+    # Stale version -> 409
+    assert (
+        client.post(
+            bundle_path,
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={**req_body, "expected_financial_revision": 99},
+        ).status_code
+        == 409
+    )
+
+    # Prepare bundle -> 201 with deterministic email preview and <= 24h expiry
+    key = str(uuid4())
+    resp = client.post(
+        bundle_path,
+        headers=owner_headers | {"Idempotency-Key": key},
+        json=req_body,
+    )
+    assert resp.status_code == 201
+    bundle = resp.json()
+    assert bundle["purpose"] == "send_message"
+    assert bundle["channel"] == "email"
+    assert bundle["sandbox_mode"] is True
+    assert bundle["recipient"] == "buyer@example.com"
+    assert data["order"]["public_ref"] in bundle["subject"]
+    assert data["order"]["public_ref"] in bundle["body"]
+    assert bundle["option_key"] == feasible["option_key"]
+    assert bundle["evaluation_id"] == eval_id
+    assert len(bundle["bundle_hash"]) == 64
+
+    created_at = datetime.fromisoformat(bundle["created_at"])
+    expires_at = datetime.fromisoformat(bundle["expires_at"])
+    assert timedelta(hours=23, minutes=59) <= (expires_at - created_at) <= timedelta(hours=24)
+
+    # Exact retry returns identical BundleView
+    retry = client.post(
+        bundle_path,
+        headers=owner_headers | {"Idempotency-Key": key},
+        json=req_body,
+    )
+    assert retry.status_code == 201
+    assert retry.json() == bundle
+
+    # Different payload with same key -> 409
+    assert (
+        client.post(
+            bundle_path,
+            headers=owner_headers | {"Idempotency-Key": key},
+            json={**req_body, "recipient": "other@example.com"},
+        ).status_code
+        == 409
+    )
+
+    # Readback by bundle_id and cross-business isolation
+    read_resp = client.get(
+        f"/api/v1/businesses/{business}/bundles/{bundle['id']}",
+        headers=owner_headers,
+    )
+    assert read_resp.status_code == 200
+    assert read_resp.json() == bundle
+    assert (
+        client.get(
+            f"/api/v1/businesses/{uuid4()}/bundles/{bundle['id']}",
+            headers=owner_headers,
+        ).status_code
+        == 403
+    )
+
+    # Earlier source_expires_at is enforced over 24h max
+    earlier = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    earlier_resp = client.post(
+        bundle_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={**req_body, "source_expires_at": earlier},
+    )
+    assert earlier_resp.status_code == 201
+    earlier_bundle = earlier_resp.json()
+    assert datetime.fromisoformat(earlier_bundle["expires_at"]) <= datetime.fromisoformat(earlier)
+    assert earlier_bundle["bundle_hash"] != bundle["bundle_hash"]
+
+
+def test_password_step_up_grant(database, provisioned):
+    from datetime import UTC, datetime, timedelta
+
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    owner_headers = data["owner_headers"]
+    viewer_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    ).json()
+
+    step_up_body = {
+        "business_id": str(business),
+        "bundle_id": bundle["id"],
+        "bundle_hash": bundle["bundle_hash"],
+        "purpose": "send_message",
+        "password": data["data"]["password"],
+    }
+
+    # Wrong password -> 401
+    assert (
+        client.post(
+            "/api/v1/auth/step-up",
+            headers=owner_headers,
+            json={**step_up_body, "password": "wrong-password-123"},
+        ).status_code
+        == 401
+    )
+
+    # Wrong role (viewer) -> 403
+    assert (
+        client.post(
+            "/api/v1/auth/step-up",
+            headers=viewer_headers,
+            json=step_up_body,
+        ).status_code
+        == 403
+    )
+
+    # Altered bundle_hash -> 409
+    assert (
+        client.post(
+            "/api/v1/auth/step-up",
+            headers=owner_headers,
+            json={**step_up_body, "bundle_hash": "0" * 64},
+        ).status_code
+        == 409
+    )
+
+    # Valid step-up -> 201 with <= 5-minute grant
+    before = datetime.now(UTC)
+    resp = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json=step_up_body,
+    )
+    assert resp.status_code == 201, resp.text
+    grant = resp.json()
+    assert grant["bundle_hash"] == bundle["bundle_hash"]
+    exp = datetime.fromisoformat(grant["expires_at"])
+    assert timedelta(minutes=4, seconds=50) <= (exp - before) <= timedelta(minutes=5, seconds=5)
+
+    # Grant expiry is capped by earlier bundle expiry
+    short_exp = (datetime.now(UTC) + timedelta(seconds=90)).isoformat()
+    short_bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+            "source_expires_at": short_exp,
+        },
+    ).json()
+    short_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": short_bundle["id"],
+            "bundle_hash": short_bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    assert datetime.fromisoformat(short_grant["expires_at"]) <= datetime.fromisoformat(
+        short_bundle["expires_at"]
+    )
+
+    # Stale bundle (financial_revision changed) -> 409
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = opening_cash_minor + 1000
+            WHERE id = :business
+        """),
+            {"business": business},
+        )
+    assert (
+        client.post(
+            "/api/v1/auth/step-up",
+            headers=owner_headers,
+            json=step_up_body,
+        ).status_code
+        == 409
+    )
+
+    # Revoked session -> 401
+    assert client.post("/api/v1/auth/signout", headers=owner_headers).status_code == 204
+    assert (
+        client.post(
+            "/api/v1/auth/step-up",
+            headers=owner_headers,
+            json=step_up_body,
+        ).status_code
+        == 401
+    )
+
+
+def test_approve_bundle_consumes_grant_writes_audit_and_replays(database, provisioned):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    owner_headers = data["owner_headers"]
+    viewer_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    ).json()
+    grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": bundle["id"],
+            "bundle_hash": bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+
+    approve_path = f"/api/v1/businesses/{business}/bundles/{bundle['id']}/approvals"
+    approve_body = {
+        "bundle_id": bundle["id"],
+        "bundle_hash": bundle["bundle_hash"],
+        "step_up_grant_id": grant["grant_id"],
+        "expected_version": data["review"]["version"],
+        "expected_input_version": data["review"]["input_version"],
+        "expected_financial_revision": data["review"]["financial_revision"],
+    }
+
+    # Wrong role (viewer) -> 403
+    assert (
+        client.post(
+            approve_path,
+            headers=viewer_headers | {"Idempotency-Key": str(uuid4())},
+            json=approve_body,
+        ).status_code
+        == 403
+    )
+
+    # Different Bearer session for same owner cannot use grant -> 403
+    other_owner_headers = signin(client, data["data"])
+    assert (
+        client.post(
+            approve_path,
+            headers=other_owner_headers | {"Idempotency-Key": str(uuid4())},
+            json=approve_body,
+        ).status_code
+        == 403
+    )
+
+    # Altered bundle_hash -> 409
+    assert (
+        client.post(
+            approve_path,
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={**approve_body, "bundle_hash": "0" * 64},
+        ).status_code
+        == 409
+    )
+
+    # Approve -> 201, consumes grant, writes approval + audit_log
+    approve_key = str(uuid4())
+    resp = client.post(
+        approve_path,
+        headers=owner_headers | {"Idempotency-Key": approve_key},
+        json=approve_body,
+    )
+    assert resp.status_code == 201, resp.text
+    approval = resp.json()
+    assert approval["bundle_id"] == bundle["id"]
+    assert approval["bundle_hash"] == bundle["bundle_hash"]
+    assert approval["decision"] == "approved"
+    assert approval["step_up_grant_id"] == grant["grant_id"]
+
+    # Bundle readback includes persisted approval
+    bundle_read = client.get(
+        f"/api/v1/businesses/{business}/bundles/{bundle['id']}",
+        headers=owner_headers,
+    ).json()
+    assert bundle_read["approval"] == approval
+
+    with admin.connect() as db:
+        consumed_at = db.execute(
+            text("SELECT consumed_at FROM mobile.step_up_grant WHERE id = :id"),
+            {"id": grant["grant_id"]},
+        ).scalar_one()
+        assert consumed_at is not None
+        audit_count = db.execute(
+            text("""
+            SELECT count(*) FROM mobile.audit_log
+            WHERE business_id = :b AND order_id = :o AND action = 'approve_action_bundle'
+        """),
+            {"b": business, "o": order_id},
+        ).scalar_one()
+        assert audit_count == 1
+
+    # Exact retry returns original ApprovalView even though grant is consumed
+    retry = client.post(
+        approve_path,
+        headers=owner_headers | {"Idempotency-Key": approve_key},
+        json=approve_body,
+    )
+    assert retry.status_code == 201
+    assert retry.json() == approval
+
+    # Same key with different payload -> 409
+    assert (
+        client.post(
+            approve_path,
+            headers=owner_headers | {"Idempotency-Key": approve_key},
+            json={**approve_body, "step_up_grant_id": str(uuid4())},
+        ).status_code
+        == 409
+    )
+
+    # Reusing consumed grant on a new bundle -> 403
+    second_bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer2@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    ).json()
+    assert (
+        client.post(
+            f"/api/v1/businesses/{business}/bundles/{second_bundle['id']}/approvals",
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "bundle_id": second_bundle["id"],
+                "bundle_hash": second_bundle["bundle_hash"],
+                "step_up_grant_id": grant["grant_id"],
+                "expected_version": data["review"]["version"],
+                "expected_input_version": data["review"]["input_version"],
+                "expected_financial_revision": data["review"]["financial_revision"],
+            },
+        ).status_code
+        == 403
+    )
+
+    # Expired grant -> 403
+    expired_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": second_bundle["id"],
+            "bundle_hash": second_bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.step_up_grant
+            SET expires_at = created_at + interval '1 second'
+            WHERE id = :id
+        """),
+            {"id": expired_grant["grant_id"]},
+        )
+        # Backdate created_at and expires_at together to satisfy CHECK (expires_at > created_at)
+        db.execute(
+            text("""
+            UPDATE mobile.step_up_grant
+            SET created_at = now() - interval '10 minutes',
+                expires_at = now() - interval '5 minutes'
+            WHERE id = :id
+        """),
+            {"id": expired_grant["grant_id"]},
+        )
+    assert (
+        client.post(
+            f"/api/v1/businesses/{business}/bundles/{second_bundle['id']}/approvals",
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "bundle_id": second_bundle["id"],
+                "bundle_hash": second_bundle["bundle_hash"],
+                "step_up_grant_id": expired_grant["grant_id"],
+                "expected_version": data["review"]["version"],
+                "expected_input_version": data["review"]["input_version"],
+                "expected_financial_revision": data["review"]["financial_revision"],
+            },
+        ).status_code
+        == 403
+    )
+
+
+def test_approve_bundle_stale_and_concurrent_races(database, provisioned):
+    admin, runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    owner_headers = data["owner_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    ).json()
+
+    grant1 = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": bundle["id"],
+            "bundle_hash": bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    grant2 = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": bundle["id"],
+            "bundle_hash": bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+
+    # Concurrent approval attempts with two valid grants: only one wins (201), other gets 409
+    barrier = Barrier(2)
+    app_concurrent = create_app(Settings(database_url=runtime_url))
+
+    def attempt(grant_id):
+        with TestClient(app_concurrent) as c:
+            barrier.wait()
+            return c.post(
+                f"/api/v1/businesses/{business}/bundles/{bundle['id']}/approvals",
+                headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+                json={
+                    "bundle_id": bundle["id"],
+                    "bundle_hash": bundle["bundle_hash"],
+                    "step_up_grant_id": grant_id,
+                    "expected_version": data["review"]["version"],
+                    "expected_input_version": data["review"]["input_version"],
+                    "expected_financial_revision": data["review"]["financial_revision"],
+                },
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(attempt, [grant1["grant_id"], grant2["grant_id"]]))
+    assert sorted(statuses) == [201, 409]
+
+    # Stale bundle approval after financial_revision bump -> 409
+    bundle2 = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "buyer2@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    ).json()
+    grant3 = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": bundle2["id"],
+            "bundle_hash": bundle2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = opening_cash_minor + 1000
+            WHERE id = :business
+        """),
+            {"business": business},
+        )
+    assert (
+        client.post(
+            f"/api/v1/businesses/{business}/bundles/{bundle2['id']}/approvals",
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "bundle_id": bundle2["id"],
+                "bundle_hash": bundle2["bundle_hash"],
+                "step_up_grant_id": grant3["grant_id"],
+                "expected_version": data["review"]["version"],
+                "expected_input_version": data["review"]["input_version"],
+                "expected_financial_revision": data["review"]["financial_revision"],
+            },
+        ).status_code
+        == 409
+    )

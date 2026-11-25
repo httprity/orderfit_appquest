@@ -5,6 +5,8 @@ import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/ap
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
+  type MobileApproveBundleRequest,
+  type MobileBundleView,
   type MobileCashSeriesView,
   type MobileConfirmedSnapshotView,
   type MobileConfirmOrderInputs,
@@ -14,6 +16,7 @@ import {
   type MobileOperationView,
   type MobileOrderReviewView,
   type MobileOrderView,
+  type MobilePrepareBundleRequest,
 } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
@@ -160,6 +163,74 @@ export const useMobileSeries = (
     queryFn: () => orderfitApi.mobileSeries(b, evaluationId as string, optionKey, scenario),
   });
 };
+
+export function usePrepareMobileBundle(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, key }: { body: MobilePrepareBundleRequest; key: string }) =>
+      orderfitApi.mobilePrepareBundle(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: (bundle) => {
+      qc.setQueryData(['mobile-bundle', b, bundle.id], bundle);
+    },
+  });
+}
+
+export const useMobileBundle = (bundleId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileBundleView>({
+    queryKey: ['mobile-bundle', b, bundleId],
+    enabled: !isMock && !!bundleId,
+    queryFn: () => orderfitApi.mobileBundle(b, bundleId as string),
+  });
+};
+
+export function useApproveMobileBundle(orderId: string, bundle: MobileBundleView | undefined) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  const commandRef = useRef<{ scope: string; key: string; grantId?: string } | null>(null);
+  return useMutation({
+    mutationFn: async (password: string) => {
+      if (!bundle) throw new Error('Missing bundle');
+      const scope = `${b}:${bundle.id}:${bundle.bundle_hash}`;
+      if (commandRef.current?.scope !== scope) {
+        commandRef.current = { scope, key: newIdempotencyKey() };
+      }
+      const cmd = commandRef.current;
+      if (!cmd.grantId) {
+        const stepUp = await orderfitApi.mobileStepUp({
+          business_id: b,
+          bundle_id: bundle.id,
+          bundle_hash: bundle.bundle_hash,
+          purpose: 'send_message',
+          password,
+        });
+        cmd.grantId = stepUp.grant_id;
+      }
+      const body: MobileApproveBundleRequest = {
+        bundle_id: bundle.id,
+        bundle_hash: bundle.bundle_hash,
+        step_up_grant_id: cmd.grantId,
+        expected_version: bundle.order_version,
+        expected_input_version: bundle.input_version,
+        expected_financial_revision: bundle.financial_revision,
+      };
+      try {
+        return await orderfitApi.mobileApproveBundle(b, bundle.id, body, { idempotencyKey: cmd.key });
+      } catch (error) {
+        if (!(error instanceof NetworkError) && error instanceof ApiError && error.status < 500) {
+          cmd.grantId = undefined;
+          cmd.key = newIdempotencyKey();
+        }
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+    },
+  });
+}
 
 export const useDeal = (id: string) => {
   const b = useBusinessId();
