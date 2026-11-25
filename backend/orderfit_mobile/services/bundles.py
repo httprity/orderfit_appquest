@@ -1,6 +1,6 @@
 import hmac
 import json
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -214,8 +214,9 @@ def get_bundle(db: Connection, business_id: UUID, bundle_id: UUID) -> BundleView
     row = _load_bundle_row(db, business_id, bundle_id)
     if row is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
-    approval = _load_approval_row(db, business_id, bundle_id)
+    # Runs commit after their immutable approvals. Read the run first under READ COMMITTED.
     execution = _load_execution_row(db, business_id, bundle_id)
+    approval = _load_approval_row(db, business_id, bundle_id)
     return _bundle_view(db, row, approval, execution)
 
 
@@ -243,12 +244,7 @@ def _find_idempotent_bundle(
         raise ApiError(
             409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was reused with a different request."
         )
-    return _bundle_view(
-        db,
-        existing,
-        _load_approval_row(db, business_id, existing["id"]),
-        _load_execution_row(db, business_id, existing["id"]),
-    )
+    return get_bundle(db, business_id, existing["id"])
 
 
 def prepare_bundle(
@@ -481,18 +477,11 @@ def _lock_financial_revision(db: Connection, business_id: UUID) -> int:
     return revision
 
 
-def _lock_and_validate_bundle(
-    db: Connection,
-    business_id: UUID,
-    bundle: RowMapping,
-    expected_version: int,
-    expected_input_version: int,
-    expected_financial_revision: int,
-    bundle_hash: str,
-    recheck_idempotency,
-):
+def _lock_bundle_order(
+    db: Connection, business_id: UUID, bundle: RowMapping
+) -> RowMapping:
     financial_revision = _lock_financial_revision(db, business_id)
-    order_state = (
+    return (
         db.execute(
             text("""
             SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
@@ -506,18 +495,22 @@ def _lock_and_validate_bundle(
         .mappings()
         .one()
     )
-    replayed = recheck_idempotency()
-    if replayed is not None:
-        return None, replayed
 
+
+def _validate_bundle(
+    db: Connection,
+    order_state: RowMapping,
+    bundle: RowMapping,
+    body: ApproveBundleRequest | ExecuteBundleRequest,
+) -> datetime:
     if (
         order_state["version"],
         order_state["input_version"],
         order_state["financial_revision"],
     ) != (
-        expected_version,
-        expected_input_version,
-        expected_financial_revision,
+        body.expected_version,
+        body.expected_input_version,
+        body.expected_financial_revision,
     ) or _is_bundle_stale(order_state, bundle):
         raise ApiError(409, "STALE_INPUT_VERSION", "Inputs changed. Prepare a fresh bundle.")
 
@@ -525,10 +518,10 @@ def _lock_and_validate_bundle(
     if bundle["expires_at"] <= now:
         raise ApiError(409, "BUNDLE_EXPIRED", "Bundle has expired.")
 
-    if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), bundle_hash):
+    if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), body.bundle_hash):
         raise ApiError(409, "BUNDLE_HASH_MISMATCH", "Bundle hash does not match.")
 
-    return now, None
+    return now
 
 
 def approve_bundle(
@@ -552,19 +545,12 @@ def approve_bundle(
     if bundle is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
 
-    _now, replayed = _lock_and_validate_bundle(
-        db,
-        business_id,
-        bundle,
-        body.expected_version,
-        body.expected_input_version,
-        body.expected_financial_revision,
-        body.bundle_hash,
-        lambda: _find_idempotent_approval(db, business_id, actor_id, command_key, request_digest),
-    )
+    order_state = _lock_bundle_order(db, business_id, bundle)
+    replayed = _find_idempotent_approval(db, business_id, actor_id, command_key, request_digest)
     if replayed is not None:
         return replayed
 
+    _validate_bundle(db, order_state, bundle, body)
     if _load_approval_row(db, business_id, bundle_id) is not None:
         raise ApiError(409, "BUNDLE_ALREADY_APPROVED", "Bundle has already been approved.")
 
@@ -707,26 +693,23 @@ def execute_bundle(
     if bundle is None:
         raise ApiError(404, "BUNDLE_NOT_FOUND", "Bundle not found.")
 
-    now, replayed = _lock_and_validate_bundle(
-        db,
-        business_id,
-        bundle,
-        body.expected_version,
-        body.expected_input_version,
-        body.expected_financial_revision,
-        body.bundle_hash,
-        lambda: _find_idempotent_execution(db, business_id, actor_id, command_key, request_digest),
-    )
+    order_state = _lock_bundle_order(db, business_id, bundle)
+    replayed = _find_idempotent_execution(db, business_id, actor_id, command_key, request_digest)
     if replayed is not None:
         return replayed
 
+    existing = _load_execution_row(db, business_id, bundle_id)
+    if existing is not None and bytes(existing["request_digest"]) == request_digest:
+        return _execution_run_view(existing)
+
+    now = _validate_bundle(db, order_state, bundle, body)
     approval = _load_approval_row(db, business_id, bundle_id)
     if approval is None:
         raise ApiError(409, "BUNDLE_NOT_APPROVED", "Bundle must be approved before execution.")
     if approval["id"] != body.approval_id:
         raise ApiError(409, "APPROVAL_MISMATCH", "Approval ID does not match the approved bundle.")
 
-    if _load_execution_row(db, business_id, bundle_id) is not None:
+    if existing is not None:
         raise ApiError(409, "BUNDLE_ALREADY_EXECUTED", "Bundle has already been executed.")
 
     run_id = uuid4()
@@ -806,12 +789,14 @@ def execute_bundle(
                 },
             )
     except IntegrityError as exc:
+        if exc.orig.diag.constraint_name != "execution_run_business_id_executed_by_command_key_key":
+            raise
         replayed = _find_idempotent_execution(
             db, business_id, actor_id, command_key, request_digest
         )
         if replayed is not None:
             return replayed
-        raise ApiError(409, "BUNDLE_ALREADY_EXECUTED", "Bundle has already been executed.") from exc
+        raise
 
     return _execution_run_view(row)
 

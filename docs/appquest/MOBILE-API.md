@@ -100,11 +100,11 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Message draft & review | `messages` | `GET /businesses/{b}/deals/{d}/messages` | Missing | — |
 | Message draft & review | `reviewMessage` | `POST /businesses/{b}/messages/{m}/review` | Missing | — |
 | Approval & dispatch | `mobilePrepareBundle` | `POST /businesses/{b}/orders/{d}/bundles` | Implemented | Returns the exact sandbox email and bundle hash. Requires an `Idempotency-Key`. |
-| Approval & dispatch | `mobileBundle` | `GET /businesses/{b}/bundles/{bun}` | Implemented | Reads the saved preview, freshness and any recorded approval. |
+| Approval & dispatch | `mobileBundle` | `GET /businesses/{b}/bundles/{bun}` | Implemented | Reads the saved preview, freshness, approval and execution receipt, if recorded. |
 | Approval & dispatch | `mobileStepUp` | `POST /auth/step-up` | Implemented | Verifies the password and issues a short-lived grant for the exact bundle and Bearer session. |
 | Approval & dispatch | `mobileApproveBundle` | `POST /businesses/{b}/bundles/{bun}/approvals` | Implemented | Requires an `Idempotency-Key` and consumes a valid grant to record approval. Exact retries return the saved approval. |
-| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | Planned (FE-08 dependency) | Sandbox dispatch is a separate operation. |
-| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | Planned (FE-08 dependency) | Read back simulated dispatch receipt. |
+| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | API implemented (FE-08 wiring pending) | Records or returns one sandbox execution. |
+| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | API implemented (FE-08 wiring pending) | Reads a recorded sandbox execution by ID. |
 | Reply thread | `intakeReply` | `POST /businesses/{b}/deals/{d}/replies` | Missing | Out of scope for first live milestone. |
 | Reply thread | `reviewReply` | `POST /businesses/{b}/deals/{d}/replies/{r}/review` | Missing | Out of scope for first live milestone. |
 | Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Cash timeline read. |
@@ -203,6 +203,19 @@ must enforce the applicable approval policy independently of the screen.
 | Password step-up | Check the current session, approver permission, password, and bundle freshness. Issue a short-lived grant bound to this user, session, business, purpose, and bundle. |
 | Approval | Consume the grant in the same transaction that records the approval. Reuse the original approval for an exact retry. Reject stale, expired, or cross-business grants. |
 | Sandbox dispatch | Check that the exact approved bundle is still current. Persist one simulated dispatch receipt and audit evidence. Two retries must recover the same dispatch. |
+
+Dispatch requires an owner or risk officer and a UUID `Idempotency-Key`. Supply
+`approval_id`, `bundle_hash`, `expected_version`, `expected_input_version` and
+`expected_financial_revision` from the approved bundle. Success returns HTTP 201
+with the recorded execution, including its run ID, approval ID, original message,
+and sandbox receipt. The simulated transport is `none`.
+
+After a timeout, read the bundle by ID and inspect its nullable `execution` field.
+If still unknown, retry with the original key and payload. Requests that match
+the recorded dispatch return the original run even if the bundle later becomes
+stale or expires. Reusing the key that recorded a run with a different payload
+returns HTTP 409 `IDEMPOTENCY_CONFLICT`. Business members can also read the
+receipt directly with its run ID.
 
 The phone needs distinct states for ready to review, approved, dispatch pending,
 and dispatch recorded. If the dispatch outcome is unknown after a timeout, read

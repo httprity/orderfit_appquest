@@ -1885,6 +1885,29 @@ def test_execute_sandbox_dispatch_and_recover_receipt(database, provisioned):
         "expected_financial_revision": data["review"]["financial_revision"],
     }
     exec_key = str(uuid4())
+    with admin.begin() as db:
+        db.execute(text("""
+            ALTER TABLE mobile.audit_log ADD CONSTRAINT test_dispatch_audit_failure
+            CHECK (action <> 'execute_action_bundle') NOT VALID
+        """))
+    try:
+        failed = client.post(
+            execute_path,
+            headers=owner_headers | {"Idempotency-Key": exec_key},
+            json=execute_body,
+        )
+        assert failed.status_code == 503, failed.text
+        saved_bundle = client.get(
+            f"/api/v1/businesses/{business}/bundles/{bundle['id']}", headers=owner_headers
+        )
+        assert saved_bundle.status_code == 200, saved_bundle.text
+        assert saved_bundle.json()["execution"] is None
+    finally:
+        with admin.begin() as db:
+            db.execute(text("""
+                ALTER TABLE mobile.audit_log DROP CONSTRAINT test_dispatch_audit_failure
+            """))
+
     resp = client.post(
         execute_path,
         headers=owner_headers | {"Idempotency-Key": exec_key},
@@ -2066,7 +2089,7 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
         == 409
     )
 
-    # Concurrent execution with two distinct Idempotency-Keys: one wins (201), one gets 409
+    # Distinct command keys for the same approved dispatch recover one receipt.
     barrier = Barrier(2)
     app_concurrent = create_app(Settings(database_url=runtime_url))
 
@@ -2077,11 +2100,12 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
                 execute_path,
                 headers=owner_headers | {"Idempotency-Key": str(uuid4())},
                 json=execute_body,
-            ).status_code
+            )
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        statuses = list(pool.map(attempt_distinct, [0, 1]))
-    assert sorted(statuses) == [201, 409]
+        first, second = pool.map(attempt_distinct, [0, 1])
+    assert first.status_code == second.status_code == 201
+    assert first.json() == second.json()
 
     with admin.connect() as db:
         run_count = db.execute(
@@ -2195,6 +2219,16 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
             "expected_financial_revision": data["review"]["financial_revision"],
         },
     ).json()
+    with admin.begin() as db:
+        with pytest.raises(IntegrityError) as rejected, db.begin_nested():
+            db.execute(
+                text("""
+                    UPDATE mobile.execution_run SET approval_id = :approval
+                    WHERE id = :run
+                """),
+                {"approval": stale_approval["id"], "run": first.json()["id"]},
+            )
+        assert rejected.value.orig.diag.constraint_name == "execution_run_approval_evidence_fk"
     with admin.begin() as db:
         db.execute(
             text("""

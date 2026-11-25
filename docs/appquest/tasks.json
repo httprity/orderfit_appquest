@@ -210,10 +210,11 @@
       "status": "review",
       "evidence": [
         "22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired",
-        "Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification."
+        "Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification.",
+        "24 backend tests passed with disposable Docker PostgreSQL and restricted runtime access. Concurrent dispatch returns one receipt, audit failure rolls back the run, and the database rejects mismatched approval evidence. Live Expo approval and receipt recovery remain unverified."
       ],
       "notes": "",
-      "updated_at": "2026-11-25T16:32:27+06:00",
+      "updated_at": "2026-11-25T16:49:31+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
