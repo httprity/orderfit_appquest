@@ -117,7 +117,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 | Team member | Responsibility | Done | In progress | Review | Blocked | To do | Completion |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
-| Pantha | Backend & Database | 4 | 2 | 0 | 0 | 3 | **40%** `████░░░░░░` |
+| Pantha | Backend & Database | 4 | 1 | 1 | 0 | 3 | **40%** `████░░░░░░` |
 | Samprity | Financial Engine & AI | 8 | 0 | 0 | 0 | 5 | **65%** `██████░░░░` |
 | Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
@@ -132,10 +132,10 @@ Nothing is marked blocked.
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
 | [BE-01](TASKS.html#BE-01) | Pantha | In progress | P0 | Mobile auth: token sign-in and Bearer writes | - |
-| [BE-11](TASKS.html#BE-11) | Pantha | In progress | P0 | Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts | BE-01 |
 | [OPS-01](TASKS.html#OPS-01) | Sazid | In progress | P0 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [QA-03](TASKS.html#QA-03) | Sazid | In progress | P1 | Mobile checks and a device test checklist (Android + iOS) | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
+| [BE-11](TASKS.html#BE-11) | Pantha | In review | P0 | Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts | BE-01 |
 | [FE-05](TASKS.html#FE-05) | Tayeb | In review | P0 | Orders: list, manual new-order form, detail (review, confirm, evaluate) | BE-01 |
 | [FE-09](TASKS.html#FE-09) | Tayeb | In review | P0 | Plan screens: subscription state, link number (OTP), unsubscribe, one-off CaaS payment | SD-02 |
 | [FE-08](TASKS.html#FE-08) | Tayeb | In review | P0 | Evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute) | FE-05, BE-02 |

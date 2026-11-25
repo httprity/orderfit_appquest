@@ -1,31 +1,49 @@
 # Standalone mobile API
 
-The standalone FastAPI service owns the mobile OpenAPI schema. The table covers
-the first live milestone. [System design](SYSTEM-DESIGN.md) describes its scope.
+The standalone FastAPI service (`backend/orderfit_mobile/`) owns the mobile
+OpenAPI schema. The tables below cover every mounted standalone route, every
+current client call in `mobile/src/lib/api/`, and the migration status of each
+mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 
-| Method and path under `/api/v1` | Contract |
-|---|---|
-| POST `/auth/mobile/signin` | Email and password → opaque token and session. New sign-in creates a new session. |
-| GET `/auth/me` | Bearer session → user identity and current business memberships. |
-| POST `/auth/signout` | Revoke the presented Bearer token. Repeated requests with the same token return 204. |
-| GET `/businesses/{business_id}/customers` | List customers in the selected business. |
-| POST `/businesses/{business_id}/orders` | Save one complete draft. Owner, risk officer or commercial lead. Requires a UUID `Idempotency-Key`. |
-| GET `/businesses/{business_id}/orders` | List up to 25 saved drafts for a current member, newest order dates first. |
-| GET `/businesses/{business_id}/orders/{order_id}` | Read the saved order. |
+## Mounted standalone routes
 
-A user ID and business ID are UUIDs. Business access requires current
-membership. Invalid or expired sessions return 401. A missing membership or
-insufficient role returns 403 and an unknown in-scope resource returns 404.
-Errors use `{"error":{"code":"…","message":"…"}}`. Login failures use a generic
-message. The server admits a bounded number of sign-in attempts before verifying
-passwords and returns 429 with `Retry-After` when the limit is reached. Passwords
-use Argon2id. Session tokens expire after eight hours or 30 minutes of inactivity.
-Auth responses use `Cache-Control: no-store`.
+### Infrastructure probes
 
-Order dates use ISO calendar dates. Amounts are positive BDT minor units encoded
-as decimal strings. Payment days are counted from the order date. The optional
-supplier cost requires its own date. The server resolves opening cash and the
-cash reserve during review from business records.
+| Method and path | Response | Notes |
+|---|---|---|
+| `GET /health` | `200 Liveness` (`{"status": "ok"}`) | Process liveness; no auth or DB required. |
+| `GET /ready` | `200 Readiness` (`{"status": "ready"}`) or `503` (`{"status": "unavailable"}`) | Executes `SELECT 1` against the mobile DB. |
+
+### Shared `/api/v1` routes
+
+| Method and path under `/api/v1` | Request | Response | Permissions | Write retry behavior |
+|---|---|---|---|---|
+| `POST /auth/mobile/signin` | `SignIn` (`email`, `password`; `extra="forbid"`) | `200 MobileSession` (`token`, `session: SessionView`) | Public (rate-limited) | Not idempotent; each valid call creates a new session. |
+| `GET /auth/me` | — | `200 SessionView` (`user_id`, `email`, `memberships`) | Valid Bearer session | Safe read. |
+| `POST /auth/signout` | — | `204` (empty body) | Bearer token | Idempotent revocation; repeated calls with the same token return `204`. |
+| `GET /businesses/{business_id}/customers` | — | `200 list[CustomerView]` (`id`, `name`) | Current member of `business_id` | Safe read. |
+| `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
+| `GET /businesses/{business_id}/orders` | Query `cursor` (`UUID \| null`, optional) | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
+| `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
+
+### Types, units, dates, nullability, errors, and permissions
+
+- **IDs & roles:** `user_id`, `business_id`, `customer_id`, `order_id`, and `cursor` are UUIDs. `Role` is `"owner" | "risk_officer" | "commercial_lead" | "auditor" | "viewer"`.
+- **Money units:** `currency` is `"BDT"`. Amounts (`order_value_minor`, `supplier_cost.amount_minor`) are positive BDT minor units encoded as decimal strings matching `^[1-9][0-9]{0,17}$`. Client-supplied cash/reserve fields or JSON numbers are rejected with `422`.
+- **Dates & terms:** `order_date`, `delivery_date`, and `supplier_cost.event_date` are ISO calendar dates (`YYYY-MM-DD`). `delivery_date >= order_date` and `supplier_cost.event_date >= order_date`. `payment_days` is a strict integer `0..999` counted from `order_date`, and `order_date + payment_days` must not exceed `9999-12-31`.
+- **Nullability:** `CreateOrder.supplier_cost` and `OrderView.supplier_cost` are `SupplierCost | null` (optional, default `null`). `OrderPage.next_cursor` is `UUID | null` (`null` when no further page exists). `GET /orders?cursor=` accepts `UUID | null`.
+- **Auth & caching:** Passwords use Argon2id. Session tokens expire after 8 hours absolute or 30 minutes of inactivity. All `/api/v1/*` responses set `Cache-Control: no-store`.
+- **Errors:** All `/api/v1/*` errors use `ErrorEnvelope`: `{"error": {"code": "...", "message": "..."}}`.
+  - `401`: Invalid credentials (generic message), invalid token, or expired session.
+  - `403`: Missing business membership or insufficient role (e.g. `ORDER_WRITE_FORBIDDEN` for `auditor`/`viewer` on `POST /orders`).
+  - `404`: Unknown resource in an authorized business scope, customer outside the business, or `cursor` outside the current business.
+  - `409`: `Idempotency-Key` reused with a different payload.
+  - `422`: `INVALID_INPUT` (request validation failure).
+  - `429`: Sign-in admission limit reached (includes `Retry-After`).
+  - `503`: `DATABASE_UNAVAILABLE`.
+- **Client retry handling:** Every write through `mobile/src/lib/api/client.ts` (`mutate`) sends an `Idempotency-Key` UUID header. `useCreateOrder` in `mobile/src/lib/api/hooks.ts` caches the key across retries/navigation and clears it on non-retryable 4xx responses (`400`, `401`, `403`, `404`, `422`, `429`).
+
+Example `CreateOrder` request body:
 
 ```json
 {
@@ -39,48 +57,115 @@ cash reserve during review from business records.
 }
 ```
 
-Dates before the order date, amounts sent as JSON numbers, and client-supplied
-cash and reserve fields are invalid. A customer from another business is
-unavailable. An exact draft retry by the same actor and business returns the
-same resource, and a different payload for that key returns 409.
-
-The order list returns `{"items": [OrderView], "next_cursor": UUID or null}`.
-Use `?cursor=<next_cursor>` to continue. Drafts with the same order date sort
-by descending ID. A cursor outside the current business returns 404.
-
 ## Mobile client inventory
 
-Paths in this table omit `/api/v1`. `{b}` means business ID and `{o}` means
-the order ID. The client still calls legacy routes for screens that have not
-migrated to the standalone API.
+Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
+`{d}` is `deal_id`, `{e}` is `evaluation_id`, `{f}` is `fork_id`, `{bun}` is
+`bundle_id`, `{m}` is `message_id`, and `{r}` is `reply_id`. Every method in
+`orderfitApi` (`mobile/src/lib/api/orderfit.ts`) is listed below.
 
-| Screen or workflow | Current client calls | Standalone status |
-|---|---|---|
-| Session | `signIn`, `me`, `signOut` | Available using the standalone schema |
-| Overview | Live app links to Orders | Overview and profile reads remain pending |
-| Orders | `orders`, `createOrder`, `order` | Live users can list, save and read drafts through the standalone API. Reopening a previously confirmed order for editing remains pending. |
-| Review and verdict | `review`, `confirm`, `evaluate`, `evaluation`, `catalogue`, `series`, `operation` | Missing. Agree result fields with Samprity under EN-08. |
-| What-if | `fork`, `whatif`, `applyWhatif` | Missing |
-| Message draft and review | `draft`, `preparation`, `messages`, `reviewMessage` | Missing. First milestone targets one deterministic customer email. |
-| Approval | `prepareBundle`, `stepUp`, `approve`, `execute`, `execution` | Missing under BE-02 |
-| Reply thread | `intakeReply`, `reviewReply` | Missing |
-| Cash | `cashFlow`, `cashEvents`, `createCashEvent`, `constraints` | Missing cash and reserve reads and writes. Receipt and cheque lifecycle is BE-10. |
-| Records | `mobileCustomers`, `payees`, `offers`, `members`, `audit`, `notifications` | The draft form and customer register share the standalone customer list. Other reads are pending. |
+| Workflow | Client call (`orderfitApi.*`) | Method & path | Standalone status | Notes |
+|---|---|---|---|---|
+| Session | `signIn` | `POST /auth/mobile/signin` | **Available** | Uses `MobileSession` / `SignIn` from `mobile-generated-api.d.ts`. |
+| Session | `me` | `GET /auth/me` | **Available** | Uses `SessionView` from `mobile-generated-api.d.ts`. |
+| Session | `signOut` | `POST /auth/signout` | **Available** | Revokes Bearer token; returns `204`. |
+| Overview | `overview` | `GET /businesses/{b}/overview` | Missing | Live app links directly to Orders; only called in mock mode. |
+| Overview | `business` | `GET /businesses/{b}/profile` | Missing | Used by `useRecordCashEvent` to read `financial_revision`. |
+| Orders | `orders` | `GET /businesses/{b}/orders` | **Available** | Uses `OrderPage` from `mobile-generated-api.d.ts`. |
+| Orders | `createOrder` | `POST /businesses/{b}/orders` | **Available** | Uses `CreateOrder` / `OrderView` from `mobile-generated-api.d.ts`. |
+| Orders | `order` | `GET /businesses/{b}/orders/{o}` | **Available** | Uses `OrderView` from `mobile-generated-api.d.ts`. |
+| Orders (legacy) | `deals` | `GET /businesses/{b}/deals` | Missing | Legacy list; live `Orders` tab uses `orders`. |
+| Orders (legacy) | `deal` | `GET /businesses/{b}/deals/{d}` | Missing | Legacy detail; live `deals/[id]` uses `order`. |
+| Orders (legacy) | `createDeal` | `POST /businesses/{b}/deals` | Missing | Replaced by `createOrder` on `deals/new`. |
+| Orders (legacy) | `writeDeal` | `PATCH /businesses/{b}/deals/{d}` | Missing | No standalone edit endpoint yet. |
+| Orders (legacy) | `reopen` | `POST /businesses/{b}/deals/{d}/reopen-for-review` | Missing | Reopening a confirmed order for review remains pending. |
+| Review & verdict | `review` | `GET /businesses/{b}/deals/{d}/review` | Missing | Agree result fields with Samprity under EN-08. |
+| Review & verdict | `confirm` | `POST /businesses/{b}/deals/{d}/confirm` | Missing | Depends on review & EN-08. |
+| Review & verdict | `evaluate` | `POST /businesses/{b}/deals/{d}/evaluations` | Missing | Async evaluation under EN-08. |
+| Review & verdict | `evaluation` | `GET /businesses/{b}/evaluations/{e}` | Missing | Governed by EN-08. |
+| Review & verdict | `catalogue` | `GET /businesses/{b}/evaluations/{e}/catalogue` | Missing | Governed by EN-08. |
+| Review & verdict | `series` | `GET /businesses/{b}/evaluations/{e}/series` | Missing | Governed by EN-08. |
+| Review & verdict | `operation` | `GET /businesses/{b}/operations/{id}` | Missing | Async operation polling. |
+| What-if | `fork` | `POST /businesses/{b}/deals/{d}/whatifs` | Missing | — |
+| What-if | `whatif` | `GET /businesses/{b}/whatifs/{f}` | Missing | — |
+| What-if | `applyWhatif` | `POST /businesses/{b}/whatifs/{f}/apply` | Missing | — |
+| Message draft & review | `draft` | `POST /businesses/{b}/deals/{d}/drafts` | Missing | First milestone targets one deterministic customer email. |
+| Message draft & review | `preparation` | `GET /businesses/{b}/deals/{d}/preparation` | Missing | — |
+| Message draft & review | `messages` | `GET /businesses/{b}/deals/{d}/messages` | Missing | — |
+| Message draft & review | `reviewMessage` | `POST /businesses/{b}/messages/{m}/review` | Missing | — |
+| Approval & dispatch | `prepareBundle` | `POST /businesses/{b}/deals/{d}/bundles` | Missing (BE-02) | — |
+| Approval & dispatch | `stepUp` | `POST /auth/step-up` | Missing (BE-02) | Password step-up grant. |
+| Approval & dispatch | `approve` | `POST /businesses/{b}/bundles/{bun}/approvals` | Missing (BE-02) | — |
+| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | Missing (BE-02) | Sandbox dispatch. |
+| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | Missing (BE-02) | Read back simulated dispatch receipt. |
+| Reply thread | `intakeReply` | `POST /businesses/{b}/deals/{d}/replies` | Missing | Out of scope for first live milestone. |
+| Reply thread | `reviewReply` | `POST /businesses/{b}/deals/{d}/replies/{r}/review` | Missing | Out of scope for first live milestone. |
+| Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Cash timeline read. |
+| Cash | `cashEvents` | `GET /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10 (gated by EN-07). |
+| Cash | `createCashEvent` | `POST /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10. |
+| Cash | `constraints` | `GET /businesses/{b}/constraints` | Missing | Reserve policy read. |
+| Records | `mobileCustomers` | `GET /businesses/{b}/customers` | **Available** | Shared by `deals/new` and `more/customers`. |
+| Records | `payees` | `GET /businesses/{b}/payees` | Missing | — |
+| Records | `offers` | `GET /businesses/{b}/financing-offers` | Missing | — |
+| Records | `members` | `GET /businesses/{b}/members` | Missing | — |
+| Records | `audit` | `GET /businesses/{b}/audit` | Missing | — |
+| Records | `notifications` | `GET /businesses/{b}/notifications` | Missing | — |
 
-Advanced Order Fitting, the advance policy, saving plans, and self-service
-registration have no standalone endpoint. Applink has its own
-[proposed contract](APPLINK-INTEGRATION.md).
+### Applink client inventory (`mobile/src/lib/api/applink.ts`)
 
-From `backend/`, export the standalone schema and generate the types consumed
-by mobile auth.
+Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05`..`BE-07`). None of these routes are mounted in `backend/orderfit_mobile/` yet:
+
+- `subscription`: `GET /applink/subscription`
+- `requestSubscriptionOtp`: `POST /applink/subscription/otp`
+- `verifySubscriptionOtp`: `POST /applink/subscription/otp/verify`
+- `unsubscribe`: `POST /applink/subscription/cancel`
+- `startCharge`: `POST /applink/charges`
+- `confirmCharge`: `POST /applink/charges/{chargeId}/otp`
+- `charge`: `GET /applink/charges/{chargeId}`
+
+## Screen binding status and mock-only capabilities
+
+### Screens using standalone bindings (`mobile-generated-api.d.ts`)
+
+- `mobile/src/lib/auth/session.tsx` & `mobile/src/app/sign-in.tsx`: `signIn`, `me`, `signOut` (`MobileSession`, `MobileSessionView`).
+- `mobile/src/app/(app)/(tabs)/orders.tsx` -> `mobile/src/components/StandaloneOrders.tsx`: `orders` (`OrderPage`) in live mode.
+- `mobile/src/app/(app)/deals/new.tsx`: `createOrder` (`CreateOrder`, `OrderView`) and `mobileCustomers` (`CustomerView[]`) in live mode.
+- `mobile/src/app/(app)/deals/[id]/index.tsx` -> `mobile/src/components/StandaloneOrderDraft.tsx`: `order` (`OrderView`) in live mode.
+- `mobile/src/app/(app)/(tabs)/index.tsx`: In live mode, links directly to `/orders` without calling `overview` or `deals`.
+
+### Screens & components still using legacy bindings (`generated-api.d.ts`)
+
+- `mobile/src/app/(app)/(tabs)/cash.tsx`: `CashEventView`, `cashFlow`, `cashEvents`, `createCashEvent`, `overview`.
+- `mobile/src/app/(app)/deals/[id]/negotiate.tsx`: `deal`, `evaluation`, `series`, `messages`, `draft` (plus mock-only `OrderFitting`).
+- `mobile/src/app/(app)/deals/[id]/approve.tsx`: `deal`, `evaluation`, `messages`, `reviewMessage`, `prepareBundle`, `stepUp`, `approve`, `execute`, `execution`, `operation`.
+- `mobile/src/app/(app)/deals/[id]/thread.tsx`: `PreparedMessage`, `ReplyView`, `deal`, `preparation`, `intakeReply`, `reviewReply`, `operation`.
+- `mobile/src/app/(app)/more/[kind].tsx`: `payees`, `offers`, `members`, `audit`, `notifications` (`customers` uses standalone `mobileCustomers`).
+- `mobile/src/app/(app)/more/messages.tsx`: `deals`.
+- `mobile/src/app/(app)/more/settings.tsx`: `constraints` (plus mock-only advance policy).
+- `mobile/src/components/OrderReview.tsx`: `DealView`, `review`, `confirm`, `evaluate`, `operation`.
+- `mobile/src/components/CashChart.tsx`, `mobile/src/components/CashResult.tsx`: `SeriesPoint`.
+- `mobile/src/lib/status.ts`, `mobile/src/lib/mock/data.ts`: legacy `DealView` and mock fixture types.
+
+### Mock-only capabilities (no live endpoint)
+
+- **Order Fitting** (`mobile/src/lib/mock/order-fitting.ts`, `mobile/src/components/OrderFitting.tsx`, `orderFittingAvailable = isMock`): `useRecommendedTerms`, `useFitOrder`, `useEvaluateFitPlan`, `useFitPreview`, `useSavedFitPlan`, `useSaveFitPlan`. Live mode displays `fitUnavailable`.
+- **Business Advance Policy** (`mobile/src/lib/mock/policy-store.ts`, `mobile/src/app/(app)/more/settings.tsx`, `mobile/src/app/sign-up.tsx`): `useAdvancePolicy`, `useSaveAdvancePolicy`, `saveSignupPolicy`.
+- **Self-service registration** (`mobile/src/app/sign-up.tsx`, `signUp` in `session.tsx`): Returns `503 MOBILE_SIGNUP_UNAVAILABLE` in live mode; `SignUp` type is only used in mock mode.
+
+## Generating TypeScript declarations
+
+From `backend/`, export the standalone OpenAPI schema and regenerate
+`mobile/src/lib/api/mobile-generated-api.d.ts`:
 
 ```sh
 uv run --locked python -c "from orderfit_mobile.api.main import app; import json; from pathlib import Path; Path('.venv/mobile-openapi.json').write_text(json.dumps(app.openapi()), encoding='utf-8')"
 npm exec --yes --package=openapi-typescript@7.10.1 -- openapi-typescript .venv/mobile-openapi.json -o ../mobile/src/lib/api/mobile-generated-api.d.ts
 ```
 
-The mobile app's `generated-api.d.ts` still supplies the older screen bindings.
-Migrate each screen to the standalone generated types with its backend slice.
+Repeating these commands reproduces the checked-in `mobile-generated-api.d.ts`
+byte-for-byte. `mobile/src/lib/api/generated-api.d.ts` supplies the older
+screen bindings; migrate each screen to `mobile-generated-api.d.ts` alongside
+its backend slice.
 
 ## Remaining contract work
 
