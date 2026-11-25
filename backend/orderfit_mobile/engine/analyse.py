@@ -16,6 +16,7 @@ from orderfit_mobile.engine.evaluation import evaluate, target_level
 from orderfit_mobile.engine.models import (
     BreachInterval,
     Candidate,
+    DishonourEffect,
     EngineInput,
     Result,
     ScenarioMetrics,
@@ -44,7 +45,7 @@ from orderfit_mobile.engine.validation import (
     validate_case,
 )
 
-ENGINE_VERSION = "engine-0.2.1"
+ENGINE_VERSION = "engine-0.3.0"
 
 
 def calculate(case: dict, check_bruteforce: bool = True) -> dict:
@@ -361,7 +362,14 @@ def analyse(engine_input: EngineInput) -> Result:
                     for day, (tr, close) in metric["_series"].items()
                 ]
                 scenarios[name] = ScenarioMetrics(
-                    **{k: v for k, v in metric.items() if not k.startswith("_")},
+                    **{
+                        k: v
+                        for k, v in metric.items()
+                        if not k.startswith("_") and k != "dishonours"
+                    },
+                    dishonours=[DishonourEffect(**x) for x in metric["dishonours"]]
+                    if "dishonours" in metric
+                    else None,
                     inherited_baseline_breaches=breach_intervals(
                         series[name], lambda p: p.reserve - p.baseline_trough
                     ),

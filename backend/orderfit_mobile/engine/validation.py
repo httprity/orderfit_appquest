@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from orderfit_mobile.engine.dishonour import all_dishonours, validate_dishonours
 from orderfit_mobile.engine.horizon import AnalysisLimit, horizon_end
 from orderfit_mobile.engine.utilities import d
 
@@ -71,7 +72,8 @@ def validate_case(case):
         blocks.append(
             {"code": "E-DATE-IN-PAST", "message": "Deposit precedes reconciled opening balance."}
         )
-    return flags, blocks
+    dishonour_flags, dishonour_blocks = validate_dishonours(case)
+    return flags + dishonour_flags, blocks + dishonour_blocks
 
 
 def admit(case):
@@ -108,6 +110,10 @@ def admit(case):
     total = abs(case["opening_balance"]) + case["reserve"] + order["revenue"] * 2
     total += sum(e["amount"] * 4 for e in case["baseline_events"] + order["costs"])
     total += sum(o["max"] * 4 + o["fee_flat"] for o in case["financing_offers"])
+    for _, _, x in all_dishonours(case):
+        total += (x.get("reversed_amount") or 0) * 4
+        total += sum((r.get("amount") or 0) * 4 for r in x["recoveries"])
+        total += sum(c["amount"] * 4 for c in x["charges"])
     # Input amounts, expanded movements, profit differences and daily balances
     # share the supported minor-unit envelope. SQL BIGINT alone is too wide for
     # the frozen application money contract; never discover that during storage.

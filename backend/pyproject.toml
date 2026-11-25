@@ -44,4 +44,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"orderfit_mobile/engine/*.py" = ["E501"]
+# engine-0.2.1 is ported byte-for-byte from backend_legacy (only the package name changes),
+# which ignored E501; reflowing it would break that equivalence evidence.
+"orderfit_mobile/engine/*" = ["E501"]
+"tests/engine/*" = ["E501"]

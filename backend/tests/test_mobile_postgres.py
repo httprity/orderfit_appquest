@@ -1026,7 +1026,7 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
         f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}",
         headers=owner_headers,
     ).json()
-    assert ev["engine_version"] == "engine-0.2.1"
+    assert ev["engine_version"] == "engine-0.3.0"
     assert ev["snapshot_id"] == snap["snapshot_id"]
     assert ev["decision"] == "accept_with_changes"
     assert ev["risk_level"] == "unsafe"

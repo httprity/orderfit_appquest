@@ -113,8 +113,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="65"><span style="width:65%"></span></span>
         <span class="small">65% weighted · 8 of 13 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> nothing started</span>
-        <span class="small"><span class="muted">Next:</span> EN-08 — Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms)</span>
+        <span class="small"><span class="muted">Now:</span> EN-07 (in progress), EN-08 (in progress)</span>
+        <span class="small"><span class="muted">Next:</span> BE-09 — AI live mode for the demo (what-if from the app)</span>
       </button>
       <button class="person" data-person="Sazid" aria-pressed="false">
         <span class="person-head"><strong>Sazid</strong><span class="muted">DevOps, Testing &amp; Applink</span></span>
@@ -308,7 +308,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
         <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#EN-07" title="To do">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#EN-07" title="In progress">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
         <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
       </article>
       <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
@@ -333,7 +333,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): FastAPI API, PostgreSQL schema and migrations, customers, payees, cash events, deals</h3>
         <p><span class="muted">Done when:</span> Backend imports, ruff passes, DB-free suite passes and the vertical-slice DB suite passes on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p3_vertical_slice.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p3_vertical_slice.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article>
       <article class="task" id="BE-13" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-13 prior work (declared in the submission): authentication, rbac (owner, risk, commercial, auditor, viewer) and rls tenant isolation pantha rbac and tenant-isolation db suites pass on disposable postgresql ">
         <header>
@@ -344,7 +344,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): Authentication, RBAC (owner, risk, commercial, auditor, viewer) and RLS tenant isolation</h3>
         <p><span class="muted">Done when:</span> RBAC and tenant-isolation DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_account_access.py, test_admin_security.py, tenant/RLS suites)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_account_access.py, test_admin_security.py, tenant/RLS suites)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article>
       <article class="task" id="BE-14" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-14 prior work (declared in the submission): owner approval workflow, password step-up, sandbox execution and audit trail pantha approval, execution and event db suites pass on disposable postgresql ">
         <header>
@@ -355,7 +355,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): Owner approval workflow, password step-up, sandbox execution and audit trail</h3>
         <p><span class="muted">Done when:</span> Approval, execution and event DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article>
       <article class="task" id="BE-11" data-owner="Pantha" data-status="done" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone openapi ">
         <header>
@@ -380,16 +380,17 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
         <details><summary>Evidence (2)</summary><ul><li>Legacy backend moved to backend_legacy; the independent mobile FastAPI, Alembic and PostgreSQL scaffold is in backend.</li><li>Locked uv install and Ruff checks passed; 2 scaffold tests passed; Docker Compose migrated a fresh orderfit_mobile database to 0001_mobile_schema; /health and /ready returned 200; read-only SQL verified a separate non-superuser migration owner and a restricted API login without CREATE privileges.</li></ul></details>
       </article></section><section class="group" data-group="Samprity"><h2>Financial Engine &amp; AI · Samprity</h2>
-      <article class="task" id="EN-08" data-owner="Samprity" data-status="todo" data-due="2026-11-21" data-text="en-08 financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) samprity fields agreed with tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts ">
+      <article class="task" id="EN-08" data-owner="Samprity" data-status="in_progress" data-due="2026-11-21" data-text="en-08 financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) samprity fields agreed with tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts contract proposal ready for tayeb and pantha: docs/appquest/proposals/en-08-financial-result-contract.md. engine ported to backend/orderfit_mobile/engine (engine-0.2.1, byte-identical). contract merge waits on confirmedinputv1 and joint review.">
         <header>
           <span class="id">EN-08</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-21">due 2026-11-21</span>
         </header>
         <h3>Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms)</h3>
         <p><span class="muted">Done when:</span> Fields agreed with Tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts</p>
         <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P0 · weight 2</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-04" title="Done">EN-04</a> </div>
+        <p class="note">Contract proposal ready for Tayeb and Pantha: docs/appquest/proposals/EN-08-financial-result-contract.md. Engine ported to backend/orderfit_mobile/engine (engine-0.2.1, byte-identical). Contract merge waits on ConfirmedInputV1 and joint review.</p>
       </article>
       <article class="task" id="BE-09" data-owner="Samprity" data-status="todo" data-due="2026-11-27" data-text="be-09 ai live mode for the demo (what-if from the app) samprity a what-if from the app shows the &#x27;ai live&#x27; provenance badge reassigned from pantha to samprity on 2026-11-25 (new team roles).">
         <header>
@@ -415,17 +416,17 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-01" title="Done">EN-01</a> </div>
         <p class="note">Not in engine-0.2.1. Version the engine change; never regenerate goldens to pass.</p>
       </article>
-      <article class="task" id="EN-07" data-owner="Samprity" data-status="todo" data-due="2026-11-27" data-text="en-07 cheque-dishonour scenario samprity engine scenario removes or delays a named receipt and adds charges; independent test plus reference case not in engine-0.2.1.">
+      <article class="task" id="EN-07" data-owner="Samprity" data-status="in_progress" data-due="2026-11-27" data-text="en-07 cheque-dishonour scenario samprity engine scenario removes or delays a named receipt and adds charges; independent test plus reference case research ready for review: docs/architecture/orderfit/en-07-research.md. implementation waits on decisions u1-u8.">
         <header>
           <span class="id">EN-07</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-27">due 2026-11-27</span>
         </header>
         <h3>Cheque-dishonour scenario</h3>
         <p><span class="muted">Done when:</span> Engine scenario removes or delays a named receipt and adds charges; independent test plus reference case</p>
         <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P2 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-01" title="Done">EN-01</a> </div>
-        <p class="note">Not in engine-0.2.1.</p>
+        <p class="note">Research ready for review: docs/architecture/orderfit/EN-07-RESEARCH.md. Implementation waits on decisions U1-U8.</p>
       </article>
       <article class="task" id="SD-05" data-owner="Samprity" data-status="todo" data-due="2026-11-28" data-text="sd-05 revenue model, 6-month plan, promotion (p7) and blank page (p8) samprity pages p7 and p8 drafted ">
         <header>
@@ -763,7 +764,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Regression: RBAC, tenant isolation, approval and financial DB suites on disposable PostgreSQL</h3>
         <p><span class="muted">Done when:</span> Selected tests/db suites pass in one documented local command; results recorded before the demo</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped; command documented in README Checks</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped; command documented in README Checks</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article></section>
 
   <section class="panel howto" style="margin-top:32px">
@@ -777,7 +778,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T23:39:31+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-25T23:49:48+06:00.</footer>
 </main>
 <script>
 (() => {

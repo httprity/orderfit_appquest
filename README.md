@@ -48,9 +48,10 @@ Details and rules: [docs/appquest/APPLINK-INTEGRATION.md](docs/appquest/APPLINK-
 
 | Feature | Where |
 |---|---|
-| Daily cash simulation with a per-day reserve check, baseline vs order | `backend_legacy/orderfit/engine/` (engine-0.2.1) |
-| Counter-terms: minimum advance, supplier extension, financing, ranked | `backend_legacy/orderfit/engine/options.py`, `rank.py` |
-| Stress scenarios: late payment, partial payment, cost increase | `backend_legacy/orderfit/engine/stress.py` |
+| Daily cash simulation with a per-day reserve check, baseline vs order | `backend/orderfit_mobile/engine/` (engine-0.3.0), ported from the prior-work `backend_legacy/orderfit/engine/` (engine-0.2.1) |
+| Counter-terms: minimum advance, supplier extension, financing, ranked | `backend/orderfit_mobile/engine/options.py`, `rank.py` |
+| Stress scenarios: late payment, partial payment, cost increase | `backend/orderfit_mobile/engine/stress.py` |
+| Cheque dishonour (EN-07): recorded or what-if, not cleared or reversed; recoveries, bank charges and losses reported separately | `backend/orderfit_mobile/engine/dishonour.py`. Engine only, not yet connected; see the [BE-10 handoff](docs/appquest/EN-07-BE10-HANDOFF.md) |
 | AI extraction and wording, guarded; off / recorded / live modes | `backend_legacy/orderfit/agent/` |
 | Roles, tenant isolation (PostgreSQL RLS), step-up approval, audit trail | `backend_legacy/orderfit/services/`, `backend_legacy/migrations/` |
 | Mobile app: Overview, Orders, Cash, More, Plan; English and Bangla | `mobile/src/app/` |
@@ -88,7 +89,7 @@ Full design: [docs/appquest/SYSTEM-DESIGN.md](docs/appquest/SYSTEM-DESIGN.md).
 | Path | What |
 |---|---|
 | `mobile/` | React Native (Expo) app for iOS and Android: the AppQuest deliverable |
-| `backend/` | [Standalone mobile API and PostgreSQL scaffold](backend/README.md) |
+| `backend/` | [Standalone mobile API and PostgreSQL scaffold](backend/README.md), and the financial engine in `orderfit_mobile/engine/` |
 | `backend_legacy/` | Original web API, worker, engine, AI boundary and database migrations |
 | `web/` | Original Next.js web app: the reference the mobile screens are ported from |
 | `docs/appquest/` | Requirements, roles, tasks (`tasks.json`), Applink integration, system design |
@@ -118,7 +119,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
 | Pantha | Backend & Database | 5 | 1 | 2 | 0 | 1 | **47%** `█████░░░░░` |
-| Samprity | Financial Engine & AI | 8 | 0 | 0 | 0 | 5 | **65%** `██████░░░░` |
+| Samprity | Financial Engine & AI | 8 | 2 | 0 | 0 | 3 | **65%** `██████░░░░` |
 | Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
 Completion is weighted: done weight ÷ total weight of the member's tasks. Only `done` counts, and every done task cites evidence in [`tasks.json`](docs/appquest/tasks.json). Open [TASKS.html](TASKS.html) for done-when criteria, dependencies and evidence.
@@ -127,13 +128,15 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 
 Nothing is marked blocked.
 
-#### In progress and in review (11)
+#### In progress and in review (13)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
 | [BE-01](TASKS.html#BE-01) | Pantha | In progress | P0 | Mobile auth: token sign-in and Bearer writes | - |
+| [EN-08](TASKS.html#EN-08) | Samprity | In progress | P0 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [OPS-01](TASKS.html#OPS-01) | Sazid | In progress | P0 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [QA-03](TASKS.html#QA-03) | Sazid | In progress | P1 | Mobile checks and a device test checklist (Android + iOS) | - |
+| [EN-07](TASKS.html#EN-07) | Samprity | In progress | P2 | Cheque-dishonour scenario | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
 | [BE-02](TASKS.html#BE-02) | Pantha | In review | P0 | Password step-up and bundle approval with Bearer sessions | BE-01 |
 | [FE-05](TASKS.html#FE-05) | Tayeb | In review | P0 | Orders: list, manual new-order form, detail (review, confirm, evaluate) | BE-01 |
@@ -144,14 +147,13 @@ Nothing is marked blocked.
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (26)</strong></summary>
+<summary><strong>Pending (24)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
 | [SD-01](TASKS.html#SD-01) | Sazid | P0 | 2 | Confirm the Applink API-to-feature mapping and prices | - |
 | [SD-02](TASKS.html#SD-02) | Sazid | P0 | 2 | Freeze the app-facing Applink contract | SD-01 |
 | [SD-04](TASKS.html#SD-04) | Sazid | P0 | 3 | Applink SP account, application and both approval emails; public HTTPS backend with static IP | - |
-| [EN-08](TASKS.html#EN-08) | Samprity | P0 | 2 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [BE-03](TASKS.html#BE-03) | Sazid | P0 | 5 | Implement ApplinkClient (backend/orderfit_mobile/applink/client.py) | - |
 | [BE-04](TASKS.html#BE-04) | Sazid | P0 | 3 | Mount Applink callbacks as durable worker jobs | BE-03 |
 | [OPS-02](TASKS.html#OPS-02) | Sazid | P0 | 2 | Environment and secret management (Applink credentials server-side only) | OPS-01 |
@@ -170,7 +172,6 @@ Nothing is marked blocked.
 | [SD-05](TASKS.html#SD-05) | Samprity | P1 | 3 | Revenue model, 6-month plan, promotion (P7) and Blank Page (P8) | SD-01 |
 | [BE-10](TASKS.html#BE-10) | Pantha | P2 | 5 | Payment and cheque management APIs (record receipts, cheque status, dishonour) | EN-07 |
 | [EN-06](TASKS.html#EN-06) | Samprity | P2 | 3 | Order cancellation scenario | - |
-| [EN-07](TASKS.html#EN-07) | Samprity | P2 | 3 | Cheque-dishonour scenario | - |
 | [OPS-04](TASKS.html#OPS-04) | Sazid | P2 | 2 | Deployment and runbook documentation for the AppQuest backend | OPS-01 |
 | [BE-08](TASKS.html#BE-08) | Sazid | P2 | 3 | USSD menu (session store, mt-cont / mt-fin) | BE-04 |
 | [FE-11](TASKS.html#FE-11) | Tayeb | P2 | 3 | Payment and cheque tracking screens (receivables, cheque status, dishonour flag) | BE-10 |
@@ -230,6 +231,9 @@ A commit tag such as `[done FE-02]` also works; the `Team progress` workflow reg
 | Mobile lint, typecheck, prototype checks | Pass (Node 22.14, Linux) |
 | Backend ruff; DB-free pytest (`--ignore=tests/db --ignore=tests/stress`) | Pass; 586 passed, 1 skipped |
 | Engine reference fixtures; AI guard self-test | Pass; 22 cases, 0 problems |
+| Mobile backend and engine (`backend/`: `uv run --locked pytest -q`, `uv run --locked ruff check .`) | Pass; 159 passed, including 14 cheque-dishonour fixtures (2026-11-26, commit `ef11646`) |
+| Ported engine vs legacy (`backend/tests/engine/check_legacy_equivalence.py`) | 26 of 26 results identical apart from the calculator version and a null `dishonours` field; input hashes unchanged (2026-11-26) |
+| Cheque dishonour, end to end | Not done: engine only. BE-10, the confirmed-input contract and FE-11 screens are pending |
 | Backend DB suites (`pytest -q tests/db`, disposable PostgreSQL via Docker) | Pass; 251 passed, 1 skipped |
 | Android / iOS device run | Not run (QA-03) |
 | Backend deployment for AppQuest | Live at https://orderfit-api.onrender.com (Render Free + Neon); `/health` 200, `/ready` 503 without worker; shared egress IPs only, see [docs/deployment/render.md](docs/deployment/render.md) (OPS-01 in progress) |

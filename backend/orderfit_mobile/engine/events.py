@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.dishonour import scenario_dishonours
 from orderfit_mobile.engine.financing import financing_events
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.models import Strategy
 from orderfit_mobile.engine.money import apply_bps, split_exact
-from orderfit_mobile.engine.stress import apply_scenario
+from orderfit_mobile.engine.stress import apply_scenario_with_effects
 from orderfit_mobile.engine.utilities import d
 from orderfit_mobile.engine.validation import Unsupported
 
@@ -106,6 +107,7 @@ def cost_events(case: dict, st: Strategy):
 def build_events(case: dict, st: Strategy, sc: dict):
     ccy = case["currency"]
     base = parse_events(case["baseline_events"], "baseline", ccy)
+    dishonours = scenario_dishonours(case, sc)
     order_evs: list[Ev] = []
     meta = {
         "revenue_net": 0,
@@ -132,9 +134,14 @@ def build_events(case: dict, st: Strategy, sc: dict):
             excluded_costs=excl,
         )
         all_events = base + order_evs
-        shifted = apply_scenario(all_events, sc)
+        shifted, effects = apply_scenario_with_effects(all_events, sc, dishonours)
+        if dishonours:
+            meta["dishonours"] = effects
         return shifted + fin, meta
-    return apply_scenario(base, sc), meta
+    shifted, effects = apply_scenario_with_effects(base, sc, dishonours)
+    if dishonours:
+        meta["dishonours"] = effects
+    return shifted, meta
 
 
 def meta_fin_cost(events, meta):
