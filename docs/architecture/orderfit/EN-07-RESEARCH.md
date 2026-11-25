@@ -1,6 +1,8 @@
 # EN-07 research: cheque-dishonour scenario
 
-**Status:** research for team review. No implementation code has changed.
+**Status:** accepted as the working implementation reference on 2026-11-26. Implemented at
+engine level in `engine-0.3.0` (see section 12). Not integrated end to end: BE-10, the
+confirmed-input contract and the app are still to come.
 **Author:** Samprity (Financial Engine & AI), 2026-11-25.
 **Task:** EN-07: "Engine scenario removes or delays a named receipt and adds charges;
 independent test plus reference case" (`docs/appquest/tasks.json`).
@@ -553,3 +555,40 @@ Contract files are shared. These fields go through a PR reviewed by Pantha and S
 - **The current BACPS session times:** the Payment Systems page calls its cut-offs current
   ("at present"), and the operating rules allow rescheduling (B1). The engine does not
   depend on them.
+
+## 12. Decision record and implementation (2026-11-26)
+
+The product owner's decisions of 2026-11-26, checked against section 9:
+
+| # | Status | What is implemented |
+|---|---|---|
+| U1 | **Decided:** both recorded and what-if | `EngineInput.known_dishonours` applies in every scenario and every delay scan; `Stress.dishonours` applies only in its own scenario |
+| U2 | **Implemented per recommendation, not explicitly decided** | Order-receipt recoveries must use `bps_of_target`; baseline targets may use an amount or bps, but not both in one dishonour |
+| U3 | **Decided:** base profit unchanged, losses reported separately | `net_profit` and `profit_before_financing` are untouched. Each scenario reports `dishonours[]`: dishonoured, recovered, unrecovered, outstanding receivable, irrecoverable loss and bank charges |
+| U4 | **Decided** on the engine side: explicit irrecoverable amounts | `remainder` is required (`outstanding` or `irrecoverable`). **Still open for BE-10:** which role may declare `irrecoverable` |
+| U5 | **Partly decided:** deadlines never create recoveries | Implemented as non-blocking warnings (`W-REPRESENTMENT-*`). **Confirm:** warnings rather than blocking errors |
+| U6 | **Decided:** both modes | `not_cleared` and `reversed`, including a reversal of a credit already in the opening balance |
+| U7 | Implied by U1/U6 | Generated event kinds `cheque_return`, `cheque_recovery`, `bank_charge`. `EventInput.kind` is unchanged, so owners cannot enter these kinds directly. |
+| U8 | **Unresolved** | Recovery of a bank charge from the drawer is **not supported**. A recovery always counts against the cheque amount. Nothing is guessed. |
+
+**Version:** the change ships as `engine-0.3.0`. The calculator version changes, and so
+does the result shape: `ScenarioMetrics.dishonours` is new and is `null` without
+dishonours. For inputs without dishonours:
+
+- the input hash is unchanged
+- every financial output is identical to `engine-0.2.1`, checked by
+  `backend/tests/engine/check_legacy_equivalence.py`
+
+**Code:**
+
+- `backend/orderfit_mobile/engine/dishonour.py`: transformation, validation, reporting
+- `models.py`: `Recovery`, `Charge`, `Dishonour`, `DishonourEffect`
+- `stress.py`: target exclusion, then the transformation
+- `events.py` and `timeline.py`: both series go through the same transformation
+- `horizon.py`: dishonour dates are covered
+- `validation.py`: blocks, warnings, aggregate bound
+- `analyse.py`: version bump and result mapping
+
+**Fixtures:** `fixtures/dishonour/` (14 files, D1–D6i).
+
+**Integration handoff:** [EN-07 handoff for BE-10](../../appquest/EN-07-BE10-HANDOFF.md).
