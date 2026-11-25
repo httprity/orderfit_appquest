@@ -16,7 +16,7 @@ from pathlib import Path
 PKG = Path(__file__).resolve().parents[2] / "orderfit_mobile"
 ENGINE = PKG / "engine"
 
-# Exactly what engine-0.2.1 uses. Anything else (os, time, random, socket, http, urllib,
+# Exactly what the engine uses (unchanged by EN-07). Anything else (os, time, random, socket, http, urllib,
 # subprocess, sqlite3, asyncio, uuid ...) needs a reviewed reason.
 ENGINE_ALLOWED_STDLIB = {
     "__future__",

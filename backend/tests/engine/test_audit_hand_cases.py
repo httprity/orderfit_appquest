@@ -2,9 +2,9 @@
 
 Every expected value was calculated by hand before the engine was run, and each one is
 worked through in docs/architecture/orderfit/FINANCIAL-METHODOLOGY.md, section 5.
-The cases pin engine-0.2.1 behaviour, including behaviour the audit lists as a potential
-issue (P-02, P-04, P-09): a deliberate fix must update these expectations, together with a
-new calculator version.
+The cases pin engine-0.2.1 behaviour, unchanged in engine-0.3.0 (EN-07 only adds
+dishonour inputs), including behaviour the audit lists as a potential issue (P-02, P-04,
+P-09): a deliberate fix must update these expectations, with a new calculator version.
 
 Amounts are integer minor units (BDT x 100).
 """
@@ -147,7 +147,7 @@ def test_h6_rounding():
     case = copy.deepcopy(BASE)
     case["order"]["deposit_discount_bps_per_10pct"] = 25
     case["strategy_space"]["deposit_pcts"] = [0, 15]
-    # 25 bps x 15 / 10 = 37.5 bps; engine-0.2.1 truncates the bps first (audit P-04)
+    # 25 bps x 15 / 10 = 37.5 bps; the engine truncates the bps first (audit P-04)
     assert candidate(run(case), "dep15").concession == apply_bps(600_000 * T, 37)
 
 
