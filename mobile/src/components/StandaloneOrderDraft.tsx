@@ -1,10 +1,19 @@
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { ResultChart } from '@/components/CashResult';
 import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import { canWrite, useConfirmOrderInputs, useRole, useStandaloneOrderReview } from '@/lib/api/hooks';
+import {
+  canWrite,
+  useConfirmOrderInputs,
+  useEvaluateOrder,
+  useMobileEvaluation,
+  useMobileSeries,
+  useRole,
+  useStandaloneOrderReview,
+} from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -13,11 +22,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const review = useStandaloneOrderReview(id);
   const confirm = useConfirmOrderInputs(id);
+  const evaluate = useEvaluateOrder(id);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
+  const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
   const commandRef = useRef<{ hash: string; key: string } | null>(null);
+  const evalCommandRef = useRef<{ snapshotId: string; key: string } | null>(null);
   const writable = canWrite(role);
+
+  const evalId =
+    evaluate.data?.status === 'succeeded' && evaluate.data.evaluation_id
+      ? evaluate.data.evaluation_id
+      : review.data?.latest_evaluation_id ?? null;
+  const evaluation = useMobileEvaluation(evalId);
+  const activeOptionKey =
+    evaluation.data &&
+    (selectedOption === 'accept_as_is' ||
+      evaluation.data.counter_terms.some((c) => c.option_key === selectedOption))
+      ? selectedOption
+      : 'accept_as_is';
+  const series = useMobileSeries(evalId, activeOptionKey, 'base');
 
   return (
     <Screen title={t('reviewInputs')} back>
@@ -99,9 +124,149 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ))}
 
               {r.confirmed_snapshot ? (
-                <Banner tone="good">
-                  {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
-                </Banner>
+                <>
+                  <Banner tone="good">
+                    {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
+                  </Banner>
+
+                  {evaluate.error ? (
+                    <Banner tone="bad">
+                      {t(evaluate.error instanceof ApiError && evaluate.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                    </Banner>
+                  ) : null}
+
+                  {evaluate.data?.status === 'failed' ? (
+                    <Banner tone="warn">
+                      {t('evalFailed')}: {evaluate.data.error_message ?? evaluate.data.error_code}
+                    </Banner>
+                  ) : null}
+
+                  {writable && (!evalId || evaluation.data?.is_stale) ? (
+                    <Button
+                      label={t('evaluateOrder')}
+                      busy={evaluate.isPending}
+                      onPress={() => {
+                        const snap = r.confirmed_snapshot;
+                        if (!snap) return;
+                        if (evalCommandRef.current?.snapshotId !== snap.snapshot_id) {
+                          evalCommandRef.current = {
+                            snapshotId: snap.snapshot_id,
+                            key: newIdempotencyKey(),
+                          };
+                        }
+                        evaluate.mutate({
+                          key: evalCommandRef.current.key,
+                          body: {
+                            snapshot_id: snap.snapshot_id,
+                            expected_version: r.version,
+                            expected_input_version: r.input_version,
+                            expected_financial_revision: r.financial_revision,
+                          },
+                        });
+                      }}
+                    />
+                  ) : null}
+
+                  {evalId ? (
+                    <QueryBoundary q={evaluation}>
+                      {(ev) => {
+                        const asIsBase = ev.as_is.scenarios.find((s) => s.scenario === 'base') ?? ev.as_is.scenarios[0];
+                        const verdictKeys = {
+                          accept_as_is: 'verdictAcceptAsIs',
+                          accept_with_changes: 'verdictAcceptWithChanges',
+                          decline_or_renegotiate: 'verdictDecline',
+                        } as const;
+                        const riskMeta = {
+                          safe: { tone: 'good' as const, key: 'safe' as const },
+                          conditional: { tone: 'warn' as const, key: 'conditionalRisk' as const },
+                          unsafe: { tone: 'bad' as const, key: 'unsafe' as const },
+                        }[ev.risk_level];
+                        const activeOption =
+                          activeOptionKey === 'accept_as_is'
+                            ? ev.as_is
+                            : ev.counter_terms.find((c) => c.option_key === activeOptionKey) ?? ev.as_is;
+                        const activeBase =
+                          activeOption.scenarios.find((s) => s.scenario === 'base') ?? activeOption.scenarios[0];
+
+                        return (
+                          <View style={{ gap: 12 }}>
+                            {ev.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+
+                            <Card style={{ gap: 8 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
+                                <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
+                              </View>
+                              <SummaryRow
+                                label={t('minCash')}
+                                value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
+                              />
+                              <SummaryRow
+                                label={t('shortfall')}
+                                value={formatMoney(asIsBase.shortfall_minor, ev.currency)}
+                                last={!asIsBase.first_breach_date}
+                              />
+                              {asIsBase.first_breach_date ? (
+                                <SummaryRow
+                                  label={t('firstShortfall')}
+                                  value={formatDay(asIsBase.first_breach_date, lang, true)}
+                                  last
+                                />
+                              ) : null}
+                            </Card>
+
+                            {series.data && series.data.points.length > 0 ? (
+                              <Card style={{ gap: 8 }}>
+                                <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                                  {t('cashTimeline')} · {activeOption.option_key}
+                                </T>
+                                <ResultChart
+                                  points={series.data.points}
+                                  firstBreach={activeBase.first_breach_date}
+                                  minimum={activeBase.lowest_balance_minor}
+                                  unsafe={!activeBase.hard_feasible}
+                                  currency={ev.currency}
+                                  markers={[]}
+                                  showBaseline
+                                />
+                              </Card>
+                            ) : null}
+
+                            {ev.counter_terms.length > 0 ? (
+                              <View style={{ gap: 6 }}>
+                                <T style={{ color: colors.tealDark }}>{t('counterTerms')}</T>
+                                <List>
+                                  {ev.counter_terms.map((opt) => {
+                                    const parts = [
+                                      opt.deposit_pct > 0 ? `${t('depositTerm')} ${opt.deposit_pct}%` : null,
+                                      opt.extension_days > 0 ? `${t('extensionTerm')} +${opt.extension_days}d` : null,
+                                    ].filter(Boolean);
+                                    const label = parts.length > 0 ? parts.join(' · ') : opt.option_key;
+                                    const selected = activeOptionKey === opt.option_key;
+                                    return (
+                                      <Row
+                                        key={opt.option_key}
+                                        icon={opt.meets_target ? 'check' : 'alert'}
+                                        title={label}
+                                        sub={opt.option_key === ev.recommended_option_key ? t('recommended') : opt.option_key}
+                                        right={<T fig style={{ color: selected ? colors.tealDark : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
+                                        onPress={() => setSelectedOption(opt.option_key)}
+                                      />
+                                    );
+                                  })}
+                                </List>
+                              </View>
+                            ) : null}
+
+                            <T style={{ color: colors.muted, fontSize: 12 }}>
+                              {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
+                            </T>
+                          </View>
+                        );
+                      }}
+                    </QueryBoundary>
+                  ) : null}
+                </>
               ) : (
                 <>
                   {!writable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}

@@ -71,6 +71,7 @@ class OrderView(CreateOrder):
     version: int = 1
     input_version: int = 1
     confirmed_snapshot_id: UUID | None = None
+    live_evaluation_id: UUID | None = None
 
 
 class OrderPage(BaseModel):
@@ -141,6 +142,7 @@ class OrderReviewView(BaseModel):
     findings: list[ReviewFinding]
     snapshot_hash: HashHex | None
     confirmed_snapshot: ConfirmedSnapshotView | None
+    latest_evaluation_id: UUID | None = None
     is_stale: bool = False
 
 

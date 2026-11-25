@@ -24,7 +24,7 @@ from orderfit_mobile.errors import ApiError
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
     payment_days, order_value_minor, cost_date, cost_minor, request_digest,
-    version, input_version, status, confirmed_snapshot_id
+    version, input_version, status, confirmed_snapshot_id, live_evaluation_id
 """
 PAGE_SIZE = 25
 
@@ -54,6 +54,7 @@ def order_view(row: RowMapping) -> OrderView:
         version=row["version"],
         input_version=row["input_version"],
         confirmed_snapshot_id=row["confirmed_snapshot_id"],
+        live_evaluation_id=row["live_evaluation_id"],
     )
 
 
@@ -405,6 +406,18 @@ def _resolve_review(
         ).scalar_one_or_none()
         is_stale = prior is not None
 
+    latest_evaluation_id = order.live_evaluation_id
+    if latest_evaluation_id is None:
+        latest_evaluation_id = db.execute(
+            text("""
+            SELECT id FROM mobile.evaluation
+            WHERE business_id = :business AND order_id = :order_id
+            ORDER BY evaluated_at DESC
+            LIMIT 1
+        """),
+            {"business": business_id, "order_id": order.id},
+        ).scalar_one_or_none()
+
     review = OrderReviewView(
         order_id=order.id,
         order=order,
@@ -418,6 +431,7 @@ def _resolve_review(
         findings=findings,
         snapshot_hash=snapshot_hash,
         confirmed_snapshot=confirmed_snapshot,
+        latest_evaluation_id=latest_evaluation_id,
         is_stale=is_stale,
     )
     return review, candidate

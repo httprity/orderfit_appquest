@@ -749,3 +749,244 @@ def test_confirm_inputs_idempotency_staleness_and_concurrency(database, provisio
     if r_confirm.status_code == 200:
         assert r_confirm.json()["snapshot_hash"] == fresh_review["snapshot_hash"]
         assert r_confirm.json()["financial_revision"] == fresh_review["financial_revision"]
+
+
+def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_staleness(
+    database, provisioned, monkeypatch
+):
+    admin, _runtime_url = database
+    client, data = provisioned
+    owner_token = client.post(
+        "/api/v1/auth/mobile/signin",
+        json={"email": data["email"], "password": data["password"]},
+    ).json()["token"]
+    viewer_token = client.post(
+        "/api/v1/auth/mobile/signin",
+        json={"email": data["viewer_email"], "password": data["password"]},
+    ).json()["token"]
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    viewer_headers = {"Authorization": f"Bearer {viewer_token}"}
+
+    # Set tight financial inputs so as_is breaches reserve and counter-terms are produced.
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 100000000,
+                opening_cash_date = DATE '2026-11-25',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            ) VALUES (
+                :id, :business, 1, 60000000, DATE '2026-11-25', 'Synthetic reserve'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.obligation (
+                id, business_id, revision, direction, amount_minor,
+                event_date, description, source
+            ) VALUES (
+                :id, :business, 1, 'out', 45000000,
+                DATE '2026-11-30', 'Payroll', 'Synthetic payroll'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+
+    order = client.post(
+        f"/api/v1/businesses/{data['business']}/orders",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-EVAL-01",
+            "customer_id": str(data["customer"]),
+            "order_date": "2026-11-25",
+            "delivery_date": "2026-12-10",
+            "payment_days": 45,
+            "order_value_minor": "200000000",
+            "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-01"},
+        },
+    ).json()
+    order_id = order["id"]
+    review_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/review"
+    confirm_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/confirm"
+    eval_path = f"/api/v1/businesses/{data['business']}/orders/{order_id}/evaluations"
+
+    # Evaluating an unconfirmed draft returns 409 ORDER_NOT_CONFIRMED
+    unconfirmed = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": str(uuid4()),
+            "expected_version": 1,
+            "expected_input_version": 1,
+            "expected_financial_revision": 1,
+        },
+    )
+    assert unconfirmed.status_code == 409
+    assert unconfirmed.json()["error"]["code"] == "ORDER_NOT_CONFIRMED"
+
+    review = client.get(review_path, headers=owner_headers).json()
+    snap = client.post(
+        confirm_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [],
+        },
+    ).json()
+
+    # Viewer cannot trigger evaluation -> 403
+    confirmed_review = client.get(review_path, headers=owner_headers).json()
+    eval_body = {
+        "snapshot_id": snap["snapshot_id"],
+        "expected_version": confirmed_review["version"],
+        "expected_input_version": confirmed_review["input_version"],
+        "expected_financial_revision": confirmed_review["financial_revision"],
+    }
+    forbidden = client.post(
+        eval_path,
+        headers=viewer_headers | {"Idempotency-Key": str(uuid4())},
+        json=eval_body,
+    )
+    assert forbidden.status_code == 403
+
+    # Owner triggers evaluation -> 202 OperationView (succeeded)
+    eval_key = str(uuid4())
+    op_resp = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": eval_key},
+        json=eval_body,
+    )
+    assert op_resp.status_code == 202
+    op = op_resp.json()
+    assert op["status"] == "succeeded"
+    eval_id = op["evaluation_id"]
+    assert eval_id is not None
+
+    # Retry with same Idempotency-Key recovers the exact same operation & evaluation
+    retry_op = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": eval_key},
+        json=eval_body,
+    )
+    assert retry_op.status_code == 202
+    assert retry_op.json() == op
+
+    # Same key with different payload -> 409 IDEMPOTENCY_CONFLICT
+    conflict_op = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": eval_key},
+        json={**eval_body, "expected_version": eval_body["expected_version"] + 1},
+    )
+    assert conflict_op.status_code == 409
+
+    # Operation readback & cross-business isolation
+    assert (
+        client.get(
+            f"/api/v1/businesses/{data['business']}/operations/{op['operation_id']}",
+            headers=owner_headers,
+        ).json()
+        == op
+    )
+    assert (
+        client.get(
+            f"/api/v1/businesses/{uuid4()}/operations/{op['operation_id']}",
+            headers=owner_headers,
+        ).status_code
+        == 403
+    )
+
+    # Readback persisted evaluation, series, and review.latest_evaluation_id (app restart)
+    ev = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}",
+        headers=owner_headers,
+    ).json()
+    assert ev["engine_version"] == "engine-0.2.1"
+    assert ev["snapshot_id"] == snap["snapshot_id"]
+    assert ev["decision"] == "accept_with_changes"
+    assert ev["risk_level"] == "unsafe"
+    assert ev["is_stale"] is False
+    assert len(ev["counter_terms"]) > 0
+    as_is_base = next(s for s in ev["as_is"]["scenarios"] if s["scenario"] == "base")
+    assert int(as_is_base["shortfall_minor"]) > 0
+    assert as_is_base["first_breach_date"] is not None
+
+    series = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner_headers,
+    ).json()
+    assert series["evaluation_id"] == eval_id
+    assert len(series["points"]) > 0
+
+    restarted_review = client.get(review_path, headers=owner_headers).json()
+    assert restarted_review["latest_evaluation_id"] == eval_id
+
+    # Non-verdict engine outcome (analysis_limit) -> failed operation, never a decline verdict
+    from orderfit_mobile.services.evaluations import EvaluationNonVerdictError
+
+    def fail_limit(_payload):
+        raise EvaluationNonVerdictError("analysis_limit", "ANALYSIS_LIMIT", "Budget exceeded")
+
+    monkeypatch.setattr(
+        "orderfit_mobile.services.evaluations.compute_order_evaluation", fail_limit
+    )
+    limit_op = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json=eval_body,
+    ).json()
+    assert limit_op["status"] == "failed"
+    assert limit_op["evaluation_id"] is None
+    assert limit_op["error_code"] == "ANALYSIS_LIMIT"
+    restarted = client.get(review_path, headers=owner_headers).json()
+    assert restarted["latest_evaluation_id"] == eval_id
+
+    # Input change DURING work prevents superseded result from becoming current
+    from orderfit_mobile.services import evaluations as eval_svc
+
+    orig_compute = eval_svc.compute_order_evaluation
+
+    def mutate_during_compute(payload):
+        with admin.begin() as db:
+            db.execute(
+                text("""
+                UPDATE mobile.business
+                SET opening_cash_minor = opening_cash_minor + 5000000
+                WHERE id = :business
+            """),
+                {"business": data["business"]},
+            )
+        return orig_compute(payload)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(
+        "orderfit_mobile.services.evaluations.compute_order_evaluation", mutate_during_compute
+    )
+    superseded_op = client.post(
+        eval_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json=eval_body,
+    ).json()
+    assert superseded_op["status"] == "failed"
+    assert superseded_op["error_code"] == "STALE_INPUT_VERSION"
+    assert superseded_op["evaluation_id"] is None
+
+    # Prior evaluation is now marked stale on readback
+    stale_ev = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}",
+        headers=owner_headers,
+    ).json()
+    assert stale_ev["is_stale"] is True

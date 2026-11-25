@@ -3,7 +3,18 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 
 import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { orderfitApi, type MobileConfirmedSnapshotView, type MobileConfirmOrderInputs, type MobileCreateOrder, type MobileOrderReviewView, type MobileOrderView } from '@/lib/api/orderfit';
+import {
+  orderfitApi,
+  type MobileCashSeriesView,
+  type MobileConfirmedSnapshotView,
+  type MobileConfirmOrderInputs,
+  type MobileCreateOrder,
+  type MobileEvaluateOrderRequest,
+  type MobileEvaluationView,
+  type MobileOperationView,
+  type MobileOrderReviewView,
+  type MobileOrderView,
+} from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
@@ -106,6 +117,49 @@ export function useConfirmOrderInputs(orderId: string) {
     },
   });
 }
+
+export function useEvaluateOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOperationView, Error, { body: MobileEvaluateOrderRequest; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.evaluateOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: (op) => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      if (op.evaluation_id) {
+        void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
+      }
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
+export const useMobileEvaluation = (evaluationId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileEvaluationView>({
+    queryKey: ['mobile-evaluation', b, evaluationId],
+    enabled: !isMock && !!evaluationId,
+    queryFn: () => orderfitApi.mobileEvaluation(b, evaluationId as string),
+  });
+};
+
+export const useMobileSeries = (
+  evaluationId: string | null | undefined,
+  optionKey: string,
+  scenario: 'base' | 'downside' | 'severe' = 'base',
+) => {
+  const b = useBusinessId();
+  return useQuery<MobileCashSeriesView>({
+    queryKey: ['mobile-series', b, evaluationId, optionKey, scenario],
+    enabled: !isMock && !!evaluationId && !!optionKey,
+    queryFn: () => orderfitApi.mobileSeries(b, evaluationId as string, optionKey, scenario),
+  });
+};
 
 export const useDeal = (id: string) => {
   const b = useBusinessId();

@@ -27,6 +27,10 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
 | `GET /businesses/{business_id}/orders/{order_id}/review` | — | `200 OrderReviewView` | Current member of `business_id` | Safe read. Resolves dated opening cash, reserve policy, obligations, provenance, findings, and `snapshot_hash`. |
 | `POST /businesses/{business_id}/orders/{order_id}/confirm` | `ConfirmOrderInputs` (`extra="forbid"`) + `Idempotency-Key` UUID header | `200 ConfirmedSnapshotView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `ConfirmedSnapshotView`. Stale version/revision or hash mismatch returns `409`. |
+| `POST /businesses/{business_id}/orders/{order_id}/evaluations` | `EvaluateOrderRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `202 OperationView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `OperationView`. Stale or unconfirmed inputs return `409`. |
+| `GET /businesses/{business_id}/operations/{operation_id}` | — | `200 OperationView` | Current member of `business_id` | Safe read. Recovers durable operation status and `evaluation_id`. |
+| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Safe read. Returns persisted verdict, risk level, as-is summary, and counter-terms. |
+| `GET /businesses/{business_id}/evaluations/{evaluation_id}/series` | Optional `option_key`, `scenario` | `200 CashSeriesView` | Current member of `business_id` | Safe read. Returns dated cash timeline points for the requested option and scenario. |
 
 ### Types, units, dates, nullability, errors, and permissions
 

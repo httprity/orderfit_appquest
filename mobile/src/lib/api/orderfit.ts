@@ -62,6 +62,11 @@ export type MobileOrderView = MobileSchema['OrderView'];
 export type MobileOrderReviewView = MobileSchema['OrderReviewView'];
 export type MobileConfirmOrderInputs = MobileSchema['ConfirmOrderInputs'];
 export type MobileConfirmedSnapshotView = MobileSchema['ConfirmedSnapshotView'];
+export type MobileEvaluateOrderRequest = MobileSchema['EvaluateOrderRequest'];
+export type MobileOperationView = MobileSchema['OperationView'];
+export type MobileEvaluationView = MobileSchema['EvaluationView'];
+export type MobileCashSeriesView = MobileSchema['CashSeriesView'];
+export type MobileCounterTermOptionView = MobileSchema['CounterTermOptionView'];
 
 export const orderfitApi = {
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
@@ -76,6 +81,14 @@ export const orderfitApi = {
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
   confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
+  evaluateOrder: (b: string, id: string, body: MobileEvaluateOrderRequest, o?: WriteOptions) =>
+    mutate<MobileOperationView>(`/businesses/${b}/orders/${id}/evaluations`, 'POST', body, o),
+  mobileOperation: (b: string, operationId: string) =>
+    get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`),
+  mobileEvaluation: (b: string, evaluationId: string) =>
+    get<MobileEvaluationView>(`/businesses/${b}/evaluations/${evaluationId}`),
+  mobileSeries: (b: string, evaluationId: string, optionKey: string, scenario: 'base' | 'downside' | 'severe' = 'base') =>
+    get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

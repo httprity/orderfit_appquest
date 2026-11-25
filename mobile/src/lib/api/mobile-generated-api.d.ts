@@ -141,6 +141,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate Order */
+        post: operations["evaluate_order_api_v1_businesses__business_id__orders__order_id__evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/operations/{operation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Operation */
+        get: operations["read_operation_api_v1_businesses__business_id__operations__operation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Evaluation */
+        get: operations["read_evaluation_api_v1_businesses__business_id__evaluations__evaluation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Evaluation Series */
+        get: operations["read_evaluation_series_api_v1_businesses__business_id__evaluations__evaluation_id__series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -179,6 +247,49 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CashSeriesPointView */
+        CashSeriesPointView: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Baseline Trough Minor */
+            baseline_trough_minor: string;
+            /** Baseline Close Minor */
+            baseline_close_minor: string;
+            /** Candidate Trough Minor */
+            candidate_trough_minor: string;
+            /** Candidate Close Minor */
+            candidate_close_minor: string;
+            /** Reserve Minor */
+            reserve_minor: string;
+            /** Effective Floor Minor */
+            effective_floor_minor: string;
+        };
+        /** CashSeriesView */
+        CashSeriesView: {
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Option Key */
+            option_key: string;
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /** Points */
+            points: components["schemas"]["CashSeriesPointView"][];
+        };
         /** ConfirmOrderInputs */
         ConfirmOrderInputs: {
             /** Expected Version */
@@ -222,6 +333,38 @@ export interface components {
              * Format: date-time
              */
             confirmed_at: string;
+        };
+        /** CounterTermOptionView */
+        CounterTermOptionView: {
+            /** Option Key */
+            option_key: string;
+            /** Rank */
+            rank?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "accept" | "decline";
+            /** Deposit Pct */
+            deposit_pct: number;
+            /** Extension Days */
+            extension_days: number;
+            /** Extension Surcharge Bps */
+            extension_surcharge_bps: number;
+            /** Base Incremental Profit Minor */
+            base_incremental_profit_minor: string;
+            /** Financing Cost Minor */
+            financing_cost_minor: string;
+            /** Borrowed Minor */
+            borrowed_minor: string;
+            /** Profit Given Up Minor */
+            profit_given_up_minor: string;
+            /** Hard Feasible */
+            hard_feasible: boolean;
+            /** Meets Target */
+            meets_target: boolean;
+            /** Scenarios */
+            scenarios: components["schemas"]["ScenarioSummaryView"][];
         };
         /** CreateOrder */
         CreateOrder: {
@@ -268,6 +411,92 @@ export interface components {
         /** ErrorEnvelope */
         ErrorEnvelope: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /** EvaluateOrderRequest */
+        EvaluateOrderRequest: {
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Expected Input Version */
+            expected_input_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+        };
+        /** EvaluationView */
+        EvaluationView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Snapshot Hash */
+            snapshot_hash: string;
+            /** Input Version */
+            input_version: number;
+            /** Financial Revision */
+            financial_revision: number;
+            /** Engine Version */
+            engine_version: string;
+            /** Reference Input Hash */
+            reference_input_hash: string;
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept_as_is" | "accept_with_changes" | "decline_or_renegotiate";
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "safe" | "conditional" | "unsafe";
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Baseline */
+            baseline: components["schemas"]["ScenarioSummaryView"][];
+            as_is: components["schemas"]["CounterTermOptionView"];
+            /** Counter Terms */
+            counter_terms: components["schemas"]["CounterTermOptionView"][];
+            /** Recommended Option Key */
+            recommended_option_key?: string | null;
+            /** Assumptions */
+            assumptions: string[];
+            /** Alerts */
+            alerts: components["schemas"]["ReviewFinding"][];
+            /**
+             * Is Stale
+             * @default false
+             */
+            is_stale: boolean;
         };
         /** Liveness */
         Liveness: {
@@ -341,6 +570,42 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** OperationView */
+        OperationView: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "succeeded" | "failed";
+            /** Evaluation Id */
+            evaluation_id?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+        };
         /** OrderPage */
         OrderPage: {
             /** Items */
@@ -373,6 +638,8 @@ export interface components {
             /** Snapshot Hash */
             snapshot_hash: string | null;
             confirmed_snapshot: components["schemas"]["ConfirmedSnapshotView"] | null;
+            /** Latest Evaluation Id */
+            latest_evaluation_id?: string | null;
             /**
              * Is Stale
              * @default false
@@ -437,6 +704,8 @@ export interface components {
             input_version: number;
             /** Confirmed Snapshot Id */
             confirmed_snapshot_id?: string | null;
+            /** Live Evaluation Id */
+            live_evaluation_id?: string | null;
         };
         /** Readiness */
         Readiness: {
@@ -486,6 +755,31 @@ export interface components {
              * @enum {string}
              */
             resolution: "correct_input" | "provide_evidence" | "acknowledge_coverage" | "refresh";
+        };
+        /** ScenarioSummaryView */
+        ScenarioSummaryView: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /** Lowest Balance Minor */
+            lowest_balance_minor: string;
+            /** Lowest Headroom Minor */
+            lowest_headroom_minor: string;
+            /**
+             * Lowest Date
+             * Format: date
+             */
+            lowest_date: string;
+            /** First Breach Date */
+            first_breach_date?: string | null;
+            /** Shortfall Minor */
+            shortfall_minor: string;
+            /** Hard Feasible */
+            hard_feasible: boolean;
+            /** Meets Target */
+            meets_target: boolean;
         };
         /** SessionView */
         SessionView: {
@@ -1239,6 +1533,359 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfirmedSnapshotView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    evaluate_order_api_v1_businesses__business_id__orders__order_id__evaluations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_operation_api_v1_businesses__business_id__operations__operation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_evaluation_api_v1_businesses__business_id__evaluations__evaluation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                evaluation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_evaluation_series_api_v1_businesses__business_id__evaluations__evaluation_id__series_get: {
+        parameters: {
+            query?: {
+                option_key?: string;
+                scenario?: "base" | "downside" | "severe";
+            };
+            header?: never;
+            path: {
+                evaluation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSeriesView"];
                 };
             };
             /** @description Unauthorized */
