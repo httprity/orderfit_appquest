@@ -8,10 +8,41 @@ Documents use one private external S3-compatible bucket with separate API and wo
 credentials. Render disks are not shared between services. The Blueprint does not
 provision the bucket or its access policies, and hosted acceptance remains required.
 
-This guide covers the FastAPI API and background worker in `backend/`.
+This guide covers the FastAPI API and background worker in `backend_legacy/`.
 The frontend runs on Vercel (`web/`), the database on Neon.
 See [Vercel deployment](vercel.md) for the frontend side and
 [Neon connection review](../evidence/reports/neon_connection_review.md) for database setup.
+
+## 0. Current AppQuest deployment (verified 24 Nov 2026)
+
+| Item | Value |
+|---|---|
+| Public URL | https://orderfit-api.onrender.com |
+| Liveness | https://orderfit-api.onrender.com/health (200 `{"status":"ok"}`) |
+| Readiness | https://orderfit-api.onrender.com/ready (503 by design: `database`, `schema_current`, `storage` true; `worker` false) |
+| API docs | Disabled in production (`/docs`, `/openapi.json` return 404) |
+| Render service | `orderfit-api`, Docker, Free plan, Singapore, branch `main`, auto-deploy on commit |
+| Build | `./backend_legacy/Dockerfile`, context `./backend_legacy`, image `CMD` (`python -m orderfit.api.serve`, binds `0.0.0.0:$PORT`) |
+| Health check | `/health` |
+| Database | Neon project `orderfit-appquest` (free, AWS ap-southeast-1, Postgres 17), database `orderfit`, schema `0025_admin_read_isolation` |
+| Runtime login | `orderfit_runtime` via the Neon pooler (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE`); `DATABASE_URL_DIRECT` is never set on Render |
+| Outbound IPs | Shared Render Singapore ranges `74.220.52.0/24`, `74.220.60.0/24` (not dedicated; a Render Dedicated IP is needed for a unique static IP) |
+
+Environment variables set on the service: `DATABASE_URL`, `SESSION_SECRET`, `ACCOUNT_FINGERPRINT_KEY` (secrets) and the non-secret values in `render.yaml`, including `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (psycopg's bundled libpq otherwise fails `sslrootcert=system` verification) and `ALLOWED_ORIGINS=["http://localhost:8081"]`.
+
+Free-plan limits: the instance sleeps after 15 idle minutes (about 50 s cold start); there is no pre-deploy step and no worker, so background jobs (evaluations, extraction) do not run; `/tmp` document storage is lost on restart.
+
+Schema changes: before deploying a new migration, run from an operator shell with the Neon owner **direct** URL in `DATABASE_URL_DIRECT` (`postgresql+psycopg://...@<endpoint>.c-5.ap-southeast-1.aws.neon.tech/orderfit?sslmode=verify-full&sslrootcert=system`):
+
+```text
+cd backend_legacy
+uv run --frozen alembic upgrade head
+RUNTIME_LOGIN=orderfit_runtime WORKER_LOGIN=orderfit_worker_login uv run --frozen python -m orderfit.store.provision
+```
+
+Applink callbacks: the routes in `backend_legacy/orderfit/applink/callbacks.py` are not mounted, so `/applink/callbacks/*` returns 404. They must not be registered with Applink until BE-04 mounts them with verified authentication, persistence and idempotency.
+
+Troubleshooting: `certificate verify failed` → `SSL_CERT_FILE` missing; `Remote database connections require sslmode=verify-full` → fix the URL query; `Migration credentials must not be injected into API` → remove `DATABASE_URL_DIRECT` from the service.
 
 ## 1. How requests flow
 
@@ -41,7 +72,7 @@ OrderFit requires **two processes** from a single Docker image:
 | **Web Service** (`orderfit-api`) | `python -m orderfit.api.serve` after removing `DATABASE_URL_DIRECT` | `orderfit_runtime` via `DATABASE_URL` |
 | **Background Worker** (`orderfit-worker`) | `python -m orderfit.workflow.worker` | `orderfit_worker_login` via `DATABASE_URL` |
 
-Both share the same `backend/Dockerfile`. The worker overrides the image's CMD
+Both share the same `backend_legacy/Dockerfile`. The worker overrides the image's CMD
 via `dockerCommand` in `render.yaml`.
 
 ### Private document storage
@@ -127,7 +158,7 @@ Render dashboard for each service. **Never commit these values.**
 
 Click **Apply** in the Blueprint Instance. Render will:
 
-1. Build the Docker image from `backend/Dockerfile`.
+1. Build the Docker image from `backend_legacy/Dockerfile`.
 2. Run `alembic upgrade head` (pre-deploy command) with `DATABASE_URL_DIRECT`.
 3. Start the API web service on Render's `PORT`; the health check uses `/health`.
 4. Build and start the worker service.
@@ -162,8 +193,8 @@ If you prefer to create services manually instead of using the Blueprint:
 | Environment | Docker |
 | Repo | `md-sazid9089/Order_Fit` |
 | Branch | `deployment` |
-| Dockerfile Path | `./backend/Dockerfile` |
-| Docker Context | `./backend` |
+| Dockerfile Path | `./backend_legacy/Dockerfile` |
+| Docker Context | `./backend_legacy` |
 | Pre-Deploy Command | `alembic upgrade head` |
 | Docker Command | `/bin/sh -ec 'unset DATABASE_URL_DIRECT; exec python -m orderfit.api.serve'` |
 | Health Check Path | `/health` (liveness; use `/ready` for acceptance checks) |
@@ -180,8 +211,8 @@ Set environment variables as listed in Step 2 above.
 | Environment | Docker |
 | Repo | `md-sazid9089/Order_Fit` |
 | Branch | `deployment` |
-| Dockerfile Path | `./backend/Dockerfile` |
-| Docker Context | `./backend` |
+| Dockerfile Path | `./backend_legacy/Dockerfile` |
+| Docker Context | `./backend_legacy` |
 | Docker Command | `python -m orderfit.workflow.worker` |
 | Plan | Starter ($7/mo) or higher |
 | Document storage | Same private external bucket, with separate worker credentials; no Render disk |

@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from orderfit.engine import analyse
-from orderfit.engine.evaluation import evaluate
-from orderfit.engine.models import Strategy
-from orderfit.engine.rank import hard_ok, summarize
-from orderfit.engine.tolerance import delay_scan
+from orderfit_mobile.engine import analyse
+from orderfit_mobile.engine.evaluation import evaluate
+from orderfit_mobile.engine.models import Strategy
+from orderfit_mobile.engine.rank import hard_ok, summarize
+from orderfit_mobile.engine.tolerance import delay_scan
 
 from .reference_adapter import ROOT, comparable, fixture_input, load
 

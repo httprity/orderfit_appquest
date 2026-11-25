@@ -43,7 +43,7 @@ mo-init *CODE#   → mt-cont "OrderFit\n1. Latest order\n2. Cash today\n3. My pl
 7. **Rate-limit** OTP requests (per number and per IP) and OTP verify attempts (per reference).
 8. **Never log** `password`, OTPs, `referenceNo`, `requestCorrelator`.
 9. Applink features are **outside** the financial engine and AI layer
-   (`tests/test_applink_scaffold.py` enforces that `engine/` and `agent/` never import it).
+   (the mobile architecture tests should enforce this boundary as the modules land).
 
 ## App-facing endpoints (proposed, SD-02)
 
@@ -59,7 +59,7 @@ Defined in `mobile/src/lib/api/applink.ts`:
 | POST | `/api/v1/applink/charges/{id}/otp` | `{otp}` → `SUBMITTED` |
 | GET | `/api/v1/applink/charges/{id}` | `PAID` only after the charging notification |
 
-Callback routes (registered in the Applink portal, scaffolded in `backend/orderfit/applink/callbacks.py`):
+Planned mobile callback routes (reference stubs in `backend_legacy/orderfit/applink/callbacks.py`):
 `/applink/callbacks/sms/mo`, `/sms/delivery-report`, `/ussd`, `/subscription/notification`, `/caas/notification`.
 
 The mobile prototype keeps linking unavailable until a subscription price is disclosed.
@@ -74,8 +74,9 @@ See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI 
 | Integration | Real platform, **Limited Production**: whitelisted numbers only (others get `E1343`, which looks like nothing happened) |
 | Finale (16 Dec) | Production, live APIs |
 
-Env vars: see `backend/.env.example` (`APPLINK_APP_ID`, `APPLINK_PASSWORD`, one URL per
-service). An unset URL means "not provisioned" and the client refuses locally.
+BE-03 will define mobile provider settings when it implements the adapter. The legacy
+reference uses `APPLINK_APP_ID`, `APPLINK_PASSWORD` and one URL per service. An unset
+service URL should keep that integration unavailable.
 
 First smoke test once credentials arrive: `base_size()` (subscription query-base). It needs no
 subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.

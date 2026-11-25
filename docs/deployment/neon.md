@@ -14,7 +14,7 @@ Everything here is a procedure to follow. **None of it has been executed against
 3. Every branch has two hostnames:
    - **Direct** (unpooled): `ep-<id>.<region>.aws.neon.tech`. Use for migrations, `provision`, `pg_dump`/`pg_restore`.
    - **Pooled** (PgBouncer, transaction mode): `ep-<id>-pooler.<region>.aws.neon.tech`. Use for the API and the worker.
-4. Always append `sslmode=verify-full&sslrootcert=system` (Neon refuses plaintext). The application builds URLs for SQLAlchemy + psycopg 3, so the scheme must be `postgresql+psycopg://` (the runtime validator rejects anything else: `backend/orderfit/contracts/configuration.py:35`). `pg_dump`/`psql` need plain `postgresql://`.
+4. Always append `sslmode=verify-full&sslrootcert=system` (Neon refuses plaintext). The application builds URLs for SQLAlchemy + psycopg 3, so the scheme must be `postgresql+psycopg://` (the runtime validator rejects anything else: `backend_legacy/orderfit/contracts/configuration.py:35`). `pg_dump`/`psql` need plain `postgresql://`.
 5. URL-encode passwords (`%`, `@`, `:`, `/`, `#`). `migrations/env.py` already escapes `%` for Alembic.
 
 URL templates (placeholders only):
@@ -41,16 +41,16 @@ Do not add `options=-c ...` or other startup parameters to the pooled URL. A pro
 | `orderfit_runtime` | LOGIN, member of `orderfit_app` only | **The API login** | `provision` (below) |
 | `orderfit_worker_login` | LOGIN, member of `orderfit_worker` only | **The worker login** | `provision` (below) |
 
-Do **not** create the two LOGIN roles in the Neon console or API: Neon grants roles created there membership in `neon_superuser`, which defeats the restricted runtime. Create them with SQL from a direct connection (this is what the repository's provisioner and the test harness do: `backend/orderfit/store/provision.py`, used by `backend/tests/db/conftest.py`).
+Do **not** create the two LOGIN roles in the Neon console or API: Neon grants roles created there membership in `neon_superuser`, which defeats the restricted runtime. Create them with SQL from a direct connection (this is what the repository's provisioner and the test harness do: `backend_legacy/orderfit/store/provision.py`, used by `backend_legacy/tests/db/conftest.py`).
 
-The runtime refuses to start unless its login is non-superuser, `NOBYPASSRLS`, has no `CREATEROLE`/`CREATEDB`/`REPLICATION`, owns no public table, is not a member of `orderfit_admin`, is a member of `orderfit_app`, and (worker only) is also a member of `orderfit_worker` while the API login is not (`backend/orderfit/store/db.py:49-86`). It also requires `alembic_version` to equal the code's schema revision (`SCHEMA_REVISION`, `db.py:13`). So the order below matters: migrate first, provision after, deploy last.
+The runtime refuses to start unless its login is non-superuser, `NOBYPASSRLS`, has no `CREATEROLE`/`CREATEDB`/`REPLICATION`, owns no public table, is not a member of `orderfit_admin`, is a member of `orderfit_app`, and (worker only) is also a member of `orderfit_worker` while the API login is not (`backend_legacy/orderfit/store/db.py:49-86`). It also requires `alembic_version` to equal the code's schema revision (`SCHEMA_REVISION`, `db.py:13`). So the order below matters: migrate first, provision after, deploy last.
 
 ### 2.1 Provision the logins
 
 Preferred, from an operator shell with the direct URL, using the repository tool (generates nothing; you supply the passwords, at least 32 characters, from a password manager):
 
 ```bash
-cd backend
+cd backend_legacy
 export DATABASE_URL_DIRECT='postgresql+psycopg://<owner>:<OWNER_PASSWORD>@ep-<id>.<region>.aws.neon.tech/<db>?sslmode=verify-full&sslrootcert=system'
 export RUNTIME_LOGIN=orderfit_runtime      RUNTIME_PASSWORD='<API_PASSWORD>'
 export WORKER_LOGIN=orderfit_worker_login  WORKER_PASSWORD='<WORKER_PASSWORD>'
@@ -102,9 +102,9 @@ Each process holds at most 5 connections (`Database(pool_size=5, max_overflow=0)
 
 Neon's pooler runs PgBouncer in **transaction** mode: a server connection is lent per transaction, so anything that persists on a session can leak to, or vanish for, the next client. Findings from reading the code (the driver is synchronous **SQLAlchemy 2 on psycopg 3**, not asyncpg):
 
-1. **Tenant context is transaction-local.** `set_context` calls `set_config('app.user_id', ..., true)`, `app.session_id`, `app.business_id` with `is_local = true` (`backend/orderfit/store/db.py:29-34`), inside `engine.begin()` transactions (`db.py:87,125,146`). Transaction-local settings are discarded at COMMIT/ROLLBACK, so they cannot leak across clients under transaction pooling, and a connection with no context sees no tenant rows. This is safe in principle; it must still be proven on the real pooler (hosted gate 3).
+1. **Tenant context is transaction-local.** `set_context` calls `set_config('app.user_id', ..., true)`, `app.session_id`, `app.business_id` with `is_local = true` (`backend_legacy/orderfit/store/db.py:29-34`), inside `engine.begin()` transactions (`db.py:87,125,146`). Transaction-local settings are discarded at COMMIT/ROLLBACK, so they cannot leak across clients under transaction pooling, and a connection with no context sees no tenant rows. This is safe in principle; it must still be proven on the real pooler (hosted gate 3).
 2. **Prepared statements.** psycopg 3 auto-prepares a statement after `prepare_threshold` executions (default 5), which breaks on a pooler that does not track prepared statements ("prepared statement ... does not exist"). The application disables it: `connect_args={"prepare_threshold": None}` (`db.py:46`). **This setting is required on the pooled URL; do not remove it, and do not introduce asyncpg** (its statement cache needs `statement_cache_size=0` or `prepared_statement_cache_size=0` for SQLAlchemy). `hide_parameters=True` (`db.py:45`) only affects error text.
-3. **No other session state.** A search of `backend/orderfit` finds no `pg_advisory_lock`, `LISTEN`/`NOTIFY`, `SET`/`SET LOCAL`, temporary tables, named cursors or `PREPARE`. Row locks (`FOR UPDATE`/`FOR SHARE`) are held only for the transaction.
+3. **No other session state.** A search of `backend_legacy/orderfit` finds no `pg_advisory_lock`, `LISTEN`/`NOTIFY`, `SET`/`SET LOCAL`, temporary tables, named cursors or `PREPARE`. Row locks (`FOR UPDATE`/`FOR SHARE`) are held only for the transaction.
 4. **Pool hygiene.** `pool_pre_ping=True` and `pool_reset_on_return="rollback"` (`db.py:43-44`) cope with Neon compute auto-suspend and with the pooler recycling server connections.
 5. **Startup parameters** are not used (no `options=`), which the pooler would reject.
 6. **Worker long operations.** The worker runs each job's compute in a spawned subprocess and keeps DB transactions short (`worker.py:68-95,115-160`); no transaction is held across the compute or provider call. Heartbeats use separate short transactions.
@@ -113,12 +113,12 @@ Neon's pooler runs PgBouncer in **transaction** mode: a server connection is len
 ## 6. Neon-specific configuration
 
 - Compute auto-suspend: when the compute is suspended the first query takes a cold start (typically a few hundred ms to seconds). The pool's pre-ping reconnects transparently, but the first API request after a quiet period is slower. With the worker's 1 s polling this rarely happens in production.
-- PostgreSQL version: Neon is on a newer major (the first setup reported PostgreSQL 18). Local acceptance in this repository ran on PostgreSQL 17 (`backend/tests/db/conftest.py`: `postgres:17-bookworm`). Pick the Neon project version deliberately and treat any difference as unverified (gate 1).
+- PostgreSQL version: Neon is on a newer major (the first setup reported PostgreSQL 18). Local acceptance in this repository ran on PostgreSQL 17 (`backend_legacy/tests/db/conftest.py`: `postgres:17-bookworm`). Pick the Neon project version deliberately and treat any difference as unverified (gate 1).
 - IP allow-list/Private networking are not used. Access control is the role model above plus TLS.
 
 ## 7. Migration procedure (every deploy that changes the schema)
 
-1. Take a restore point first: note the timestamp, or create a Neon branch of `main` (instant, copy-on-write). This is the rollback path: **Alembic downgrades are not a supported production rollback** (`backend/migrations/sql/down_0001.sql` covers only revision 0001).
+1. Take a restore point first: note the timestamp, or create a Neon branch of `main` (instant, copy-on-write). This is the rollback path: **Alembic downgrades are not a supported production rollback** (`backend_legacy/migrations/sql/down_0001.sql` covers only revision 0001).
 2. In Render, run the `orderfit-migrate` job (it holds `DATABASE_URL_DIRECT` and nothing else). It runs `alembic upgrade head` as the owner. Alternatively run the same command from an operator shell with the direct URL.
 3. If it is a fresh database, provision the runtime logins (2.1) and run the verification SQL (section 3).
 4. Deploy the API and the worker. Both validate the schema revision at startup and exit if it does not match.

@@ -3,7 +3,7 @@
 Status: accepted and implemented in P2, 2026-10-15.
 
 The application calculator is `engine-0.2.0`. It ports `ref-0.1.0` financial
-semantics into `backend/orderfit/engine/`, with strict financial-only models.
+semantics into `backend_legacy/orderfit/engine/`, with strict financial-only models.
 `agent/nodes/compute.py` alone calls its public `analyse` entry point in application
 code. The engine reads no files, environment, clock, database or provider. Source
 text interpretation belongs outside this boundary; review issues enter as typed

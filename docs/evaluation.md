@@ -3,7 +3,7 @@
 Run the offline regression corpus from the repository root:
 
 ```powershell
-backend/.venv/Scripts/python.exe scripts/ai_eval.py --mode recorded --output "$env:TEMP/orderfit-ai-evaluation.json"
+backend_legacy/.venv/Scripts/python.exe scripts/ai_eval.py --mode recorded --output "$env:TEMP/orderfit-ai-evaluation.json"
 ```
 
 Routine runs write outside the tracked corpus; regeneration is an intentional fixture change.

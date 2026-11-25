@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from orderfit.engine.models import EngineInput
+from orderfit_mobile.engine.models import EngineInput
 
 ROOT = Path(__file__).resolve().parents[3] / "docs/architecture/orderfit/fixtures"
 

@@ -19,7 +19,7 @@ from uuid import NAMESPACE_URL, uuid5
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "backend"))
+sys.path.insert(0, str(ROOT / "backend_legacy"))
 
 from orderfit.agent import llm  # noqa: E402
 from orderfit.agent.llm import LLMSettings, extract, propose_intent, read_reply  # noqa: E402
@@ -324,7 +324,7 @@ async def run(mode, repeat, cases=None, recordings=None, settings=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("live", "recorded"), default="recorded")
-    parser.add_argument("--env-file", type=Path, default=ROOT / "backend" / ".env",
+    parser.add_argument("--env-file", type=Path, default=ROOT / "backend_legacy" / ".env",
                         help="Explicit file supplying OPENAI_API_KEY and OPENAI_MODEL for live mode")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--output", type=Path, default=ROOT / "data" / "ai_workflow" / "report.json")

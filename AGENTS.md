@@ -4,9 +4,9 @@ These instructions apply throughout the repository. Read additional `AGENTS.md` 
 
 ## AppQuest 2.0 (mobile + Applink)
 
-This repository converts the OrderFit web app into a React Native app in `mobile/` (read `mobile/AGENTS.md`) with an Applink telco integration in `backend/orderfit/applink/`. `web/` is kept as the reference the mobile screens are ported from. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
+The React Native app in `mobile/` (read `mobile/AGENTS.md`) has a dedicated API and PostgreSQL database. Develop the mobile API and Applink integration in `backend/` (read `backend/AGENTS.md`). The original web app and its backend live in `web/` and `backend_legacy/`. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
 
-Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json` and `TASKS.html` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` by hand.
+Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html` and the README progress section (`scripts/update_progress.py`). Roles are in `TEAM_ASSIGNMENT.md`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json`, `TASKS.html` and `README.md` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` or the generated README section by hand.
 
 ## Development context and maintenance
 
@@ -34,7 +34,8 @@ When sources disagree, separate the current implementation from the intended beh
 
 ## Repository map
 
-- `backend/`: Python application, PostgreSQL migrations and backend tests.
+- `backend/`: Mobile Python API, PostgreSQL migrations and tests.
+- `backend_legacy/`: Original web API, worker, financial engine and database migrations.
 - `mobile/`: React Native (Expo) app for iOS and Android; the AppQuest deliverable.
 - `web/`: Next.js web app; the reference the mobile screens are ported from.
 - `docs/appquest/` and `TASKS.html`: AppQuest roles, tasks, Applink integration and system design.
@@ -42,7 +43,8 @@ When sources disagree, separate the current implementation from the intended beh
 - `docs/architecture/orderfit/fixtures/`: executable reference calculator, cases and expected results.
 - `docs/database/`: database design.
 - `data/` and `scripts/`: synthetic/demo inputs and helper scripts; inspect for stubs before relying on them.
-- `docker-compose.yml`: local runtime. CI is switched off for now; run the checks in `README.md` locally before pushing.
+- `backend/compose.yaml`: Local mobile API and its dedicated PostgreSQL.
+- `docker-compose.yml`: Local legacy web runtime. CI is switched off for now; run the checks in `README.md` locally before pushing.
 
 ## Shared development rules
 

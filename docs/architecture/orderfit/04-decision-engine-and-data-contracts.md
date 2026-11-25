@@ -3,7 +3,7 @@
 ## Production calculator
 
 The production calculator is `engine-0.2.1`, separate from the retained `ref-0.1.0`
-oracle. `backend/orderfit/engine/` owns all financial calculations; the sole
+oracle. `backend_legacy/orderfit/engine/` owns all financial calculations; the sole
 application entry boundary is `agent/nodes/compute.py`. Wire money is an integer
 minor-unit decimal string; engine/SQL money is integer/BIGINT. Currency exponent,
 calendar dates, source units, and explicit financing terms are preserved.
@@ -22,8 +22,8 @@ existing obligations, availability, and repayments. The production horizon ceili
 is 1,095 days, with additional strategy/output/work admission bounds; rejection is
 `analysis_limit`, not a financial decline. Do not substitute the old fixed 180-day
 summary for current typed bounds. See [ADR 0010](adrs/0010-pure-engine-and-analysis-bounds.md),
-[models](../../../backend/orderfit/engine/models.py), and
-[ranking](../../../backend/orderfit/engine/rank.py).
+[models](../../../backend_legacy/orderfit/engine/models.py), and
+[ranking](../../../backend_legacy/orderfit/engine/rank.py).
 
 ## Reference changes and tests
 
@@ -294,7 +294,7 @@ Types: `id` = UUID; `ts` = UTC timestamp; `money` = `amount_minor bigint` + `cur
 | `operation_log` | seq bigint (per tenant), ts, business_id, deal_id (no foreign key), actor in `{owner, agent, engine, system}`, tool, tier (0..4), outcome in `{attempted, completed, blocked, failed}`, input_hash, approval_id, plan_hash, step_up, reason, prev_hash, hash | append-only: trigger rejects UPDATE, DELETE, TRUNCATE; `hash = sha256(prev_hash || canonical(row without hash))`, chained per `business_id`, inserts under a per-tenant advisory lock |
 | `idempotency_key` | key, business_id, route, request_hash, response jsonb, created_at | unique on `(business_id, key)`; replays return the stored response (API-level header is IF-TIME) |
 
-Repo names map as follows: repo `Deal`, `Business`, `Customer`, `CashEvent`, `FinancingOffer`, `Result`, `Approval`, `AuditEntry` correspond to `deal`, `business`, `customer`, `cash_event`, `financing_offer`, `evaluation`, `approval`, `operation_log` `[R: backend/orderfit/domain.py, engine/models.py]`. The repo's `day: int` becomes `date`.
+Repo names map as follows: repo `Deal`, `Business`, `Customer`, `CashEvent`, `FinancingOffer`, `Result`, `Approval`, `AuditEntry` correspond to `deal`, `business`, `customer`, `cash_event`, `financing_offer`, `evaluation`, `approval`, `operation_log` `[R: backend_legacy/orderfit/domain.py, engine/models.py]`. The repo's `day: int` becomes `date`.
 
 Relationships: `business 1-n app_user, customer, payee, deal, financing_offer, operation_log`; `deal 1-n document, extracted_field, cash_event, owner_constraints, evaluation, approval, sandbox_action`; `document 1-n extracted_field`; `evaluation 1-n approval`; `approval 1-n sandbox_action`; `payee 1-n sandbox_action`. Diagram in [03](03-system-architecture.md). Cash event `kind` is one of `payroll, rent, ap_payment, loan_installment, ar_collection, order_deposit, order_final_receipt, supplier_payment, labour, freight, subcontract, existing_inventory, loan_draw, loan_fee, loan_interest, loan_repayment`; a kind outside the list is `E-UNSUPPORTED-INPUT`.
 

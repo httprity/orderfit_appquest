@@ -3,7 +3,7 @@
 > This describes the original schema package. The current source head is `0023_account_access`; later migrations extend this design. [Development](../development.md) and [Security](../security/README.md) describe runtime boundaries. Original object counts below are historical, not current totals.
 
 Status: built and tested on PostgreSQL 16. The checks are:
-- `backend/migrations/tests/test_schema.sql`: 296 checks, run as the real application roles under RLS.
+- `backend_legacy/migrations/tests/test_schema.sql`: 296 checks, run as the real application roles under RLS.
 - `test_concurrency.sh`: 8 concurrent writers on the audit chain, plus the optimistic lock.
 - An Alembic upgrade → downgrade → upgrade round trip.
 
@@ -203,17 +203,17 @@ The engine view reproduces Rina R-01 ($13,000 lowest on day 60) and R-02 ($2,000
 ## 10. Running it
 
 ```bash
-# with Alembic (from backend/): runs sql/0001..0004 through the raw DBAPI cursor
+# with Alembic (from backend_legacy/): runs sql/0001..0004 through the raw DBAPI cursor
 alembic upgrade head          # down: alembic downgrade base  (runs sql/down_0001.sql)
 
 # plain psql
 for f in 0001_core_schema 0002_integrity_and_audit 0003_security 0004_reference_data; do
-  psql -v ON_ERROR_STOP=1 -d orderfit -f backend/migrations/sql/$f.sql
+  psql -v ON_ERROR_STOP=1 -d orderfit -f backend_legacy/migrations/sql/$f.sql
 done
 
 # tests: superuser, on a THROWAWAY migrated database
-psql -v ON_ERROR_STOP=1 -d orderfit_test -f backend/migrations/tests/test_schema.sql   # rolled back; exits non-zero on failure
-PGDATABASE=orderfit_test bash backend/migrations/tests/test_concurrency.sh             # writes rows that cannot be deleted
+psql -v ON_ERROR_STOP=1 -d orderfit_test -f backend_legacy/migrations/tests/test_schema.sql   # rolled back; exits non-zero on failure
+PGDATABASE=orderfit_test bash backend_legacy/migrations/tests/test_concurrency.sh             # writes rows that cannot be deleted
 ```
 
 The migration sends the files through the raw DBAPI cursor, because SQLAlchemy `text()` and psycopg both misread `:` and `%` inside trigger bodies. Autogenerate is disabled (`target_metadata = None` in `env.py`), because it cannot see triggers, RLS or generated columns. Write new migrations by hand.

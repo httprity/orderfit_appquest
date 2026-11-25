@@ -7,15 +7,15 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from orderfit.engine import analyse
-from orderfit.engine.events import cost_events, receipt_schedule
-from orderfit.engine.financing import financing_events
-from orderfit.engine.horizon import horizon_end
-from orderfit.engine.models import CashEvent, EngineInput, Strategy
-from orderfit.engine.money import apply_bps, from_minor, split_exact, to_minor
-from orderfit.engine.stress import apply_scenario
-from orderfit.engine.timeline import scenario_metrics, sweep
-from orderfit.engine.tolerance import delay_scan
+from orderfit_mobile.engine import analyse
+from orderfit_mobile.engine.events import cost_events, receipt_schedule
+from orderfit_mobile.engine.financing import financing_events
+from orderfit_mobile.engine.horizon import horizon_end
+from orderfit_mobile.engine.models import CashEvent, EngineInput, Strategy
+from orderfit_mobile.engine.money import apply_bps, from_minor, split_exact, to_minor
+from orderfit_mobile.engine.stress import apply_scenario
+from orderfit_mobile.engine.timeline import scenario_metrics, sweep
+from orderfit_mobile.engine.tolerance import delay_scan
 
 from .reference_adapter import fixture_input, load
 
@@ -409,8 +409,8 @@ def test_resource_dimensions_and_output_admission():
 
 
 def test_ranking_priorities_tie_breaks_and_absolute_cap():
-    from orderfit.engine.evaluation import evaluate
-    from orderfit.engine.rank import hard_ok, priority_key
+    from orderfit_mobile.engine.evaluation import evaluate
+    from orderfit_mobile.engine.rank import hard_ok, priority_key
 
     raw = case(
         small(
@@ -442,7 +442,7 @@ def test_ranking_priorities_tie_breaks_and_absolute_cap():
 
 
 def test_linear_scan_stops_at_first_nonmonotone_failure(monkeypatch):
-    import orderfit.engine.tolerance as tolerance
+    import orderfit_mobile.engine.tolerance as tolerance
 
     checked = []
 
@@ -522,7 +522,7 @@ def test_breach_intervals_separate_inherited_from_new_shortfalls():
 def test_runtime_work_exhaustion_never_publishes_partial_catalogue(monkeypatch):
     import importlib
 
-    entry = importlib.import_module("orderfit.engine.analyse")
+    entry = importlib.import_module("orderfit_mobile.engine.analyse")
     admit = entry.admit
 
     def exhausted_after_admission(raw):
@@ -575,7 +575,7 @@ def test_every_catalogue_option_has_actual_full_cap_tolerance():
 def test_per_option_scan_exhaustion_discards_entire_analysis(monkeypatch):
     import importlib
 
-    entry = importlib.import_module("orderfit.engine.analyse")
+    entry = importlib.import_module("orderfit_mobile.engine.analyse")
     original_scan = entry.delay_scan
     calls = 0
 
@@ -594,8 +594,8 @@ def test_per_option_scan_exhaustion_discards_entire_analysis(monkeypatch):
 
 
 def test_delay_ranking_reuses_only_one_baseline_per_delay(monkeypatch):
-    import orderfit.engine.timeline as timeline
-    from orderfit.engine.tolerance import ranking_by_delay
+    import orderfit_mobile.engine.timeline as timeline
+    from orderfit_mobile.engine.tolerance import ranking_by_delay
 
     original = timeline.sweep
     sweeps = 0

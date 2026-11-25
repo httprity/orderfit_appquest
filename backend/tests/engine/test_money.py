@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from orderfit.engine.money import apply_bps, fmt, from_minor, split_exact, to_minor
+from orderfit_mobile.engine.money import apply_bps, fmt, from_minor, split_exact, to_minor
 
 
 @pytest.mark.parametrize(

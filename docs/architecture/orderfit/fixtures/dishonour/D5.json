@@ -1,0 +1,184 @@
+{
+  "id": "D5",
+  "source": "EN-07-RESEARCH.md section 7 (hand-calculated)",
+  "title": "What-if dishonour with an AR delay in the same scenario: no double counting",
+  "input": {
+    "as_of": "2026-12-01",
+    "currency": "BDT",
+    "opening_balance": 80000000,
+    "reserve": 10000000,
+    "baseline_events": [
+      {
+        "id": "pay1",
+        "date": "2026-12-10",
+        "amount": 20000000,
+        "direction": "out",
+        "kind": "payroll",
+        "certainty": "confirmed"
+      },
+      {
+        "id": "ar1",
+        "date": "2026-12-20",
+        "amount": 15000000,
+        "direction": "in",
+        "kind": "ar_collection",
+        "certainty": "expected"
+      }
+    ],
+    "order": {
+      "revenue": 60000000,
+      "anchor_dates": {
+        "order": "2026-12-01",
+        "invoice": null,
+        "delivery": "2026-12-15"
+      },
+      "terms": {
+        "anchor": "delivery",
+        "days": 30,
+        "convention": "calendar"
+      },
+      "costs": [
+        {
+          "id": "sup1",
+          "date": "2026-12-05",
+          "amount": 35000000,
+          "kind": "supplier_payment",
+          "incremental": true,
+          "deferrable": true
+        },
+        {
+          "id": "lab1",
+          "date": "2026-12-12",
+          "amount": 5000000,
+          "kind": "labour",
+          "incremental": true,
+          "deferrable": false
+        },
+        {
+          "id": "inv1",
+          "date": "2026-12-05",
+          "amount": 4000000,
+          "kind": "existing_inventory",
+          "incremental": false,
+          "deferrable": false
+        }
+      ],
+      "deposit_discount_bps": 0,
+      "deposit_discount_bps_per_10pct": 50
+    },
+    "financing_offers": [],
+    "owner": {
+      "priorities": [
+        "profit",
+        "independence_any",
+        "simplicity"
+      ],
+      "min_order_profit": 0,
+      "max_financing_cost": null,
+      "target_scenario": "base",
+      "close_call_bps": 200
+    },
+    "strategy_space": {
+      "deposit_pcts": [
+        0,
+        30
+      ],
+      "deposit_lead_days": 7,
+      "extensions": [
+        {
+          "days": 0,
+          "surcharge_bps": 0
+        }
+      ],
+      "offer_ids": []
+    },
+    "scenarios": {
+      "downside": {
+        "ar_delay_days": 5,
+        "dishonours": [
+          {
+            "id": "D5",
+            "mode": "not_cleared",
+            "target_scope": "baseline",
+            "target_event_id": "ar1",
+            "recoveries": [
+              {
+                "date": "2026-12-30",
+                "amount": 15000000,
+                "via": "direct_payment",
+                "certainty": "expected"
+              }
+            ],
+            "charges": [],
+            "remainder": "outstanding"
+          }
+        ]
+      },
+      "severe": {}
+    },
+    "scan_days": 5
+  },
+  "expect": {
+    "candidates": {
+      "accept_as_is": {
+        "base": {
+          "final_balance": 95000000,
+          "dishonours": null
+        },
+        "downside": {
+          "lowest_balance": 20000000,
+          "lowest_date": "2026-12-12",
+          "feasible": true,
+          "final_balance": 95000000,
+          "dishonours": [
+            {
+              "source": "what_if",
+              "applicable": true,
+              "attributed_to": "baseline",
+              "dishonoured_minor": 15000000,
+              "recovered_minor": 15000000,
+              "unrecovered_minor": 0,
+              "outstanding_receivable_minor": 0,
+              "irrecoverable_loss_minor": 0,
+              "bank_charges_minor": 0
+            }
+          ]
+        }
+      }
+    },
+    "series": {
+      "accept_as_is": {
+        "downside": {
+          "2026-12-20": 20000000,
+          "2026-12-25": 20000000,
+          "2026-12-30": 35000000
+        }
+      }
+    },
+    "events": {
+      "accept_as_is": {
+        "downside": {
+          "absent": [
+            "baseline:ar1"
+          ],
+          "present": [
+            [
+              "baseline:D5:recovery:1",
+              "2026-12-30",
+              15000000
+            ]
+          ]
+        },
+        "base": {
+          "present": [
+            [
+              "baseline:ar1",
+              "2026-12-20",
+              15000000
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

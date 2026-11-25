@@ -33,7 +33,7 @@ x-runtime-env: &runtime-env
 services:
   migrate:
     <<: *app
-    build: {context: ./src/backend}
+    build: {context: ./src/backend_legacy}
     profiles: ["migrate"]
     restart: "no"
     env_file:
@@ -45,7 +45,7 @@ services:
 
   api:
     <<: *app
-    build: {context: ./src/backend}
+    build: {context: ./src/backend_legacy}
     environment:
       <<: *runtime-env
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}

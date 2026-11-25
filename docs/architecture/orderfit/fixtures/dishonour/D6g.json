@@ -1,0 +1,126 @@
+{
+  "id": "D6g",
+  "source": "EN-07-RESEARCH.md section 7 (hand-calculated)",
+  "title": "Validation: W-REPRESENTMENT-NOT-ALLOWED",
+  "input": {
+    "as_of": "2026-12-01",
+    "currency": "BDT",
+    "opening_balance": 80000000,
+    "reserve": 10000000,
+    "baseline_events": [
+      {
+        "id": "pay1",
+        "date": "2026-12-10",
+        "amount": 20000000,
+        "direction": "out",
+        "kind": "payroll",
+        "certainty": "confirmed"
+      },
+      {
+        "id": "ar1",
+        "date": "2026-12-20",
+        "amount": 15000000,
+        "direction": "in",
+        "kind": "ar_collection",
+        "certainty": "expected"
+      }
+    ],
+    "order": {
+      "revenue": 60000000,
+      "anchor_dates": {
+        "order": "2026-12-01",
+        "invoice": null,
+        "delivery": "2026-12-15"
+      },
+      "terms": {
+        "anchor": "delivery",
+        "days": 30,
+        "convention": "calendar"
+      },
+      "costs": [
+        {
+          "id": "sup1",
+          "date": "2026-12-05",
+          "amount": 35000000,
+          "kind": "supplier_payment",
+          "incremental": true,
+          "deferrable": true
+        },
+        {
+          "id": "lab1",
+          "date": "2026-12-12",
+          "amount": 5000000,
+          "kind": "labour",
+          "incremental": true,
+          "deferrable": false
+        },
+        {
+          "id": "inv1",
+          "date": "2026-12-05",
+          "amount": 4000000,
+          "kind": "existing_inventory",
+          "incremental": false,
+          "deferrable": false
+        }
+      ],
+      "deposit_discount_bps": 0,
+      "deposit_discount_bps_per_10pct": 50
+    },
+    "financing_offers": [],
+    "owner": {
+      "priorities": [
+        "profit",
+        "independence_any",
+        "simplicity"
+      ],
+      "min_order_profit": 0,
+      "max_financing_cost": null,
+      "target_scenario": "base",
+      "close_call_bps": 200
+    },
+    "strategy_space": {
+      "deposit_pcts": [
+        0,
+        30
+      ],
+      "deposit_lead_days": 7,
+      "extensions": [
+        {
+          "days": 0,
+          "surcharge_bps": 0
+        }
+      ],
+      "offer_ids": []
+    },
+    "scenarios": {
+      "downside": {},
+      "severe": {}
+    },
+    "scan_days": 5,
+    "known_dishonours": [
+      {
+        "mode": "not_cleared",
+        "target_scope": "baseline",
+        "target_event_id": "ar1",
+        "charges": [],
+        "remainder": "outstanding",
+        "id": "D6g",
+        "return_reason_code": 6,
+        "recoveries": [
+          {
+            "via": "re_presentment",
+            "certainty": "expected",
+            "date": "2026-12-22",
+            "amount": 15000000
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "decision": "accept_as_is",
+    "flag_codes": [
+      "W-REPRESENTMENT-NOT-ALLOWED"
+    ]
+  }
+}

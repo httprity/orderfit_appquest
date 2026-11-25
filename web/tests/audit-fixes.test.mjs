@@ -151,7 +151,7 @@ test("password change needs both passwords, the contract minimum and a matching 
 });
 
 // ----- audit limits -----
-const backendFile = new URL("../../backend/orderfit/services/exports.py", import.meta.url);
+const backendFile = new URL("../../backend_legacy/orderfit/services/exports.py", import.meta.url);
 test("the audit verifier limits shown to users match the backend's stated limits", { skip: !existsSync(backendFile) && "backend sources are not in this checkout" }, () => {
   const backend = readFileSync(backendFile, "utf8");
   for (const line of m.AUDIT_EXPORT_LIMITS) assert.ok(backend.includes(line), line);

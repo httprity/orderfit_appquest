@@ -238,7 +238,7 @@ Recommendation: invert the control. The model returns text with named slots only
 
 - Every `[W]` claim: competitor capabilities in 02, the competition rules and rubric text, model names and prices, library versions and advisories. I made no web access; I only checked internal consistency (and the date and timezone arithmetic).
 - Whether the organisers provide the simulated environment or tool API, and how "dialogue efficiency" is scored. Finding 3 assumes a scripted or interactive evaluation; if scoring is only on the submitted recording the cost-benefit of finding 3 shifts toward the cheaper half.
-- The repository itself (docker-compose, `web/`, `backend/`, existing ADRs). I judged only the design documents and fixtures, as instructed. In particular I did not check whether the compose Postgres user is a superuser (finding 11) or whether `LICENSES.md`, `.env.example`, and the architecture test exist.
+- The repository itself (docker-compose, `web/`, `backend_legacy/`, existing ADRs). I judged only the design documents and fixtures, as instructed. In particular I did not check whether the compose Postgres user is a superuser (finding 11) or whether `LICENSES.md`, `.env.example`, and the architecture test exist.
 - The contents of `_work/`, 06, README and BUILD-HANDOFF, which I was told not to read; if any of them already fixes a finding above (for example a recorded-miss rule), that finding downgrades.
 - Real extraction quality: I ran no LLM and no PDF. The grounding brittleness in finding 7.2 is a risk inferred from how PDF text and model output usually behave, not a measurement.
 - Absolute performance: my timings are for one Windows laptop and are only used to show the documents' timing sentence does not reproduce here.

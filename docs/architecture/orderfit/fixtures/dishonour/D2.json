@@ -1,0 +1,167 @@
+{
+  "id": "D2",
+  "source": "EN-07-RESEARCH.md section 7 (hand-calculated)",
+  "title": "Order's own final receipt not cleared, partial recovery in bps",
+  "input": {
+    "as_of": "2026-12-01",
+    "currency": "BDT",
+    "opening_balance": 80000000,
+    "reserve": 10000000,
+    "baseline_events": [
+      {
+        "id": "pay1",
+        "date": "2026-12-10",
+        "amount": 20000000,
+        "direction": "out",
+        "kind": "payroll",
+        "certainty": "confirmed"
+      },
+      {
+        "id": "ar1",
+        "date": "2026-12-20",
+        "amount": 15000000,
+        "direction": "in",
+        "kind": "ar_collection",
+        "certainty": "expected"
+      }
+    ],
+    "order": {
+      "revenue": 60000000,
+      "anchor_dates": {
+        "order": "2026-12-01",
+        "invoice": null,
+        "delivery": "2026-12-15"
+      },
+      "terms": {
+        "anchor": "delivery",
+        "days": 30,
+        "convention": "calendar"
+      },
+      "costs": [
+        {
+          "id": "sup1",
+          "date": "2026-12-05",
+          "amount": 35000000,
+          "kind": "supplier_payment",
+          "incremental": true,
+          "deferrable": true
+        },
+        {
+          "id": "lab1",
+          "date": "2026-12-12",
+          "amount": 5000000,
+          "kind": "labour",
+          "incremental": true,
+          "deferrable": false
+        },
+        {
+          "id": "inv1",
+          "date": "2026-12-05",
+          "amount": 4000000,
+          "kind": "existing_inventory",
+          "incremental": false,
+          "deferrable": false
+        }
+      ],
+      "deposit_discount_bps": 0,
+      "deposit_discount_bps_per_10pct": 50
+    },
+    "financing_offers": [],
+    "owner": {
+      "priorities": [
+        "profit",
+        "independence_any",
+        "simplicity"
+      ],
+      "min_order_profit": 0,
+      "max_financing_cost": null,
+      "target_scenario": "base",
+      "close_call_bps": 200
+    },
+    "strategy_space": {
+      "deposit_pcts": [
+        0,
+        30
+      ],
+      "deposit_lead_days": 7,
+      "extensions": [
+        {
+          "days": 0,
+          "surcharge_bps": 0
+        }
+      ],
+      "offer_ids": []
+    },
+    "scenarios": {
+      "downside": {},
+      "severe": {}
+    },
+    "scan_days": 5,
+    "known_dishonours": [
+      {
+        "id": "D2",
+        "mode": "not_cleared",
+        "target_scope": "order",
+        "target_event_id": "order_receipt_1",
+        "recoveries": [
+          {
+            "date": "2027-02-10",
+            "bps_of_target": 6667,
+            "via": "direct_payment",
+            "certainty": "assumed"
+          }
+        ],
+        "charges": [
+          {
+            "date": "2027-01-14",
+            "amount": 50000,
+            "certainty": "confirmed"
+          }
+        ],
+        "remainder": "outstanding"
+      }
+    ]
+  },
+  "expect": {
+    "candidates": {
+      "accept_as_is": {
+        "net_profit": 20000000,
+        "base": {
+          "lowest_balance": 20000000,
+          "lowest_date": "2026-12-12",
+          "feasible": true,
+          "final_balance": 74952000,
+          "dishonours": [
+            {
+              "source": "recorded",
+              "applicable": true,
+              "attributed_to": "order",
+              "dishonoured_minor": 60000000,
+              "recovered_minor": 40002000,
+              "unrecovered_minor": 19998000,
+              "outstanding_receivable_minor": 19998000,
+              "irrecoverable_loss_minor": 0,
+              "bank_charges_minor": 50000
+            }
+          ]
+        }
+      },
+      "decline": {
+        "base": {
+          "final_balance": 75000000,
+          "dishonours": [
+            {
+              "applicable": false,
+              "dishonoured_minor": 0,
+              "recovered_minor": 0,
+              "unrecovered_minor": 0,
+              "outstanding_receivable_minor": 0,
+              "irrecoverable_loss_minor": 0,
+              "bank_charges_minor": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

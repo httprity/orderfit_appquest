@@ -3,7 +3,7 @@
 > The current source requires `0023_account_access`. Required/deployed revision statements later in this guide record older diagnostics. Verify the actual target; this guide does not authorize a shared migration.
 
 Docker Compose reads the root `.env`. The host Python launcher reads the file
-passed to `--env-file`; `backend/.env` is not automatically used by Compose.
+passed to `--env-file`; `backend_legacy/.env` is not automatically used by Compose.
 
 To select the Neon overlay for ordinary `docker compose` commands, set these
 non-secret values in the ignored root `.env`:
@@ -65,7 +65,7 @@ runtime containers.
 On 19 October, read-only verification found deployed `0020_ai_workflow` versus
 required `0022_baseline_duplicates`. Both `0021_admin_reads` and
 `0022_baseline_duplicates` are pending. See the current
-[backend/database handoff](../baseline_duplicates_backend_database_handoff.md)
+[backend_legacy/database handoff](../baseline_duplicates_backend_database_handoff.md)
 for the verified blocker and recovery steps. No Neon migration was performed by
 that diagnosis.
 

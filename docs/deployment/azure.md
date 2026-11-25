@@ -7,7 +7,7 @@ Neon is the database and Vercel serves the web app with `API_INTERNAL_URL=https:
 
 `.github/workflows/deploy-backend.yml` runs after the `tests` workflow passes on `main`, or manually (Run workflow).
 
-1. **build:** builds `backend/` and pushes `ghcr.io/<owner>/orderfit-backend:<commit>`.
+1. **build:** builds `backend_legacy/` and pushes `ghcr.io/<owner>/orderfit-backend:<commit>`.
 2. **plan:** reads the database revision through the running API and compares it with the image's
    `SCHEMA_REVISION`. It fails early if the database revision is not in the image's migration history,
    which happens when branches diverged (see the 0017/0019 merge revisions).

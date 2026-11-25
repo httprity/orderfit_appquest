@@ -10,7 +10,7 @@ See [Workflows](../workflows.md) and [Development](../development.md). The P0
 source/decision matrix below retains historical rationale. Current SQL, accepted
 ADRs, and versioned contracts supersede conflicting old checkout/status claims.
 
-The code authority is `backend/orderfit/contracts/`: primitives, financial inputs,
+The code authority is `backend_legacy/orderfit/contracts/`: primitives, financial inputs,
 resources, workflow/results, language proposals, protocol predicates, configuration,
 endpoint catalogue and deterministic export. `openapi.json`, `frontend-api.d.ts`
 and `capability-ownership.md` are generated; edit models/catalogue, then regenerate.
@@ -18,7 +18,7 @@ and `capability-ownership.md` are generated; edit models/catalogue, then regener
 The export also maintains `web/lib/generated-api.d.ts` for the real frontend client;
 `--check` detects drift without rewriting either copy.
 
-From `backend/`:
+From `backend_legacy/`:
 
 ```text
 uv sync --frozen --extra dev

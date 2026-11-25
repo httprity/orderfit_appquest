@@ -8,9 +8,9 @@ independently.
 
 from datetime import timedelta
 
-from orderfit.engine import analyse
-from orderfit.engine.models import EngineInput, Strategy
-from orderfit.engine.tolerance import delay_scan
+from orderfit_mobile.engine import analyse
+from orderfit_mobile.engine.models import EngineInput, Strategy
+from orderfit_mobile.engine.tolerance import delay_scan
 
 from .test_independent import START, case, small
 

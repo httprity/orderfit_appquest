@@ -1,4 +1,4 @@
-# OrderFit MVP: Postgres + one-shot migrations + API + web.
+# Legacy OrderFit web stack: Postgres + one-shot migrations + API + web.
 #   docker compose up --build
 #   Web       http://localhost:${WEB_PORT:-3000} (same-origin proxy to API)
 #   API/DB    internal only; use `docker compose exec api ...` / `docker compose exec db ...`
@@ -79,7 +79,7 @@ services:
     restart: "no"
 
   api:
-    build: ./backend
+    build: ./backend_legacy
     image: orderfit-api:local
     environment:
       <<: *account-mail-environment

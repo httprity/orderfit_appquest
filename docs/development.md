@@ -1,5 +1,8 @@
 # Development
 
+For AppQuest, start with the [mobile backend setup](../backend/README.md) and
+[Expo setup](../mobile/README.md). The steps below cover the legacy web stack.
+
 OrderFit uses Python 3.12, PostgreSQL, and Node.js 22. The backend and worker
 share a package; the Next.js application is in `web/`. Commit both lockfiles
 when intentionally changing dependencies. Ordinary development uses frozen installs.
@@ -25,10 +28,10 @@ web defaults to `http://localhost:3000`; API and PostgreSQL stay internal.
 For host development:
 
 ```sh
-cd backend
+cd backend_legacy
 uv sync --frozen --extra dev
 uv run --frozen python -m orderfit.runtime api
-# Separate terminal, also in backend/:
+# Separate terminal, also in backend_legacy/:
 uv run --frozen python -m orderfit.runtime worker
 ```
 
@@ -60,14 +63,14 @@ npm run dev
 | `LLM_PROVIDER` | OpenAI; FreeLLMPool is restricted to local testing |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Server-only live OpenAI settings |
 
-The complete settings contract is [RuntimeConfiguration](../backend/orderfit/contracts/configuration.py).
+The complete settings contract is [RuntimeConfiguration](../backend_legacy/orderfit/contracts/configuration.py).
 Use the sanitized root, backend, and web environment templates. Never copy secrets
 into documentation, browser bundles, screenshots, or test output. Account mail and
 admin reads have independent default-off rollout requirements in [Deployment](deployment/README.md).
 
 ## Verification
 
-From `backend/`:
+From `backend_legacy/`:
 
 ```sh
 uv run --frozen ruff check .
