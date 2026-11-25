@@ -1,4 +1,4 @@
-"""Manual migration check: the ported engine returns byte-identical results to the legacy one.
+"""Manual check: without dishonour inputs the mobile engine matches the legacy engine exactly.
 
 Not collected by pytest (no ``test_`` prefix), because it imports ``backend_legacy`` and the
 mobile backend must not depend on the legacy package at runtime. Run from ``backend/``:
@@ -7,9 +7,14 @@ mobile backend must not depend on the legacy package at runtime. Run from ``back
 
 For every reference case in docs/architecture/orderfit/fixtures/cases/ and every audit
 case in test_audit_hand_cases.py, the same engine input is analysed by
-``orderfit.engine`` (legacy) and ``orderfit_mobile.engine`` (ported), and the complete
-``Result`` (calculator version, input hash, decision, every candidate, series, event and
-diagnostic) is compared as canonical JSON. Exit code 1 on any difference.
+``orderfit.engine`` (legacy, engine-0.2.1) and ``orderfit_mobile.engine`` (engine-0.3.0),
+and the complete ``Result`` is compared as canonical JSON: input hash, decision, every
+candidate, series, event and diagnostic.
+
+Two metadata differences are expected and removed explicitly before the comparison, and
+nothing else: ``calculator_version`` (engine-0.2.1 -> engine-0.3.0, EN-07) and the new
+``ScenarioMetrics.dishonours`` field, which must be ``null`` when no dishonour is given.
+The input hash must be identical. Exit code 1 on any other difference.
 """
 
 import copy
@@ -24,6 +29,7 @@ from orderfit_mobile.engine import analyse as mobile_analyse
 from orderfit_mobile.engine.models import EngineInput as MobileInput
 
 HERE = Path(__file__).resolve().parent
+EXPECTED_VERSIONS = ("engine-0.2.1", "engine-0.3.0")
 
 
 def _module(name: str):
@@ -39,8 +45,24 @@ adapter = _module("reference_adapter")
 ROOT, fixture_input, load = adapter.ROOT, adapter.fixture_input, adapter.load
 
 
-def canonical(result) -> str:
-    return json.dumps(result.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+def without_new_metadata(value):
+    """Drop only the EN-07 field that is null without dishonours; fail if it is not null."""
+    if isinstance(value, dict):
+        if "dishonours" in value:
+            assert value["dishonours"] is None, "dishonour reporting on a no-dishonour input"
+            value = {k: v for k, v in value.items() if k != "dishonours"}
+        return {k: without_new_metadata(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_new_metadata(v) for v in value]
+    return value
+
+
+def canonical(result, strip: bool = False) -> str:
+    body = result.model_dump(mode="json")
+    if strip:
+        body = without_new_metadata(body)
+    body.pop("calculator_version")
+    return json.dumps(body, sort_keys=True, separators=(",", ":"))
 
 
 def hand_inputs() -> dict[str, dict]:
@@ -56,20 +78,35 @@ def hand_inputs() -> dict[str, dict]:
     return {"H-BASE": hand.BASE, "H-LOAN": loan, "H-STRESS": stress, "H-ROUNDING": rounding}
 
 
+def legacy_shape(raw: dict) -> dict:
+    """The same input without the EN-07 keys, which the legacy model does not know."""
+    raw = copy.deepcopy(raw)
+    assert raw.pop("known_dishonours", None) is None
+    for stress in raw["scenarios"].values():
+        assert stress.pop("dishonours", None) is None
+    return raw
+
+
 def main() -> int:
-    cases = {path.stem: fixture_input(load(path.stem)).model_dump(mode="json")
+    cases = {path.stem: legacy_shape(fixture_input(load(path.stem)).model_dump(mode="json"))
              for path in sorted((ROOT / "cases").glob("*.json"))}
     cases |= hand_inputs()
     failures = 0
     for label, raw in cases.items():
         legacy = legacy_analyse(LegacyInput.model_validate(raw))
         mobile = mobile_analyse(MobileInput.model_validate(raw))
-        same = canonical(legacy) == canonical(mobile)
+        versions = (legacy.calculator_version, mobile.calculator_version)
+        same = (
+            versions == EXPECTED_VERSIONS
+            and legacy.input_hash == mobile.input_hash
+            and canonical(legacy) == canonical(mobile, strip=True)
+        )
         failures += not same
-        print(f"{'SAME' if same else 'DIFF'} {label:<11} {mobile.calculator_version} "
-              f"{mobile.decision:<24} {mobile.input_hash[:12]} "
-              f"candidates={len(mobile.catalogue)} bytes={len(canonical(mobile))}")
-    print(f"\n{len(cases) - failures} of {len(cases)} results byte-identical")
+        print(f"{'SAME' if same else 'DIFF'} {label:<11} {versions[0]}->{versions[1]} "
+              f"{mobile.decision:<24} hash={mobile.input_hash[:12]} "
+              f"candidates={len(mobile.catalogue)} bytes={len(canonical(mobile, strip=True))}")
+    print(f"\n{len(cases) - failures} of {len(cases)} results identical apart from the "
+          "calculator version and the null dishonours field")
     return 1 if failures else 0
 
 
