@@ -48,7 +48,10 @@ settings ignore `DATABASE_URL`.
    verified new target, `uv run --frozen alembic upgrade head`, then confirm
    `current` matches `heads`. Do not set the migration URL in the Render runtime.
 3. Point `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or `DATABASE_URL` at the
-   **mobile** runtime login/database. Use `postgresql+psycopg://`, Neon
+   **mobile** runtime login/database. The expected database name is `orderfit_mobile`;
+   set `ORDERFIT_MOBILE_DATABASE_NAME` only if the dedicated target has another
+   name. The API ignores non-matching URLs before opening a connection.
+   Use `postgresql+psycopg://`, Neon
    `sslmode=verify-full&sslrootcert=system` and `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`.
    The Neon pooler rejected `options="-c statement_timeout=2000"` at connect
    time; `SET LOCAL statement_timeout = 2000` succeeded (`SHOW statement_timeout`

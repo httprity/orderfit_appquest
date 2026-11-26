@@ -47,7 +47,10 @@ uv run --locked uvicorn orderfit_mobile.api.main:app --port 8001 --reload
 The standalone API supports liveness and OpenAPI with zero configuration.
 For database readiness, supply `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or
 `DATABASE_URL` as a `postgresql+psycopg://` URL for a restricted login on the
-**dedicated mobile database**, not the legacy web database. Neon URLs require
+**dedicated mobile database**, not the legacy web database. The URL must name
+`orderfit_mobile` in its path; if the dedicated database has another name,
+explicitly set `ORDERFIT_MOBILE_DATABASE_NAME` to match. Unrelated URLs do not
+create an engine. Neon URLs require
 `sslmode=verify-full`; use a trusted root certificate. Alembic reads
 `ORDERFIT_MOBILE_MIGRATION_URL` using the migration owner when upgrading.
 Compose supplies each value to its corresponding process. Use verified TLS

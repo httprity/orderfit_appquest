@@ -32,13 +32,23 @@ async def test_liveness_and_readiness_without_database(monkeypatch):
 
 
 def test_runtime_url_fallback_and_precedence(monkeypatch):
-    standard = "postgresql+psycopg://runtime@db/mobile"
-    explicit = "postgresql+psycopg://runtime@db/other_mobile"
+    standard = "postgresql+psycopg://runtime@pooler/orderfit_mobile"
+    explicit = "postgresql+psycopg://runtime@direct/orderfit_mobile"
     monkeypatch.delenv("ORDERFIT_MOBILE_DATABASE_URL", raising=False)
     monkeypatch.setenv("DATABASE_URL", standard)
     assert Settings().database_url.get_secret_value() == standard
     monkeypatch.setenv("ORDERFIT_MOBILE_DATABASE_URL", explicit)
     assert Settings().database_url.get_secret_value() == explicit
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("target", ["orderfit", "orderfit_mobile?dbname=orderfit"])
+async def test_unrelated_platform_database_never_gets_an_engine(monkeypatch, target):
+    monkeypatch.delenv("ORDERFIT_MOBILE_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", f"postgresql+psycopg://runtime@db/{target}")
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        assert app.state.engine is None
 
 
 def test_neon_requires_verified_tls(monkeypatch):
@@ -75,7 +85,9 @@ async def test_render_docs_and_preflight(monkeypatch):
 @pytest.mark.anyio
 async def test_database_failure_is_sanitized():
     app = create_app(
-        Settings(database_url="postgresql+psycopg://mobile_runtime:secret@127.0.0.1:1/test")
+        Settings(
+            database_url="postgresql+psycopg://mobile_runtime:secret@127.0.0.1:1/orderfit_mobile"
+        )
     )
     transport = ASGITransport(app=app)
     async with (
