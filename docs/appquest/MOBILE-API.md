@@ -133,9 +133,12 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Approval & dispatch (legacy) | `approve` | `POST /businesses/{b}/bundles/{bun}/approvals` | Legacy binding | Superseded by `mobileApproveBundle`. Used by legacy `useApproveAndExecute`. |
 | Reply thread | `intakeReply` | `POST /businesses/{b}/deals/{d}/replies` | Missing | Out of scope for first live milestone. |
 | Reply thread | `reviewReply` | `POST /businesses/{b}/deals/{d}/replies/{r}/review` | Missing | Out of scope for first live milestone. |
-| Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Cash timeline read. |
+| Cash | `cashFlow` | `GET /businesses/{b}/cash-flow` | Missing | Legacy chart. Live Cash reads the dated obligations and cash postings below. |
 | Cash | `cashEvents` | `GET /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10 (gated by EN-07). |
 | Cash | `createCashEvent` | `POST /businesses/{b}/cash-events` | Missing | Receipt & cheque lifecycle is BE-10. |
+| Cash | `useCashObligationHistory` | `GET /businesses/{b}/cash-obligations` | **Available** | Active and superseded manual expected obligations with linked correction history. |
+| Cash | `useSaveCashEntry` | `POST /businesses/{b}/cash-obligations`, `POST /businesses/{b}/cash-obligations/{id}/corrections` | **Available** | Records or replaces a standalone expected receivable or payable. |
+| Cash | `useSaveCashEntry` | `POST /businesses/{b}/cash-postings`, `POST /businesses/{b}/cash-postings/{id}/reversals` | **Available** | Records or reverses an actual dated cash entry. |
 | Cash | `cashSettings`, `saveCashSettings` | `GET/PATCH /businesses/{b}/cash-settings` | **Available** | Dated opening cash and active reserve in More > Settings. |
 | Cash | `constraints` | `GET /businesses/{b}/constraints` | Missing | Reserve policy read. |
 | Records | `mobileCustomers` | `GET /businesses/{b}/customers` | **Available** | Shared by `deals/new` and `more/customers`. |
@@ -173,7 +176,7 @@ Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05
 
 ### Screens & components still using legacy bindings (`generated-api.d.ts`)
 
-- `mobile/src/app/(app)/(tabs)/cash.tsx`: `CashEventView`, `cashFlow`, `cashEvents`, `createCashEvent`, `overview`.
+- `mobile/src/app/(app)/(tabs)/cash.tsx`: Live mode uses standalone obligations, cash postings, and standalone cash-entry commands. The mock Cash view retains `cashFlow`, `cashEvents`, `createCashEvent` and `overview`.
 - `mobile/src/app/(app)/deals/[id]/negotiate.tsx`: `deal`, `evaluation`, `series`, `messages`, `draft` (plus mock-only `OrderFitting`).
 - `mobile/src/app/(app)/deals/[id]/approve.tsx`: `deal`, `evaluation`, `messages`, `reviewMessage`, `prepareBundle`, `stepUp`, `approve`, `execute`, `execution`, `operation`.
 - `mobile/src/app/(app)/deals/[id]/thread.tsx`: `PreparedMessage`, `ReplyView`, `deal`, `preparation`, `intakeReply`, `reviewReply`, `operation`.
@@ -280,3 +283,11 @@ The response is the saved acceptance receipt with order and evaluation UUIDs and
 - `POST /businesses/{b}/cash-postings/unallocated` (`owner`/`risk_officer`, UUID `Idempotency-Key`) records actual excess or unallocated cash separately (`direction`, `amount_minor > 0`, `effective_date`).
 - `POST /businesses/{b}/settlements/{id}/corrections` (`owner`/`risk_officer`, UUID `Idempotency-Key`) records a linked correction (`corrected_amount_minor`, `effective_date`, non-empty `reason`) pointing to the original settlement and `cash_posting`, preserving the original posting in history and adjusting `remaining_minor` consistently.
 - Effective cash postings (`effective_date >= opening_cash.as_of_date`) are counted once as confirmed baseline cash movements in `order_review` and `compute_order_evaluation`, while obligations feed only their `remaining_minor` on their original `due_date`. Effective cash changes bump `financial_revision` and invalidate prior confirmed reviews and evaluations.
+
+
+### Standalone cash entry and correction
+
+- Business members can read `GET /businesses/{b}/cash-obligations` and the shared `GET /businesses/{b}/cash-postings`. The former returns manual expected obligations with their original amounts and due dates plus `corrects_obligation_id`, `superseded_by_id`, `correction_reason` and recorded actor/time. The latter returns actual dated movements including reversals. The existing `GET /businesses/{b}/obligations` returns active balances and settlement history.
+- Owners and risk officers can post a new expected obligation with `direction` (`in` or `out`), positive BDT minor-unit string `amount_minor`, calendar `due_date`, `description` (240 chars), and `source` (120 chars). A correction supplies the same full entry plus `reason` (240 chars). The prior row stays in history and its replacement contributes to the next review with expected certainty. Replacing a superseded obligation or one with settlement history returns `409 OBLIGATION_CORRECTION_CONFLICT`.
+- A posted movement requires `direction`, `amount_minor`, `effective_date`, and a nonblank source in `reference` (120 chars). For example, `{"direction":"out","amount_minor":"325000","effective_date":"2026-12-02","reference":"Bank statement line 19"}` records BDT 3,250.00 out. A reversal requires `effective_date` on or after the original, `reference`, and `reason`. It creates a full opposite posting linked to the original. A second command for a reversed posting returns `409 POSTING_ALREADY_REVERSED`. Use settlement corrections for settlement postings.
+- Writes accept UUID `Idempotency-Key` headers and return `201`, including exact replays. Reusing a key for different cash-posting input or different manual-obligation input under the same business/actor and respective command family returns `409 IDEMPOTENCY_CONFLICT`. Amounts use 1–18 positive decimal digits, dates use `YYYY-MM-DD`, and unknown fields or invalid values return `422`. Successful entries, corrections, and reversals change the financial revision atomically with audit evidence.

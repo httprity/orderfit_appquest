@@ -219,7 +219,7 @@ def _resolve_review(
         db.execute(
             text("""
             SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
-                   o.description, o.source,
+                   o.description, o.source, o.recorded_by,
                    COALESCE((
                        SELECT SUM(s.delta_minor)
                        FROM mobile.settlement AS s
@@ -227,6 +227,11 @@ def _resolve_review(
                    ), 0) AS settled_minor
             FROM mobile.obligation AS o
             WHERE o.business_id = :business AND o.voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
             ORDER BY o.event_date ASC, o.id ASC
         """),
             {"business": business_id},
@@ -274,6 +279,7 @@ def _resolve_review(
                     event_date=r["event_date"],
                     description=r["description"],
                     source=r["source"],
+                    certainty="expected" if r["recorded_by"] else "confirmed",
                 )
             )
     cash_postings: list[CashPostingView] = []
