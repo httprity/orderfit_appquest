@@ -30,6 +30,8 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
 | `GET /businesses/{business_id}/orders` | Optional UUID query parameter `cursor` | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
+| `PATCH /businesses/{business_id}/orders/{order_id}` | `UpdateOrder` (`expected_version` + `CreateOrder` fields; `extra="forbid"`) | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Optimistic concurrency via `expected_version`; stale version or accepted order returns `409`. Returns confirmed orders to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
+| `POST /businesses/{business_id}/orders/{order_id}/reopen-for-review` | `ReopenOrder` (`expected_version`; `extra="forbid"`) | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Optimistic concurrency via `expected_version`; returns an unaccepted `confirmed` order to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
 | `GET /businesses/{business_id}/orders/{order_id}/review` | — | `200 OrderReviewView` | Current member of `business_id` | Safe read. Resolves dated opening cash, reserve policy, obligations, provenance, findings, and `snapshot_hash`. |
 | `POST /businesses/{business_id}/orders/{order_id}/confirm` | `ConfirmOrderInputs` (`extra="forbid"`) + `Idempotency-Key` UUID header | `200 ConfirmedSnapshotView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `ConfirmedSnapshotView`. Stale version/revision or hash mismatch returns `409`. |
 | `POST /businesses/{business_id}/orders/{order_id}/accept` | `AcceptOrder` (`evaluation_id`; `extra="forbid"`) + `Idempotency-Key` UUID header | `200 OrderAcceptanceView` | `owner` or `risk_officer` | Exact retry or same order+evaluation recovers original `OrderAcceptanceView`. Ineligible or stale evaluation returns `409`. |
@@ -92,11 +94,13 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Orders | `orders` | `GET /businesses/{b}/orders` | **Available** | Uses `OrderPage` from `mobile-generated-api.d.ts`. |
 | Orders | `createOrder` | `POST /businesses/{b}/orders` | **Available** | Uses `CreateOrder` / `OrderView` from `mobile-generated-api.d.ts`. |
 | Orders | `order` | `GET /businesses/{b}/orders/{o}` | **Available** | Uses `OrderView` from `mobile-generated-api.d.ts`. |
+| Orders | `updateOrder` | `PATCH /businesses/{b}/orders/{o}` | **Available** | Uses `UpdateOrder` / `OrderView` from `mobile-generated-api.d.ts`. |
+| Orders | `reopenOrder` | `POST /businesses/{b}/orders/{o}/reopen-for-review` | **Available** | Uses `ReopenOrder` / `OrderView` from `mobile-generated-api.d.ts`. |
 | Orders (legacy) | `deals` | `GET /businesses/{b}/deals` | Missing | Legacy list; live `Orders` tab uses `orders`. |
 | Orders (legacy) | `deal` | `GET /businesses/{b}/deals/{d}` | Missing | Legacy detail; live `deals/[id]` uses `order`. |
 | Orders (legacy) | `createDeal` | `POST /businesses/{b}/deals` | Missing | Replaced by `createOrder` on `deals/new`. |
-| Orders (legacy) | `writeDeal` | `PATCH /businesses/{b}/deals/{d}` | Missing | No standalone edit endpoint yet. |
-| Orders (legacy) | `reopen` | `POST /businesses/{b}/deals/{d}/reopen-for-review` | Missing | Reopening a confirmed order for review remains pending. |
+| Orders (legacy) | `writeDeal` | `PATCH /businesses/{b}/deals/{d}` | Missing | Replaced by `updateOrder` on `StandaloneOrderDraft`. |
+| Orders (legacy) | `reopen` | `POST /businesses/{b}/deals/{d}/reopen-for-review` | Missing | Replaced by `reopenOrder` on `StandaloneOrderDraft`. |
 | Review & verdict | `orderReview` | `GET /businesses/{b}/orders/{o}/review` | **Available** | Uses `OrderReviewView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `confirmOrder` | `POST /businesses/{b}/orders/{o}/confirm` | **Available** | Uses `ConfirmOrderInputs` / `ConfirmedSnapshotView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `evaluateOrder` | `POST /businesses/{b}/orders/{o}/evaluations` | **Available** | Evaluates a confirmed order and persists an operation receipt. |

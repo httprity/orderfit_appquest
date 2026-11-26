@@ -74,6 +74,16 @@ class OrderView(CreateOrder):
     live_evaluation_id: UUID | None = None
 
 
+class UpdateOrder(CreateOrder):
+    expected_version: Annotated[StrictInt, Field(ge=1)]
+
+
+class ReopenOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: Annotated[StrictInt, Field(ge=1)]
+
+
 class AcceptOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

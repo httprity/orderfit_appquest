@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
-import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
@@ -12,17 +12,64 @@ import {
   useAcceptOrder,
   useBusinessId,
   useConfirmOrderInputs,
+  useCustomers,
   useEvaluateOrder,
   useMobileEvaluation,
   useMobileOperation,
   useMobileSeries,
+  useReopenStandaloneOrder,
   useRole,
   useStandaloneOrderReview,
+  useUpdateOrder,
 } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
-import type { MobileEvaluateOrderRequest } from '@/lib/api/orderfit';
-import { formatDay, formatMoney } from '@/lib/format';
+import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+
+function minorToTakaInput(minor: string): string {
+  const padded = minor.padStart(3, '0');
+  const whole = padded.slice(0, -2);
+  const frac = padded.slice(-2);
+  return frac === '00' ? whole : `${whole}.${frac}`;
+}
+
+function positiveTakaToMinor(value: string): string | null {
+  if (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.replace(/,/g, '').split('.');
+  const minor = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
+  return minor.length >= 1 && minor.length <= 18 ? minor : null;
+}
+
+function validDate(value: string) {
+  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+type EditDraft = {
+  ref: string;
+  customerId: string;
+  orderValueTaka: string;
+  paymentDays: string;
+  orderDate: string;
+  deliveryDate: string;
+  costTaka: string;
+  costDate: string;
+};
+
+function draftFromOrder(o: MobileOrderView): EditDraft {
+  return {
+    ref: o.public_ref,
+    customerId: o.customer_id,
+    orderValueTaka: minorToTakaInput(o.order_value_minor),
+    paymentDays: String(o.payment_days),
+    orderDate: o.order_date,
+    deliveryDate: o.delivery_date,
+    costTaka: o.supplier_cost ? minorToTakaInput(o.supplier_cost.amount_minor) : '',
+    costDate: o.supplier_cost ? o.supplier_cost.event_date : '',
+  };
+}
 
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
@@ -32,6 +79,11 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
+  const updateOrder = useUpdateOrder(id);
+  const reopenOrder = useReopenStandaloneOrder(id);
+  const customersQuery = useCustomers();
+  const [editing, setEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const names = useCustomerNames();
@@ -107,6 +159,172 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   />
                 ) : null}
               </Card>
+
+              {writable && !accepted ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Button
+                    variant="outline"
+                    label={editing ? t('cancel') : t('editOrder')}
+                    onPress={() => {
+                      updateOrder.reset();
+                      reopenOrder.reset();
+                      if (editing) {
+                        setEditing(false);
+                        setEditDraft(null);
+                      } else {
+                        setEditDraft(draftFromOrder(o));
+                        setEditing(true);
+                      }
+                    }}
+                  />
+                  {isConfirmed && !editing ? (
+                    <Button
+                      variant="outline"
+                      label={t('reopenOrder')}
+                      busy={reopenOrder.isPending}
+                      onPress={() => {
+                        updateOrder.reset();
+                        reopenOrder.mutate(
+                          { body: { expected_version: r.version }, key: newIdempotencyKey() },
+                          {
+                            onSuccess: () => {
+                              setAcknowledged(null);
+                              commandRef.current = null;
+                              evalCommandRef.current = null;
+                              setPendingOpId(null);
+                              setAcceptEvaluationId(null);
+                            },
+                          },
+                        );
+                      }}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+
+              {reopenOrder.error ? (
+                <>
+                  <Banner tone={reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'warn' : 'bad'}>
+                    {t(reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                  </Banner>
+                  {reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? (
+                    <Button variant="outline" label={t('refreshReview')} onPress={() => { reopenOrder.reset(); void review.refetch(); }} />
+                  ) : null}
+                </>
+              ) : null}
+
+              {editing && editDraft && writable && !accepted ? (() => {
+                const setField = (k: keyof EditDraft) => (v: string) =>
+                  setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
+                const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
+                const ref = editDraft.ref.trim();
+                const orderMinor = positiveTakaToMinor(editDraft.orderValueTaka);
+                const costMinor = positiveTakaToMinor(editDraft.costTaka);
+                const paymentDays = Number(editDraft.paymentDays);
+                const validPaymentDays = /^\d{1,3}$/.test(editDraft.paymentDays);
+                const validOrderDate = validDate(editDraft.orderDate);
+                const paymentDateOutOfRange =
+                  validOrderDate &&
+                  validPaymentDays &&
+                  Date.parse(editDraft.orderDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
+                const validDetails =
+                  !!ref &&
+                  !/[\u0000-\u001f\u007f]/.test(ref) &&
+                  !!editDraft.customerId &&
+                  !!orderMinor &&
+                  validPaymentDays &&
+                  validOrderDate &&
+                  !paymentDateOutOfRange &&
+                  validDate(editDraft.deliveryDate) &&
+                  editDraft.deliveryDate >= editDraft.orderDate;
+                const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
+                const validCost =
+                  noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
+                const canSubmitEdit = validDetails && validCost && !updateOrder.isPending;
+
+                return (
+                  <Card style={{ gap: 10 }}>
+                    <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
+                    <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
+                    <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
+                    <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
+                    <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
+                    <Field label={t('paymentDay')} value={editDraft.paymentDays} onChangeText={setNum('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
+                    {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+                    <QueryBoundary q={customersQuery}>
+                      {({ items }) => (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {items.map((c) => (
+                            <Button
+                              key={c.id}
+                              label={c.name}
+                              variant={c.id === editDraft.customerId ? 'primary' : 'outline'}
+                              onPress={() => setField('customerId')(c.id)}
+                            />
+                          ))}
+                        </View>
+                      )}
+                    </QueryBoundary>
+                    <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
+                    <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
+                    {updateOrder.error ? (
+                      <>
+                        <Banner tone={updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'warn' : 'bad'}>
+                          {t(updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                        </Banner>
+                        {updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? (
+                          <Button
+                            variant="outline"
+                            label={t('refreshReview')}
+                            onPress={() => {
+                              updateOrder.reset();
+                              setEditing(false);
+                              setEditDraft(null);
+                              void review.refetch();
+                            }}
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
+                    <Button
+                      label={t('saveOrderChanges')}
+                      busy={updateOrder.isPending}
+                      disabled={!canSubmitEdit}
+                      onPress={() => {
+                        if (!orderMinor) return;
+                        updateOrder.mutate(
+                          {
+                            key: newIdempotencyKey(),
+                            body: {
+                              public_ref: ref,
+                              customer_id: editDraft.customerId,
+                              order_date: editDraft.orderDate,
+                              delivery_date: editDraft.deliveryDate,
+                              payment_days: paymentDays,
+                              order_value_minor: orderMinor,
+                              supplier_cost: costMinor
+                                ? { amount_minor: costMinor, event_date: editDraft.costDate }
+                                : null,
+                              expected_version: r.version,
+                            },
+                          },
+                          {
+                            onSuccess: () => {
+                              setEditing(false);
+                              setEditDraft(null);
+                              setAcknowledged(null);
+                              commandRef.current = null;
+                              evalCommandRef.current = null;
+                              setPendingOpId(null);
+                              setAcceptEvaluationId(null);
+                            },
+                          },
+                        );
+                      }}
+                    />
+                  </Card>
+                );
+              })() : null}
 
               <Card style={{ padding: 0, overflow: 'hidden' }}>
                 <SummaryRow

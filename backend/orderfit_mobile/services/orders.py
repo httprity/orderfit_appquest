@@ -15,9 +15,11 @@ from orderfit_mobile.contracts.orders import (
     OrderPage,
     OrderReviewView,
     OrderView,
+    ReopenOrder,
     ReservePolicyView,
     ReviewFinding,
     SupplierCost,
+    UpdateOrder,
 )
 from orderfit_mobile.contracts.settlements import CashPostingView
 from orderfit_mobile.engine.models import MAX_BUSINESS_DATE, MAX_PAYMENT_DAYS, MIN_BUSINESS_DATE
@@ -694,3 +696,152 @@ def confirm_order_inputs(
         confirmed_by=actor,
         confirmed_at=now,
     )
+
+
+def _lock_editable_order(
+    db: Connection, business_id: UUID, order_id: UUID, expected_version: int
+) -> RowMapping:
+    """Lock an unaccepted order row and enforce optimistic version currency."""
+    row = (
+        db.execute(
+            text("""
+            SELECT version, input_version, status
+            FROM mobile.order_draft
+            WHERE business_id = :business AND id = :order_id
+            FOR UPDATE
+        """),
+            {"business": business_id, "order_id": order_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
+    if row["status"] == "accepted":
+        raise ApiError(409, "ORDER_ALREADY_ACCEPTED", "This order has already been accepted.")
+    if row["version"] != expected_version:
+        raise ApiError(
+            409, "STALE_ORDER_VERSION", "Order draft changed. Refresh and review again."
+        )
+    return row
+
+
+def _record_order_revision_audit(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    order_id: UUID,
+    action: str,
+    previous_status: str,
+    updated: RowMapping,
+) -> None:
+    db.execute(
+        text("""
+        INSERT INTO mobile.audit_log (
+            id, business_id, actor_id, action, order_id, payload, created_at
+        )
+        VALUES (
+            :id, :business, :actor, :action, :order_id, CAST(:payload AS jsonb), :now
+        )
+    """),
+        {
+            "id": uuid4(),
+            "business": business_id,
+            "actor": actor,
+            "action": action,
+            "order_id": order_id,
+            "payload": json.dumps(
+                {
+                    "previous_status": previous_status,
+                    "version": updated["version"],
+                    "input_version": updated["input_version"],
+                }
+            ),
+            "now": datetime.now(UTC),
+        },
+    )
+
+
+def update_order(
+    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: UpdateOrder
+) -> OrderView:
+    """Correct a draft or unaccepted confirmed order, invalidating active snapshots/evaluations."""
+    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    customer_exists = db.execute(
+        text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
+        {"business": business_id, "customer": body.customer_id},
+    ).scalar_one_or_none()
+    if customer_exists is None:
+        raise ApiError(404, "CUSTOMER_NOT_FOUND", "Customer is unavailable in this business.")
+
+    updated = (
+        db.execute(
+            text(f"""
+        UPDATE mobile.order_draft
+        SET customer_id = :customer,
+            public_ref = :reference,
+            order_date = :order_date,
+            delivery_date = :delivery_date,
+            payment_days = :payment_days,
+            order_value_minor = :amount,
+            cost_date = :cost_date,
+            cost_minor = :cost,
+            status = 'draft',
+            confirmed_snapshot_id = NULL,
+            live_evaluation_id = NULL,
+            version = version + 1,
+            input_version = input_version + 1
+        WHERE business_id = :business AND id = :order_id
+        RETURNING {ORDER_COLUMNS}
+    """),
+            {
+                "business": business_id,
+                "order_id": order_id,
+                "customer": body.customer_id,
+                "reference": body.public_ref,
+                "order_date": body.order_date,
+                "delivery_date": body.delivery_date,
+                "payment_days": body.payment_days,
+                "amount": int(body.order_value_minor),
+                "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
+                "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,
+            },
+        )
+        .mappings()
+        .one()
+    )
+    _record_order_revision_audit(
+        db, business_id, actor, order_id, "correct_order", current["status"], updated
+    )
+    return order_view(updated)
+
+
+def reopen_order(
+    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: ReopenOrder
+) -> OrderView:
+    """Return an unaccepted confirmed order to draft so inputs can be reviewed or corrected."""
+    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    if current["status"] != "confirmed":
+        raise ApiError(409, "ORDER_NOT_CONFIRMED", "Only confirmed orders can be reopened.")
+
+    updated = (
+        db.execute(
+            text(f"""
+        UPDATE mobile.order_draft
+        SET status = 'draft',
+            confirmed_snapshot_id = NULL,
+            live_evaluation_id = NULL,
+            version = version + 1,
+            input_version = input_version + 1
+        WHERE business_id = :business AND id = :order_id
+        RETURNING {ORDER_COLUMNS}
+    """),
+            {"business": business_id, "order_id": order_id},
+        )
+        .mappings()
+        .one()
+    )
+    _record_order_revision_audit(
+        db, business_id, actor, order_id, "reopen_order", current["status"], updated
+    )
+    return order_view(updated)

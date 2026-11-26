@@ -5,6 +5,7 @@ import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/ap
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
+  type MobileApprovalView,
   type MobileApproveBundleRequest,
   type MobileBundleView,
   type MobileCashSeriesView,
@@ -14,6 +15,7 @@ import {
   type MobileCustomerView,
   type MobileEvaluateOrderRequest,
   type MobileEvaluationView,
+  type MobileExecutionRunView,
   type MobileOperationView,
   type MobileOrderReviewView,
   type MobileOrderView,
@@ -24,7 +26,10 @@ import {
   type MobileRecordSettlement,
   type MobileRecordUnallocatedCash,
   type MobileSettlementReceiptView,
+  type MobileReopenOrder,
+  type MobileUpdateOrder,
 } from '@/lib/api/orderfit';
+import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
@@ -123,6 +128,46 @@ export function useAcceptOrder(orderId: string) {
         qc.invalidateQueries({ queryKey: ['orders', businessId] }),
         qc.invalidateQueries({ queryKey: ['mobile-evaluation', businessId] }),
       ]);
+    },
+  });
+}
+
+export function useUpdateOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileUpdateOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.updateOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
+export function useReopenStandaloneOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileReopenOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.reopenOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
     },
   });
 }
@@ -343,6 +388,49 @@ export function useApproveMobileBundle(orderId: string, bundle: MobileBundleView
       }
     },
     onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+    },
+  });
+}
+
+export const useMobileExecutionRun = (runId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileExecutionRunView>({
+    queryKey: ['mobile-execution-run', b, runId],
+    enabled: !isMock && !!runId,
+    queryFn: () => orderfitApi.mobileExecutionRun(b, runId as string),
+  });
+};
+
+export function useExecuteMobileBundle(
+  orderId: string,
+  bundle: MobileBundleView | undefined,
+  approval: MobileApprovalView | null | undefined,
+) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  const commandRef = useRef<{ scope: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: async () => {
+      if (!bundle || !approval) throw new Error('Missing approved bundle');
+      const scope = `${b}:${bundle.id}:${approval.id}:${bundle.bundle_hash}`;
+      if (commandRef.current?.scope !== scope) {
+        commandRef.current = { scope, key: newIdempotencyKey() };
+      }
+      const cmd = commandRef.current;
+      return dispatchSandboxBundle({
+        businessId: b,
+        bundle,
+        approval,
+        idempotencyKey: cmd.key,
+        executeBundle: orderfitApi.mobileExecuteBundle,
+        fetchBundle: orderfitApi.mobileBundle,
+        fetchExecutionRun: orderfitApi.mobileExecutionRun,
+      });
+    },
+    onSuccess: (run) => {
+      qc.setQueryData(['mobile-execution-run', b, run.id], run);
       void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },

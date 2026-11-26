@@ -62,6 +62,8 @@ export type MobileCashSettingsView = MobileSchema['CashSettingsView'];
 export type MobileSignUp = MobileSchema['SignUp'];
 export type MobileCustomerView = MobileSchema['CustomerView'];
 export type MobileCreateOrder = MobileSchema['CreateOrder'];
+export type MobileUpdateOrder = MobileSchema['UpdateOrder'];
+export type MobileReopenOrder = MobileSchema['ReopenOrder'];
 export type MobileOrderView = MobileSchema['OrderView'];
 export type MobileOrderReviewView = MobileSchema['OrderReviewView'];
 export type MobileConfirmOrderInputs = MobileSchema['ConfirmOrderInputs'];
@@ -84,6 +86,9 @@ export type MobileSettlementReceiptView = MobileSchema['SettlementReceiptView'];
 export type MobileRecordSettlement = MobileSchema['RecordSettlement'];
 export type MobileRecordUnallocatedCash = MobileSchema['RecordUnallocatedCash'];
 export type MobileCorrectSettlement = MobileSchema['CorrectSettlement'];
+export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
+export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
+export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
 export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
@@ -101,6 +106,10 @@ export const orderfitApi = {
     `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
   ),
   order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
+  updateOrder: (b: string, id: string, body: MobileUpdateOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}`, 'PATCH', body, o),
+  reopenOrder: (b: string, id: string, body: MobileReopenOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}/reopen-for-review`, 'POST', body, o),
   acceptOrder: (b: string, id: string, body: MobileSchema['AcceptOrder'], o?: WriteOptions) =>
     mutate<MobileSchema['OrderAcceptanceView']>(`/businesses/${b}/orders/${id}/accept`, 'POST', body, o),
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
@@ -132,6 +141,10 @@ export const orderfitApi = {
     mutate<MobileCashPostingView>(`/businesses/${b}/cash-postings/unallocated`, 'POST', body, o),
   correctSettlement: (b: string, settlementId: string, body: MobileCorrectSettlement, o?: WriteOptions) =>
     mutate<MobileSettlementReceiptView>(`/businesses/${b}/settlements/${settlementId}/corrections`, 'POST', body, o),
+  mobileExecuteBundle: (b: string, bundleId: string, body: MobileExecuteBundleRequest, o?: WriteOptions) =>
+    mutate<MobileExecutionRunView>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
+  mobileExecutionRun: (b: string, runId: string) =>
+    get<MobileExecutionRunView>(`/businesses/${b}/execution-runs/${runId}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),

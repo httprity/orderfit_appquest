@@ -21,8 +21,9 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
         "/api/v1/businesses/{business_id}/customers": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
-        "/api/v1/businesses/{business_id}/orders/{order_id}": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}": {"get", "patch"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/reopen-for-review": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/accept": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {"post"},
@@ -90,6 +91,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "PrepareBundleRequest",
         "RecordSettlement",
         "RecordUnallocatedCash",
+        "ReopenOrder",
         "ReservePolicyView",
         "ReviewFinding",
         "SandboxReceiptView",
@@ -102,6 +104,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "StepUpRequest",
         "StepUpView",
         "SupplierCost",
+        "UpdateOrder",
     ):
         assert name in schemas
 

@@ -29,11 +29,17 @@ import {
   useApproveMobileBundle,
   useDeal,
   useEvaluation,
+  useExecuteMobileBundle,
   useMessages,
   useMobileBundle,
+  useMobileExecutionRun,
   useRole,
   useStandaloneOrderReview,
 } from '@/lib/api/hooks';
+import {
+  deriveSandboxLifecycleState,
+  isAmbiguousExecutionError,
+} from '@/lib/api/sandbox-execution';
 import { config } from '@/lib/config';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -56,6 +62,11 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
   const bundle = useMobileBundle(bundleId);
   const matchingBundle = bundle.data?.order_id === id ? bundle.data : undefined;
   const approve = useApproveMobileBundle(id, matchingBundle);
+  const approval = approve.data ?? matchingBundle?.approval ?? null;
+  const execute = useExecuteMobileBundle(id, matchingBundle, approval);
+  const executionFromBundle = matchingBundle?.execution ?? null;
+  const executionRun = useMobileExecutionRun(execute.data?.id ?? executionFromBundle?.id);
+  const recordedRun = executionRun.data ?? execute.data ?? executionFromBundle ?? null;
   const [checked, setChecked] = useState(false);
   const [password, setPassword] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -69,17 +80,23 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
     return () => clearTimeout(timer);
   }, [expiresAt]);
 
-  const approval = approve.data ?? matchingBundle?.approval ?? null;
   const expired = !!expiresAt && new Date(expiresAt).getTime() <= nowMs;
   const stale = !!review.data?.is_stale || !!matchingBundle?.is_stale || expired;
   const allowed = canApprove(role);
   const ready = checked && password.length > 0 && !!matchingBundle && review.isSuccess && bundle.isSuccess && !stale && allowed && !approval;
+  const isAmbiguous = execute.isError && isAmbiguousExecutionError(execute.error);
+  const lifecycle = deriveSandboxLifecycleState({
+    approval,
+    execution: recordedRun,
+    isDispatching: execute.isPending,
+    isAmbiguous,
+  });
 
   if (!bundleId || (bundle.data && !matchingBundle)) {
     return <Screen title={t('approveBundle')} back><Banner tone="bad">{t('bundleOrderMismatch')}</Banner></Screen>;
   }
 
-  if (approval && matchingBundle) {
+  if (lifecycle === 'recorded' && recordedRun && matchingBundle) {
     return (
       <Screen
         title={t('approveBundle')}
@@ -91,12 +108,82 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
       >
         <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}>
           <SuccessCheck />
-          <Heading title={t('bundleApproved')} centered />
+          <Heading title={t('sandboxRecorded')} centered />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+            <Pill tone="neutral">{recordedRun.channel.toUpperCase()}</Pill>
+            <Pill tone="good">{recordedRun.status.toUpperCase()}</Pill>
+          </View>
+        </View>
+        <Banner tone="soft">{t('sandboxReceiptNote')}</Banner>
+        <Card style={{ gap: 8 }}>
+          <SummaryRow label="Run ID" value={recordedRun.id} />
+          <SummaryRow label={t('recipientEmail')} value={recordedRun.recipient} />
+          <SummaryRow label="Subject" value={recordedRun.subject} />
+          <SummaryRow label="Transport" value={recordedRun.receipt.simulated_transport} />
+          <SummaryRow label="Status" value={recordedRun.status.toUpperCase()} />
+          <SummaryRow label="Recorded" value={recordedRun.receipt.recorded_at} last />
+          <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{recordedRun.body}</T>
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (approval && matchingBundle) {
+    const executeConflict = execute.error instanceof ApiError && execute.error.status === 409;
+    const executeForbidden = execute.error instanceof ApiError && execute.error.status === 403;
+    const pending = lifecycle === 'pending';
+    return (
+      <Screen
+        title={t('approveBundle')}
+        back
+        bar={
+          <StickyBar>
+            {isAmbiguous ? (
+              <View style={{ gap: 8 }}>
+                <Button
+                  label={t('retryDispatch')}
+                  busy={execute.isPending}
+                  onPress={() => execute.mutate()}
+                />
+                <Button
+                  label={t('checkSavedReceipt')}
+                  variant="outline"
+                  busy={bundle.isFetching || executionRun.isFetching}
+                  onPress={() => {
+                    void bundle.refetch();
+                    void executionRun.refetch();
+                  }}
+                />
+              </View>
+            ) : (
+              <Button
+                label={t('dispatchSandbox')}
+                busy={execute.isPending}
+                disabled={!allowed || stale || execute.isPending}
+                onPress={() => execute.mutate()}
+              />
+            )}
+          </StickyBar>
+        }
+      >
+        <View style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}>
+          {pending ? null : <SuccessCheck />}
+          <Heading title={pending ? t('dispatchPending') : t('bundleApproved')} centered />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pill tone="neutral">{t('sandboxBadge')}</Pill>
             <Pill tone="neutral">{matchingBundle.channel.toUpperCase()}</Pill>
+            <Pill tone={pending ? 'warn' : 'good'}>{pending ? 'PENDING' : 'APPROVED'}</Pill>
           </View>
         </View>
+        {isAmbiguous ? <Banner tone="warn">{t('dispatchAmbiguousNote')}</Banner> : null}
+        {stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+        {!allowed ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
+        {execute.isError && !isAmbiguous ? (
+          <Banner tone="bad">
+            {executeConflict ? t('conflict') : executeForbidden ? t('noPermission') : t('errorGeneric')}
+          </Banner>
+        ) : null}
         <Card style={{ gap: 8 }}>
           <SummaryRow label={t('recipientEmail')} value={matchingBundle.recipient} />
           <SummaryRow label="Subject" value={matchingBundle.subject} />

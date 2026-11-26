@@ -3038,3 +3038,230 @@ def test_settlement_correction_unallocated_and_forecast_revision(database, provi
     assert baseline["2026-11-30"] == "390000000"
     assert baseline["2026-12-03"] == "310000000"
     assert baseline["2027-01-09"] == "480000000"
+
+
+def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
+    database, provisioned
+):
+    admin, _ = database
+    setup = _setup_approved_bundle(admin, provisioned)
+    client = setup["client"]
+    headers = setup["owner_headers"]
+    business = setup["business"]
+    order = setup["order"]
+    order_path = f"/api/v1/businesses/{business}/orders/{order['id']}"
+
+    # Viewer cannot reopen or correct an order.
+    assert (
+        client.post(
+            f"{order_path}/reopen-for-review",
+            headers=setup["viewer_headers"] | {"Idempotency-Key": str(uuid4())},
+            json={"expected_version": setup["review"]["version"]},
+        ).status_code
+        == 403
+    )
+
+    # Stale expected_version fails with 409.
+    assert (
+        client.post(
+            f"{order_path}/reopen-for-review",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={"expected_version": setup["review"]["version"] + 99},
+        ).status_code
+        == 409
+    )
+
+    # Reopening an unaccepted confirmed order returns it to draft, increments version/input_version,
+    # clears active snapshot/evaluation pointers, and preserves prior evidence.
+    reopened = client.post(
+        f"{order_path}/reopen-for-review",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"expected_version": setup["review"]["version"]},
+    )
+    assert reopened.status_code == 200, reopened.text
+    reopened_data = reopened.json()
+    assert reopened_data["status"] == "draft"
+    assert reopened_data["version"] == setup["review"]["version"] + 1
+    assert reopened_data["input_version"] == setup["review"]["input_version"] + 1
+    assert reopened_data["confirmed_snapshot_id"] is None
+    assert reopened_data["live_evaluation_id"] is None
+
+    # Stale evaluation cannot authorize acceptance; stale bundle/approval cannot authorize dispatch.
+    assert (
+        client.post(
+            f"{order_path}/accept",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={"evaluation_id": setup["evaluation"]["id"]},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/v1/businesses/{business}/bundles/{setup['bundle']['id']}/execute",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "approval_id": setup["approval"]["id"],
+                "bundle_hash": setup["bundle"]["bundle_hash"],
+                "expected_version": setup["review"]["version"],
+                "expected_input_version": setup["review"]["input_version"],
+                "expected_financial_revision": setup["review"]["financial_revision"],
+            },
+        ).status_code
+        == 409
+    )
+
+    # Viewer cannot PATCH an order.
+    patch_body = {
+        "public_ref": order["public_ref"],
+        "customer_id": order["customer_id"],
+        "order_date": order["order_date"],
+        "delivery_date": order["delivery_date"],
+        "payment_days": 30,
+        "order_value_minor": "150000000",
+        "supplier_cost": order["supplier_cost"],
+        "expected_version": reopened_data["version"],
+    }
+    assert (
+        client.patch(
+            order_path,
+            headers=setup["viewer_headers"] | {"Idempotency-Key": str(uuid4())},
+            json=patch_body,
+        ).status_code
+        == 403
+    )
+
+    # Authorized preparer corrects the draft order.
+    patched = client.patch(
+        order_path,
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json=patch_body,
+    )
+    assert patched.status_code == 200, patched.text
+    patched_data = patched.json()
+    assert patched_data["status"] == "draft"
+    assert patched_data["payment_days"] == 30
+    assert patched_data["order_value_minor"] == "150000000"
+    assert patched_data["version"] == reopened_data["version"] + 1
+    assert patched_data["input_version"] == reopened_data["input_version"] + 1
+
+    # Prior confirmation, evaluation, bundle, and approval remain in DB as historical evidence.
+    with admin.connect() as db:
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM mobile.input_snapshot WHERE order_id = :id"),
+                {"id": order["id"]},
+            ).scalar_one()
+            == 1
+        )
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM mobile.evaluation WHERE order_id = :id"),
+                {"id": order["id"]},
+            ).scalar_one()
+            == 1
+        )
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM mobile.bundle_approval WHERE order_id = :id"),
+                {"id": order["id"]},
+            ).scalar_one()
+            == 1
+        )
+
+    # Fresh review shows is_stale=True until re-confirmed, then can be confirmed & evaluated.
+    review = client.get(f"{order_path}/review", headers=headers).json()
+    assert review["is_stale"] is True
+    assert review["confirmed_snapshot"] is None
+    snap = client.post(
+        f"{order_path}/confirm",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert snap.status_code == 200, snap.text
+
+    # Direct PATCH on an unaccepted confirmed order also returns it to draft.
+    confirmed_order = client.get(order_path, headers=headers).json()
+    patched2 = client.patch(
+        order_path,
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={**patch_body, "payment_days": 20, "expected_version": confirmed_order["version"]},
+    )
+    assert patched2.status_code == 200, patched2.text
+    assert patched2.json()["status"] == "draft"
+    assert patched2.json()["payment_days"] == 20
+    assert patched2.json()["confirmed_snapshot_id"] is None
+
+    # Update opening cash to 400_000_000 so the corrected order is safe, confirm, evaluate, accept.
+    settings = client.get(f"/api/v1/businesses/{business}/cash-settings", headers=headers).json()
+    assert (
+        client.patch(
+            f"/api/v1/businesses/{business}/cash-settings",
+            headers=headers,
+            json={
+                "expected_financial_revision": settings["financial_revision"],
+                "opening_cash": {
+                    "amount_minor": "400000000",
+                    "as_of_date": settings["opening_cash"]["as_of_date"],
+                    "source": settings["opening_cash"]["source"],
+                },
+            },
+        ).status_code
+        == 200
+    )
+    review2 = client.get(f"{order_path}/review", headers=headers).json()
+    snap2 = client.post(
+        f"{order_path}/confirm",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review2["version"],
+            "expected_input_version": review2["input_version"],
+            "expected_financial_revision": review2["financial_revision"],
+            "snapshot_hash": review2["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review2["findings"] if not f["blocking"]
+            ],
+        },
+    ).json()
+    op = client.post(
+        f"{order_path}/evaluations",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": snap2["snapshot_id"],
+            "expected_version": snap2["order_version"] + 1,
+            "expected_input_version": snap2["input_version"],
+            "expected_financial_revision": snap2["financial_revision"],
+        },
+    ).json()
+    accepted = client.post(
+        f"{order_path}/accept",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": op["evaluation_id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    # Accepted order cannot be corrected or reopened.
+    accepted_order = client.get(order_path, headers=headers).json()
+    assert (
+        client.patch(
+            order_path,
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={**patch_body, "expected_version": accepted_order["version"]},
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"{order_path}/reopen-for-review",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={"expected_version": accepted_order["version"]},
+        ).status_code
+        == 409
+    )
