@@ -14,9 +14,11 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("ORDERFIT_MOBILE_DATABASE_URL", "DATABASE_URL")
     )
     on_render: bool = Field(default=False, validation_alias="RENDER")
-    allowed_origins: list[str] = Field(
+    cors_origins: list[str] = Field(
         default_factory=list,
-        validation_alias=AliasChoices("ORDERFIT_MOBILE_ALLOWED_ORIGINS", "ALLOWED_ORIGINS"),
+        validation_alias=AliasChoices(
+            "ORDERFIT_MOBILE_CORS_ORIGINS", "ORDERFIT_MOBILE_ALLOWED_ORIGINS", "ALLOWED_ORIGINS"
+        ),
     )
 
     @field_validator("database_url")

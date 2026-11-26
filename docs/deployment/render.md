@@ -32,21 +32,23 @@ create-role or create-database privileges. This verifies the configured login,
 not a successful connection from the deployed mobile process: the deployed
 settings ignore `DATABASE_URL`.
 
-| Migration lineage | Repository head | Hosted evidence |
+| Migration lineage | Repository head at the tested commit | Hosted evidence |
 |---|---|---|
 | Legacy web | `0025_admin_read_isolation` | `public.alembic_version` on `orderfit` has this revision |
 | Mobile | `0001_mobile_schema` (`cd backend && uv run --frozen alembic heads`) | No `orderfit_mobile` database or `mobile` schema on the inspected target |
 
 **Safe cutover, not yet deployed:**
 
-1. Provision a **separate mobile database** with a dedicated migration owner and
-   a separate non-owner runtime login. Never run mobile migrations or stamp the
+1. Provision a **separate mobile database** with migration owner `mobile_migrator`
+   and restricted login `mobile_runtime` (the role named by the mobile migrations).
+   Never run mobile migrations or stamp the
    mobile head on `orderfit`; its Alembic version table belongs to the legacy app.
 2. In an operator shell only, set `ORDERFIT_MOBILE_MIGRATION_URL` to the direct
    mobile migrator URL with verified TLS. Confirm the database/role and inspect
    `uv run --frozen alembic current` from `backend/` before upgrading. On the
    verified new target, `uv run --frozen alembic upgrade head`, then confirm
-   `current` matches `heads`. Do not set the migration URL in the Render runtime.
+   `current` matches `heads` from the exact release being deployed, not the
+   historical head in the table. Do not set the migration URL in the Render runtime.
 3. Point `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or `DATABASE_URL` at the
    **mobile** runtime login/database. The expected database name is `orderfit_mobile`;
    set `ORDERFIT_MOBILE_DATABASE_NAME` only if the dedicated target has another

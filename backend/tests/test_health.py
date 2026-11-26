@@ -64,6 +64,7 @@ def test_neon_requires_verified_tls(monkeypatch):
 @pytest.mark.anyio
 async def test_render_docs_and_preflight(monkeypatch):
     monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("ORDERFIT_MOBILE_CORS_ORIGINS", raising=False)
     monkeypatch.delenv("ORDERFIT_MOBILE_ALLOWED_ORIGINS", raising=False)
     monkeypatch.setenv("ALLOWED_ORIGINS", '["http://localhost:8081"]')
     transport = ASGITransport(app=create_app())
@@ -98,3 +99,19 @@ async def test_database_failure_is_sanitized():
         assert readiness.status_code == 503
         assert readiness.json() == {"status": "unavailable"}
         assert (await client.get("/health")).status_code == 200
+
+
+@pytest.mark.anyio
+async def test_mobile_origin_setting_keeps_authenticated_write_preflight(monkeypatch):
+    origin = "https://mobile.example"
+    monkeypatch.setenv("ORDERFIT_MOBILE_CORS_ORIGINS", '["https://mobile.example"]')
+    monkeypatch.setenv("ALLOWED_ORIGINS", '["https://unused.example"]')
+    transport = ASGITransport(app=create_app())
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.options("/api/v1/orders", headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Authorization, Content-Type, Idempotency-Key",
+        })
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -10,7 +11,9 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from orderfit_mobile.api.routes import bundles, cash_settings, evaluations, identity, orders
 from orderfit_mobile.config import Settings
+from orderfit_mobile.errors import ApiError, ErrorEnvelope
 
 
 class Liveness(BaseModel):
@@ -50,8 +53,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="OrderFit Mobile API", version="0.1.0", lifespan=lifespan,
         openapi_url=None if config.on_render else "/openapi.json",
     )
-    if config.allowed_origins:
-        app.add_middleware(CORSMiddleware, allow_origins=config.allowed_origins)
+    errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
+    app.include_router(identity.router, prefix="/api/v1", responses=errors)
+    app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
+    app.include_router(orders.router, prefix="/api/v1", responses=errors)
+    app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
+    app.include_router(bundles.router, prefix="/api/v1", responses=errors)
+
+    @app.middleware("http")
+    async def private_api(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    if config.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=config.cors_origins,
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+            expose_headers=["Retry-After"],
+        )
+
+    @app.exception_handler(ApiError)
+    async def api_error(_request: Request, error: ApiError) -> JSONResponse:
+        body = ErrorEnvelope(error=error.detail)
+        return JSONResponse(
+            status_code=error.status, content=body.model_dump(), headers=error.headers
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, _error: RequestValidationError) -> JSONResponse:
+        return await api_error(request, ApiError(422, "INVALID_INPUT", "Invalid request fields."))
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_error(request: Request, _error: SQLAlchemyError) -> JSONResponse:
+        return await api_error(
+            request,
+            ApiError(503, "DATABASE_UNAVAILABLE", "The service is temporarily unavailable."),
+        )
 
     @app.get("/health", response_model=Liveness)
     def health() -> Liveness:
