@@ -1,16 +1,33 @@
+import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { canManageCash, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/generated-api';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { config } from '@/lib/config';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Cash() {
+  const { t } = usePrefs();
+  const router = useRouter();
+  if (!isFeatureAvailable('cashFlow', config.dataMode)) {
+    return (
+      <Screen title={t('cash')}>
+        <Banner tone="soft">{t('cashUnavailable')}</Banner>
+        <Button variant="outline" label={t('openCashSettings')} onPress={() => router.push('/more/settings')} />
+      </Screen>
+    );
+  }
+  return <MockCash />;
+}
+
+function MockCash() {
   const { t, lang, colors } = usePrefs();
   const flow = useCashFlow();
   const events = useCashEvents();

@@ -7,6 +7,7 @@ import { Disclosure, FittingCta, OrderFitting, useOrderFitting } from '@/compone
 import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import {
   canApprove,
   canPrepare,
@@ -92,6 +93,7 @@ function LiveNegotiate() {
       right={review.data ? <OrderRef value={review.data.order.public_ref} /> : undefined}
     >
       {stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+      {!isFeatureAvailable('orderFitting', config.dataMode) ? <Banner tone="soft">{t('fitUnavailable')}</Banner> : null}
       <QueryBoundary q={ev}>
         {() => (
           <>
