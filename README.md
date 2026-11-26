@@ -119,7 +119,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tayeb | Mobile Frontend | 4 | 0 | 6 | 0 | 2 | **29%** `███░░░░░░░` |
 | Pantha | Backend & Database | 5 | 1 | 2 | 0 | 1 | **47%** `█████░░░░░` |
-| Samprity | Financial Engine & AI | 9 | 1 | 0 | 0 | 3 | **72%** `███████░░░` |
+| Samprity | Financial Engine & AI | 9 | 2 | 0 | 0 | 2 | **72%** `███████░░░` |
 | Sazid | DevOps, Testing & Applink | 1 | 2 | 0 | 0 | 18 | **5%** `░░░░░░░░░░` |
 
 Completion is weighted: done weight ÷ total weight of the member's tasks. Only `done` counts, and every done task cites evidence in [`tasks.json`](docs/appquest/tasks.json). Open [TASKS.html](TASKS.html) for done-when criteria, dependencies and evidence.
@@ -128,7 +128,7 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 
 Nothing is marked blocked.
 
-#### In progress and in review (12)
+#### In progress and in review (13)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
@@ -136,6 +136,7 @@ Nothing is marked blocked.
 | [EN-08](TASKS.html#EN-08) | Samprity | In progress | P0 | Financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) | - |
 | [OPS-01](TASKS.html#OPS-01) | Sazid | In progress | P0 | Deploy backend and PostgreSQL behind public HTTPS with a static egress IP | - |
 | [QA-03](TASKS.html#QA-03) | Sazid | In progress | P1 | Mobile checks and a device test checklist (Android + iOS) | - |
+| [EN-06](TASKS.html#EN-06) | Samprity | In progress | P2 | Order cancellation scenario | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
 | [BE-02](TASKS.html#BE-02) | Pantha | In review | P0 | Password step-up and bundle approval with Bearer sessions | BE-01 |
 | [FE-05](TASKS.html#FE-05) | Tayeb | In review | P0 | Orders: list, manual new-order form, detail (review, confirm, evaluate) | BE-01 |
@@ -146,7 +147,7 @@ Nothing is marked blocked.
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (24)</strong></summary>
+<summary><strong>Pending (23)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
@@ -170,7 +171,6 @@ Nothing is marked blocked.
 | [QA-05](TASKS.html#QA-05) | Sazid | P1 | 3 | Security review of the Applink and mobile paths | BE-05, BE-06 |
 | [SD-05](TASKS.html#SD-05) | Samprity | P1 | 3 | Revenue model, 6-month plan, promotion (P7) and Blank Page (P8) | SD-01 |
 | [BE-10](TASKS.html#BE-10) | Pantha | P2 | 5 | Payment and cheque management APIs (record receipts, cheque status, dishonour) | - |
-| [EN-06](TASKS.html#EN-06) | Samprity | P2 | 3 | Order cancellation scenario | - |
 | [OPS-04](TASKS.html#OPS-04) | Sazid | P2 | 2 | Deployment and runbook documentation for the AppQuest backend | OPS-01 |
 | [BE-08](TASKS.html#BE-08) | Sazid | P2 | 3 | USSD menu (session store, mt-cont / mt-fin) | BE-04 |
 | [FE-11](TASKS.html#FE-11) | Tayeb | P2 | 3 | Payment and cheque tracking screens (receivables, cheque status, dishonour flag) | BE-10 |

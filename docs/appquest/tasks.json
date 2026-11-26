@@ -992,10 +992,10 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "Not in engine-0.2.1. Version the engine change; never regenerate goldens to pass.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Research ready for review: docs/architecture/orderfit/EN-06-RESEARCH.md. Implementation waits on decisions U1-U11. Not implemented.",
+      "updated_at": "2026-11-26T22:52:16+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
