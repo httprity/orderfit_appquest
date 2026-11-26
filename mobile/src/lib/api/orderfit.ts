@@ -79,6 +79,13 @@ export type MobileStepUpRequest = MobileSchema['StepUpRequest'];
 export type MobileStepUpView = MobileSchema['StepUpView'];
 export type MobileApproveBundleRequest = MobileSchema['ApproveBundleRequest'];
 export type MobileApprovalView = MobileSchema['ApprovalView'];
+export type MobileCashPostingView = MobileSchema['CashPostingView'];
+export type MobileObligationSummaryView = MobileSchema['ObligationSummaryView'];
+export type MobileSettlementView = MobileSchema['SettlementView'];
+export type MobileSettlementReceiptView = MobileSchema['SettlementReceiptView'];
+export type MobileRecordSettlement = MobileSchema['RecordSettlement'];
+export type MobileRecordUnallocatedCash = MobileSchema['RecordUnallocatedCash'];
+export type MobileCorrectSettlement = MobileSchema['CorrectSettlement'];
 export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
 export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
 export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
@@ -124,6 +131,16 @@ export const orderfitApi = {
     mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
   mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
     mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
+  mobileObligations: (b: string) =>
+    get<MobileObligationSummaryView[]>(`/businesses/${b}/obligations`),
+  mobileCashPostings: (b: string) =>
+    get<MobileCashPostingView[]>(`/businesses/${b}/cash-postings`),
+  recordSettlement: (b: string, obligationId: string, body: MobileRecordSettlement, o?: WriteOptions) =>
+    mutate<MobileSettlementReceiptView>(`/businesses/${b}/obligations/${obligationId}/settlements`, 'POST', body, o),
+  recordUnallocatedCash: (b: string, body: MobileRecordUnallocatedCash, o?: WriteOptions) =>
+    mutate<MobileCashPostingView>(`/businesses/${b}/cash-postings/unallocated`, 'POST', body, o),
+  correctSettlement: (b: string, settlementId: string, body: MobileCorrectSettlement, o?: WriteOptions) =>
+    mutate<MobileSettlementReceiptView>(`/businesses/${b}/settlements/${settlementId}/corrections`, 'POST', body, o),
   mobileExecuteBundle: (b: string, bundleId: string, body: MobileExecuteBundleRequest, o?: WriteOptions) =>
     mutate<MobileExecutionRunView>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
   mobileExecutionRun: (b: string, runId: string) =>

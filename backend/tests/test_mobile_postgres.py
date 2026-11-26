@@ -2683,6 +2683,363 @@ def test_accept_order_records_flows_once_and_invalidates_competing_review(databa
     assert baseline["2027-01-09"] == "475000000"
 
 
+def test_settlement_partial_full_concurrency_and_isolation(database, provisioned):
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    headers = setup["owner_headers"]
+    business = setup["business"]
+    order_id = setup["order"]["id"]
+    evaluation = setup["evaluation"]
+
+    # Accept the order to create scheduled receivable (200_000_000 on 2027-01-09)
+    # and supplier payable (80_000_000 on 2026-12-03).
+    accepted = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/accept",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": evaluation["id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    obligations_path = f"/api/v1/businesses/{business}/obligations"
+    postings_path = f"/api/v1/businesses/{business}/cash-postings"
+    ob_resp = client.get(obligations_path, headers=headers)
+    assert ob_resp.status_code == 200, ob_resp.text
+    accepted_obs = [ob for ob in ob_resp.json() if ob["accepted_order_id"] == order_id]
+    assert len(accepted_obs) == 2
+    receivable = next(ob for ob in accepted_obs if ob["direction"] == "in")
+    assert receivable["original_amount_minor"] == "200000000"
+    assert receivable["settled_minor"] == "0"
+    assert receivable["remaining_minor"] == "200000000"
+    assert receivable["due_date"] == "2027-01-09"
+    assert receivable["status"] == "open"
+
+    settle_path = f"{obligations_path}/{receivable['id']}/settlements"
+    partial_body = {
+        "amount_minor": "50000000",
+        "effective_date": "2026-11-28",
+        "reference": "BKASH-001",
+    }
+
+    # Unauthorized roles cannot record settlements
+    assert (
+        client.post(
+            settle_path,
+            headers=setup["viewer_headers"] | {"Idempotency-Key": str(uuid4())},
+            json=partial_body,
+        ).status_code
+        == 403
+    )
+    with admin.begin() as db:
+        db.execute(
+            text(
+                "UPDATE mobile.membership SET role = 'commercial_lead' "
+                "WHERE business_id = :business AND role = 'viewer'"
+            ),
+            {"business": business},
+        )
+    assert (
+        client.post(
+            settle_path,
+            headers=setup["viewer_headers"] | {"Idempotency-Key": str(uuid4())},
+            json=partial_body,
+        ).status_code
+        == 403
+    )
+
+    # Cross-business isolation via a second signed-up owner
+    other_email = f"other-{uuid4().hex}@example.com"
+    other_password = "other-password-123"
+    other_signup = client.post(
+        "/api/v1/auth/mobile/signup",
+        json={
+            "email": other_email,
+            "password": other_password,
+            "full_name": "Other Owner",
+            "business_name": "Other Biz",
+            "currency": "BDT",
+            "timezone": "Asia/Dhaka",
+        },
+    )
+    assert other_signup.status_code == 201, other_signup.text
+    other_signin = client.post(
+        "/api/v1/auth/mobile/signin",
+        json={"email": other_email, "password": other_password},
+    )
+    assert other_signin.status_code == 200, other_signin.text
+    other_data = other_signin.json()
+    other_biz = other_data["session"]["memberships"][0]["business_id"]
+    other_headers = {"Authorization": f"Bearer {other_data['token']}"}
+    assert (
+        client.post(
+            settle_path,
+            headers=other_headers | {"Idempotency-Key": str(uuid4())},
+            json=partial_body,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/businesses/{other_biz}/obligations/{receivable['id']}/settlements",
+            headers=other_headers | {"Idempotency-Key": str(uuid4())},
+            json=partial_body,
+        ).status_code
+        == 404
+    )
+
+    # Partial settlement + exact idempotent retry + conflict
+    key1 = str(uuid4())
+    first = client.post(settle_path, headers=headers | {"Idempotency-Key": key1}, json=partial_body)
+    assert first.status_code == 201, first.text
+    first_json = first.json()
+    assert first_json["obligation"]["settled_minor"] == "50000000"
+    assert first_json["obligation"]["remaining_minor"] == "150000000"
+    assert first_json["obligation"]["due_date"] == "2027-01-09"
+    assert first_json["obligation"]["status"] == "partial"
+    assert first_json["cash_posting"]["kind"] == "settlement"
+    assert first_json["cash_posting"]["direction"] == "in"
+    assert first_json["cash_posting"]["amount_minor"] == "50000000"
+
+    retry = client.post(settle_path, headers=headers | {"Idempotency-Key": key1}, json=partial_body)
+    assert retry.status_code == 201, retry.text
+    assert retry.json() == first_json
+
+    conflict = client.post(
+        settle_path,
+        headers=headers | {"Idempotency-Key": key1},
+        json=partial_body | {"amount_minor": "50000001"},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    # Over-allocation rejected
+    over = client.post(
+        settle_path,
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"amount_minor": "160000000", "effective_date": "2026-11-29"},
+    )
+    assert over.status_code == 409
+    assert over.json()["error"]["code"] == "OVER_ALLOCATION"
+
+    # Concurrent allocations: 100M + 100M against 150M remaining -> one 201, one 409
+    def do_settle(amt):
+        return client.post(
+            settle_path,
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={"amount_minor": amt, "effective_date": "2026-11-29"},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        r1, r2 = pool.map(do_settle, ["100000000", "100000000"])
+    statuses = sorted([r1.status_code, r2.status_code])
+    assert statuses == [201, 409], (r1.text, r2.text)
+
+    # Final 50M settles the obligation completely
+    final = do_settle("50000000")
+    assert final.status_code == 201, final.text
+    assert final.json()["obligation"]["remaining_minor"] == "0"
+    assert final.json()["obligation"]["status"] == "settled"
+
+    # Readback via GET /obligations and GET /cash-postings
+    all_obs = client.get(obligations_path, headers=headers).json()
+    reloaded = next(ob for ob in all_obs if ob["id"] == receivable["id"])
+    assert reloaded["remaining_minor"] == "0"
+    assert reloaded["due_date"] == "2027-01-09"
+    assert len(reloaded["settlements"]) == 3
+
+    postings = client.get(postings_path, headers=headers).json()
+    assert len(postings) == 3
+
+
+def test_settlement_correction_unallocated_and_forecast_revision(database, provisioned):
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    headers = setup["owner_headers"]
+    business = setup["business"]
+    order_id = setup["order"]["id"]
+    evaluation = setup["evaluation"]
+
+    # Accept the order -> receivable 200M on 2027-01-09, payable 80M on 2026-12-03
+    accepted = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/accept",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": evaluation["id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    # Create a second draft order, confirm it, and evaluate it so we can verify
+    # that settlements / postings invalidate prior reviews and evaluations.
+    orders_path = f"/api/v1/businesses/{business}/orders"
+    second_order = post_draft(
+        client,
+        orders_path,
+        headers,
+        {
+            "public_ref": "PO-FORECAST",
+            "customer_id": str(setup["data"]["customer"]),
+            "order_date": "2026-11-26",
+            "delivery_date": "2026-12-11",
+            "payment_days": 50,
+            "order_value_minor": "1000000",
+        },
+    ).json()
+    review_before = client.get(f"{orders_path}/{second_order['id']}/review", headers=headers).json()
+    rev_before = review_before["financial_revision"]
+    snap_before = client.post(
+        f"{orders_path}/{second_order['id']}/confirm",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review_before["version"],
+            "expected_input_version": review_before["input_version"],
+            "expected_financial_revision": rev_before,
+            "snapshot_hash": review_before["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review_before["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert snap_before.status_code == 200, snap_before.text
+
+    # Record partial settlement of 50M on 2026-11-28 against the 200M receivable
+    obligations = client.get(f"/api/v1/businesses/{business}/obligations", headers=headers).json()
+    receivable = next(
+        ob for ob in obligations if ob["accepted_order_id"] == order_id and ob["direction"] == "in"
+    )
+    settled = client.post(
+        f"/api/v1/businesses/{business}/obligations/{receivable['id']}/settlements",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"amount_minor": "50000000", "effective_date": "2026-11-28", "reference": "CHQ-10"},
+    )
+    assert settled.status_code == 201, settled.text
+    s1 = settled.json()["settlement"]
+    p1 = settled.json()["cash_posting"]
+
+    # Prior confirmed order draft was invalidated by financial_revision bump
+    review_after_settle = client.get(
+        f"{orders_path}/{second_order['id']}/review", headers=headers
+    ).json()
+    assert review_after_settle["financial_revision"] > rev_before
+    assert review_after_settle["confirmed_snapshot"] is None
+    assert review_after_settle["order"]["status"] == "draft"
+    # Only the 150M remaining principal stays on 2027-01-09
+    rec_in_review = next(
+        ob for ob in review_after_settle["obligations"] if ob["id"] == receivable["id"]
+    )
+    assert rec_in_review["amount_minor"] == "150000000"
+    assert rec_in_review["event_date"] == "2027-01-09"
+
+    # Correct the settlement from 50M down to 30M with a reason
+    corr_path = f"/api/v1/businesses/{business}/settlements/{s1['id']}/corrections"
+    corr_body = {
+        "corrected_amount_minor": "30000000",
+        "effective_date": "2026-11-29",
+        "reason": "Short payment after bank reconciliation",
+    }
+    corr_key = str(uuid4())
+    corr = client.post(
+        corr_path, headers=headers | {"Idempotency-Key": corr_key}, json=corr_body
+    )
+    assert corr.status_code == 201, corr.text
+    corr_json = corr.json()
+    assert corr_json["settlement"]["corrects_settlement_id"] == s1["id"]
+    assert corr_json["settlement"]["delta_minor"] == "-20000000"
+    assert corr_json["settlement"]["reason"] == "Short payment after bank reconciliation"
+    assert corr_json["cash_posting"]["corrects_posting_id"] == p1["id"]
+    assert corr_json["cash_posting"]["direction"] == "out"
+    assert corr_json["cash_posting"]["amount_minor"] == "20000000"
+    assert corr_json["obligation"]["settled_minor"] == "30000000"
+    assert corr_json["obligation"]["remaining_minor"] == "170000000"
+    assert corr_json["obligation"]["status"] == "partial"
+
+    # Exact retry recovers the same correction
+    assert (
+        client.post(
+            corr_path, headers=headers | {"Idempotency-Key": corr_key}, json=corr_body
+        ).json()
+        == corr_json
+    )
+
+    # Original posting is preserved in history
+    postings = client.get(f"/api/v1/businesses/{business}/cash-postings", headers=headers).json()
+    assert {p["id"] for p in postings} >= {p1["id"], corr_json["cash_posting"]["id"]}
+
+    # Record unallocated excess cash entry (e.g. customer overpaid by 5M)
+    unalloc_path = f"/api/v1/businesses/{business}/cash-postings/unallocated"
+    unalloc_body = {
+        "direction": "in",
+        "amount_minor": "5000000",
+        "effective_date": "2026-11-30",
+        "reference": "EXCESS-01",
+        "note": "Unallocated customer excess",
+    }
+    unalloc_key = str(uuid4())
+    unalloc = client.post(
+        unalloc_path, headers=headers | {"Idempotency-Key": unalloc_key}, json=unalloc_body
+    )
+    assert unalloc.status_code == 201, unalloc.text
+    assert unalloc.json()["kind"] == "unallocated"
+    assert unalloc.json()["amount_minor"] == "5000000"
+    assert (
+        client.post(
+            unalloc_path, headers=headers | {"Idempotency-Key": unalloc_key}, json=unalloc_body
+        ).json()
+        == unalloc.json()
+    )
+
+    # Confirm and evaluate second_order:
+    # Opening cash on 2026-11-25 = 400M
+    # +50M (2026-11-28) -20M (2026-11-29) +5M (2026-11-30) = 435M by 2026-11-30
+    # -80M payable (2026-12-03) = 355M
+    # +170M remaining receivable (2027-01-09) = 525M
+    review_final = client.get(
+        f"{orders_path}/{second_order['id']}/review", headers=headers
+    ).json()
+    snap_final = client.post(
+        f"{orders_path}/{second_order['id']}/confirm",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review_final["version"],
+            "expected_input_version": review_final["input_version"],
+            "expected_financial_revision": review_final["financial_revision"],
+            "snapshot_hash": review_final["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review_final["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert snap_final.status_code == 200, snap_final.text
+    review_confirmed = client.get(
+        f"{orders_path}/{second_order['id']}/review", headers=headers
+    ).json()
+    eval_resp = client.post(
+        f"{orders_path}/{second_order['id']}/evaluations",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": snap_final.json()["snapshot_id"],
+            "expected_version": review_confirmed["version"],
+            "expected_input_version": review_confirmed["input_version"],
+            "expected_financial_revision": review_confirmed["financial_revision"],
+        },
+    )
+    assert eval_resp.status_code == 202, eval_resp.text
+    eval_id = eval_resp.json()["evaluation_id"]
+    series = client.get(
+        f"/api/v1/businesses/{business}/evaluations/{eval_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=headers,
+    )
+    assert series.status_code == 200, series.text
+    baseline = {pt["date"]: pt["baseline_close_minor"] for pt in series.json()["points"]}
+    # Opening cash on 2026-11-25 = 400M (minus 45M seeded baseline obligation)
+    # +50M (2026-11-28) -20M (2026-11-29) +5M (2026-11-30) = 390M by 2026-11-30
+    # -80M payable (2026-12-03) = 310M
+    # +170M remaining receivable (2027-01-09) = 480M
+    assert baseline["2026-11-30"] == "390000000"
+    assert baseline["2026-12-03"] == "310000000"
+    assert baseline["2027-01-09"] == "480000000"
+
+
 def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
     database, provisioned
 ):

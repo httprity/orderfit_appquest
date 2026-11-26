@@ -20,6 +20,12 @@ import {
   type MobileOrderReviewView,
   type MobileOrderView,
   type MobilePrepareBundleRequest,
+  type MobileCashPostingView,
+  type MobileCorrectSettlement,
+  type MobileObligationSummaryView,
+  type MobileRecordSettlement,
+  type MobileRecordUnallocatedCash,
+  type MobileSettlementReceiptView,
   type MobileReopenOrder,
   type MobileUpdateOrder,
 } from '@/lib/api/orderfit';
@@ -240,6 +246,85 @@ export const useMobileSeries = (
     queryFn: () => orderfitApi.mobileSeries(b, evaluationId as string, optionKey, scenario),
   });
 };
+
+export const useMobileObligations = () => {
+  const b = useBusinessId();
+  return useQuery<MobileObligationSummaryView[]>({
+    queryKey: ['mobile-obligations', b],
+    enabled: !isMock,
+    queryFn: () => orderfitApi.mobileObligations(b),
+  });
+};
+
+export const useMobileCashPostings = () => {
+  const b = useBusinessId();
+  return useQuery<MobileCashPostingView[]>({
+    queryKey: ['mobile-cash-postings', b],
+    enabled: !isMock,
+    queryFn: () => orderfitApi.mobileCashPostings(b),
+  });
+};
+
+export function useRecordSettlement() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    MobileSettlementReceiptView,
+    Error,
+    { obligationId: string; body: MobileRecordSettlement; key: string }
+  >({
+    mutationFn: ({ obligationId, body, key }) =>
+      orderfitApi.recordSettlement(b, obligationId, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
+
+export function useRecordUnallocatedCash() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileCashPostingView, Error, { body: MobileRecordUnallocatedCash; key: string }>({
+    mutationFn: ({ body, key }) =>
+      orderfitApi.recordUnallocatedCash(b, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
+
+export function useCorrectSettlement() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    MobileSettlementReceiptView,
+    Error,
+    { settlementId: string; body: MobileCorrectSettlement; key: string }
+  >({
+    mutationFn: ({ settlementId, body, key }) =>
+      orderfitApi.correctSettlement(b, settlementId, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
 
 export function usePrepareMobileBundle(orderId: string) {
   const b = useBusinessId();

@@ -14,6 +14,7 @@ export type FeatureKey =
   | 'orderReview'
   | 'orderEvaluation'
   | 'orderAcceptance'
+  | 'settlements'
   | 'bundleApproval'
   | 'documentExtraction'
   | 'orderFitting'
@@ -37,6 +38,7 @@ const LIVE_AVAILABLE: Record<FeatureKey, boolean> = {
   orderReview: true,
   orderEvaluation: true,
   orderAcceptance: true,
+  settlements: true,
   bundleApproval: true,
   documentExtraction: false,
   orderFitting: false,
@@ -63,6 +65,7 @@ export function featureAvailability(mode: 'mock' | 'live'): Record<FeatureKey, b
     orderReview: true,
     orderEvaluation: true,
     orderAcceptance: true,
+    settlements: true,
     bundleApproval: true,
     documentExtraction: false,
     orderFitting: true,
