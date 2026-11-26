@@ -11,6 +11,7 @@ from orderfit_mobile.contracts.orders import (
     ConfirmOrderInputs,
     CreateOrder,
     ObligationView,
+    OpeningBalanceReconciliationView,
     OpeningCashView,
     OrderPage,
     OrderReviewView,
@@ -32,6 +33,14 @@ from orderfit_mobile.engine.models import (
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.cheque_projection import project_cheque_cash
 from orderfit_mobile.services.cheques import list_cheques
+from orderfit_mobile.services.obligation_forecast import (
+    LATEST_OBLIGATION_DATE,
+    obligation_forecast,
+)
+from orderfit_mobile.services.opening_reconciliation import (
+    opening_adjustment,
+    read_opening_reconciliation,
+)
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
@@ -173,6 +182,7 @@ class _SnapshotCandidate(BaseModel):
     financial_revision: int
     order: OrderView
     opening_cash: OpeningCashView
+    opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView
     obligations: list[ObligationView]
     cash_postings: list[CashPostingView] = []
@@ -227,15 +237,17 @@ def _resolve_review(
     policy_row = policy_rows[0] if len(policy_rows) == 1 else None
     obligation_rows = (
         db.execute(
-            text("""
+            text(f"""
             SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
                    o.description, o.source, o.recorded_by,
+                   dates.expected_date, dates.created_at AS date_revised_at,
                    COALESCE((
                        SELECT SUM(s.delta_minor)
                        FROM mobile.settlement AS s
                        WHERE s.business_id = o.business_id AND s.obligation_id = o.id
                    ), 0) AS settled_minor
             FROM mobile.obligation AS o
+            {LATEST_OBLIGATION_DATE}
             WHERE o.business_id = :business AND o.voided_at IS NULL
               AND NOT EXISTS (
                 SELECT FROM mobile.obligation AS successor
@@ -276,9 +288,20 @@ def _resolve_review(
         if policy_row is not None
         else None
     )
-    outstanding = {
-        r["id"]: (int(r["amount_minor"]) - int(r["settled_minor"]), r["event_date"])
+    forecasts = {
+        r["id"]: obligation_forecast(
+            order.order_date, r["event_date"], r["expected_date"], r["direction"]
+        )
         for r in obligation_rows
+    }
+    balances = {r["id"]: int(r["amount_minor"]) - int(r["settled_minor"]) for r in obligation_rows}
+    outstanding = {
+        r["id"]: (balances[r["id"]], forecasts[r["id"]][0])
+        for r in obligation_rows
+    }
+    revised_at = {
+        r["id"]: r["date_revised_at"]
+        for r in obligation_rows if forecasts[r["id"]][1] == "revised"
     }
     cash_postings: list[CashPostingView] = []
     if opening_cash is not None:
@@ -319,20 +342,26 @@ def _resolve_review(
     known_dishonours: list[Dishonour] = []
     if opening_cash is not None:
         cheque_events, known_dishonours, consumed_postings = project_cheque_cash(
-            list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date
+            list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
+            revised_at=revised_at,
         )
         cash_postings = [p for p in cash_postings if p.id not in consumed_postings]
     obligations = []
     for r in obligation_rows:
-        remaining = outstanding[r["id"]][0]
-        if remaining > 0:
+        balance = balances[r["id"]]
+        forecast_date, forecast_status = forecasts[r["id"]]
+        if balance > 0:
             obligations.append(
                 ObligationView(
                     id=r["id"],
                     revision=r["revision"],
                     direction=r["direction"],
-                    amount_minor=str(remaining),
+                    amount_minor=str(balance),
                     event_date=r["event_date"],
+                    forecast_date=forecast_date,
+                    forecast_amount_minor=str(outstanding[r["id"]][0]) if forecast_date else "0",
+                    forecast_status=forecast_status,
+                    expected_date=r["expected_date"],
                     description=r["description"],
                     source=r["source"],
                     certainty="expected" if r["recorded_by"] else "confirmed",
@@ -340,6 +369,31 @@ def _resolve_review(
             )
 
     findings: list[ReviewFinding] = []
+    opening_reconciliation = None
+    if opening_cash is not None:
+        preview = read_opening_reconciliation(db, business_id, opening_cash.as_of_date)
+        if any(posting.disposition is None for posting in preview.postings):
+            findings.append(
+                ReviewFinding(
+                    code="OPENING_RECONCILIATION_REQUIRED",
+                    field="opening_cash",
+                    message="Review postings before the opening cash cutoff in Cash settings.",
+                    blocking=True,
+                    resolution="correct_input",
+                )
+            )
+        elif preview.balance_version is not None:
+            dispositions = {
+                posting.id: posting.disposition
+                for posting in preview.postings
+                if posting.disposition is not None
+            }
+            adjusted = int(opening_cash.amount_minor) + opening_adjustment(
+                preview.postings, dispositions
+            )
+            opening_reconciliation = OpeningBalanceReconciliationView(
+                balance_version=preview.balance_version, engine_amount_minor=str(adjusted)
+            )
     if len(known_dishonours) > 50:
         findings.append(ReviewFinding(
             code="CHEQUE_FORECAST_LIMIT", field="obligations",
@@ -429,7 +483,10 @@ def _resolve_review(
     evaluation_dates = [
         ("order_date", order.order_date),
         ("delivery_date", order.delivery_date),
-        *((f"obligations.{ob.id}.event_date", ob.event_date) for ob in obligations),
+        *(
+            (f"obligations.{ob.id}.forecast_date", ob.forecast_date)
+            for ob in obligations if ob.forecast_date is not None
+        ),
         *((f"cheques.{event.id}.event_date", event.date) for event in cheque_events),
     ]
     if opening_cash is not None:
@@ -470,10 +527,16 @@ def _resolve_review(
             f"Opening cash is sourced from {opening_cash.source} "
             f"as of {opening_cash.as_of_date.isoformat()}."
         )
+    if any(ob.forecast_status in {"immediate", "unscheduled", "revised"} for ob in obligations):
+        assumptions.append(
+            f"Obligation forecasts use order date {order.order_date.isoformat()}. "
+            "Overdue payables without a current agreed date are funded immediately. "
+            "Overdue receivables require a current expected date to enter the forecast."
+        )
     if cheque_events or known_dishonours:
         assumptions.append(
-            "Pending cheques share the receivable forecast. Returned cheques have no "
-            "scheduled recovery unless supported by a separate confirmed cash record."
+            "Pending cheques share the receivable forecast. Returned cheques require "
+            "a later explicit forecast revision or confirmed cash to schedule recovery."
         )
     if reserve_policy is not None:
         assumptions.append(
@@ -500,6 +563,7 @@ def _resolve_review(
                 update={"status": "draft", "version": order.version, "confirmed_snapshot_id": None}
             ),
             opening_cash=opening_cash,
+            opening_balance_reconciliation=opening_reconciliation,
             reserve_policy=reserve_policy,
             obligations=obligations,
             cash_postings=cash_postings,
@@ -563,6 +627,7 @@ def _resolve_review(
         input_version=order.input_version,
         financial_revision=biz["financial_revision"],
         opening_cash=opening_cash,
+        opening_balance_reconciliation=opening_reconciliation,
         reserve_policy=reserve_policy,
         obligations=obligations,
         assumptions=assumptions,

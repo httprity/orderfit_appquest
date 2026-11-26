@@ -331,6 +331,12 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   label={t('openingCash')}
                   value={r.opening_cash ? `${formatMoney(r.opening_cash.amount_minor, r.opening_cash.currency)} · ${formatDay(r.opening_cash.as_of_date, lang, true)}` : t('missing')}
                 />
+                {r.opening_balance_reconciliation ? (
+                  <SummaryRow
+                    label={lang === 'bn' ? 'মূল্যায়নের ওপেনিং ব্যালেন্স' : 'Opening balance for evaluation'}
+                    value={formatMoney(r.opening_balance_reconciliation.engine_amount_minor, o.currency)}
+                  />
+                ) : null}
                 <SummaryRow
                   label={t('minReserve')}
                   value={r.reserve_policy ? `${formatMoney(r.reserve_policy.min_reserve_minor, r.reserve_policy.currency)} · ${formatDay(r.reserve_policy.effective_date, lang, true)}` : t('missing')}
@@ -347,7 +353,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         key={ob.id}
                         icon={ob.direction === 'in' ? 'wallet' : 'receipt'}
                         title={ob.description}
-                        sub={`${formatDay(ob.event_date, lang, true)} · ${ob.source}`}
+                        sub={[
+                          formatDay(ob.event_date, lang, true),
+                          ob.source,
+                          ob.forecast_status === 'unscheduled' ? (lang === 'bn' ? 'পূর্বাভাসে নেই' : 'Excluded from forecast') : null,
+                          ob.forecast_date && ob.forecast_status !== 'original'
+                            ? `${ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত তারিখ' : 'Revised date')} · ${formatDay(ob.forecast_date, lang, true)}` : null,
+                        ].filter(Boolean).join(' · ')}
                         right={<T fig>{ob.direction === 'out' ? '−' : '+'}{formatMoney(ob.amount_minor, o.currency)}</T>}
                       />
                     ))}

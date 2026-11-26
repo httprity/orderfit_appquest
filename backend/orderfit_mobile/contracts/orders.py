@@ -124,6 +124,11 @@ class OpeningCashView(BaseModel):
     source: str
 
 
+class OpeningBalanceReconciliationView(BaseModel):
+    balance_version: int
+    engine_amount_minor: str
+
+
 class ReservePolicyView(BaseModel):
     id: UUID
     revision: int
@@ -131,6 +136,9 @@ class ReservePolicyView(BaseModel):
     effective_date: CalendarDate
     currency: Literal["BDT"] = "BDT"
     source: str
+
+
+ObligationForecastStatus = Literal["original", "revised", "immediate", "unscheduled"]
 
 
 class ObligationView(BaseModel):
@@ -141,6 +149,10 @@ class ObligationView(BaseModel):
     event_date: CalendarDate
     description: str
     source: str
+    forecast_date: CalendarDate | None = None
+    forecast_amount_minor: NonnegativeMinorUnits | None = None
+    forecast_status: ObligationForecastStatus | None = None
+    expected_date: CalendarDate | None = None
     # Historical confirmed obligations omit certainty from their canonical snapshot.
     certainty: Literal["expected", "confirmed"] = Field(
         default="confirmed", exclude_if=lambda certainty: certainty == "confirmed"
@@ -173,6 +185,7 @@ class OrderReviewView(BaseModel):
     input_version: int
     financial_revision: int
     opening_cash: OpeningCashView | None
+    opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView | None
     obligations: list[ObligationView]
     assumptions: list[str]

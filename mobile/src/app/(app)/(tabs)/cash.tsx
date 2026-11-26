@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -21,10 +22,12 @@ import {
   useRecordSettlement,
   useRecordUnallocatedCash,
   useRole,
+  useBusinessId,
 } from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/generated-api';
 import type { MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
-import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { ApiError, get, mutate, newIdempotencyKey } from '@/lib/api/client';
+import type { components } from '@/lib/api/mobile-generated-api';
 import { config } from '@/lib/config';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -54,6 +57,7 @@ function LiveCash() {
   const history = useCashObligationHistory();
   const postings = useMobileCashPostings();
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
+  const [dateTarget, setDateTarget] = useState<MobileObligationSummaryView | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{
     obligation: MobileObligationSummaryView;
     settlement: MobileSettlementView;
@@ -109,6 +113,13 @@ function LiveCash() {
                       {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
                       {formatMoney(ob.settled_minor, 'BDT')}
                     </T>
+                    {ob.forecast_status === 'unscheduled' ? <T>{lang === 'bn' ? 'মেয়াদ পেরিয়েছে · পূর্বাভাসে নেই' : 'Overdue · excluded from forecast'}</T> : null}
+                    {ob.forecast_date && ob.forecast_status !== 'original' ? (
+                      <T>{ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত প্রত্যাশিত তারিখ' : 'Revised expected date')} · {formatDay(ob.forecast_date, lang, true)}</T>
+                    ) : null}
+                    {cashManager && ob.remaining_minor !== '0' ? (
+                      <Button variant="outline" label={lang === 'bn' ? 'প্রত্যাশিত তারিখ সংশোধন' : 'Revise expected date'} onPress={() => setDateTarget(ob)} />
+                    ) : null}
                     {standalone ? (
                       <>
                         <T style={{ color: colors.muted, fontSize: 12 }}>
@@ -172,6 +183,7 @@ function LiveCash() {
         </View>
       ) : null}
       <ChequeSection obligations={obligations.data ?? []} />
+      {dateTarget ? <ObligationDateSheet obligation={dateTarget} onClose={() => setDateTarget(null)} /> : null}
 
       {canManageCash(role) ? (
         <Button variant="outline" label={t('recordUnallocated')} onPress={() => setUnallocOpen(true)} />
@@ -250,6 +262,49 @@ function toMinorUnits(taka: string, allowZero = false): string | null {
   const stripped = clean.replace(/^0+(?=\d)/, '');
   if (stripped === '0') return allowZero ? '0' : null;
   return `${stripped}00`;
+}
+
+function ObligationDateSheet({ obligation, onClose }: { obligation: MobileObligationSummaryView; onClose: () => void }) {
+  const { t, lang } = usePrefs();
+  const b = useBusinessId();
+  const queryClient = useQueryClient();
+  const path = `/businesses/${b}/obligations/${obligation.id}/date-revisions`;
+  const [day, setDay] = useState('');
+  const [reason, setReason] = useState('');
+  const command = useRef<{ payload: string; key: string } | null>(null);
+  const history = useQuery({
+    queryKey: ['obligation-date-revisions', b, obligation.id],
+    queryFn: () => get<components['schemas']['ObligationDateRevisionView'][]>(path),
+  });
+  const save = useMutation({
+    mutationFn: () => {
+      const latest = history.data?.[history.data.length - 1];
+      const body = { expected_date: asciiDigits(day).trim(), reason: reason.trim(), expected_revision: latest?.revision ?? obligation.date_revision ?? 0 };
+      const payload = JSON.stringify(body);
+      if (command.current?.payload !== payload) command.current = { payload, key: newIdempotencyKey() };
+      return mutate(path, 'POST', body, { idempotencyKey: command.current.key });
+    },
+    onSuccess: async () => {
+      await Promise.all(['obligation-date-revisions', 'mobile-obligations', 'order-review', 'order', 'orders', 'cash-settings', 'mobile-evaluation'].map(
+        (key) => queryClient.invalidateQueries({ queryKey: [key, b] }),
+      ));
+      onClose();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void history.refetch();
+    },
+  });
+  const title = lang === 'bn' ? 'প্রত্যাশিত তারিখ সংশোধন' : 'Revise expected date';
+  return (
+    <Sheet open onClose={onClose} title={title} closeLabel={t('cancel')} icon="wallet">
+      <T>{t('dueDateLabel')} {formatDay(obligation.due_date, lang, true)} · {formatMoney(obligation.remaining_minor, 'BDT')}</T>
+      <Field label={title} value={day} onChangeText={setDay} placeholder="YYYY-MM-DD" />
+      <Field label={lang === 'bn' ? 'কারণ বা প্রমাণ' : 'Reason or evidence'} value={reason} onChangeText={setReason} />
+      {history.data?.map((entry) => <T key={entry.revision}>{formatDay(entry.expected_date, lang, true)} · {entry.reason}</T>)}
+      {save.error || history.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      <Button label={title} busy={save.isPending} disabled={!history.isSuccess || !/^\d{4}-\d{2}-\d{2}$/.test(asciiDigits(day).trim()) || !reason.trim()} onPress={() => save.mutate()} />
+    </Sheet>
+  );
 }
 
 function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSummaryView; onClose: () => void }) {

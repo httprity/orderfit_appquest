@@ -124,6 +124,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/obligations/{obligation_id}/date-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Obligation Date Revisions */
+        get: operations["get_obligation_date_revisions_api_v1_businesses__business_id__obligations__obligation_id__date_revisions_get"];
+        put?: never;
+        /** Post Obligation Date Revision */
+        post: operations["post_obligation_date_revision_api_v1_businesses__business_id__obligations__obligation_id__date_revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/businesses/{business_id}/cash-postings": {
         parameters: {
             query?: never;
@@ -175,6 +193,23 @@ export interface paths {
         head?: never;
         /** Update Cash Settings */
         patch: operations["update_cash_settings_api_v1_businesses__business_id__cash_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/cash-settings/opening-reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opening Reconciliation */
+        get: operations["opening_reconciliation_api_v1_businesses__business_id__cash_settings_opening_reconciliation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/businesses/{business_id}/customers": {
@@ -958,6 +993,8 @@ export interface components {
         CashSettingsUpdate: {
             opening_cash?: components["schemas"]["OpeningCashInput"] | null;
             reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+            /** Opening Reconciliation */
+            opening_reconciliation?: components["schemas"]["OpeningReconciliationDecision"][] | null;
             /** Expected Financial Revision */
             expected_financial_revision: number;
         };
@@ -1464,6 +1501,33 @@ export interface components {
             token: string;
             session: components["schemas"]["SessionView"];
         };
+        /** ObligationDateRevisionView */
+        ObligationDateRevisionView: {
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Expected Date
+             * Format: date
+             */
+            expected_date: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ObligationSummaryView */
         ObligationSummaryView: {
             /**
@@ -1505,6 +1569,19 @@ export interface components {
             status: "open" | "partial" | "settled";
             /** Settlements */
             settlements: components["schemas"]["SettlementView"][];
+            /** Expected Date */
+            expected_date?: string | null;
+            /**
+             * Date Revision
+             * @default 0
+             */
+            date_revision: number;
+            /** Forecast Reference Date */
+            forecast_reference_date?: string | null;
+            /** Forecast Date */
+            forecast_date?: string | null;
+            /** Forecast Status */
+            forecast_status?: ("original" | "revised" | "immediate" | "unscheduled") | null;
         };
         /** ObligationView */
         ObligationView: {
@@ -1531,12 +1608,27 @@ export interface components {
             description: string;
             /** Source */
             source: string;
+            /** Forecast Date */
+            forecast_date?: string | null;
+            /** Forecast Amount Minor */
+            forecast_amount_minor?: string | null;
+            /** Forecast Status */
+            forecast_status?: ("original" | "revised" | "immediate" | "unscheduled") | null;
+            /** Expected Date */
+            expected_date?: string | null;
             /**
              * Certainty
              * @default confirmed
              * @enum {string}
              */
             certainty: "expected" | "confirmed";
+        };
+        /** OpeningBalanceReconciliationView */
+        OpeningBalanceReconciliationView: {
+            /** Balance Version */
+            balance_version: number;
+            /** Engine Amount Minor */
+            engine_amount_minor: string;
         };
         /** OpeningCash */
         OpeningCash: {
@@ -1562,6 +1654,20 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** OpeningCashReconciliationView */
+        OpeningCashReconciliationView: {
+            /**
+             * Cutoff
+             * Format: date
+             */
+            cutoff: string;
+            /** Financial Revision */
+            financial_revision: number;
+            /** Balance Version */
+            balance_version: number | null;
+            /** Postings */
+            postings: components["schemas"]["OpeningReconciliationPosting"][];
+        };
         /** OpeningCashView */
         OpeningCashView: {
             /** Amount Minor */
@@ -1579,6 +1685,47 @@ export interface components {
             currency: "BDT";
             /** Source */
             source: string;
+        };
+        /** OpeningReconciliationDecision */
+        OpeningReconciliationDecision: {
+            /**
+             * Posting Id
+             * Format: uuid
+             */
+            posting_id: string;
+            /**
+             * Disposition
+             * @enum {string}
+             */
+            disposition: "included" | "apply";
+        };
+        /** OpeningReconciliationPosting */
+        OpeningReconciliationPosting: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Kind */
+            kind: string;
+            /** Reference */
+            reference: string | null;
+            /** Corrects Posting Id */
+            corrects_posting_id: string | null;
+            /** Disposition */
+            disposition: ("included" | "apply") | null;
         };
         /** OperationView */
         OperationView: {
@@ -1656,6 +1803,7 @@ export interface components {
             /** Financial Revision */
             financial_revision: number;
             opening_cash: components["schemas"]["OpeningCashView"] | null;
+            opening_balance_reconciliation?: components["schemas"]["OpeningBalanceReconciliationView"] | null;
             reserve_policy: components["schemas"]["ReservePolicyView"] | null;
             /** Obligations */
             obligations: components["schemas"]["ObligationView"][];
@@ -1812,6 +1960,18 @@ export interface components {
             effective_date: string;
             /** Reference */
             reference: string;
+        };
+        /** RecordObligationDateRevision */
+        RecordObligationDateRevision: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Expected Date
+             * Format: date
+             */
+            expected_date: string;
+            /** Reason */
+            reason: string;
         };
         /** RecordSettlement */
         RecordSettlement: {
@@ -2890,6 +3050,184 @@ export interface operations {
             };
         };
     };
+    get_obligation_date_revisions_api_v1_businesses__business_id__obligations__obligation_id__date_revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                obligation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligationDateRevisionView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_obligation_date_revision_api_v1_businesses__business_id__obligations__obligation_id__date_revisions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                obligation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordObligationDateRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligationDateRevisionView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     get_cash_postings_api_v1_businesses__business_id__cash_postings_get: {
         parameters: {
             query?: never;
@@ -3265,6 +3603,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    opening_reconciliation_api_v1_businesses__business_id__cash_settings_opening_reconciliation_get: {
+        parameters: {
+            query: {
+                cutoff: string;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningCashReconciliationView"];
                 };
             };
             /** @description Unauthorized */

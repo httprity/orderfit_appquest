@@ -4,7 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits, NonnegativeMinorUnits
+from orderfit_mobile.contracts.orders import (
+    CalendarDate,
+    MinorUnits,
+    NonnegativeMinorUnits,
+    ObligationForecastStatus,
+)
 
 PostingKind = Literal[
     "settlement", "unallocated", "cash_entry", "cheque_clearance", "cheque_return", "cheque_fee"
@@ -72,6 +77,11 @@ class ObligationSummaryView(BaseModel):
     accepted_order_id: UUID | None = None
     status: Literal["open", "partial", "settled"]
     settlements: list[SettlementView]
+    expected_date: CalendarDate | None = None
+    date_revision: int = 0
+    forecast_reference_date: CalendarDate | None = None
+    forecast_date: CalendarDate | None = None
+    forecast_status: ObligationForecastStatus | None = None
 
 
 class RecordSettlement(BaseModel):

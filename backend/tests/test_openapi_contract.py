@@ -19,6 +19,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/auth/signout": {"post"},
         "/api/v1/auth/step-up": {"post"},
         "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
+        "/api/v1/businesses/{business_id}/cash-settings/opening-reconciliation": {"get"},
         "/api/v1/businesses/{business_id}/customers": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get", "patch"},
@@ -41,6 +42,9 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/cash-postings/{posting_id}/reversals": {"post"},
         "/api/v1/businesses/{business_id}/cash-obligations": {"get", "post"},
         "/api/v1/businesses/{business_id}/cash-obligations/{obligation_id}/corrections": {"post"},
+        "/api/v1/businesses/{business_id}/obligations/{obligation_id}/date-revisions": {
+            "get", "post"
+        },
         "/api/v1/businesses/{business_id}/cheques": {"get"},
         "/api/v1/businesses/{business_id}/obligations/{obligation_id}/cheques": {"post"},
         "/api/v1/businesses/{business_id}/cheques/{cheque_id}/transitions": {"post"},

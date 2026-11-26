@@ -14,6 +14,11 @@ from orderfit_mobile.contracts.settlements import (
     SettlementView,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.obligation_forecast import (
+    LATEST_OBLIGATION_DATE,
+    cash_reference_date,
+    obligation_forecast,
+)
 
 
 def _digest(payload: dict) -> bytes:
@@ -129,11 +134,13 @@ def _build_obligation_summary(
 def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummaryView]:
     obligation_rows = (
         db.execute(
-            text("""
-            SELECT id, business_id, direction, amount_minor, event_date,
-                   description, source, accepted_order_id
+            text(f"""
+            SELECT o.id, o.business_id, o.direction, o.amount_minor, o.event_date,
+                   o.description, o.source, o.accepted_order_id,
+                   dates.revision AS date_revision, dates.expected_date
             FROM mobile.obligation AS o
-            WHERE business_id = :business AND voided_at IS NULL
+            {LATEST_OBLIGATION_DATE}
+            WHERE o.business_id = :business AND o.voided_at IS NULL
               AND NOT EXISTS (
                 SELECT FROM mobile.obligation AS successor
                 WHERE successor.business_id = o.business_id
@@ -163,10 +170,19 @@ def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummar
     by_obligation: dict[UUID, list[RowMapping]] = {}
     for row in settlement_rows:
         by_obligation.setdefault(row["obligation_id"], []).append(row)
-    return [
-        _build_obligation_summary(row, by_obligation.get(row["id"], []))
-        for row in obligation_rows
-    ]
+    reference = cash_reference_date()
+    summaries = []
+    for row in obligation_rows:
+        summary = _build_obligation_summary(row, by_obligation.get(row["id"], []))
+        summary.date_revision = row["date_revision"] or 0
+        summary.expected_date = row["expected_date"]
+        if summary.status != "settled":
+            summary.forecast_reference_date = reference
+            summary.forecast_date, summary.forecast_status = obligation_forecast(
+                reference, summary.due_date, summary.expected_date, summary.direction
+            )
+        summaries.append(summary)
+    return summaries
 
 
 def list_cash_postings(db: Connection, business_id: UUID) -> list[CashPostingView]:

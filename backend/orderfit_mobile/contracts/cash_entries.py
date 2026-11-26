@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits
 from orderfit_mobile.contracts.settlements import (
@@ -51,3 +51,19 @@ class ReverseCashPosting(BaseModel):
     effective_date: CashDate
     reason: CorrectionReason
     reference: OptionalRef
+
+class RecordObligationDateRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_revision: Annotated[int, Field(strict=True, ge=0, lt=2_147_483_647)]
+    expected_date: CashDate
+    reason: CorrectionReason
+
+
+class ObligationDateRevisionView(BaseModel):
+    obligation_id: UUID
+    revision: int
+    expected_date: CashDate
+    reason: str
+    created_by: UUID
+    created_at: datetime

@@ -7,8 +7,10 @@ from orderfit_mobile.api.deps import Business
 from orderfit_mobile.contracts.cash_entries import (
     CashObligationView,
     CorrectCashObligation,
+    ObligationDateRevisionView,
     RecordCashObligation,
     RecordCashPosting,
+    RecordObligationDateRevision,
     ReverseCashPosting,
 )
 from orderfit_mobile.contracts.settlements import CashPostingView
@@ -17,6 +19,10 @@ from orderfit_mobile.services.cash_entries import (
     list_cash_obligations,
     record_cash_obligation,
     record_cash_posting,
+)
+from orderfit_mobile.services.obligation_dates import (
+    list_obligation_date_revisions,
+    record_obligation_date_revision,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["cash entries"])
@@ -54,6 +60,30 @@ def post_cash_obligation_correction(
     _require_cash_manager(scope)
     return record_cash_obligation(
         scope.db, scope.business_id, scope.user_id, key, body, original_id=obligation_id
+    )
+
+
+@router.get(
+    "/obligations/{obligation_id}/date-revisions",
+    response_model=list[ObligationDateRevisionView],
+)
+def get_obligation_date_revisions(
+    obligation_id: UUID, scope: Business,
+) -> list[ObligationDateRevisionView]:
+    return list_obligation_date_revisions(scope.db, scope.business_id, obligation_id)
+
+
+@router.post(
+    "/obligations/{obligation_id}/date-revisions",
+    response_model=ObligationDateRevisionView,
+    status_code=201,
+)
+def post_obligation_date_revision(
+    obligation_id: UUID, body: RecordObligationDateRevision, key: CommandKey, scope: Business,
+) -> ObligationDateRevisionView:
+    _require_cash_manager(scope)
+    return record_obligation_date_revision(
+        scope.db, scope.business_id, scope.user_id, key, obligation_id, body,
     )
 
 

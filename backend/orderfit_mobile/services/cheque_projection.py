@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, datetime
+from uuid import UUID
 
 from orderfit_mobile.contracts.cheques import ChequeView
 from orderfit_mobile.contracts.settlements import CashPostingView
@@ -10,6 +11,8 @@ def project_cheque_cash(
     outstanding: dict,
     cash_postings: list[CashPostingView],
     as_of: date,
+    *,
+    revised_at: dict[UUID, datetime],
 ) -> tuple[list[EventInput], list[Dishonour], set]:
     """Carve named cheque receipts out of the shared receivable balance."""
     events: list[EventInput] = []
@@ -34,7 +37,11 @@ def project_cheque_cash(
         amount = min(int(cheque.amount_minor), remaining)
         if credited is not None:
             amount = min(amount, int(credited.allocated_minor))
-        outstanding[cheque.obligation_id] = (remaining - amount, due)
+        revision = revised_at.get(cheque.obligation_id)
+        pending = latest.status != "dishonoured"
+        recovery_scheduled = not pending and revision is not None and revision > latest.created_at
+        if not recovery_scheduled:
+            outstanding[cheque.obligation_id] = (remaining - amount, due)
 
         target = f"cheque:{cheque.id}"
         fee = postings.get(latest.fee_posting_id)
@@ -68,11 +75,12 @@ def project_cheque_cash(
                 )
             )
             consumed_postings.add(debit.id)
-        elif amount:
-            pending = latest.status != "dishonoured"
-            # A pre-clear return may occur before the original expected collection.
+        elif amount and (not pending or due is not None):
             # A removed event carries no cash at this technical anchor date.
-            event_date = due if pending else max(as_of, min(due, latest.effective_date))
+            event_date = (
+                due if pending and due is not None
+                else max(as_of, min(due or latest.effective_date, latest.effective_date))
+            )
             events.append(
                 EventInput(
                     id=target,

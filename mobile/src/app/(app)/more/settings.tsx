@@ -9,7 +9,9 @@ import { AdvancePolicyPicker, policyLabel, usePolicyForm } from '@/components/Ad
 import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
-import { ApiError } from '@/lib/api/client';
+import { ApiError, get } from '@/lib/api/client';
+import type { components } from '@/lib/api/mobile-generated-api';
+import { formatDay, formatMoney } from '@/lib/format';
 import { canManageCash, canManagePolicy, useAdvancePolicy, useBusinessId, useRole, useSaveAdvancePolicy, type StoredPolicy } from '@/lib/api/hooks';
 import { orderfitApi, type MobileCashSettingsUpdate, type MobileCashSettingsView } from '@/lib/api/orderfit';
 import { config } from '@/lib/config';
@@ -85,7 +87,7 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   reload: () => void;
   onSave: (revision: number) => void;
 }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const client = useQueryClient();
   const business = useBusinessId();
   const editable = canManageCash(useRole());
@@ -94,6 +96,26 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   const reserve = form.value.reserve_policy;
   const changedOpening = !!opening && JSON.stringify(opening) !== JSON.stringify(stored.opening_cash);
   const changedReserve = !!reserve && JSON.stringify(reserve) !== JSON.stringify(stored.reserve_policy);
+  const cutoff = opening?.as_of_date;
+  const preview = useQuery({
+    queryKey: ['opening-reconciliation', business, cutoff, stored.financial_revision],
+    enabled: !mockMode && editable && !!cutoff,
+    queryFn: () => get<components['schemas']['OpeningCashReconciliationView']>(
+      `/businesses/${business}/cash-settings/opening-reconciliation?cutoff=${cutoff}`,
+    ),
+  });
+  type Disposition = components['schemas']['OpeningReconciliationDecision']['disposition'];
+  const [selection, setSelection] = useState<{ cutoff?: string; revision?: number; values: Record<string, Disposition> }>({ values: {} });
+  const values = selection.cutoff === cutoff && selection.revision === preview.data?.financial_revision
+    ? selection.values : {};
+  const postings = preview.data?.postings ?? [];
+  const reconciliationNeeded = postings.some((row) => row.disposition === null || (values[row.id] && values[row.id] !== row.disposition));
+  const reconcile = !mockMode && !!opening && (changedOpening || reconciliationNeeded);
+  const stalePreview = !!preview.data && preview.data.financial_revision !== stored.financial_revision;
+  const waitingForReconciliation = reconcile && (
+    preview.data?.financial_revision !== stored.financial_revision
+    || postings.some((row) => !(values[row.id] ?? (!changedOpening && row.disposition)))
+  );
   const save = useMutation({
     mutationFn: async (body: MobileCashSettingsUpdate) => mockMode
       ? updateMockCashSettings(business, body)
@@ -110,17 +132,49 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   return (
     <>
       <CashSettingsFields form={form} editable={editable && !save.isPending} />
+      {editable && !mockMode && preview.isError ? (
+        <Button variant="outline" label={t('cashSettingsReload')} onPress={() => void preview.refetch()} />
+      ) : null}
+      {editable && postings.length > 0 ? (
+        <Card>
+          <T>{lang === 'bn' ? 'ওপেনিং ব্যালেন্সের আগের লেনদেন' : 'Postings before the start-of-day cutoff'}</T>
+          {postings.map((row) => {
+            const selected = values[row.id] ?? (!changedOpening ? row.disposition : null);
+            return (
+              <View key={row.id} style={{ gap: 6 }}>
+                <T>{formatDay(row.effective_date, lang, true)} · {row.direction === 'out' ? '−' : '+'}{formatMoney(row.amount_minor, 'BDT')} · {row.reference ?? row.kind}</T>
+                {(['included', 'apply'] as const).map((choice) => (
+                  <Button
+                    key={choice}
+                    variant={selected === choice ? 'primary' : 'outline'}
+                    label={choice === 'included' ? (lang === 'bn' ? 'ব্যালেন্সে অন্তর্ভুক্ত' : 'Already in balance') : (lang === 'bn' ? 'ব্যালেন্সে সমন্বয় করুন' : 'Apply to balance')}
+                    disabled={save.isPending}
+                    onPress={() => setSelection({
+                      cutoff, revision: preview.data?.financial_revision, values: { ...values, [row.id]: choice },
+                    })}
+                  />
+                ))}
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
       {!editable ? <Banner tone="soft">{t('cashSettingsReadOnly')}</Banner> : null}
       {editable ? <>
         {save.error ? <Banner tone="bad">{t(conflict ? 'cashSettingsConflict' : 'errorGeneric')}</Banner> : null}
-        {conflict ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
+        {stalePreview && !conflict ? <Banner tone="bad">{t('cashSettingsConflict')}</Banner> : null}
+        {conflict || stalePreview ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
         <Button
           label={t('cashSettingsSave')}
           busy={save.isPending}
-          disabled={!form.valid || (!changedOpening && !changedReserve) || conflict}
+          disabled={!form.valid || (!changedOpening && !changedReserve && !reconciliationNeeded) || conflict || waitingForReconciliation}
           onPress={() => save.mutate({
             expected_financial_revision: stored.financial_revision,
-            opening_cash: changedOpening ? opening : null,
+            opening_cash: changedOpening || reconcile ? opening : null,
+            opening_reconciliation: reconcile ? postings.flatMap((row) => {
+              const disposition = values[row.id] ?? row.disposition;
+              return disposition ? [{ posting_id: row.id, disposition }] : [];
+            }) : undefined,
             reserve_policy: changedReserve ? reserve : null,
           })}
         />

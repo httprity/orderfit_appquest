@@ -97,12 +97,16 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
 
     baseline_events: list[EventInput] = []
     for idx, ob in enumerate(obligations):
+        forecast_date = ob.get("forecast_date", ob["event_date"])
+        forecast_amount = int(ob.get("forecast_amount_minor") or ob["amount_minor"])
+        if forecast_date is None or forecast_amount == 0:
+            continue
         default_kind = "ar_collection" if ob["direction"] == "in" else "ap_payment"
         baseline_events.append(
             EventInput(
                 id=str(ob.get("id") or f"ob_{idx}"),
-                date=date.fromisoformat(ob["event_date"]),
-                amount=int(ob["amount_minor"]),
+                date=date.fromisoformat(forecast_date),
+                amount=forecast_amount,
                 direction=ob["direction"],
                 kind=ob.get("kind") or default_kind,
                 certainty=ob.get("certainty") or "confirmed",
@@ -133,7 +137,10 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
     return EngineInput(
         known_dishonours=known_dishonours or None,
         as_of=as_of_date,
-        opening_balance=int(opening["amount_minor"]),
+        opening_balance=int(
+            (snapshot_payload.get("opening_balance_reconciliation") or {})
+            .get("engine_amount_minor", opening["amount_minor"])
+        ),
         reserve=int(reserve["min_reserve_minor"]),
         currency="BDT",
         exponent=2,
