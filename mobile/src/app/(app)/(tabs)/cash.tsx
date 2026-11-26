@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { CashEntrySheet, type CashEntryTarget } from '@/components/CashEntrySheet';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
+import { ChequeSection } from '@/components/ChequeSection';
 import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { useCashObligationHistory } from '@/lib/api/cash-entries';
@@ -130,7 +131,7 @@ function LiveCash() {
                             <T style={{ fontSize: 12, color: colors.muted }}>
                               {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
                             </T>
-                            {canManageCash(role) ? (
+                            {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
                               <Button
                                 variant="outline"
                                 label={t('correctSettlement')}
@@ -170,6 +171,7 @@ function LiveCash() {
           ))}
         </View>
       ) : null}
+      <ChequeSection obligations={obligations.data ?? []} />
 
       {canManageCash(role) ? (
         <Button variant="outline" label={t('recordUnallocated')} onPress={() => setUnallocOpen(true)} />
@@ -210,6 +212,9 @@ function LiveCash() {
                     {cashManager && canReverse ? (
                       <Button variant="outline" label={t('reversePosting')}
                         onPress={() => setEntryTarget({ kind: 'reverse', entry: p })} />
+                    ) : null}
+                    {p.reconciliation_minor && p.reconciliation_minor !== '0' ? (
+                      <T>{lang === 'bn' ? 'হিসাব মেলানো প্রয়োজন' : 'Needs reconciliation'} · {formatMoney(p.reconciliation_minor, 'BDT')}</T>
                     ) : null}
                   </Card>
                 );

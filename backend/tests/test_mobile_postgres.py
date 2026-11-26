@@ -3267,6 +3267,199 @@ def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
     )
 
 
+def test_cheque_pending_clear_reversal_and_retries(database, provisioned):
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    headers = setup["owner_headers"]
+    root = f"/api/v1/businesses/{setup['business']}"
+    order_id = setup["order"]["id"]
+
+    def post(path, body, key=None):
+        return client.post(
+            root + path, headers=headers | {"Idempotency-Key": str(key or uuid4())}, json=body
+        )
+
+    assert (
+        post(f"/orders/{order_id}/accept", {"evaluation_id": setup["evaluation"]["id"]}).status_code
+        == 200
+    )
+    obligations = client.get(root + "/obligations", headers=headers).json()
+    receivable = next(
+        o for o in obligations if o["accepted_order_id"] == order_id and o["direction"] == "in"
+    )
+    received = {"amount_minor": "200000000", "effective_date": "2026-11-28", "reference": "C1"}
+    cheque = post(f"/obligations/{receivable['id']}/cheques", received)
+    assert cheque.status_code == 201, cheque.text
+    path = f"/cheques/{cheque.json()['id']}/transitions"
+    assert post(path, {"status": "cleared", "effective_date": "2026-11-29"}).status_code == 409
+    assert post(path, {"status": "deposited", "effective_date": "2026-11-29"}).status_code == 201
+    assert client.get(root + "/cash-postings", headers=headers).json() == []
+
+    # Replacement allocates first. Cheque clearance preserves the excess as actual cash.
+    replacement = post(
+        f"/obligations/{receivable['id']}/settlements",
+        {
+            "amount_minor": "150000000",
+            "effective_date": "2026-11-30",
+        },
+    )
+    assert replacement.status_code == 201, replacement.text
+    clear = {"status": "cleared", "effective_date": "2026-12-01"}
+    barrier = Barrier(2)
+
+    def clear_concurrently():
+        barrier.wait(timeout=10)
+        key = uuid4()
+        return key, post(path, clear, key)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: clear_concurrently(), range(2)))
+    assert sorted(response.status_code for _, response in results) == [201, 409]
+    key, confirmed = next((k, r) for k, r in results if r.status_code == 201)
+    transition = confirmed.json()["history"][-1]
+    assert transition["allocated_minor"] == "50000000"
+    assert transition["reconciliation_minor"] == "150000000"
+    assert post(path, clear, key).json() == confirmed.json()
+
+    replacement_path = f"/cheques/{cheque.json()['id']}/replacement-payments"
+    replacement_body = {"amount_minor": "6000000", "effective_date": "2026-12-01"}
+    replacement_key = uuid4()
+    extra = post(replacement_path, replacement_body, replacement_key)
+    assert extra.status_code == 201, extra.text
+    assert extra.json()["settlement"] is None
+    assert extra.json()["reconciliation_minor"] == "6000000"
+    assert post(replacement_path, replacement_body, replacement_key).json() == extra.json()
+
+    returned = {
+        "status": "dishonoured",
+        "effective_date": "2026-12-02",
+        "reference": "bank debit",
+        "fee": {
+            "amount_minor": "50000",
+            "effective_date": "2026-12-03",
+            "reference": "bank fee",
+        },
+    }
+    reverse_key = uuid4()
+    reversed_cheque = post(path, returned, reverse_key)
+    assert reversed_cheque.status_code == 201, reversed_cheque.text
+    assert post(path, returned, reverse_key).json() == reversed_cheque.json()
+    assert client.get(root + "/cheques", headers=headers).json() == [reversed_cheque.json()]
+    postings = client.get(root + "/cash-postings", headers=headers).json()
+    assert [(p["direction"], p["amount_minor"]) for p in postings] == [
+        ("out", "50000"),
+        ("out", "200000000"),
+        ("in", "6000000"),
+        ("in", "200000000"),
+        ("in", "150000000"),
+    ]
+    obligations = client.get(root + "/obligations", headers=headers).json()
+    assert (
+        next(o for o in obligations if o["id"] == receivable["id"])["remaining_minor"] == "50000000"
+    )
+
+def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned):
+    admin, _ = database
+    client, data = provisioned
+    headers = signin(client, data)
+    root = f"/api/v1/businesses/{data['business']}"
+    receivable = uuid4()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+                UPDATE mobile.business SET opening_cash_minor = 80000000,
+                    opening_cash_date = DATE '2026-12-01', opening_cash_source = 'D1 ledger'
+                WHERE id = :business
+            """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+                INSERT INTO mobile.reserve_policy
+                    (id, business_id, revision, min_reserve_minor, effective_date, source)
+                VALUES (:id, :business, 1, 10000000, DATE '2026-12-01', 'D1 reserve')
+            """),
+            {"business": data["business"], "id": uuid4()},
+        )
+        db.execute(
+            text("""
+                INSERT INTO mobile.obligation
+                    (id, business_id, revision, direction, amount_minor,
+                     event_date, description, source)
+                VALUES (:payroll, :business, 1, 'out', 20000000, DATE '2026-12-10',
+                        'Payroll', 'D1 payroll'),
+                       (:receivable, :business, 1, 'in', 15000000, DATE '2026-12-20',
+                        'Expected cheque', 'D1 receivable')
+            """),
+            {"business": data["business"], "payroll": uuid4(), "receivable": receivable},
+        )
+
+    def post(path, body, request_headers=headers):
+        return client.post(
+            root + path,
+            headers=request_headers | {"Idempotency-Key": str(uuid4())},
+            json=body,
+        )
+
+    received = {
+        "amount_minor": "15000000", "effective_date": "2026-12-09", "reference": "D1",
+    }
+    record_path = f"/obligations/{receivable}/cheques"
+    assert post(record_path, received, signin(client, data, viewer=True)).status_code == 403
+    cheque = post(record_path, received)
+    assert cheque.status_code == 201, cheque.text
+    order = post("/orders", {
+        "public_ref": "D1-APP",
+        "customer_id": str(data["customer"]),
+        "order_date": "2026-12-01",
+        "delivery_date": "2026-12-15",
+        "payment_days": 45,
+        "order_value_minor": "60000000",
+        "supplier_cost": {"amount_minor": "40000000", "event_date": "2026-12-12"},
+    })
+    assert order.status_code == 201, order.text
+    order_path = f"/orders/{order.json()['id']}"
+    review_before = client.get(root + order_path + "/review", headers=headers).json()
+
+    returned = post(f"/cheques/{cheque.json()['id']}/transitions", {
+        "status": "dishonoured",
+        "effective_date": "2026-12-20",
+        "fee": {
+            "amount_minor": "50000", "effective_date": "2026-12-20", "reference": "D1 statement",
+        },
+    })
+    assert returned.status_code == 201, returned.text
+    obligations = client.get(root + "/obligations", headers=headers).json()
+    unpaid = next(ob for ob in obligations if ob["id"] == str(receivable))
+    assert unpaid["remaining_minor"] == "15000000"
+    history = client.get(root + "/cash-postings", headers=headers).json()
+    assert [(p["direction"], p["amount_minor"]) for p in history] == [("out", "50000")]
+
+    review = client.get(root + order_path + "/review", headers=headers).json()
+    assert review["financial_revision"] > review_before["financial_revision"]
+    confirmed = post(order_path + "/confirm", {
+        "expected_version": review["version"],
+        "expected_input_version": review["input_version"],
+        "expected_financial_revision": review["financial_revision"],
+        "snapshot_hash": review["snapshot_hash"],
+        "acknowledged_warning_codes": [f["code"] for f in review["findings"] if not f["blocking"]],
+    })
+    assert confirmed.status_code == 200, confirmed.text
+    confirmed_review = client.get(root + order_path + "/review", headers=headers).json()
+    evaluated = post(order_path + "/evaluations", {
+        "snapshot_id": confirmed.json()["snapshot_id"],
+        "expected_version": confirmed_review["version"],
+        "expected_input_version": review["input_version"],
+        "expected_financial_revision": review["financial_revision"],
+    })
+    assert evaluated.status_code == 202, evaluated.text
+    payload = evaluated.json()
+    assert payload["evaluation_id"] is not None, payload
+    result = client.get(root + f"/evaluations/{payload['evaluation_id']}", headers=headers).json()
+    assert result["baseline"][0]["lowest_balance_minor"] == "59950000"
+
+
 def test_standalone_cash_expected_revision_and_history(database, provisioned):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
@@ -3485,3 +3678,47 @@ def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(databa
     assert baseline["2026-12-01"] == "355000000"
     assert baseline["2026-12-02"] == "354675000"
     assert baseline["2026-12-05"] == "355000000"
+
+def test_pending_cheque_and_obligation_correction_share_the_same_receivable(provisioned):
+    client, data = provisioned
+    owner = signin(client, data)
+    base = f"/api/v1/businesses/{data['business']}"
+
+    def post(route, payload):
+        return client.post(
+            f"{base}/{route}", headers=owner | {"Idempotency-Key": str(uuid4())}, json=payload
+        )
+
+    expected = {
+        "direction": "in",
+        "amount_minor": "100000",
+        "due_date": "2026-12-07",
+        "description": "Inventory reimbursement",
+        "source": "Signed agreement",
+    }
+    created = post("cash-obligations", expected)
+    assert created.status_code == 201, created.text
+    entry_id = created.json()["id"]
+    cheque = {"amount_minor": "75000", "effective_date": "2026-12-01", "reference": "CHQ-190"}
+    received = post(f"obligations/{entry_id}/cheques", cheque)
+    assert received.status_code == 201, received.text
+
+    path = f"cash-obligations/{entry_id}/corrections"
+    revised = expected | {"due_date": "2026-12-10", "reason": "Amended agreement"}
+    conflict = post(path, revised)
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "OBLIGATION_CORRECTION_CONFLICT"
+
+    returned = post(
+        f"cheques/{received.json()['id']}/transitions",
+        {"status": "dishonoured", "effective_date": "2026-12-04", "reference": "Bank return"},
+    )
+    assert returned.status_code == 201, returned.text
+    corrected = post(path, revised)
+    assert corrected.status_code == 201, corrected.text
+    assert post(
+        f"obligations/{entry_id}/cheques", cheque | {"reference": "CHQ-200"}
+    ).status_code == 404
+    assert post(
+        f"obligations/{corrected.json()['id']}/cheques", cheque | {"reference": "CHQ-200"}
+    ).status_code == 201

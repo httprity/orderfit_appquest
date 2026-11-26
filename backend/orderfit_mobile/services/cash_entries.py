@@ -129,7 +129,15 @@ def record_cash_obligation(
                 ) AS has_successor, EXISTS (
                     SELECT FROM mobile.settlement AS s
                     WHERE s.business_id = o.business_id AND s.obligation_id = o.id
-                ) AS has_settlement
+                ) AS has_settlement, EXISTS (
+                    SELECT FROM mobile.cheque AS c
+                    WHERE c.business_id = o.business_id AND c.obligation_id = o.id
+                      AND NOT EXISTS (
+                          SELECT FROM mobile.cheque_transition AS t
+                          WHERE t.business_id = c.business_id AND t.cheque_id = c.id
+                            AND t.status IN ('cleared', 'dishonoured')
+                      )
+                ) AS has_pending_cheque
                 FROM mobile.obligation AS o
                 WHERE o.business_id = :business AND o.id = :original AND o.recorded_by IS NOT NULL
             """),
@@ -140,11 +148,11 @@ def record_cash_obligation(
         )
         if result is None:
             raise ApiError(404, "OBLIGATION_NOT_FOUND", "Cash obligation is unavailable.")
-        if result["has_successor"] or result["has_settlement"]:
+        if result["has_successor"] or result["has_settlement"] or result["has_pending_cheque"]:
             raise ApiError(
                 409,
                 "OBLIGATION_CORRECTION_CONFLICT",
-                "The obligation has already been replaced or has recorded settlements.",
+                "The obligation has a replacement, settlement history, or a pending cheque.",
             )
 
     row = (

@@ -3,7 +3,7 @@
 from alembic import op
 
 revision = "0018_mobile_cash_entries"
-down_revision = "0016_mobile_settlements"
+down_revision = "0017_mobile_cheques"
 branch_labels = None
 depends_on = None
 
