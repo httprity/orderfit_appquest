@@ -762,10 +762,12 @@
       "depends_on": [
         "EN-07"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "Cash events exist (/cash-events); there is no cheque entity yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "in_progress",
+      "evidence": [
+        "Baseline d37f331: 21 mobile HTTP integration tests passed with a fresh, disposable Docker PostgreSQL and the restricted runtime role."
+      ],
+      "notes": "Settlement baseline verified. Cheque transitions and the EN-07 compute handoff are in progress.",
+      "updated_at": "2026-11-26T22:02:34+06:00",
       "priority": "P2",
       "weight": 5,
       "paths": [
