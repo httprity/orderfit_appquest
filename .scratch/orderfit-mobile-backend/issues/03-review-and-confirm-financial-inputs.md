@@ -5,7 +5,7 @@ Category: enhancement
 AppQuest: First live milestone
 Blocked by: 01
 
-Let a user open a saved Order draft, see the financial inputs the service resolved, and confirm the exact dated inputs for analysis. Provision synthetic business records for this first journey.
+Verify that a user can open a saved Order draft, see the financial inputs the service resolved, and confirm the exact dated inputs for analysis. Use synthetic business records and repair gaps found in the existing journey.
 
 ## Acceptance criteria
 

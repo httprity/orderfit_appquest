@@ -1,15 +1,16 @@
-# 08: Record and read a confirmed receipt
+# 08: Settle a receivable or payable
 
 Status: ready-for-agent
 Category: enhancement
-AppQuest: BE-10, receipt slice
-Blocked by: 03 for the common cash-event and review freshness rules
+AppQuest: BE-10, settlement slice
+Blocked by: 04
 
-Let an authorized finance operator record a dated confirmed receipt against the correct receivable and read it in Cash. Agree the minimal event and screen contract with Samprity and Tayeb. This slice supplies the receipt primitive for cheques.
+Let owners and risk officers record partial or full settlement against a receivable or payable from an accepted Order and see the outstanding amount in Cash. Agree the shared cash posting contract with Samprity and Tayeb so cheque clearance and other actual cash entries can reuse it.
 
 ## Acceptance criteria
 
-- [ ] A permitted operator records the business-scoped receivable, actual effective date and positive BDT amount. The phone reads the persisted receipt and its confirmation state.
-- [ ] The receipt, canonical cash event and audit evidence commit together. Cash projections count the confirmed amount once and affected reviews become stale. Preserve the existing expected-versus-confirmed distinction.
-- [ ] A concurrent or lost-response retry returns the original receipt. Cross-business, unauthorized and invalid requests leave no partial state. Check the result through the API on disposable PostgreSQL and demonstrate the Cash view in Expo.
-- [ ] Agree the receipt linkage and correction rules with the engine and mobile leads before exposing cheque transitions. BE-10 closes after 09 meets the cheque and engine acceptance gate.
+- [ ] Owners and risk officers record the business-scoped obligation, positive BDT amount, and actual effective date. Cash shows the settlement, remaining balance, and original due date after reopening.
+- [ ] Recheck outstanding principal within the write transaction. Reject allocations above the outstanding amount, including concurrent allocations. Allow an operator to record actual excess separately as an unallocated entry.
+- [ ] Settlement, cash posting, balance adjustment and audit evidence commit together. Count the cash movement once and keep only the outstanding amount in the future forecast. Effective cash changes invalidate prior reviews and evaluations.
+- [ ] A settlement correction links to the original posting, records the reason, and adjusts the outstanding amount consistently. Preserve the original posting in history.
+- [ ] Exact retries recover the original settlement. Cross-business, unauthorized and invalid commands leave no partial state. Verify through the API on disposable PostgreSQL and demonstrate the Cash view in Expo.

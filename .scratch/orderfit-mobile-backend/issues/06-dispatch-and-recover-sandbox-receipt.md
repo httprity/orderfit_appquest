@@ -5,7 +5,7 @@ Category: enhancement
 AppQuest: First live milestone, BE-02 follow-through
 Blocked by: 05
 
-Let an authorized user run the approved simulation once and retrieve the same Sandbox dispatch receipt after a lost response or app restart. Keep a durable record of what was approved and simulated.
+Wire the standalone sandbox execution and receipt endpoints into the mobile approval flow. Let an authorized user run the approved simulation once and retrieve the same sandbox dispatch receipt after a lost response or app restart.
 
 ## Acceptance criteria
 

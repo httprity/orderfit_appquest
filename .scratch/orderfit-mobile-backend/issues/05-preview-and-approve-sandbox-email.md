@@ -5,7 +5,7 @@ Category: enhancement
 AppQuest: BE-02
 Blocked by: 04
 
-Let the authorized approver review a deterministic email for one current feasible option, re-enter their password and approve the exact bundle. The milestone uses a synthetic recipient and an authorized demo owner.
+Verify the existing path for an authorized approver to review a deterministic email for one current feasible option, re-enter their password and approve the exact bundle. Repair any issues found with a synthetic recipient and an authorized demo owner.
 
 ## Acceptance criteria
 

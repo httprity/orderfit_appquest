@@ -3,7 +3,7 @@
 Status: ready-for-agent
 Category: enhancement
 AppQuest: SD-03
-Blocked by: Sazid’s SD-02 for final review. The existing drafts can be refined now.
+Blocked by: 16 for final review. The existing drafts can be refined now.
 
 Complete the technical architecture and Applink flows for proposal readers. Use the existing P5 and P6 drafts and align them with Sazid's agreed app-facing contract.
 
