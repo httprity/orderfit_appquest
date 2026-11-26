@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import { AddBuyer } from '@/components/AddBuyer';
 import { Banner, Empty, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { canAudit, canWrite, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
+import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 import { roleKey } from '@/lib/status';
 
@@ -15,10 +17,17 @@ export default function RecordsScreen() {
   const { kind } = useLocalSearchParams<{ kind: string }>();
   const k = (KINDS as string[]).includes(kind) ? (kind as RecordKind) : 'customers';
   const { t } = usePrefs();
+  const role = useRole();
+  if ((k === 'audit' && !canAudit(role)) || (k === 'members' && role !== 'owner')) return <Screen title={t(k)} back><Banner tone="warn">{t('riskOnly')}</Banner></Screen>;
+  if (!isFeatureAvailable(k, config.dataMode)) return <Screen title={t(k)} back><Banner tone="soft">{t('registerUnavailable')}</Banner></Screen>;
+  return <AvailableRecordsScreen k={k} />;
+}
+
+function AvailableRecordsScreen({ k }: { k: RecordKind }) {
+  const { t } = usePrefs();
   const q = useRecords(k);
   const role = useRole();
   const [addingBuyer, setAddingBuyer] = useState(false);
-  if ((k === 'audit' && !canAudit(role)) || (k === 'members' && role !== 'owner')) return <Screen title={t(k)} back><Banner tone="warn">{t('riskOnly')}</Banner></Screen>;
 
   const view = (r: Rec) => {
     const o = r as Record<string, any>;

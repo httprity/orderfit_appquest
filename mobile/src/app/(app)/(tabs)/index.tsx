@@ -111,7 +111,12 @@ export default function Overview() {
             </Card>
           </>
         )}
-      </QueryBoundary> : <Button label={t('orders')} onPress={() => router.navigate('/orders')} />}
+      </QueryBoundary> : (
+        <>
+          <Banner tone="soft">{t('overviewUnavailable')}</Banner>
+          <Button label={t('orders')} onPress={() => router.navigate('/orders')} />
+        </>
+      )}
     </Screen>
   );
 }
