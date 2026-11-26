@@ -110,10 +110,12 @@
       "depends_on": [
         "SD-02"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "P5 and P6 refined in docs/appquest/SYSTEM-DESIGN.md; awaiting Sazid's SD-02 freeze and review gate before marking done."
+      ],
       "notes": "Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-25T16:53:02+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -183,10 +185,13 @@
       "depends_on": [
         "BE-15"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "in_progress",
+      "evidence": [
+        "Agreed standalone mobile Bearer sessions and atomic first order draft.",
+        "Review follow-up: 6 backend tests passed with disposable PostgreSQL and the restricted runtime role, covering draft replay, pagination, tenant authorization, expiry, and context cleanup. Mobile lint and typecheck passed. Expo web mock saved and reopened QA-REVIEW-01 with a fractional order amount and supplier cost. Native live walkthrough pending."
+      ],
       "notes": "Unblocks every live write from the app.",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-25T14:48:14+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -204,10 +209,14 @@
       "depends_on": [
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "review",
+      "evidence": [
+        "22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired",
+        "Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification.",
+        "24 backend tests passed with disposable Docker PostgreSQL and restricted runtime access. Concurrent dispatch returns one receipt, audit failure rolls back the run, and the database rejects mismatched approval evidence. Live Expo approval and receipt recovery remain unverified."
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-25T16:49:31+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -456,10 +465,12 @@
       "status": "review",
       "evidence": [
         "Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.",
-        "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend."
+        "Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order's own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.",
+        "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open.",
+        "Expo Web mock verified buyer creation from More > Customers and from the order wizard, with automatic selection and existing order fields preserved. Mobile lint and typecheck passed. The disposable PostgreSQL suite passed buyer creation, replay, access control and order linkage checks. Hosted rollout and native-device acceptance remain open."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-14T16:21:11+06:00",
+      "updated_at": "2026-11-25T23:03:48+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -480,10 +491,12 @@
       "status": "review",
       "evidence": [
         "Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.",
-        "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open."
+        "Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.",
+        "Implementing the dated opening balance and active reserve policy through mobile signup and More > Settings.",
+        "Expo Web mock verified cash settings entered at signup and edited through More > Settings. Mobile lint and typecheck passed. The 27-test backend suite with disposable PostgreSQL verified restricted-runtime persistence, stale-write rejection, reserve history, and order-review invalidation. Hosted and native acceptance remain open, along with the broader cash-event workflow."
       ],
       "notes": "",
-      "updated_at": "2026-11-14T16:21:12+06:00",
+      "updated_at": "2026-11-25T23:39:31+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -760,15 +773,19 @@
       "id": "BE-11",
       "owner": "Pantha",
       "title": "Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts",
-      "done_when": "Every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied",
+      "done_when": "Every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone OpenAPI",
       "due": "2026-11-21",
       "depends_on": [
         "BE-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Reviewing mobile call sites for standalone API contract; legacy schemas are reference.",
+        "Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -> mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test.",
+        "Reviewed 44 OrderFit and 7 Applink client bindings against the standalone inventory. Regenerated standalone declarations with openapi-typescript 7.10.1 with no diff. OpenAPI response-schema test, backend Ruff, and mobile lint/typecheck passed."
+      ],
       "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-25T15:02:11+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [

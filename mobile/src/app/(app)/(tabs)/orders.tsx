@@ -1,3 +1,4 @@
+import { StandaloneOrders } from '@/components/StandaloneOrders';
 import { useRouter } from 'expo-router';
 
 import { Empty, Fab, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
@@ -9,6 +10,10 @@ import { usePrefs } from '@/lib/i18n';
 import { dealStatus } from '@/lib/status';
 
 export default function Orders() {
+  return config.dataMode === 'mock' ? <MockOrders /> : <StandaloneOrders />;
+}
+
+function MockOrders() {
   const { t } = usePrefs();
   const router = useRouter();
   const q = useDeals();
@@ -16,7 +21,7 @@ export default function Orders() {
   const names = useCustomerNames();
   return (
     <Screen title={t('orders')} fab={canWrite(role) ? <Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} /> : undefined}>
-      {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+      <Pill tone="neutral">{t('demoData')}</Pill>
       <QueryBoundary q={q}>
         {(p) =>
           p.items.length === 0 ? (

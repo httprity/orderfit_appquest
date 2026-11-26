@@ -16,11 +16,15 @@ from pydantic import (
     model_validator,
 )
 
+MIN_BUSINESS_DATE = date(2000, 1, 1)
+MAX_BUSINESS_DATE = date(2100, 12, 31)
+MAX_PAYMENT_DAYS = 365
+
 
 def business_date(value):
     if isinstance(value, str) and len(value) == 10:
         value = date.fromisoformat(value)
-    if type(value) is not date or not date(2000, 1, 1) <= value <= date(2100, 12, 31):
+    if type(value) is not date or not MIN_BUSINESS_DATE <= value <= MAX_BUSINESS_DATE:
         raise ValueError("ISO business date within 2000..2100 required")
     return value
 
@@ -29,7 +33,7 @@ Date = Annotated[date, BeforeValidator(business_date)]
 Money = Annotated[int, Field(ge=-9_000_000_000_000_000, le=9_000_000_000_000_000)]
 Positive = Annotated[Money, Field(gt=0)]
 Nonnegative = Annotated[Money, Field(ge=0)]
-Days = Annotated[int, Field(ge=0, le=365)]
+Days = Annotated[int, Field(ge=0, le=MAX_PAYMENT_DAYS)]
 Bps = Annotated[int, Field(ge=0, le=10000)]
 ScenarioName = Literal["base", "downside", "severe"]
 Priority = Literal[

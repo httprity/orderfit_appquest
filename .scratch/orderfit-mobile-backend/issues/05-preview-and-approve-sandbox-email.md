@@ -1,0 +1,15 @@
+# 05: Preview and approve an exact sandbox email
+
+Status: ready-for-agent
+Category: enhancement
+AppQuest: BE-02
+Blocked by: 04
+
+Let the authorized approver review a deterministic email for one current feasible option, re-enter their password and approve the exact bundle. The milestone uses a synthetic recipient and an authorized demo owner.
+
+## Acceptance criteria
+
+- [ ] The negotiation and approval views both show email, the exact recipient, subject and body, and sandbox mode. The bundle binds the purpose, current business and financial inputs, engine result and option, message and expiry. Enforce the spec’s 24-hour maximum and earlier source expiry where applicable.
+- [ ] The service checks approver authority and credentials before issuing a five-minute, single-use grant scoped to the user, Bearer session, business, purpose and bundle.
+- [ ] Approval consumes the grant and writes approval and audit evidence together. An exact retry returns the original approval. Wrong passwords, revoked sessions, wrong roles, altered bundles and invalid or expired grants are rejected.
+- [ ] Exercise stale and concurrent approval attempts against disposable PostgreSQL. Record an Expo walkthrough showing password step-up and the persisted approval. Dispatch is tracked in 06.

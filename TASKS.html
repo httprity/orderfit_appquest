@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">17 / 55</div>
-      <div class="muted">tasks done (31%)</div>
-      <span class="bar"><span style="width:31%"></span></span>
+      <div class="big">18 / 55</div>
+      <div class="muted">tasks done (33%)</div>
+      <span class="bar"><span style="width:33%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -104,10 +104,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><span style="width:40%"></span></span>
-        <span class="small">40% weighted · 4 of 9 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> nothing started</span>
-        <span class="small"><span class="muted">Next:</span> BE-01 — Mobile auth: token sign-in and Bearer writes</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
+        <span class="small">47% weighted · 5 of 9 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> SD-03 (in review), BE-01 (in progress), BE-02 (in review)</span>
+        <span class="small"><span class="muted">Next:</span> BE-10 — Payment and cheque management APIs (record receipts, cheque status, dishonour)</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
@@ -152,9 +152,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Orders: list, manual new-order form, detail (review, confirm, evaluate)</h3>
         <p><span class="muted">Done when:</span> A deal can be created and evaluated in live mode</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <p class="note">Do not port the web &#x27;AI Document Intake (Auto)&#x27; screens: they are UI mocks.</p>
-        <details><summary>Evidence (2)</summary><ul><li>Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.</li><li>Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order&#x27;s own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.</li></ul></details>
+        <details><summary>Evidence (4)</summary><ul><li>Drove all three mock wizard stages. Submit opens seeded A104. Live saved create/review/evaluate remains open.</li><li>Browser verified synthetic draft QA-FLOW-01, explicit review and confirmation, and the new order&#x27;s own ৳60,000 saved verdict. Live create and evaluate require BE-01 and a configured backend.</li><li>Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open.</li><li>Expo Web mock verified buyer creation from More &gt; Customers and from the order wizard, with automatic selection and existing order fields preserved. Mobile lint and typecheck passed. The disposable PostgreSQL suite passed buyer creation, replay, access control and order linkage checks. Hosted rollout and native-device acceptance remain open.</li></ul></details>
       </article>
       <article class="task" id="FE-06" data-owner="Tayeb" data-status="review" data-due="2026-11-25" data-text="fe-06 cash tab: baseline, cash events, reserve constraints tayeb edits round-trip with idempotency keys ">
         <header>
@@ -165,8 +165,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Cash tab: baseline, cash events, reserve constraints</h3>
         <p><span class="muted">Done when:</span> Edits round-trip with idempotency keys</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.</li><li>Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.</li></ul></details>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <details><summary>Evidence (4)</summary><ul><li>Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.</li><li>Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.</li><li>Implementing the dated opening balance and active reserve policy through mobile signup and More &gt; Settings.</li><li>Expo Web mock verified cash settings entered at signup and edited through More &gt; Settings. Mobile lint and typecheck passed. The 27-test backend suite with disposable PostgreSQL verified restricted-runtime persistence, stale-write rejection, reserve history, and order-review invalidation. Hosted and native acceptance remain open, along with the broader cash-event workflow.</li></ul></details>
       </article>
       <article class="task" id="FE-09" data-owner="Tayeb" data-status="review" data-due="2026-11-26" data-text="fe-09 plan screens: subscription state, link number (otp), unsubscribe, one-off caas payment tayeb price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports paid build against mock mode first; switch to live when be-05/be-06 land.">
         <header>
@@ -190,7 +190,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute)</h3>
         <p><span class="muted">Done when:</span> The full demo journey runs on a phone</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-05" title="In review">FE-05</a> <a class="dep s-todo" href="#BE-02" title="To do">BE-02</a> <span class="waiting">waiting on FE-05, BE-02</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#FE-05" title="In review">FE-05</a> <a class="dep s-review" href="#BE-02" title="In review">BE-02</a> <span class="waiting">waiting on FE-05, BE-02</span></div>
         <details><summary>Evidence (2)</summary><ul><li>Verified a 10 percent deposit updates chart and trough, the 60-day sensitivity is reachable, and mocked sandbox approval succeeds. Phone and live checks remain open.</li><li>Browser checked day 1/day 8 chart and verdict, supplier and financing comparisons, exact sandbox preview, success and timeline. The acceptance gate still requires running the journey on a phone.</li></ul></details>
       </article>
       <article class="task" id="FE-12" data-owner="Tayeb" data-status="todo" data-due="2026-11-27" data-text="fe-12 live mode against the deployed backend: loading, error and offline states tayeb expo_public_data_mode=live against the ops-01 url: sign-in, overview, order create/evaluate work; failures show retry states ">
@@ -202,7 +202,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Live mode against the deployed backend: loading, error and offline states</h3>
         <p><span class="muted">Done when:</span> EXPO_PUBLIC_DATA_MODE=live against the OPS-01 URL: sign-in, overview, order create/evaluate work; failures show retry states</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on BE-01, OPS-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on BE-01, OPS-01</span></div>
       </article>
       <article class="task" id="FE-10" data-owner="Tayeb" data-status="review" data-due="2026-11-28" data-text="fe-10 bengali strings for core screens tayeb language toggle works with no truncation ">
         <header>
@@ -274,10 +274,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
         <details><summary>Evidence (3)</summary><ul><li>Opened More, the mock customer register, Settings and Design system. Remaining registers and live access checks are open.</li><li>Read views exist for customers, payees, offers, audit, team and notifications. Browser verified owner/reader navigation and viewer audit/team restrictions. Complete a read-through of every register with seeded live data.</li><li>At 360 x 800 Expo web, opened customer, payee, financing, team and audit read views with their mock fixtures, the notification empty state, and Settings. Verified viewer restrictions on team and audit.</li></ul></details>
       </article></section><section class="group" data-group="Pantha"><h2>Backend &amp; Database · Pantha</h2>
-      <article class="task" id="BE-01" data-owner="Pantha" data-status="todo" data-due="2026-11-19" data-text="be-01 mobile auth: token sign-in and bearer writes pantha post /api/v1/auth/mobile/signin returns {token, session}; authenticated bearer mutations enforce tenant authorization and reject invalid or expired sessions unblocks every live write from the app.">
+      <article class="task" id="BE-01" data-owner="Pantha" data-status="in_progress" data-due="2026-11-19" data-text="be-01 mobile auth: token sign-in and bearer writes pantha post /api/v1/auth/mobile/signin returns {token, session}; authenticated bearer mutations enforce tenant authorization and reject invalid or expired sessions unblocks every live write from the app.">
         <header>
           <span class="id">BE-01</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-19">due 2026-11-19</span>
         </header>
         <h3>Mobile auth: token sign-in and Bearer writes</h3>
@@ -285,28 +285,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 5</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-15" title="Done">BE-15</a> </div>
         <p class="note">Unblocks every live write from the app.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Agreed standalone mobile Bearer sessions and atomic first order draft.</li><li>Review follow-up: 6 backend tests passed with disposable PostgreSQL and the restricted runtime role, covering draft replay, pagination, tenant authorization, expiry, and context cleanup. Mobile lint and typecheck passed. Expo web mock saved and reopened QA-REVIEW-01 with a fractional order amount and supplier cost. Native live walkthrough pending.</li></ul></details>
       </article>
-      <article class="task" id="BE-02" data-owner="Pantha" data-status="todo" data-due="2026-11-21" data-text="be-02 password step-up and bundle approval with bearer sessions pantha the app can approve a bundle after password step-up ">
+      <article class="task" id="BE-02" data-owner="Pantha" data-status="review" data-due="2026-11-21" data-text="be-02 password step-up and bundle approval with bearer sessions pantha the app can approve a bundle after password step-up ">
         <header>
           <span class="id">BE-02</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-review">In review</span>
           <span class="due" data-due="2026-11-21">due 2026-11-21</span>
         </header>
         <h3>Password step-up and bundle approval with Bearer sessions</h3>
         <p><span class="muted">Done when:</span> The app can approve a bundle after password step-up</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
-      </article>
-      <article class="task" id="BE-11" data-owner="Pantha" data-status="todo" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied ">
-        <header>
-          <span class="id">BE-11</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
-        </header>
-        <h3>Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts</h3>
-        <p><span class="muted">Done when:</span> Every endpoint the app calls exists in the backend or is listed as missing; generated-api.d.ts regenerated and copied</p>
-        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 2</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <details><summary>Evidence (3)</summary><ul><li>22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired</li><li>Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification.</li><li>24 backend tests passed with disposable Docker PostgreSQL and restricted runtime access. Concurrent dispatch returns one receipt, audit failure rolls back the run, and the database rejects mismatched approval evidence. Live Expo approval and receipt recovery remain unverified.</li></ul></details>
       </article>
       <article class="task" id="BE-10" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event cash events exist (/cash-events); there is no cheque entity yet.">
         <header>
@@ -320,10 +311,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#EN-07" title="In progress">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
         <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
       </article>
-      <article class="task" id="SD-03" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
+      <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-03</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-review">In review</span>
           <span class="due" data-due="2026-11-27">due 2026-11-27</span>
         </header>
         <h3>Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)</h3>
@@ -331,6 +322,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
         <p class="note">Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>P5 and P6 refined in docs/appquest/SYSTEM-DESIGN.md; awaiting Sazid&#x27;s SD-02 freeze and review gate before marking done.</li></ul></details>
       </article>
       <article class="task" id="BE-12" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-12 prior work (declared in the submission): fastapi api, postgresql schema and migrations, customers, payees, cash events, deals pantha backend imports, ruff passes, db-free suite passes and the vertical-slice db suite passes on disposable postgresql ">
         <header>
@@ -341,7 +333,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): FastAPI API, PostgreSQL schema and migrations, customers, payees, cash events, deals</h3>
         <p><span class="muted">Done when:</span> Backend imports, ruff passes, DB-free suite passes and the vertical-slice DB suite passes on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p3_vertical_slice.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p3_vertical_slice.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article>
       <article class="task" id="BE-13" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-13 prior work (declared in the submission): authentication, rbac (owner, risk, commercial, auditor, viewer) and rls tenant isolation pantha rbac and tenant-isolation db suites pass on disposable postgresql ">
         <header>
@@ -352,7 +344,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): Authentication, RBAC (owner, risk, commercial, auditor, viewer) and RLS tenant isolation</h3>
         <p><span class="muted">Done when:</span> RBAC and tenant-isolation DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_account_access.py, test_admin_security.py, tenant/RLS suites)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_account_access.py, test_admin_security.py, tenant/RLS suites)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article>
       <article class="task" id="BE-14" data-owner="Pantha" data-status="done" data-due="2026-11-13" data-text="be-14 prior work (declared in the submission): owner approval workflow, password step-up, sandbox execution and audit trail pantha approval, execution and event db suites pass on disposable postgresql ">
         <header>
@@ -363,7 +355,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior work (declared in the submission): Owner approval workflow, password step-up, sandbox execution and audit trail</h3>
         <p><span class="muted">Done when:</span> Approval, execution and event DB suites pass on disposable PostgreSQL</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped (includes test_p6_approval.py, test_execution_recovery.py)</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+      </article>
+      <article class="task" id="BE-11" data-owner="Pantha" data-status="done" data-due="2026-11-21" data-text="be-11 mobile api contract: orderfit endpoints used by mobile/src/lib/api/orderfit.ts pantha every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone openapi ">
+        <header>
+          <span class="id">BE-11</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-21">due 2026-11-21</span>
+        </header>
+        <h3>Mobile API contract: OrderFit endpoints used by mobile/src/lib/api/orderfit.ts</h3>
+        <p><span class="muted">Done when:</span> Every endpoint the app calls exists in the standalone backend or is listed as missing; mobile/src/lib/api/mobile-generated-api.d.ts is regenerated from standalone OpenAPI</p>
+        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 2</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> </div>
+        <details><summary>Evidence (3)</summary><ul><li>Reviewing mobile call sites for standalone API contract; legacy schemas are reference.</li><li>Reconciled docs/appquest/MOBILE-API.md with all mounted standalone routes, orderfitApi/applinkApi calls, legacy screen bindings, and mock-only capabilities; removed unused legacy orderfitApi.customers binding; verified repeatable OpenAPI -&gt; mobile-generated-api.d.ts generation (0 diff), mobile typecheck/lint, and backend OpenAPI contract test.</li><li>Reviewed 44 OrderFit and 7 Applink client bindings against the standalone inventory. Regenerated standalone declarations with openapi-typescript 7.10.1 with no diff. OpenAPI response-schema test, backend Ruff, and mobile lint/typecheck passed.</li></ul></details>
       </article>
       <article class="task" id="BE-15" data-owner="Pantha" data-status="done" data-due="2026-11-25" data-text="be-15 scaffold a standalone mobile api and postgresql database pantha locked backend installs, lint and smoke tests pass, and the isolated compose database migrates and serves api readiness with a restricted runtime login. ">
         <header>
@@ -397,7 +401,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>AI live mode for the demo (what-if from the app)</h3>
         <p><span class="muted">Done when:</span> A what-if from the app shows the &#x27;AI live&#x27; provenance badge</p>
         <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <p class="note">Reassigned from Pantha to Samprity on 2026-11-25 (new team roles).</p>
       </article>
       <article class="task" id="EN-06" data-owner="Samprity" data-status="todo" data-due="2026-11-27" data-text="en-06 order cancellation scenario samprity engine scenario drops the order&#x27;s future receipts and keeps committed costs; independent test plus reference case not in engine-0.2.1. version the engine change; never regenerate goldens to pass.">
@@ -644,7 +648,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Subscription + OTP: consent record, /applink/subscription routes, local mirror</h3>
         <p><span class="muted">Done when:</span> Link number → OTP → REGISTERED works with a whitelisted number in Limited Production</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-01" title="To do">BE-01</a> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-01, BE-04, SD-02, SD-04</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-01, BE-04, SD-02, SD-04</span></div>
         <p class="note">Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
       </article>
       <article class="task" id="BE-06" data-owner="Sazid" data-status="todo" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
@@ -748,7 +752,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Prior-work, open-source and AI-tool disclosure; assemble and submit the proposal PDF</h3>
         <p><span class="muted">Done when:</span> 8-page English PDF, GitHub link and video submitted on the portal before 30 Nov 11:59 PM BST</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-03" title="To do">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#SD-03" title="In review">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
       <article class="task" id="QA-07" data-owner="Sazid" data-status="done" data-due="2026-11-28" data-text="qa-07 regression: rbac, tenant isolation, approval and financial db suites on disposable postgresql sazid selected tests/db suites pass in one documented local command; results recorded before the demo ">
@@ -760,7 +764,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Regression: RBAC, tenant isolation, approval and financial DB suites on disposable PostgreSQL</h3>
         <p><span class="muted">Done when:</span> Selected tests/db suites pass in one documented local command; results recorded before the demo</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped; command documented in README Checks</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715 by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>2026-11-25 commit a67093e: cd backend &amp;&amp; uv run --frozen pytest -q tests/db (disposable PostgreSQL via Docker) -&gt; 251 passed, 1 skipped; ruff passes; DB-free suite 586 passed, 1 skipped; command documented in README Checks</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/e4e8715c1b121707bc43827c38e11d48a1f83302" target="_blank" rel="noopener">commit e4e8715c by Syed Mohammed Sazid Ullah: docs: team assignment, weighted evidence-based progress and README dashboard [done BE-12] [done BE-13] [done BE-14] [done QA-07]</a></li></ul></details>
       </article></section>
 
   <section class="panel howto" style="margin-top:32px">

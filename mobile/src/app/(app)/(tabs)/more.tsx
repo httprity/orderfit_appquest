@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { AccountCard } from '@/components/AccountCard';
-import { Button, List, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Button, List, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { canAudit, useRole } from '@/lib/api/hooks';
 import { useSession } from '@/lib/auth/session';
@@ -11,6 +12,20 @@ export default function More() {
   const router = useRouter();
   const role = useRole();
   const { signOut } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+
+  async function submitSignOut() {
+    setSigningOut(true);
+    setSignOutFailed(false);
+    try {
+      await signOut();
+    } catch {
+      setSignOutFailed(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return (
     <Screen title={t('more')}>
       <AccountCard />
@@ -18,7 +33,7 @@ export default function More() {
       <List>
         <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t('sandboxBadge')}</Pill>} onPress={() => router.push('/plan')} />
         <Row icon="message" title={t('messages')} sub={t('messagesOverview')} onPress={() => router.push('/more/messages')} />
-        <Row icon="language" title={t('settings')} sub={t('languageSub')} onPress={() => router.push('/more/settings')} />
+        <Row icon="language" title={t('settings')} sub={t('cashSettingsMenu')} onPress={() => router.push('/more/settings')} />
       </List>
       <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('records')}</T>
       <List>
@@ -27,7 +42,8 @@ export default function More() {
         ))}
         <Row icon="info" title={t('designSystem')} onPress={() => router.push('/more/design')} />
       </List>
-      <Button variant="outline" tone="danger" label={t('signOut')} onPress={() => void signOut()} />
+      {signOutFailed ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      <Button variant="outline" tone="danger" label={t('signOut')} busy={signingOut} onPress={() => void submitSignOut()} />
     </Screen>
   );
 }

@@ -1,15 +1,193 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
+import { View } from 'react-native';
 
 import { CalculationDetails, CashResult, OrderRef, ResultChart } from '@/components/CashResult';
 import { Disclosure, FittingCta, OrderFitting, useOrderFitting } from '@/components/OrderFitting';
-import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar } from '@/components/ui';
+import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
+import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import { canApprove, canPrepare, canPrepareTerms, useDeal, useDraftTerms, useEvaluation, useMessages, useRole, useSeries } from '@/lib/api/hooks';
+import {
+  canApprove,
+  canPrepare,
+  canPrepareTerms,
+  useDeal,
+  useDraftTerms,
+  useEvaluation,
+  useMessages,
+  useMobileEvaluation,
+  usePrepareMobileBundle,
+  useRole,
+  useSeries,
+  useStandaloneOrderReview,
+} from '@/lib/api/hooks';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Negotiate() {
+  if (config.dataMode !== 'mock') return <LiveNegotiate />;
+  return <MockNegotiate />;
+}
+
+function LiveNegotiate() {
+  const { id, optionKey } = useLocalSearchParams<{ id: string; optionKey?: string }>();
+  const { t, colors } = usePrefs();
+  const router = useRouter();
+  const role = useRole();
+  const review = useStandaloneOrderReview(id);
+  const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
+  const ev = useMobileEvaluation(evalId);
+  const prepare = usePrepareMobileBundle(id);
+  const [recipient, setRecipient] = useState('');
+  const keyRef = useRef<{ scope: string; key: string } | null>(null);
+
+  const options = ev.data ? [ev.data.as_is, ...ev.data.counter_terms] : [];
+  const feasibleOptions = options.filter((o) => o.kind === 'accept' && o.hard_feasible);
+  const selected =
+    feasibleOptions.find((o) => o.option_key === optionKey) ??
+    feasibleOptions.find((o) => o.option_key === ev.data?.recommended_option_key) ??
+    feasibleOptions[0];
+
+  const stale = !!review.data?.is_stale || !!ev.data?.is_stale;
+  const writable = canPrepare(role);
+  const approvable = canApprove(role);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim());
+
+  const returnedBundle = prepare.data;
+  const prepared =
+    returnedBundle &&
+    !returnedBundle.is_stale &&
+    returnedBundle.order_id === id &&
+    returnedBundle.business_id === review.data?.order.business_id &&
+    returnedBundle.evaluation_id === ev.data?.id &&
+    returnedBundle.option_key === selected?.option_key &&
+    returnedBundle.recipient === recipient.trim() &&
+    returnedBundle.order_version === review.data?.version &&
+    returnedBundle.input_version === review.data?.input_version &&
+    returnedBundle.financial_revision === review.data?.financial_revision
+      ? returnedBundle
+      : undefined;
+
+  const bar = prepared ? (
+    <StickyBar>
+      <Button
+        label={t('sendTerms')}
+        trailingIcon="send"
+        disabled={stale || !approvable}
+        onPress={() =>
+          router.push({
+            pathname: '/deals/[id]/approve',
+            params: { id, bundleId: prepared.id },
+          })
+        }
+      />
+    </StickyBar>
+  ) : undefined;
+
+  return (
+    <Screen
+      title={t('paymentTerms')}
+      back
+      bar={bar}
+      right={review.data ? <OrderRef value={review.data.order.public_ref} /> : undefined}
+    >
+      {stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+      <QueryBoundary q={ev}>
+        {() => (
+          <>
+            {selected ? (
+              <Card style={{ padding: 0, overflow: 'hidden' }}>
+                <SummaryRow label={t('tabNew')} value={selected.option_key} />
+                <SummaryRow label={t('depositTerm')} value={`${selected.deposit_pct}%`} />
+                <SummaryRow
+                  label={t('extensionTerm')}
+                  value={selected.extension_days > 0 ? `+${selected.extension_days}d` : '0d'}
+                  last
+                />
+              </Card>
+            ) : (
+              <Banner tone="warn">{t('noPreparedMessage')}</Banner>
+            )}
+
+            {writable && selected && !stale ? (
+              <Card style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                  <Pill tone="neutral">EMAIL</Pill>
+                </View>
+                <Field
+                  label={t('recipientEmail')}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={recipient}
+                  onChangeText={setRecipient}
+                />
+                {prepare.error ? (
+                  <Banner tone="bad">
+                    {t(prepare.error instanceof ApiError && prepare.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                  </Banner>
+                ) : null}
+                <Button
+                  label={t('prepareMessage')}
+                  busy={prepare.isPending}
+                  disabled={!validEmail}
+                  onPress={() => {
+                    if (!review.data || !ev.data) return;
+                    const trimmed = recipient.trim();
+                    const scope = JSON.stringify([
+                      review.data.order.business_id,
+                      id,
+                      ev.data.id,
+                      selected.option_key,
+                      trimmed,
+                      review.data.version,
+                      review.data.input_version,
+                      review.data.financial_revision,
+                    ]);
+                    const previousBundleExpired = prepared &&
+                      new Date(prepared.expires_at).getTime() <= Date.now();
+                    if (keyRef.current?.scope !== scope || previousBundleExpired) {
+                      keyRef.current = { scope, key: newIdempotencyKey() };
+                    }
+                    prepare.mutate(
+                      {
+                        key: keyRef.current.key,
+                        body: {
+                          evaluation_id: ev.data.id,
+                          option_key: selected.option_key,
+                          recipient: trimmed,
+                          expected_version: review.data.version,
+                          expected_input_version: review.data.input_version,
+                          expected_financial_revision: review.data.financial_revision,
+                        },
+                      },
+                    );
+                  }}
+                />
+              </Card>
+            ) : null}
+
+            {prepared ? (
+              <Card style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{prepared.channel.toUpperCase()}</T>
+                  <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                </View>
+                <SummaryRow label={t('recipientEmail')} value={prepared.recipient} />
+                <SummaryRow label="Subject" value={prepared.subject} last />
+                <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{prepared.body}</T>
+              </Card>
+            ) : null}
+
+            {!approvable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
+          </>
+        )}
+      </QueryBoundary>
+    </Screen>
+  );
+}
+
+function MockNegotiate() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = usePrefs();
   const router = useRouter();
@@ -31,21 +209,18 @@ export default function Negotiate() {
   const exactMessage = matchingMessage && (config.dataMode === 'live' || deal.data?.status === 'awaiting_approval');
   const currency = deal.data?.currency;
   const fitting = useOrderFitting(id, deal.data, ev.data);
-  // The evaluation's own option is only sendable when it respects the saved business advance policy.
   const abovePolicy = !!option && fitting.cap !== null && Math.round(option.parameters.deposit_pct * 100) > fitting.cap;
 
-  // One contextual primary action: fit the order, then preview the fitted plan in Cash check.
   const bar = <StickyBar><FittingCta f={fitting} /></StickyBar>;
 
   return (
     <Screen title={t('paymentTerms')} back bar={bar} right={deal.data ? <OrderRef value={deal.data.public_ref} /> : undefined}>
-      {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+      <Pill tone="neutral">{t('demoData')}</Pill>
       {deal.data?.is_stale || ev.data?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
       <QueryBoundary q={ev}>
         {() => (
           <>
             {deal.data && ev.data ? <OrderFitting f={fitting} deal={deal.data} evaluation={ev.data} /> : null}
-            {/* The evaluation's prepared option and its approval flow, kept below the recommendation. */}
             <Disclosure title={t('approvalTerms')}>
               {abovePolicy ? <Banner tone="warn">{t('abovePolicyApproval')}</Banner> : null}
               {option && base ? (
