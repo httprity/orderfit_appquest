@@ -1,7 +1,9 @@
+import json
 import os
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from secrets import token_hex
 from threading import Barrier
@@ -1110,6 +1112,173 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     )
     assert stale_retry.status_code == 202
     assert stale_retry.json() == op
+
+
+def test_evaluate_order_matches_of01_reference_case_over_public_api(database, provisioned):
+    admin, _runtime_url = database
+    client, data = provisioned
+    owner_headers = signin(client, data)
+
+    fixtures = BACKEND.parent / "docs" / "architecture" / "orderfit" / "fixtures"
+    case = json.loads((fixtures / "cases" / "OF-01.json").read_text(encoding="utf-8"))
+    expected = json.loads((fixtures / "expected" / "OF-01.json").read_text(encoding="utf-8"))
+
+    first_cost = case["order"]["costs"][0]
+    extra_costs = case["order"]["costs"][1:]
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = :opening,
+                opening_cash_date = :as_of,
+                opening_cash_source = 'OF-01 fixture'
+            WHERE id = :business
+        """),
+            {
+                "opening": case["opening_balance"],
+                "as_of": date.fromisoformat(case["as_of"]),
+                "business": data["business"],
+            },
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            ) VALUES (
+                :id, :business, 1, :reserve, :as_of, 'OF-01 fixture'
+            )
+        """),
+            {
+                "id": uuid4(),
+                "business": data["business"],
+                "reserve": case["reserve"],
+                "as_of": date.fromisoformat(case["as_of"]),
+            },
+        )
+        for ev in case["baseline_events"]:
+            db.execute(
+                text("""
+                INSERT INTO mobile.obligation (
+                    id, business_id, revision, direction, amount_minor,
+                    event_date, description, source
+                ) VALUES (
+                    :id, :business, 1, :direction, :amount,
+                    :event_date, :description, 'OF-01 baseline'
+                )
+            """),
+                {
+                    "id": uuid4(),
+                    "business": data["business"],
+                    "direction": ev["direction"],
+                    "amount": ev["amount"],
+                    "event_date": date.fromisoformat(ev["date"]),
+                    "description": ev["id"],
+                },
+            )
+        for cost in extra_costs:
+            db.execute(
+                text("""
+                INSERT INTO mobile.obligation (
+                    id, business_id, revision, direction, amount_minor,
+                    event_date, description, source
+                ) VALUES (
+                    :id, :business, 1, 'out', :amount,
+                    :event_date, :description, 'OF-01 extra cost'
+                )
+            """),
+                {
+                    "id": uuid4(),
+                    "business": data["business"],
+                    "amount": cost["amount"],
+                    "event_date": date.fromisoformat(cost["date"]),
+                    "description": cost["id"],
+                },
+            )
+
+    payment_days = (
+        date.fromisoformat(case["order"]["anchor_dates"]["delivery"])
+        - date.fromisoformat(case["order"]["anchor_dates"]["order"])
+    ).days + case["order"]["terms"]["days"]
+    order = client.post(
+        f"/api/v1/businesses/{data['business']}/orders",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-OF01-API",
+            "customer_id": str(data["customer"]),
+            "order_date": case["order"]["anchor_dates"]["order"],
+            "delivery_date": case["order"]["anchor_dates"]["delivery"],
+            "payment_days": payment_days,
+            "order_value_minor": str(case["order"]["revenue"]),
+            "supplier_cost": {
+                "amount_minor": str(first_cost["amount"]),
+                "event_date": first_cost["date"],
+            },
+        },
+    ).json()
+    order_id = order["id"]
+
+    review = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/review",
+        headers=owner_headers,
+    ).json()
+    snap = client.post(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/confirm",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        },
+    ).json()
+    confirmed_review = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/review",
+        headers=owner_headers,
+    ).json()
+
+    op_resp = client.post(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/evaluations",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": snap["snapshot_id"],
+            "expected_version": confirmed_review["version"],
+            "expected_input_version": confirmed_review["input_version"],
+            "expected_financial_revision": confirmed_review["financial_revision"],
+        },
+    )
+    assert op_resp.status_code == 202
+    op = op_resp.json()
+    assert op["status"] == "succeeded"
+
+    ev = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{op['evaluation_id']}",
+        headers=owner_headers,
+    ).json()
+    assert ev["decision"] == expected["decision"]
+    assert ev["recommended_option_key"] == expected["recommended"]
+    assert ev["target_resilience_level"] == 2
+    assert ev["minimum_change"] is None
+
+    as_is_base = next(s for s in ev["as_is"]["scenarios"] if s["scenario"] == "base")
+    exp_base = expected["accept_as_is"]["base"]
+    assert as_is_base["lowest_balance_minor"] == str(exp_base["lowest_balance"])
+    assert as_is_base["lowest_headroom_minor"] == str(exp_base["headroom"])
+    assert as_is_base["lowest_balance_date"] == exp_base["lowest_date"]
+    assert as_is_base["max_funding_gap_minor"] == "0"
+    assert as_is_base["shortage_days"] == 0
+    assert as_is_base["final_balance_minor"] == str(exp_base["final_balance"])
+    assert ev["as_is"]["resilience_level"] == 3
+    assert len(ev["as_is"]["cash_terms"]) > 0
+
+    series = client.get(
+        f"/api/v1/businesses/{data['business']}/evaluations/{op['evaluation_id']}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner_headers,
+    ).json()
+    assert len(series["points"]) > 0
 
 
 def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000):

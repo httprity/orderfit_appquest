@@ -708,6 +708,16 @@ export interface components {
             extension_days: number;
             /** Extension Surcharge Bps */
             extension_surcharge_bps: number;
+            /** Resilience Level */
+            resilience_level: number;
+            /** Net Revenue Minor */
+            net_revenue_minor: string;
+            /** Concession Minor */
+            concession_minor: string;
+            /** Surcharge Minor */
+            surcharge_minor: string;
+            /** Profit Before Financing Minor */
+            profit_before_financing_minor: string;
             /** Base Incremental Profit Minor */
             base_incremental_profit_minor: string;
             /** Financing Cost Minor */
@@ -716,6 +726,10 @@ export interface components {
             borrowed_minor: string;
             /** Profit Given Up Minor */
             profit_given_up_minor: string;
+            /** Excluded Cost Keys */
+            excluded_cost_keys: string[];
+            /** Cash Terms */
+            cash_terms: components["schemas"]["DatedEventView"][];
             /** Hard Feasible */
             hard_feasible: boolean;
             /** Meets Target */
@@ -762,6 +776,37 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** DatedEventView */
+        DatedEventView: {
+            /** Event Key */
+            event_key: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "order" | "financing";
+            /** Source Id */
+            source_id: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "confirmed" | "expected" | "estimated";
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -841,6 +886,8 @@ export interface components {
              * @enum {string}
              */
             risk_level: "safe" | "conditional" | "unsafe";
+            /** Target Resilience Level */
+            target_resilience_level: number;
             /** Reason Codes */
             reason_codes: string[];
             /** Baseline */
@@ -850,6 +897,7 @@ export interface components {
             counter_terms: components["schemas"]["CounterTermOptionView"][];
             /** Recommended Option Key */
             recommended_option_key?: string | null;
+            minimum_change?: components["schemas"]["MinimumChangeView"] | null;
             /** Assumptions */
             assumptions: string[];
             /** Alerts */
@@ -968,6 +1016,15 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "risk_officer" | "commercial_lead" | "auditor" | "viewer";
+        };
+        /** MinimumChangeView */
+        MinimumChangeView: {
+            /** Min Deposit Pct */
+            min_deposit_pct?: number | null;
+            /** Max Funding Gap As Is Minor */
+            max_funding_gap_as_is_minor?: string | null;
+            /** First Breach With Full Deposit */
+            first_breach_with_full_deposit?: string | null;
         };
         /** MobileSession */
         MobileSession: {
@@ -1326,10 +1383,27 @@ export interface components {
              * Format: date
              */
             lowest_date: string;
+            /**
+             * Lowest Balance Date
+             * Format: date
+             */
+            lowest_balance_date: string;
             /** First Breach Date */
             first_breach_date?: string | null;
+            /** First Order Caused Breach Date */
+            first_order_caused_breach_date?: string | null;
+            /** First Reserve Shortfall Date */
+            first_reserve_shortfall_date?: string | null;
             /** Shortfall Minor */
             shortfall_minor: string;
+            /** Max Funding Gap Minor */
+            max_funding_gap_minor: string;
+            /** Absolute Gap Minor */
+            absolute_gap_minor: string;
+            /** Shortage Days */
+            shortage_days: number;
+            /** Final Balance Minor */
+            final_balance_minor: string;
             /** Hard Feasible */
             hard_feasible: boolean;
             /** Meets Target */

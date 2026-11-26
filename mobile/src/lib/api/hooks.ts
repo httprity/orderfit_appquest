@@ -161,6 +161,19 @@ export function useEvaluateOrder(orderId: string) {
   });
 }
 
+export const useMobileOperation = (operationId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileOperationView>({
+    queryKey: ['mobile-operation', b, operationId],
+    enabled: !isMock && !!operationId,
+    queryFn: () => orderfitApi.mobileOperation(b, operationId as string),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'pending' || status === 'running' ? 1000 : false;
+    },
+  });
+};
+
 export const useMobileEvaluation = (evaluationId: string | null | undefined) => {
   const b = useBusinessId();
   return useQuery<MobileEvaluationView>({
