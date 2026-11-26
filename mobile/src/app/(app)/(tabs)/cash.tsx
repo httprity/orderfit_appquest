@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { CashChart, type ChartMarker } from '@/components/CashChart';
+import { ChequeSection } from '@/components/ChequeSection';
 import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
@@ -102,7 +103,7 @@ function LiveCash() {
                             <T style={{ fontSize: 12, color: colors.muted }}>
                               {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
                             </T>
-                            {canManageCash(role) ? (
+                            {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
                               <Button
                                 variant="outline"
                                 label={t('correctSettlement')}
@@ -123,6 +124,8 @@ function LiveCash() {
           )
         }
       </QueryBoundary>
+
+      <ChequeSection obligations={obligations.data ?? []} />
 
       {canManageCash(role) ? (
         <Button variant="outline" label={t('recordUnallocated')} onPress={() => setUnallocOpen(true)} />
@@ -154,6 +157,9 @@ function LiveCash() {
                       {formatDay(p.effective_date, lang, true)} · {t(incoming ? 'inflow' : 'outflow')}
                       {p.correction_reason ? ` · ${p.correction_reason}` : ''}
                     </T>
+                    {p.reconciliation_minor && p.reconciliation_minor !== '0' ? (
+                      <T>{lang === 'bn' ? 'হিসাব মেলানো প্রয়োজন' : 'Needs reconciliation'} · {formatMoney(p.reconciliation_minor, 'BDT')}</T>
+                    ) : null}
                   </Card>
                 );
               })}

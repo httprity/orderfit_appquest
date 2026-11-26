@@ -6,7 +6,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits, NonnegativeMinorUnits
 
-PostingKind = Literal["settlement", "unallocated", "cash_entry", "cheque_clearance"]
+PostingKind = Literal[
+    "settlement", "unallocated", "cash_entry", "cheque_clearance", "cheque_return", "cheque_fee"
+]
 OptionalRef = Annotated[
     str,
     StringConstraints(
@@ -38,6 +40,8 @@ class CashPostingView(BaseModel):
     note: str | None = None
     corrects_posting_id: UUID | None = None
     correction_reason: str | None = None
+    replacement_cheque_id: UUID | None = None
+    reconciliation_minor: NonnegativeMinorUnits | None = None
     created_by: UUID
     created_at: datetime
 
@@ -103,3 +107,8 @@ class SettlementReceiptView(BaseModel):
     settlement: SettlementView
     cash_posting: CashPostingView
     obligation: ObligationSummaryView
+
+class ReplacementPaymentView(BaseModel):
+    settlement: SettlementView | None
+    cash_posting: CashPostingView
+    reconciliation_minor: NonnegativeMinorUnits
