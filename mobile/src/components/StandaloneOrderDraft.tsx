@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
@@ -14,6 +14,7 @@ import {
   useConfirmOrderInputs,
   useEvaluateOrder,
   useMobileEvaluation,
+  useMobileOperation,
   useMobileSeries,
   useRole,
   useStandaloneOrderReview,
@@ -37,6 +38,8 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
+  const [pendingOpId, setPendingOpId] = useState<string | null>(null);
+  const pendingOp = useMobileOperation(pendingOpId);
   const commandRef = useRef<{ hash: string; key: string } | null>(null);
   const evalCommandRef = useRef<{
     businessId: string;
@@ -48,6 +51,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
+  const isPollingOp =
+    !!pendingOpId &&
+    pendingOp.data?.status !== 'succeeded' &&
+    pendingOp.data?.status !== 'failed';
+
+  useEffect(() => {
+    const op = pendingOp.data;
+    if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
+    evalCommandRef.current = null;
+    if (op.status === 'succeeded') {
+      void review.refetch();
+    }
+  }, [pendingOp.data, review]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -149,16 +165,16 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </Banner>
                   ) : null}
 
-                  {evaluate.data?.status === 'failed' ? (
+                  {evaluate.data?.status === 'failed' || pendingOp.data?.status === 'failed' ? (
                     <Banner tone="warn">
-                      {t('evalFailed')}: {evaluate.data.error_message ?? evaluate.data.error_code}
+                      {t('evalFailed')}: {(pendingOp.data ?? evaluate.data)?.error_message ?? (pendingOp.data ?? evaluate.data)?.error_code}
                     </Banner>
                   ) : null}
 
                   {writable && (!r.order.live_evaluation_id || evaluation.data?.is_stale) ? (
                     <Button
                       label={t('evaluateOrder')}
-                      busy={evaluate.isPending}
+                      busy={evaluate.isPending || isPollingOp}
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
@@ -167,7 +183,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           !command ||
                           command.businessId !== businessId ||
                           command.orderId !== id ||
-                          command.body.snapshot_id !== snap.snapshot_id
+                          command.body.snapshot_id !== snap.snapshot_id ||
+                          command.body.expected_version !== r.version ||
+                          command.body.expected_input_version !== r.input_version ||
+                          command.body.expected_financial_revision !== r.financial_revision
                         ) {
                           command = {
                             businessId,
@@ -185,10 +204,12 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         const sent = command;
                         evaluate.mutate(sent, {
                           onSuccess: (op) => {
-                            if (
-                              evalCommandRef.current === sent &&
-                              (op.status === 'succeeded' || op.status === 'failed')
-                            ) {
+                            if (op.status === 'pending' || op.status === 'running') {
+                              setPendingOpId(op.operation_id);
+                              return;
+                            }
+                            setPendingOpId(null);
+                            if (evalCommandRef.current === sent) {
                               evalCommandRef.current = null;
                             }
                           },
@@ -248,14 +269,18 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
                               />
                               <SummaryRow
-                                label={t('shortfall')}
-                                value={formatMoney(asIsBase.shortfall_minor, ev.currency)}
-                                last={!asIsBase.first_breach_date}
+                                label={t('fundingGap')}
+                                value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
+                                last={!(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date)}
                               />
-                              {asIsBase.first_breach_date ? (
+                              {(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) ? (
                                 <SummaryRow
                                   label={t('firstShortfall')}
-                                  value={formatDay(asIsBase.first_breach_date, lang, true)}
+                                  value={formatDay(
+                                    (asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) as string,
+                                    lang,
+                                    true,
+                                  )}
                                   last
                                 />
                               ) : null}

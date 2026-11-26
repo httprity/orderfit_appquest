@@ -11,8 +11,10 @@ from orderfit_mobile.contracts.evaluations import (
     CashSeriesPointView,
     CashSeriesView,
     CounterTermOptionView,
+    DatedEventView,
     EvaluateOrderRequest,
     EvaluationView,
+    MinimumChangeView,
     OperationView,
     ScenarioSummaryView,
 )
@@ -56,11 +58,13 @@ class ComputedEvaluation:
     reference_input_hash: str
     decision: str
     risk_level: str
+    target_resilience_level: int
     reason_codes: list[str]
     baseline: list[ScenarioSummaryView]
     as_is: CounterTermOptionView
     counter_terms: list[CounterTermOptionView]
     recommended_option_key: str | None
+    minimum_change: MinimumChangeView | None
     alerts: list[ReviewFinding]
     assumptions: list[str]
     series_by_option: dict[str, dict[str, list[CashSeriesPointView]]]
@@ -148,11 +152,38 @@ def _scenario_summary(name: str, m, target_level: int, resilience: int) -> Scena
         lowest_balance_minor=str(m.lowest_balance),
         lowest_headroom_minor=str(m.headroom),
         lowest_date=m.lowest_date,
+        lowest_balance_date=m.lowest_date,
         first_breach_date=m.first_shortfall_date,
+        first_order_caused_breach_date=m.first_violation_date,
+        first_reserve_shortfall_date=m.first_shortfall_date,
         shortfall_minor=str(shortfall),
+        max_funding_gap_minor=str(m.max_funding_gap),
+        absolute_gap_minor=str(m.absolute_gap_vs_reserve),
+        shortage_days=m.order_caused_violation_days,
+        final_balance_minor=str(m.final_balance),
         hard_feasible=m.feasible,
         meets_target=m.feasible and resilience >= target_level,
     )
+
+
+def _cash_terms(c: Candidate) -> list[DatedEventView]:
+    if c.strategy.kind == "decline":
+        return []
+    events = [
+        DatedEventView(
+            event_key=f"{e.scope}:{e.id}",
+            scope=e.scope,  # type: ignore[arg-type]
+            source_id=e.id,
+            kind=e.kind,
+            event_date=e.date,
+            amount_minor=str(e.amount),
+            direction=e.direction,  # type: ignore[arg-type]
+            certainty=e.certainty,  # type: ignore[arg-type]
+        )
+        for e in c.events["base"]
+        if e.scope in {"order", "financing"} and e.amount != 0
+    ]
+    return sorted(events, key=lambda e: e.event_key)
 
 
 def _option_view(c: Candidate, target_level: int, best_profit: int) -> CounterTermOptionView:
@@ -163,10 +194,17 @@ def _option_view(c: Candidate, target_level: int, best_profit: int) -> CounterTe
         deposit_pct=c.strategy.deposit_pct,
         extension_days=c.strategy.ext_days,
         extension_surcharge_bps=c.strategy.ext_surcharge_bps,
+        resilience_level=c.resilience,
+        net_revenue_minor=str(c.revenue_net),
+        concession_minor=str(c.concession),
+        surcharge_minor=str(c.surcharge),
+        profit_before_financing_minor=str(c.profit_before_financing),
         base_incremental_profit_minor=str(c.net_profit),
         financing_cost_minor=str(c.financing_cost),
         borrowed_minor=str(c.strategy.loan_minor),
         profit_given_up_minor=str(max(0, best_profit - c.net_profit)),
+        excluded_cost_keys=list(c.excluded_costs),
+        cash_terms=_cash_terms(c),
         hard_feasible=c.hard_feasible,
         meets_target=c.resilience >= target_level,
         scenarios=[
@@ -290,16 +328,36 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
         }
 
     recommended = result.recommended if result.decision != "decline_or_renegotiate" else None
+    raw_min_change = (
+        diag.get("minimum_change") if result.decision == "decline_or_renegotiate" else None
+    )
+    minimum_change: MinimumChangeView | None = None
+    if isinstance(raw_min_change, dict):
+        raw_gap = raw_min_change.get("max_funding_gap_accept_as_is")
+        raw_breach = raw_min_change.get("first_violation_date_even_with_100pct_deposit")
+        minimum_change = MinimumChangeView(
+            min_deposit_pct=raw_min_change.get("min_deposit_pct_with_no_other_lever"),
+            max_funding_gap_as_is_minor=str(raw_gap) if raw_gap is not None else None,
+            first_breach_with_full_deposit=(
+                raw_breach
+                if isinstance(raw_breach, date)
+                else date.fromisoformat(str(raw_breach))
+                if raw_breach is not None
+                else None
+            ),
+        )
     return ComputedEvaluation(
         engine_version=result.calculator_version,
         reference_input_hash=reference_input_hash,
         decision=result.decision,
         risk_level=risk_level,
+        target_resilience_level=target,
         reason_codes=reason_codes,
         baseline=baseline_views,
         as_is=as_is_view,
         counter_terms=counter_terms,
         recommended_option_key=recommended,
+        minimum_change=minimum_change,
         alerts=alerts,
         assumptions=[
             *snapshot_payload.get("assumptions", []),
@@ -539,10 +597,16 @@ def start_and_run_evaluation(
 
         eval_id = uuid4()
         eval_payload = {
+            "target_resilience_level": computed.target_resilience_level,
             "reason_codes": computed.reason_codes,
             "baseline": [b.model_dump(mode="json") for b in computed.baseline],
             "as_is": computed.as_is.model_dump(mode="json"),
             "counter_terms": [c.model_dump(mode="json") for c in computed.counter_terms],
+            "minimum_change": (
+                computed.minimum_change.model_dump(mode="json")
+                if computed.minimum_change is not None
+                else None
+            ),
             "assumptions": computed.assumptions,
             "alerts": [a.model_dump(mode="json") for a in computed.alerts],
         }
@@ -699,11 +763,17 @@ def get_evaluation(db: Connection, business_id: UUID, evaluation_id: UUID) -> Ev
         evaluated_at=row["evaluated_at"],
         decision=row["decision"],
         risk_level=row["risk_level"],
+        target_resilience_level=payload.get("target_resilience_level", 2),
         reason_codes=payload["reason_codes"],
         baseline=[ScenarioSummaryView.model_validate(b) for b in payload["baseline"]],
         as_is=CounterTermOptionView.model_validate(payload["as_is"]),
         counter_terms=[CounterTermOptionView.model_validate(c) for c in payload["counter_terms"]],
         recommended_option_key=row["recommended_option_key"],
+        minimum_change=(
+            MinimumChangeView.model_validate(payload["minimum_change"])
+            if payload.get("minimum_change") is not None
+            else None
+        ),
         assumptions=payload["assumptions"],
         alerts=[ReviewFinding.model_validate(a) for a in payload["alerts"]],
         is_stale=is_stale,
