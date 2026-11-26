@@ -1,13 +1,28 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
-import { Empty, Heading, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { Banner, Empty, Heading, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { useDeals } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
+import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 import { dealStatus } from '@/lib/status';
 
 export default function Messages() {
+  const { t } = usePrefs();
+  if (!isFeatureAvailable('messageThreads', config.dataMode)) {
+    return (
+      <Screen title={t('messages')} back>
+        <Heading title={t('smsThread')} subtitle={t('smsThreadSub')} />
+        <Banner tone="soft">{t('messagesUnavailable')}</Banner>
+      </Screen>
+    );
+  }
+  return <MockMessages />;
+}
+
+function MockMessages() {
   const { t } = usePrefs();
   const router = useRouter();
   const deals = useDeals();
