@@ -642,10 +642,11 @@
       "depends_on": [],
       "status": "in_progress",
       "evidence": [
-        "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md."
+        "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
+        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL."
       ],
-      "notes": "Android and iOS release-mode runs against disposable PostgreSQL still pending.",
-      "updated_at": "2026-11-26T22:00:45+06:00",
+      "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
+      "updated_at": "2026-11-26T22:40:16+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [

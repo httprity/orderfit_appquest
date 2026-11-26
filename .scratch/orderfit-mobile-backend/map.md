@@ -12,8 +12,8 @@
 - [Cheque handling](issues/09-track-cheque-clearance-and-dishonour.md) merged at `c2bd060f`. The disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests.
 - [Standalone cash entries](issues/11-record-and-correct-standalone-cash-events.md) resolved and merged at `0507fa2a`. The local Cash screen showed persisted cheque history, residual principal, actual cash and a dated reversal after reload.
 - [Opening balance reconciliation](issues/12-reconcile-replacement-opening-balance.md) resolved. Expo Web saved an included partial receipt and displayed the remaining principal. Disposable PostgreSQL verified no double count in the engine series.
+- [Overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) resolved. The forecast uses the Bangladesh business calendar for backdated Orders, persists its reference date, and triggers fresh review when scheduled cash dates pass. The full suite passed 196 tests with disposable PostgreSQL.
 
 ## Fog
 
 - Cheque frontend signoff remains open. The Android and iOS runs have been deferred.
-- [Overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) passed the persisted series check. Review flagged the forecast date used when evaluating a backdated Order.

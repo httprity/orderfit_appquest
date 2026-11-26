@@ -347,6 +347,11 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               {r.obligations.length > 0 ? (
                 <View style={{ gap: 6 }}>
                   <T style={{ color: colors.tealDark }}>{t('obligations')}</T>
+                  {r.forecast_reference_date ? (
+                    <T style={{ color: colors.muted }}>
+                      {lang === 'bn' ? 'পূর্বাভাসের ভিত্তি তারিখ' : 'Forecast reference date'} · {formatDay(r.forecast_reference_date, lang, true)}
+                    </T>
+                  ) : null}
                   <List>
                     {r.obligations.map((ob) => (
                       <Row
