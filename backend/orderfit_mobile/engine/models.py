@@ -30,7 +30,8 @@ def business_date(value):
 
 
 Date = Annotated[date, BeforeValidator(business_date)]
-Money = Annotated[int, Field(ge=-9_000_000_000_000_000, le=9_000_000_000_000_000)]
+MAX_MONEY_ABS = 9_000_000_000_000_000
+Money = Annotated[int, Field(ge=-MAX_MONEY_ABS, le=MAX_MONEY_ABS)]
 Positive = Annotated[Money, Field(gt=0)]
 Nonnegative = Annotated[Money, Field(ge=0)]
 Days = Annotated[int, Field(ge=0, le=MAX_PAYMENT_DAYS)]

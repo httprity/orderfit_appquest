@@ -108,14 +108,33 @@ def test_compute_matches_of01_reference_case():
     assert computed.decision == expected["decision"]
     assert computed.risk_level == "safe"
     assert computed.recommended_option_key == expected["recommended"]
+    assert computed.target_resilience_level == 2
+    assert computed.minimum_change is None
 
     as_is_base = next(s for s in computed.as_is.scenarios if s.scenario == "base")
     exp_base = expected["accept_as_is"]["base"]
     assert as_is_base.lowest_balance_minor == str(exp_base["lowest_balance"])
     assert as_is_base.lowest_headroom_minor == str(exp_base["headroom"])
     assert as_is_base.lowest_date == date.fromisoformat(exp_base["lowest_date"])
+    assert as_is_base.lowest_balance_date == date.fromisoformat(exp_base["lowest_date"])
     assert as_is_base.shortfall_minor == "0"
+    assert as_is_base.max_funding_gap_minor == "0"
+    assert as_is_base.shortage_days == 0
+    assert as_is_base.first_order_caused_breach_date is None
+    assert as_is_base.first_reserve_shortfall_date is None
+    assert as_is_base.absolute_gap_minor == "0"
+    assert as_is_base.final_balance_minor == str(exp_base["final_balance"])
     assert as_is_base.hard_feasible is True
+
+    assert computed.as_is.resilience_level == 3
+    assert computed.as_is.net_revenue_minor == str(payload["order"]["order_value_minor"])
+    assert computed.as_is.concession_minor == "0"
+    assert computed.as_is.surcharge_minor == "0"
+    assert len(computed.as_is.cash_terms) > 0
+    assert all(
+        ev.scope in {"order", "financing"} and int(ev.amount_minor) > 0
+        for ev in computed.as_is.cash_terms
+    )
 
     assert "accept_as_is" in computed.series_by_option
     assert "base" in computed.series_by_option["accept_as_is"]
@@ -156,6 +175,8 @@ def test_fixed_supplier_payment_before_deposit_cannot_be_deferred():
 
     assert computed.decision == "decline_or_renegotiate"
     assert computed.recommended_option_key is None
+    assert computed.minimum_change is not None
+    assert int(computed.minimum_change.max_funding_gap_as_is_minor or "0") > 0
 
 
 def test_excessive_terms_in_existing_snapshot_return_non_verdict():

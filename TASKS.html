@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">20 / 55</div>
-      <div class="muted">tasks done (36%)</div>
-      <span class="bar"><span style="width:36%"></span></span>
+      <div class="big">27 / 55</div>
+      <div class="muted">tasks done (49%)</div>
+      <span class="bar"><span style="width:49%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -99,15 +99,15 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Tayeb</strong><span class="muted">Mobile Frontend</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="29"><span style="width:29%"></span></span>
         <span class="small">29% weighted · 4 of 12 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
+        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review), FE-11 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> FE-12 — Live mode against the deployed backend: loading, error and offline states</span>
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
-        <span class="small">47% weighted · 5 of 9 tasks done</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="63"><span style="width:63%"></span></span>
+        <span class="small">63% weighted · 6 of 9 tasks done</span>
         <span class="small"><span class="muted">Now:</span> SD-03 (in review), BE-01 (in progress), BE-02 (in review)</span>
-        <span class="small"><span class="muted">Next:</span> BE-10 — Payment and cheque management APIs (record receipts, cheque status, dishonour)</span>
+        <span class="small"><span class="muted">Next:</span> all picked up</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
@@ -118,9 +118,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Sazid" aria-pressed="false">
         <span class="person-head"><strong>Sazid</strong><span class="muted">DevOps, Testing &amp; Applink</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5"><span style="width:5%"></span></span>
-        <span class="small">5% weighted · 1 of 21 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> QA-03 (in progress), OPS-01 (in progress)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="32"><span style="width:32%"></span></span>
+        <span class="small">32% weighted · 7 of 21 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> SD-04 (in progress), BE-05 (in progress), BE-06 (in progress), BE-07 (in progress), BE-08 (blocked), QA-03 (in progress), OPS-01 (in progress), OPS-02 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> SD-01 — Confirm the Applink API-to-feature mapping and prices</span>
       </button></div>
 
@@ -216,17 +216,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-01" title="Done">FE-01</a> </div>
         <details><summary>Evidence (2)</summary><ul><li>Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open.</li><li>Browser switched English and Bangla, reviewed key mobile layouts and measured visible Verdict/share targets. A fluent end-to-end copy review and truncation checks across primary screens on a phone remain open.</li></ul></details>
       </article>
-      <article class="task" id="FE-11" data-owner="Tayeb" data-status="todo" data-due="2026-11-28" data-text="fe-11 payment and cheque tracking screens (receivables, cheque status, dishonour flag) tayeb payments and cheques from be-10 are listed, filtered and updated in live mode; no app-side arithmetic no cheque concept exists in mobile/ or backend/ today.">
+      <article class="task" id="FE-11" data-owner="Tayeb" data-status="in_progress" data-due="2026-11-28" data-text="fe-11 payment and cheque tracking screens (receivables, cheque status, dishonour flag) tayeb payments and cheques from be-10 are listed, filtered and updated in live mode; no app-side arithmetic persisted browser demonstration passed. frontend signoff is pending and native release acceptance is deferred.">
         <header>
           <span class="id">FE-11</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-28">due 2026-11-28</span>
         </header>
         <h3>Payment and cheque tracking screens (receivables, cheque status, dishonour flag)</h3>
         <p><span class="muted">Done when:</span> Payments and cheques from BE-10 are listed, filtered and updated in live mode; no app-side arithmetic</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P2 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-10" title="To do">BE-10</a> <span class="waiting">waiting on BE-10</span></div>
-        <p class="note">No cheque concept exists in mobile/ or backend/ today.</p>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-done" href="#BE-10" title="Done">BE-10</a> </div>
+        <p class="note">Persisted browser demonstration passed. Frontend signoff is pending and native release acceptance is deferred.</p>
+        <details><summary>Evidence (2)</summary><ul><li>The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in.</li><li>Expo Web live smoke against disposable PostgreSQL on 0507fa2a: a BDT 400 cheque was received, deposited, cleared and read back after reload with a single posting and a BDT 600 residual.</li></ul></details>
       </article>
       <article class="task" id="FE-01" data-owner="Tayeb" data-status="done" data-due="2026-11-18" data-text="fe-01 design tokens and shared components (buttons, inputs, cards, status pills, money display) tayeb screens use shared components only; light and dark both work ">
         <header>
@@ -299,18 +300,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <details><summary>Evidence (3)</summary><ul><li>22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired</li><li>Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification.</li><li>24 backend tests passed with disposable Docker PostgreSQL and restricted runtime access. Concurrent dispatch returns one receipt, audit failure rolls back the run, and the database rejects mismatched approval evidence. Live Expo approval and receipt recovery remain unverified.</li></ul></details>
       </article>
-      <article class="task" id="BE-10" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event cash events exist (/cash-events); there is no cheque entity yet.">
-        <header>
-          <span class="id">BE-10</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
-        </header>
-        <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
-        <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
-        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-07" title="Done">EN-07</a> </div>
-        <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
-      </article>
       <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-03</span>
@@ -379,6 +368,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Locked backend installs, lint and smoke tests pass, and the isolated Compose database migrates and serves API readiness with a restricted runtime login.</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
         <details><summary>Evidence (2)</summary><ul><li>Legacy backend moved to backend_legacy; the independent mobile FastAPI, Alembic and PostgreSQL scaffold is in backend.</li><li>Locked uv install and Ruff checks passed; 2 scaffold tests passed; Docker Compose migrated a fresh orderfit_mobile database to 0001_mobile_schema; /health and /ready returned 200; read-only SQL verified a separate non-superuser migration owner and a restricted API login without CREATE privileges.</li></ul></details>
+      </article>
+      <article class="task" id="BE-10" data-owner="Pantha" data-status="done" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event backend acceptance verified using the en-07 handoff. live cash ui demonstration and frontend signoff are tracked separately.">
+        <header>
+          <span class="id">BE-10</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
+        </header>
+        <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
+        <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
+        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-07" title="Done">EN-07</a> </div>
+        <p class="note">Backend acceptance verified using the EN-07 handoff. Live Cash UI demonstration and frontend signoff are tracked separately.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Baseline d37f331: 21 mobile HTTP integration tests passed with a fresh, disposable Docker PostgreSQL and the restricted runtime role.</li><li>Integrated c2bd060f: cheque routes and migration 0017_mobile_cheques. Disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests, including lifecycle concurrency and replay and the D1 baseline trough of BDT 599,500.00.</li></ul></details>
       </article></section><section class="group" data-group="Samprity"><h2>Financial Engine &amp; AI · Samprity</h2>
       <article class="task" id="EN-08" data-owner="Samprity" data-status="in_progress" data-due="2026-11-21" data-text="en-08 financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) samprity fields agreed with tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts contract proposal ready for tayeb and pantha: docs/appquest/proposals/en-08-financial-result-contract.md. engine ported to backend/orderfit_mobile/engine (engine-0.2.1, byte-identical). contract merge waits on confirmedinputv1 and joint review.">
         <header>
@@ -529,16 +531,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p class="note">Engine scope only. Not covered here and owned separately: BE-10 (Pantha: persisting dishonours, ConfirmedInput mapping, which role may declare irrecoverable, U4), FE-11 (Tayeb: app screens) and end-to-end integration (Sazid: QA). Open product confirmations that do not change engine figures: U2 (amount vs bps recovery rule implemented per recommendation), U5 (re-presentment deadlines as warnings, not blocks), U8 (bank-charge recovery unsupported). Handoff: docs/appquest/EN-07-BE10-HANDOFF.md.</p>
         <details><summary>Evidence (2)</summary><ul><li>Engine-level acceptance verified 2026-11-26 on upstream main cd5947c: engine-0.3.0 cheque dishonour in backend/orderfit_mobile/engine/dishonour.py (not_cleared removes a named receipt; reversed adds an outflow; recoveries re-add on their own dates; bank charges added as outflows), wired through stress.py, events.py, timeline.py, horizon.py, validation.py, analyse.py. Independent tests: backend/tests/engine/test_dishonour.py checks 14 hand-calculated reference fixtures (docs/architecture/orderfit/fixtures/dishonour/D1-D6i, working in EN-07-RESEARCH.md section 7) plus focused validation, determinism, stress-exclusion and no-regression tests. Checks run now: uv run --locked pytest tests/engine -&gt; 157 passed; ruff check engine + tests/engine clean; check_legacy_equivalence.py -&gt; 26 of 26 results identical to engine-0.2.1 apart from calculator_version and null dishonours; fixtures selftest 0 failures; reference_engine.py --check 22 cases, 0 problems.</li><li><a href="https://github.com/httprity/orderfit_appquest/commit/8f1cd1972538af802a0e49b7aec1b25912c9881c" target="_blank" rel="noopener">commit 8f1cd19 by httprity: [done EN-07] Record engine-level evidence for the cheque-dishonour scenario</a></li></ul></details>
       </article></section><section class="group" data-group="Sazid"><h2>DevOps, Testing &amp; Applink · Sazid</h2>
-      <article class="task" id="QA-01" data-owner="Sazid" data-status="todo" data-due="2026-11-18" data-text="qa-01 test plan mapped to the booklet checklist and scoring sazid every booklet requirement has a test or a manual check ">
-        <header>
-          <span class="id">QA-01</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-18">due 2026-11-18</span>
-        </header>
-        <h3>Test plan mapped to the booklet checklist and scoring</h3>
-        <p><span class="muted">Done when:</span> Every booklet requirement has a test or a manual check</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
-      </article>
       <article class="task" id="SD-01" data-owner="Sazid" data-status="todo" data-due="2026-11-18" data-text="sd-01 confirm the applink api-to-feature mapping and prices sazid plan price (bdt/month) and the caas one-off amount and purpose are recorded in applink-integration.md reassigned from samprity to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-01</span>
@@ -562,10 +554,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-01" title="To do">SD-01</a> <span class="waiting">waiting on SD-01</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="SD-04" data-owner="Sazid" data-status="todo" data-due="2026-11-20" data-text="sd-04 applink sp account, application and both approval emails; public https backend with static ip sazid application approved, credentials received, callback urls registered, server egress ip allow-listed each email needs 2+ days before integration. subjects: &#x27;appquest 2.0 | sp account approval | [team]&#x27; and &#x27;appquest 2.0 | app approval | [team]&#x27;. reassigned from samprity to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="SD-04" data-owner="Sazid" data-status="in_progress" data-due="2026-11-20" data-text="sd-04 applink sp account, application and both approval emails; public https backend with static ip sazid application approved, credentials received, callback urls registered, server egress ip allow-listed each email needs 2+ days before integration. subjects: &#x27;appquest 2.0 | sp account approval | [team]&#x27; and &#x27;appquest 2.0 | app approval | [team]&#x27;. reassigned from samprity to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-04</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-20">due 2026-11-20</span>
         </header>
         <h3>Applink SP account, application and both approval emails; public HTTPS backend with static IP</h3>
@@ -573,7 +565,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms 2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (node 22.14, linux). the android + ios device checklist does not exist yet.">
+      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms both installed release runs are deferred. the standalone device checklist is recorded in engineering ticket 17.">
         <header>
           <span class="id">QA-03</span>
           <span class="pill s-in_progress">In progress</span>
@@ -582,18 +574,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Mobile checks and a device test checklist (Android + iOS)</h3>
         <p><span class="muted">Done when:</span> npm run lint and npm run typecheck pass; checklist passes on both platforms</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
-        <p class="note">2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.</p>
-      </article>
-      <article class="task" id="BE-03" data-owner="Sazid" data-status="todo" data-due="2026-11-22" data-text="be-03 implement applinkclient (backend/orderfit_mobile/applink/client.py) sazid all methods pass against the mock applink server, including /fail/ and /timeout/ scenarios reassigned from pantha to sazid on 2026-11-25 (new team roles).">
-        <header>
-          <span class="id">BE-03</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-22">due 2026-11-22</span>
-        </header>
-        <h3>Implement ApplinkClient (backend/orderfit_mobile/applink/client.py)</h3>
-        <p><span class="muted">Done when:</span> All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <p class="note">Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li></ul></details>
       </article>
       <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render.yaml still points at md-sazid9089/order_fit branch deployment; update it for this repo.">
         <header>
@@ -607,22 +589,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p class="note">render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.</p>
         <details><summary>Evidence (1)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li></ul></details>
       </article>
-      <article class="task" id="BE-04" data-owner="Sazid" data-status="todo" data-due="2026-11-23" data-text="be-04 mount applink callbacks as durable worker jobs sazid callbacks ack fast, replays are idempotent, the subscriber-notification password is never stored or logged reassigned from pantha to sazid on 2026-11-25 (new team roles).">
-        <header>
-          <span class="id">BE-04</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-23">due 2026-11-23</span>
-        </header>
-        <h3>Mount Applink callbacks as durable worker jobs</h3>
-        <p><span class="muted">Done when:</span> Callbacks ACK fast, replays are idempotent, the subscriber-notification password is never stored or logged</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-03" title="To do">BE-03</a> <span class="waiting">waiting on BE-03</span></div>
-        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
-      </article>
-      <article class="task" id="OPS-02" data-owner="Sazid" data-status="todo" data-due="2026-11-23" data-text="ops-02 environment and secret management (applink credentials server-side only) sazid all secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in expo_public_* or git ">
+      <article class="task" id="OPS-02" data-owner="Sazid" data-status="in_progress" data-due="2026-11-23" data-text="ops-02 environment and secret management (applink credentials server-side only) sazid all secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in expo_public_* or git ">
         <header>
           <span class="id">OPS-02</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-23">due 2026-11-23</span>
         </header>
         <h3>Environment and secret management (Applink credentials server-side only)</h3>
@@ -630,86 +600,53 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 2</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
       </article>
-      <article class="task" id="QA-02" data-owner="Sazid" data-status="todo" data-due="2026-11-24" data-text="qa-02 backend applink tests against the mock server sazid success, /fail-e1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command ">
-        <header>
-          <span class="id">QA-02</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-24">due 2026-11-24</span>
-        </header>
-        <h3>Backend Applink tests against the mock server</h3>
-        <p><span class="muted">Done when:</span> Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-03" title="To do">BE-03</a> <span class="waiting">waiting on BE-03</span></div>
-      </article>
-      <article class="task" id="BE-05" data-owner="Sazid" data-status="todo" data-due="2026-11-25" data-text="be-05 subscription + otp: consent record, /applink/subscription routes, local mirror sazid link number → otp → registered works with a whitelisted number in limited production prove this api end to end first: it is the eligibility requirement. reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="BE-05" data-owner="Sazid" data-status="in_progress" data-due="2026-11-25" data-text="be-05 subscription + otp: consent record, /applink/subscription routes, local mirror sazid link number → otp → registered works with a whitelisted number in limited production prove this api end to end first: it is the eligibility requirement. reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">BE-05</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-25">due 2026-11-25</span>
         </header>
         <h3>Subscription + OTP: consent record, /applink/subscription routes, local mirror</h3>
         <p><span class="muted">Done when:</span> Link number → OTP → REGISTERED works with a whitelisted number in Limited Production</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-01, BE-04, SD-02, SD-04</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-01, SD-02, SD-04</span></div>
         <p class="note">Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="BE-06" data-owner="Sazid" data-status="todo" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="BE-06" data-owner="Sazid" data-status="in_progress" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">BE-06</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-26">due 2026-11-26</span>
         </header>
         <h3>CaaS charge ledger and /applink/charges routes</h3>
         <p><span class="muted">Done when:</span> A charge is PAID only after the charging notification; a timeout never re-runs step 1</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on BE-04, SD-02</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
         <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="OPS-03" data-owner="Sazid" data-status="todo" data-due="2026-11-26" data-text="ops-03 ci pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check sazid github actions runs the readme checks on every pull request and is green on main agents.md says ci is switched off; agree with the team before enabling required checks.">
-        <header>
-          <span class="id">OPS-03</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
-        </header>
-        <h3>CI pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check</h3>
-        <p><span class="muted">Done when:</span> GitHub Actions runs the README checks on every pull request and is green on main</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <p class="note">AGENTS.md says CI is switched off; agree with the team before enabling required checks.</p>
-      </article>
-      <article class="task" id="BE-07" data-owner="Sazid" data-status="todo" data-due="2026-11-27" data-text="be-07 sms alerts and mo keywords (status, stop/unsub) sazid reserve-breach alert reaches a whitelisted phone; stop unsubscribes immediately reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="BE-07" data-owner="Sazid" data-status="in_progress" data-due="2026-11-27" data-text="be-07 sms alerts and mo keywords (status, stop/unsub) sazid reserve-breach alert reaches a whitelisted phone; stop unsubscribes immediately reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">BE-07</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-27">due 2026-11-27</span>
         </header>
         <h3>SMS alerts and MO keywords (STATUS, STOP/UNSUB)</h3>
         <p><span class="muted">Done when:</span> Reserve-breach alert reaches a whitelisted phone; STOP unsubscribes immediately</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <span class="waiting">waiting on BE-05</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <span class="waiting">waiting on BE-05</span></div>
         <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="OPS-04" data-owner="Sazid" data-status="todo" data-due="2026-11-27" data-text="ops-04 deployment and runbook documentation for the appquest backend sazid docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo ">
-        <header>
-          <span class="id">OPS-04</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
-        </header>
-        <h3>Deployment and runbook documentation for the AppQuest backend</h3>
-        <p><span class="muted">Done when:</span> docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P2 · weight 2</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
-      </article>
-      <article class="task" id="BE-08" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="be-08 ussd menu (session store, mt-cont / mt-fin) sazid the menu in applink-integration.md works on a feature phone in limited production reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="BE-08" data-owner="Sazid" data-status="blocked" data-due="2026-11-28" data-text="be-08 ussd menu (session store, mt-cont / mt-fin) sazid the menu in applink-integration.md works on a feature phone in limited production shared banglalink ussd shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend ussd menu implemented behind applink_ussd_send_url pending banglalink noc manual subcode assignment">
         <header>
           <span class="id">BE-08</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-blocked">Blocked</span>
           <span class="due" data-due="2026-11-28">due 2026-11-28</span>
         </header>
         <h3>USSD menu (session store, mt-cont / mt-fin)</h3>
         <p><span class="muted">Done when:</span> The menu in APPLINK-INTEGRATION.md works on a feature phone in Limited Production</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P2 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-04" title="To do">BE-04</a> <span class="waiting">waiting on BE-04</span></div>
-        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> </div>
+        <p class="note">Shared Banglalink USSD shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend USSD menu implemented behind APPLINK_USSD_SEND_URL pending Banglalink NOC manual subcode assignment</p>
       </article>
       <article class="task" id="QA-04" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-04 limited production run with whitelisted test numbers sazid each applink flow exercised on real phones; evidence in docs/appquest/evidence/ test data only: no real subscriber data.">
         <header>
@@ -720,7 +657,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Limited Production run with whitelisted test numbers</h3>
         <p><span class="muted">Done when:</span> Each Applink flow exercised on real phones; evidence in docs/appquest/evidence/</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <a class="dep s-todo" href="#SD-04" title="To do">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
         <p class="note">Test data only: no real subscriber data.</p>
       </article>
       <article class="task" id="QA-05" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
@@ -732,7 +669,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Security review of the Applink and mobile paths</h3>
         <p><span class="muted">Done when:</span> No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#BE-05" title="To do">BE-05</a> <a class="dep s-todo" href="#BE-06" title="To do">BE-06</a> <span class="waiting">waiting on BE-05, BE-06</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#BE-06" title="In progress">BE-06</a> <span class="waiting">waiting on BE-05, BE-06</span></div>
       </article>
       <article class="task" id="QA-06" data-owner="Sazid" data-status="todo" data-due="2026-11-29" data-text="qa-06 record the 2-minute english demo video showing applink working sazid video under 2 minutes, english, shows at least one applink api end to end ">
         <header>
@@ -757,6 +694,78 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#SD-03" title="In review">SD-03</a> <a class="dep s-todo" href="#SD-05" title="To do">SD-05</a> <a class="dep s-todo" href="#QA-06" title="To do">QA-06</a> <span class="waiting">waiting on SD-03, SD-05, QA-06</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
+      <article class="task" id="QA-01" data-owner="Sazid" data-status="done" data-due="2026-11-18" data-text="qa-01 test plan mapped to the booklet checklist and scoring sazid every booklet requirement has a test or a manual check ">
+        <header>
+          <span class="id">QA-01</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-18">due 2026-11-18</span>
+        </header>
+        <h3>Test plan mapped to the booklet checklist and scoring</h3>
+        <p><span class="muted">Done when:</span> Every booklet requirement has a test or a manual check</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
+        <details><summary>Evidence (1)</summary><ul><li>docs/appquest/QA-TEST-PLAN.md maps every AppQuest requirement to automated commands and Android/iOS/Limited Production checklists</li></ul></details>
+      </article>
+      <article class="task" id="BE-03" data-owner="Sazid" data-status="done" data-due="2026-11-22" data-text="be-03 implement applinkclient (backend/orderfit_mobile/applink/client.py) sazid all methods pass against the mock applink server, including /fail/ and /timeout/ scenarios reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+        <header>
+          <span class="id">BE-03</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-22">due 2026-11-22</span>
+        </header>
+        <h3>Implement ApplinkClient (backend/orderfit_mobile/applink/client.py)</h3>
+        <p><span class="muted">Done when:</span> All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
+        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>backend/orderfit_mobile/applink/client.py implemented; all methods pass against official mock-applink.mjs including /variant/, /fail-E1850/, /timeout/ with 0 BAD verdicts (tests/test_applink.py)</li></ul></details>
+      </article>
+      <article class="task" id="BE-04" data-owner="Sazid" data-status="done" data-due="2026-11-23" data-text="be-04 mount applink callbacks as durable worker jobs sazid callbacks ack fast, replays are idempotent, the subscriber-notification password is never stored or logged reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+        <header>
+          <span class="id">BE-04</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-23">due 2026-11-23</span>
+        </header>
+        <h3>Mount Applink callbacks as durable worker jobs</h3>
+        <p><span class="muted">Done when:</span> Callbacks ACK fast, replays are idempotent, the subscriber-notification password is never stored or logged</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-03" title="Done">BE-03</a> </div>
+        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>Fast ACK (S1000), replay deduplication, and password stripping verified in tests/test_applink.py, CI tests/test_mobile_postgres.py, live Neon applink_webhook_event persistence, and live https://orderfit-api.onrender.com/applink/callbacks/subscription/notification (200 S1000).</li></ul></details>
+      </article>
+      <article class="task" id="QA-02" data-owner="Sazid" data-status="done" data-due="2026-11-24" data-text="qa-02 backend applink tests against the mock server sazid success, /fail-e1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command ">
+        <header>
+          <span class="id">QA-02</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-24">due 2026-11-24</span>
+        </header>
+        <h3>Backend Applink tests against the mock server</h3>
+        <p><span class="muted">Done when:</span> Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-03" title="Done">BE-03</a> </div>
+        <details><summary>Evidence (1)</summary><ul><li>cd backend &amp;&amp; pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed &amp; duplicate callbacks in one command (90 passed suite)</li></ul></details>
+      </article>
+      <article class="task" id="OPS-03" data-owner="Sazid" data-status="done" data-due="2026-11-26" data-text="ops-03 ci pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check sazid github actions runs the readme checks on every pull request and is green on main agents.md says ci is switched off; agree with the team before enabling required checks.">
+        <header>
+          <span class="id">OPS-03</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
+        </header>
+        <h3>CI pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check</h3>
+        <p><span class="muted">Done when:</span> GitHub Actions runs the README checks on every pull request and is green on main</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
+        <p class="note">AGENTS.md says CI is switched off; agree with the team before enabling required checks.</p>
+        <details><summary>Evidence (1)</summary><ul><li>GitHub Actions CI (.github/workflows/ci.yml) passed all 5 checks on PR #7 (4daa64d) and all 4 jobs on main run 45877417684 (a854682).</li></ul></details>
+      </article>
+      <article class="task" id="OPS-04" data-owner="Sazid" data-status="done" data-due="2026-11-27" data-text="ops-04 deployment and runbook documentation for the appquest backend sazid docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo ">
+        <header>
+          <span class="id">OPS-04</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
+        </header>
+        <h3>Deployment and runbook documentation for the AppQuest backend</h3>
+        <p><span class="muted">Done when:</span> docs/deployment describes the chosen host, env vars, migration and rollback steps for this repo</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P2 · weight 2</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> </div>
+        <details><summary>Evidence (1)</summary><ul><li>docs/deployment/render.md and docs/appquest/DEPLOYMENT-RUNBOOK.md document Render, Neon TLS/pooler, env vars, Alembic migrations, and rollback steps</li></ul></details>
+      </article>
       <article class="task" id="QA-07" data-owner="Sazid" data-status="done" data-due="2026-11-28" data-text="qa-07 regression: rbac, tenant isolation, approval and financial db suites on disposable postgresql sazid selected tests/db suites pass in one documented local command; results recorded before the demo ">
         <header>
           <span class="id">QA-07</span>
@@ -780,7 +789,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-26T23:24:47+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-27T00:41:02+06:00.</footer>
 </main>
 <script>
 (() => {

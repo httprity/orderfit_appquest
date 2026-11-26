@@ -1,0 +1,94 @@
+"""Applink settings: server-side credentials, endpoint URLs, and commercial pricing."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ApplinkService(StrEnum):
+    SMS_SEND = "sms_send"
+    USSD_SEND = "ussd_send"
+    SUBSCRIPTION_SEND = "subscription_send"
+    SUBSCRIPTION_QUERY_BASE = "subscription_query_base"
+    SUBSCRIPTION_CHARGING_INFO = "subscription_charging_info"
+    OTP_REQUEST = "otp_request"
+    OTP_VERIFY = "otp_verify"
+    CAAS_DEBIT = "caas_debit"
+    CAAS_OTP_VERIFY = "caas_otp_verify"
+    CAAS_BALANCE = "caas_balance"
+
+
+class ApplinkSettings(BaseSettings):
+    """Read from APPLINK_* environment variables. Server-side only."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="APPLINK_",
+        env_file=None,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    app_id: str | None = None
+    password: SecretStr | None = None
+
+    sms_send_url: str | None = None
+    ussd_send_url: str | None = None
+    subscription_send_url: str | None = None
+    subscription_query_base_url: str | None = None
+    subscription_charging_info_url: str | None = None
+    otp_request_url: str | None = None
+    otp_verify_url: str | None = None
+    caas_debit_url: str | None = None
+    caas_otp_verify_url: str | None = None
+    caas_balance_url: str | None = None
+
+    # Comma/JSON list of trusted Applink webhook egress IPs; empty permits mock/dev only.
+    allowed_source_ips: list[str] = []
+
+    # Commercial disclosure settings (SD-01); "TBD" disables initiation in mobile routes.
+    subscription_plan_name: str = "OrderFit Pro"
+    subscription_amount_bdt: str = "TBD"
+    subscription_frequency: str = "monthly"
+    caas_report_amount_bdt: str = "TBD"
+
+    # Optional certificate chain file for Applink TLS if host CA lacks an intermediate.
+    ca_bundle_path: str | None = None
+
+    # Outbound HTTP timeout. A timeout on charging is UNKNOWN, never retried blindly.
+    timeout_seconds: float = 15.0
+
+    def url_for(self, service: ApplinkService) -> str | None:
+        raw = getattr(self, f"{service.value}_url")
+        if raw is None:
+            return None
+        cleaned = raw.strip().rstrip("/")
+        return cleaned or None
+
+    def is_enabled(self, service: ApplinkService) -> bool:
+        pwd = self.password.get_secret_value().strip() if self.password is not None else ""
+        return bool((self.app_id or "").strip() and pwd and self.url_for(service))
+
+    def validate_charging_pair(self) -> None:
+        """Charging is two-step: require both debit and verify URLs or neither."""
+        has_debit = bool(self.url_for(ApplinkService.CAAS_DEBIT))
+        has_verify = bool(self.url_for(ApplinkService.CAAS_OTP_VERIFY))
+        if has_debit != has_verify:
+            raise RuntimeError(
+                "[applink] Two-step CaaS requires BOTH APPLINK_CAAS_DEBIT_URL and "
+                "APPLINK_CAAS_OTP_VERIFY_URL, or neither."
+            )
+
+    def enabled_services(self) -> list[str]:
+        return sorted(s.value for s in ApplinkService if self.url_for(s))
+
+    def describe_redacted(self) -> dict[str, object]:
+        return {
+            "applicationId": self.app_id or None,
+            "password": "***redacted***" if self.password is not None else None,
+            "enabledServices": self.enabled_services(),
+            "subscriptionAmountBdt": self.subscription_amount_bdt,
+            "caasReportAmountBdt": self.caas_report_amount_bdt,
+        }

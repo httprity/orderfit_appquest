@@ -35,13 +35,37 @@ class OperationView(BaseModel):
     completed_at: datetime | None = None
 
 
+class DatedEventView(BaseModel):
+    event_key: str
+    scope: Literal["order", "financing"]
+    source_id: str
+    kind: str
+    event_date: CalendarDate
+    amount_minor: NonnegativeMinorUnits
+    direction: Literal["in", "out"]
+    certainty: Literal["confirmed", "expected", "estimated"]
+
+
+class MinimumChangeView(BaseModel):
+    min_deposit_pct: Annotated[int, Field(ge=0, le=100)] | None = None
+    max_funding_gap_as_is_minor: NonnegativeMinorUnits | None = None
+    first_breach_with_full_deposit: CalendarDate | None = None
+
+
 class ScenarioSummaryView(BaseModel):
     scenario: Literal["base", "downside", "severe"]
     lowest_balance_minor: SignedMinorUnits
     lowest_headroom_minor: SignedMinorUnits
     lowest_date: CalendarDate
+    lowest_balance_date: CalendarDate
     first_breach_date: CalendarDate | None = None
+    first_order_caused_breach_date: CalendarDate | None = None
+    first_reserve_shortfall_date: CalendarDate | None = None
     shortfall_minor: NonnegativeMinorUnits
+    max_funding_gap_minor: NonnegativeMinorUnits
+    absolute_gap_minor: NonnegativeMinorUnits
+    shortage_days: Annotated[int, Field(ge=0)]
+    final_balance_minor: SignedMinorUnits
     hard_feasible: bool
     meets_target: bool
 
@@ -53,10 +77,17 @@ class CounterTermOptionView(BaseModel):
     deposit_pct: int
     extension_days: int
     extension_surcharge_bps: int
+    resilience_level: Annotated[int, Field(ge=0, le=3)]
+    net_revenue_minor: NonnegativeMinorUnits
+    concession_minor: NonnegativeMinorUnits
+    surcharge_minor: NonnegativeMinorUnits
+    profit_before_financing_minor: SignedMinorUnits
     base_incremental_profit_minor: SignedMinorUnits
     financing_cost_minor: NonnegativeMinorUnits
     borrowed_minor: NonnegativeMinorUnits
     profit_given_up_minor: NonnegativeMinorUnits
+    excluded_cost_keys: list[str]
+    cash_terms: list[DatedEventView]
     hard_feasible: bool
     meets_target: bool
     scenarios: list[ScenarioSummaryView]
@@ -76,11 +107,13 @@ class EvaluationView(BaseModel):
     evaluated_at: datetime
     decision: Literal["accept_as_is", "accept_with_changes", "decline_or_renegotiate"]
     risk_level: Literal["safe", "conditional", "unsafe"]
+    target_resilience_level: Annotated[int, Field(ge=1, le=3)]
     reason_codes: list[str]
     baseline: list[ScenarioSummaryView]
     as_is: CounterTermOptionView
     counter_terms: list[CounterTermOptionView]
     recommended_option_key: str | None = None
+    minimum_change: MinimumChangeView | None = None
     assumptions: list[str]
     alerts: list[ReviewFinding]
     is_stale: bool = False

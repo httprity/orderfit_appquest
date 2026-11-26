@@ -7,10 +7,24 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
-from orderfit_mobile.api.routes import bundles, cash_settings, evaluations, identity, orders
+from orderfit_mobile.api.routes import (
+    applink,
+    bundles,
+    cash_entries,
+    cash_settings,
+    cheques,
+    evaluations,
+    identity,
+    orders,
+    settlements,
+)
+from orderfit_mobile.applink.callbacks import router as applink_callbacks_router
+from orderfit_mobile.applink.client import ApplinkClient
+from orderfit_mobile.applink.config import ApplinkSettings
 from orderfit_mobile.config import Settings
 from orderfit_mobile.errors import ApiError, ErrorEnvelope
 
@@ -23,32 +37,60 @@ class Readiness(BaseModel):
     status: Literal["ready", "unavailable"]
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    applink_settings: ApplinkSettings | None = None,
+) -> FastAPI:
+    config = settings if settings is not None else Settings()
+    telco_config = applink_settings if applink_settings is not None else ApplinkSettings()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        config = settings if settings is not None else Settings()
         engine = None
         if config.database_url is not None:
             engine = create_engine(
                 config.database_url.get_secret_value(),
-                connect_args={"connect_timeout": 2, "options": "-c statement_timeout=2000"},
+                connect_args={"connect_timeout": 2},
                 pool_timeout=2,
                 hide_parameters=True,
             )
+
+            @event.listens_for(engine, "begin")
+            def limit_statements(connection: Connection) -> None:
+                # Neon transaction pooling rejects statement_timeout in startup options.
+                connection.exec_driver_sql("SET LOCAL statement_timeout = 2000")
+
         app.state.engine = engine
+        app.state.applink_settings = telco_config
+        app.state.applink_client = ApplinkClient(telco_config)
         try:
             yield
         finally:
             if engine is not None:
                 engine.dispose()
 
-    app = FastAPI(title="OrderFit Mobile API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="OrderFit Mobile API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None if config.on_render else "/docs",
+        redoc_url=None if config.on_render else "/redoc",
+        openapi_url=None if config.on_render else "/openapi.json",
+    )
+    app.state.applink_settings = telco_config
+    app.state.applink_client = ApplinkClient(telco_config)
+
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
+    app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
     app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
     app.include_router(bundles.router, prefix="/api/v1", responses=errors)
+    app.include_router(settlements.router, prefix="/api/v1", responses=errors)
+    app.include_router(cheques.router, prefix="/api/v1", responses=errors)
+    app.include_router(applink.router, prefix="/api/v1", responses=errors)
+    app.include_router(applink_callbacks_router)
 
     @app.middleware("http")
     async def private_api(request: Request, call_next):
@@ -57,13 +99,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    config = settings if settings is not None else Settings()
     if config.cors_origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=config.cors_origins,
-            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Business-Id"],
             expose_headers=["Retry-After"],
         )
 
@@ -95,8 +136,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if engine is not None:
             try:
                 with engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-                return Readiness(status="ready")
+                    usable = connection.scalar(
+                        text("""
+                            SELECT to_regnamespace('mobile') IS NOT NULL
+                                AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)
+                                AND NOT pg_has_role(current_user, datdba, 'MEMBER')
+                            FROM pg_catalog.pg_roles, pg_catalog.pg_database
+                            WHERE rolname = current_user AND datname = current_database()
+                        """)
+                    )
+                if usable:
+                    return Readiness(status="ready")
             except SQLAlchemyError:
                 pass
         body = Readiness(status="unavailable")

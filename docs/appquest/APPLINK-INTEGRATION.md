@@ -45,38 +45,229 @@ mo-init *CODE#   → mt-cont "OrderFit\n1. Latest order\n2. Cash today\n3. My pl
 9. Applink features are **outside** the financial engine and AI layer
    (the mobile architecture tests should enforce this boundary as the modules land).
 
-## App-facing endpoints (proposed, SD-02)
+## App-facing endpoints (finalized SD-02 contract; SD-01 prices gated)
 
-Defined in `mobile/src/lib/api/applink.ts`:
+Defined in [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) and called via `mobile/src/lib/api/client.ts` (which prefixes `/api/v1`).
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/api/v1/applink/subscription` | From the local mirror |
-| POST | `/api/v1/applink/subscription/otp` | `{msisdn, consent_text}` → `{attempt_id, expires_at}`; referenceNo stays server-side |
-| POST | `/api/v1/applink/subscription/otp/verify` | `{attempt_id, otp}` → subscription view |
-| POST | `/api/v1/applink/subscription/cancel` | Unregister |
-| POST | `/api/v1/applink/charges` | `{purpose}` → charge in `PENDING_OTP` (amount fixed server-side) |
-| POST | `/api/v1/applink/charges/{id}/otp` | `{otp}` → `SUBMITTED` |
-| GET | `/api/v1/applink/charges/{id}` | `PAID` only after the charging notification |
+### 1. Endpoint inventory, roles, and idempotency
 
-Planned mobile callback routes (reference stubs in `backend_legacy/orderfit/applink/callbacks.py`):
-`/applink/callbacks/sms/mo`, `/sms/delivery-report`, `/ussd`, `/subscription/notification`, `/caas/notification`.
+| Method | Path | Allowed roles | `Idempotency-Key` | Notes |
+|---|---|---|---|---|
+| `GET` | `/api/v1/applink/subscription` | Any business member (`owner`, `risk_officer`, `commercial_lead`, `auditor`, `viewer`) | No | Reads OrderFit's local PostgreSQL mirror only; never calls Applink |
+| `POST` | `/api/v1/applink/subscription/otp` | `owner`, `risk_officer` | **Required (UUID)** | Records consent and requests OTP; `referenceNo` stays server-side; blocked while `SD-01` price is `TBD` |
+| `POST` | `/api/v1/applink/subscription/otp/verify` | `owner`, `risk_officer` | **Required (UUID)** | Verifies 6-digit OTP against `attempt_id`; updates local mirror (`REG_PENDING` or `REGISTERED`/`TRIAL` per provider response) |
+| `POST` | `/api/v1/applink/subscription/cancel` | `owner`, `risk_officer` | **Required (UUID)** | Unregisters subscription via Applink and updates local mirror |
+| `POST` | `/api/v1/applink/charges` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 1 (`/caas/direct/debit`); `amount_bdt` resolved server-side from `SD-01` catalogue; blocked while `TBD` |
+| `POST` | `/api/v1/applink/charges/{charge_id}/otp` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 2 (`/caas/otp/verify`); transitions `PENDING_OTP` → `SUBMITTED` (or `UNKNOWN` on timeout) |
+| `GET` | `/api/v1/applink/charges/{charge_id}` | Any business member | No | Reads persisted `ChargeView`; app polls while state is `PENDING_OTP`, `SUBMITTED`, or `UNKNOWN` |
+
+All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. Unauthorized roles receive `403 APPLINK_FORBIDDEN`. Missing or invalid Bearer tokens receive `401 UNAUTHENTICATED` / `401 SESSION_EXPIRED`.
+
+### 2. Consent text, `SD-01` pricing gate, and OTP expiry
+
+- **Explicit `SD-01` pricing gate:** Until `SD-01` freezes the monthly BDT plan price, one-off CaaS BDT amount(s), and purpose catalogue, `SubscriptionView.plan.amount_bdt` and `ChargeView.amount_bdt` return `"TBD"`. Both the mobile UI (`hasDisclosedPrice`) and the backend (`409 APPLINK_PRICE_TBD`) MUST reject `POST /applink/subscription/otp` and `POST /applink/charges` while the price is `"TBD"` or Applink service URLs are unconfigured (`409 APPLINK_UNAVAILABLE`).
+- **Consent capture (`POST /applink/subscription/otp`):**
+  - Request must include a valid Banglalink `msisdn` (accepted as `01XXXXXXXXX`, `8801XXXXXXXXX`, or `+8801XXXXXXXXX`, normalized server-side) and non-empty `consent_text` containing the disclosed plan name, BDT amount, and billing frequency shown to the user.
+  - The backend persists the consent evidence (`user_id`, `business_id`, `msisdn_hash`, masked `msisdn_display`, `channel="app"`, `consent_text`, `disclosed_amount_bdt`, `disclosed_frequency`, `recorded_at`) **before** calling Applink `/otp/request`.
+- **CaaS disclosure (`POST /applink/charges`):**
+  - Request passes `{ "purpose": "<purpose_code>" }`; the server resolves the exact BDT amount from the `SD-01` catalogue (never trusting a client-supplied amount) and rejects unknown or unpriced purposes (`422 INVALID_INPUT` or `409 APPLINK_PRICE_TBD`).
+- **OTP expiry & rate limits:**
+  - `POST /applink/subscription/otp` returns `{ "attempt_id": "<uuid>", "expires_at": "<ISO-8601 UTC>" }` with a server-enforced TTL (default **300 seconds / 5 minutes**).
+  - OTP requests are rate-limited per MSISDN and per IP/user (`429 RATE_LIMITED` with `Retry-After`).
+  - Verification attempts are capped per `attempt_id` (default **5 attempts**). Expired attempts return `410 OTP_EXPIRED`; exhausted attempts return `409 OTP_ATTEMPTS_EXCEEDED`. After expiry or exhaustion, the user must request a fresh `attempt_id`.
+
+### 3. Error envelope & idempotent request replay
+
+- **Standard error envelope** (matches `backend/orderfit_mobile/errors.py` and `mobile/src/lib/api/client.ts`):
+  ```json
+  {
+    "error": {
+      "code": "APPLINK_PRICE_TBD",
+      "message": "Subscription pricing is not yet confirmed. Linking is unavailable."
+    }
+  }
+  ```
+- **Safe error codes** (credentials, `password`, `referenceNo`, `requestCorrelator`, `subscriberId`, and raw provider `E13xx` codes are never returned to the app):
+  - `401 UNAUTHENTICATED` / `SESSION_EXPIRED`
+  - `403 APPLINK_FORBIDDEN`
+  - `404 NOT_FOUND`
+  - `409 APPLINK_PRICE_TBD` / `APPLINK_UNAVAILABLE` / `IDEMPOTENCY_CONFLICT` / `INVALID_STATE` / `OTP_ATTEMPTS_EXCEEDED`
+  - `410 OTP_EXPIRED`
+  - `422 INVALID_INPUT` / `OTP_INVALID`
+  - `429 RATE_LIMITED` (with `Retry-After` header)
+  - `502 PROVIDER_ERROR` / `504 PROVIDER_TIMEOUT` (for OTP request; CaaS timeouts persist `UNKNOWN` on the charge and return `ChargeView` so the client polls instead of retrying step 1)
+- **Idempotent replay:**
+  - Every `POST` endpoint requires `Idempotency-Key: <UUID>` (`422 INVALID_INPUT` if missing).
+  - Replaying the same `(business_id, user_id, route, Idempotency-Key)` with an identical canonical JSON body returns the originally stored HTTP status and JSON body **without** re-invoking Applink.
+  - Reusing the same `Idempotency-Key` with a different JSON body returns `409 IDEMPOTENCY_CONFLICT`.
+
+### 4. Entitlement, settlement evidence, pending/unknown display, and reconciliation
+
+- **Subscription entitlement:**
+  - Entitlement comes strictly from OrderFit's PostgreSQL mirror (`GET /api/v1/applink/subscription`).
+  - Pro features are unlocked **only** when `state` is `REGISTERED` or `TRIAL` (with `confirmed_at` set from provider evidence).
+  - `REG_PENDING` and `INITIAL` are non-entitled intermediate states; the UI displays a pending confirmation state until `/applink/callbacks/subscription/notification` or the scheduled `base_size` reconciliation sweep confirms `REGISTERED` or `TRIAL`.
+  - `TEMPORARY_BLOCKED` displays a warning/blocked state and gates Pro features; `UNREGISTERED` clears entitlement and allows re-linking.
+- **Charge settlement evidence & `UNKNOWN` handling:**
+  - `ChargeState` transitions: `PENDING_OTP` (step 1 `P1003` — nothing charged) → `SUBMITTED` (step 2 OTP verified) → `PAID` | `FAILED`.
+  - `PAID` is recorded **only** when `/applink/callbacks/caas/notification` (or reconciliation) confirms final settlement and matching `amount_bdt` for `externalTrxId`.
+  - On step-1 or step-2 timeout/ambiguous network failure, the charge transitions to `UNKNOWN`. The UI displays a neutral/warning "Outcome unknown — checking with carrier. Do not retry payment" message and polls `GET /api/v1/applink/charges/{id}` until `/caas/notification` or reconciliation resolves it to `PAID` or `FAILED`. **Never** re-run step 1 for an `UNKNOWN` charge.
+- **Callbacks & reconciliation:**
+  - Planned mobile callback routes (reference stubs in `backend_legacy/orderfit/applink/callbacks.py`): `/applink/callbacks/sms/mo`, `/applink/callbacks/sms/delivery-report`, `/applink/callbacks/ussd`, `/applink/callbacks/subscription/notification`, `/applink/callbacks/caas/notification`.
+  - All callbacks restrict access to Applink egress IPs, redact `password` before logging/storage, persist an idempotent job keyed by provider ID (`requestId` / `externalTrxId` / `sessionId + ussdOperation`), and immediately return HTTP `200 {"statusCode":"S1000","statusDetail":"Success"}`.
+  - Inbound `SMS MO` (`STOP`/`UNSUB`), `USSD` opt-out, `subscription/notification`, and `base_size` sweeps update the local subscription mirror atomically.
+- **Identity & sandbox authority separation:**
+  - OrderFit sign-in (`POST /api/v1/auth/mobile/signin`) authenticates business membership; Applink OTP only links a Banglalink MSISDN for billing/alerts and never issues a session or grants business access.
+  - Order confirmation, deterministic financial evaluation, password step-up approval, and `[SANDBOX]` execution remain completely independent of Applink.
+
+### 5. Representative JSON examples
+
+**`GET /api/v1/applink/subscription` (200 OK — `SD-01` price still `TBD`, not linked):**
+```json
+{
+  "state": "NOT_LINKED",
+  "msisdn_display": null,
+  "plan": {
+    "name": "OrderFit Pro",
+    "amount_bdt": "TBD",
+    "frequency": "monthly"
+  },
+  "confirmed_at": null
+}
+```
+
+**`POST /api/v1/applink/subscription/otp` (409 Conflict — gated while `SD-01` price is `TBD`):**
+```json
+{
+  "error": {
+    "code": "APPLINK_PRICE_TBD",
+    "message": "Subscription pricing is not yet confirmed. Linking is unavailable."
+  }
+}
+```
+
+**`POST /api/v1/applink/subscription/otp` (201 Created — once `SD-01` price is confirmed, e.g. `"99.00"`):**
+```json
+// Request (with Authorization: Bearer <token>, Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000)
+{
+  "msisdn": "01712345678",
+  "consent_text": "I agree to subscribe to OrderFit Pro at ৳99.00/monthly via Banglalink."
+}
+
+// Response
+{
+  "attempt_id": "8b7a9c10-3e4f-4a12-9c01-1234567890ab",
+  "expires_at": "2026-12-01T10:05:00Z"
+}
+```
+
+**`POST /api/v1/applink/subscription/otp/verify` (200 OK — awaiting subscriber notification):**
+```json
+// Request (with Idempotency-Key: 6ba7b810-9dad-11d1-80b4-00c04fd430c8)
+{
+  "attempt_id": "8b7a9c10-3e4f-4a12-9c01-1234567890ab",
+  "otp": "123456"
+}
+
+// Response
+{
+  "state": "REG_PENDING",
+  "msisdn_display": "88017•••••678",
+  "plan": {
+    "name": "OrderFit Pro",
+    "amount_bdt": "99.00",
+    "frequency": "monthly"
+  },
+  "confirmed_at": null
+}
+```
+
+**`GET /api/v1/applink/subscription` (200 OK — after `/subscription/notification` settles):**
+```json
+{
+  "state": "REGISTERED",
+  "msisdn_display": "88017•••••678",
+  "plan": {
+    "name": "OrderFit Pro",
+    "amount_bdt": "99.00",
+    "frequency": "monthly"
+  },
+  "confirmed_at": "2026-12-01T10:01:12Z"
+}
+```
+
+**`POST /api/v1/applink/charges` (201 Created — CaaS step 1 `P1003`):**
+```json
+// Request (with Idempotency-Key: 7d444840-9dc0-11d1-b245-5ffdce74fad2)
+{
+  "purpose": "decision_report_export"
+}
+
+// Response
+{
+  "charge_id": "chg_01JDR8X9K2M4N6P8Q0R2S4T6V8",
+  "state": "PENDING_OTP",
+  "amount_bdt": "25.00",
+  "purpose": "decision_report_export"
+}
+```
+
+**`POST /api/v1/applink/charges/{charge_id}/otp` (200 OK — step 2 submitted, or `UNKNOWN` on timeout):**
+```json
+// Request (with Idempotency-Key: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d)
+{
+  "otp": "654321"
+}
+
+// Response (normal step 2)
+{
+  "charge_id": "chg_01JDR8X9K2M4N6P8Q0R2S4T6V8",
+  "state": "SUBMITTED",
+  "amount_bdt": "25.00",
+  "purpose": "decision_report_export"
+}
+```
+
+**`GET /api/v1/applink/charges/{charge_id}` (200 OK — `UNKNOWN` vs settled `PAID`):**
+```json
+// While outcome is ambiguous after a provider timeout
+{
+  "charge_id": "chg_01JDR8X9K2M4N6P8Q0R2S4T6V8",
+  "state": "UNKNOWN",
+  "amount_bdt": "25.00",
+  "purpose": "decision_report_export"
+}
+
+// After /applink/callbacks/caas/notification confirms settlement
+{
+  "charge_id": "chg_01JDR8X9K2M4N6P8Q0R2S4T6V8",
+  "state": "PAID",
+  "amount_bdt": "25.00",
+  "purpose": "decision_report_export"
+}
+```
 
 The mobile prototype keeps linking unavailable until a subscription price is disclosed.
 A one-off payment requires a separate amount and purpose before the first charge request.
 See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI state.
 
-## Environments
+## Environments & Live Provisioning Status
 
 | Stage | Target |
 |---|---|
-| Local | Mock Applink server from the official skill; set `APPLINK_*_URL` to it |
+| Local | Official mock Applink server (`~/.claude/skills/applink/scripts/mock-applink.mjs`); set `APPLINK_*_URL` to `http://127.0.0.1:8089/...` |
 | Integration | Real platform, **Limited Production**: whitelisted numbers only (others get `E1343`, which looks like nothing happened) |
 | Finale (16 Dec) | Production, live APIs |
 
-BE-03 will define mobile provider settings when it implements the adapter. The legacy
-reference uses `APPLINK_APP_ID`, `APPLINK_PASSWORD` and one URL per service. An unset
-service URL should keep that integration unavailable.
+### Provisioned Application (verified 26 Nov 2026)
 
-First smoke test once credentials arrive: `base_size()` (subscription query-base). It needs no
-subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.
+| Item | Value |
+|---|---|
+| Portal App Name | `order_fit` (Secondary CaaS test draft: `orderfit` / `APP_019129`) |
+| Application ID | `APP_019222` (Operator: Banglalink) |
+| Approved APIs | **SMS** (shortcode `21213`, keyword `orderfit`), **Subscription** (OTP-based subscription enabled), **OTP** |
+| SMS MO Webhook | `https://orderfit-api.onrender.com/applink/callbacks/sms/mo` |
+| Subscription Webhook | `https://orderfit-api.onrender.com/applink/callbacks/subscription/notification` |
+| USSD Status (**Blocked**) | Shared Banglalink shortcode `213` returned `This keyword is not available for the shortcode` across all tested 3-digit codes (`000`–`999`). USSD backend menu logic (`BE-08`) is implemented and tested against `mock-applink.mjs`, but live USSD requires Banglalink NOC support to allocate an unused subcode. |
+
+First smoke test once `APPLINK_PASSWORD` is configured in server secrets: `ApplinkClient.base_size()` (`subscription/query-base`). It needs no subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.

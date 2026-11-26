@@ -2,8 +2,11 @@
  * App-facing Applink endpoints on the OrderFit backend (NOT Applink itself: the app never
  * calls Applink and never sees credentials, referenceNo, requestCorrelator or subscriberId).
  *
- * PROPOSED CONTRACT, owned by System Design + Backend (tasks SD-02, BE-05..BE-07). Paths and
- * shapes may change; keep this file and docs/appquest/APPLINK-INTEGRATION.md in sync.
+ * FINALIZED SD-02 CONTRACT (with SD-01 pricing/purpose codes explicitly gated as "TBD" until
+ * confirmed), owned by System Design + Backend (tasks SD-02, BE-05..BE-07).
+ * - Writes require `owner` or `risk_officer` role and an `Idempotency-Key` UUID.
+ * - Reads use OrderFit's local PostgreSQL mirror (`subscription` / `charges/{id}`).
+ * - Keep this file and `docs/appquest/APPLINK-INTEGRATION.md` in sync.
  */
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
 

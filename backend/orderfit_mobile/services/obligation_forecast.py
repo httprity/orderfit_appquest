@@ -1,0 +1,49 @@
+from datetime import date, datetime, timedelta, timezone
+
+from orderfit_mobile.contracts.orders import ObligationForecastStatus
+
+LATEST_OBLIGATION_DATE = """
+    LEFT JOIN LATERAL (
+        SELECT revision, expected_date, created_at
+        FROM mobile.obligation_date_revision AS r
+        WHERE r.business_id = o.business_id AND r.obligation_id = o.id
+        ORDER BY revision DESC LIMIT 1
+    ) AS dates ON true
+"""
+
+
+def cash_reference_date() -> date:
+    # OrderFit's BDT cash ledger uses Bangladesh calendar dates (UTC+06:00).
+    return datetime.now(timezone(timedelta(hours=6))).date()
+
+
+def review_forecast_reference(order_date: date) -> date:
+    return max(cash_reference_date(), order_date)
+
+
+def snapshot_forecast_is_current(payload: dict, reference: date | None = None) -> bool:
+    if reference is None:
+        reference = review_forecast_reference(date.fromisoformat(payload["order"]["order_date"]))
+    recorded = payload.get("forecast_reference_date")
+    if recorded is None:
+        # Older snapshots forecasted from the order date.
+        return reference.isoformat() == payload["order"]["order_date"]
+    current = reference.isoformat()
+    # An unscheduled receivable cannot become forecastable just by waiting.
+    # Scheduled cash can change after its date passes, including immediate payables.
+    return current >= recorded and all(
+        ob["forecast_date"] is None or ob["forecast_date"] >= current
+        for ob in payload["obligations"]
+    )
+
+
+def obligation_forecast(
+    reference: date, due: date, expected: date | None, direction: str
+) -> tuple[date | None, ObligationForecastStatus]:
+    if expected is not None and expected >= reference:
+        return expected, "revised"
+    if due >= reference:
+        return due, "original"
+    if direction == "out":
+        return reference, "immediate"
+    return None, "unscheduled"

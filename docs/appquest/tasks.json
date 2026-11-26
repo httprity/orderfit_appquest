@@ -129,10 +129,10 @@
       "done_when": "Application approved, credentials received, callback URLs registered, server egress IP allow-listed",
       "due": "2026-11-20",
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-26T23:30:11+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -231,10 +231,12 @@
       "done_when": "All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios",
       "due": "2026-11-22",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "backend/orderfit_mobile/applink/client.py implemented; all methods pass against official mock-applink.mjs including /variant/, /fail-E1850/, /timeout/ with 0 BAD verdicts (tests/test_applink.py)"
+      ],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-26T23:59:58+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -251,10 +253,12 @@
       "depends_on": [
         "BE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Fast ACK (S1000), replay deduplication, and password stripping verified in tests/test_applink.py, CI tests/test_mobile_postgres.py, live Neon applink_webhook_event persistence, and live https://orderfit-api.onrender.com/applink/callbacks/subscription/notification (200 S1000)."
+      ],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:41:01+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -274,10 +278,10 @@
         "SD-02",
         "SD-04"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:07+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -295,10 +299,10 @@
         "BE-04",
         "SD-02"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:08+06:00",
       "priority": "P1",
       "weight": 5,
       "paths": [
@@ -314,10 +318,10 @@
       "depends_on": [
         "BE-05"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:09+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -333,10 +337,10 @@
       "depends_on": [
         "BE-04"
       ],
-      "status": "todo",
+      "status": "blocked",
       "evidence": [],
-      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Shared Banglalink USSD shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend USSD menu implemented behind APPLINK_USSD_SEND_URL pending Banglalink NOC manual subcode assignment",
+      "updated_at": "2026-11-27T00:00:12+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
@@ -604,10 +608,12 @@
       "done_when": "Every booklet requirement has a test or a manual check",
       "due": "2026-11-18",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "docs/appquest/QA-TEST-PLAN.md maps every AppQuest requirement to automated commands and Android/iOS/Limited Production checklists"
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-27T00:00:04+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
@@ -623,10 +629,12 @@
       "depends_on": [
         "BE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "cd backend && pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed & duplicate callbacks in one command (90 passed suite)"
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-26T23:59:59+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -641,9 +649,12 @@
       "due": "2026-11-21",
       "depends_on": [],
       "status": "in_progress",
-      "evidence": [],
-      "notes": "2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "evidence": [
+        "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
+        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL."
+      ],
+      "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
+      "updated_at": "2026-11-26T22:40:16+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
@@ -720,10 +731,13 @@
         "FE-03",
         "BE-10"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "No cheque concept exists in mobile/ or backend/ today.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "in_progress",
+      "evidence": [
+        "The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in.",
+        "Expo Web live smoke against disposable PostgreSQL on 0507fa2a: a BDT 400 cheque was received, deposited, cleared and read back after reload with a single posting and a BDT 600 residual."
+      ],
+      "notes": "Persisted browser demonstration passed. Frontend signoff is pending and native release acceptance is deferred.",
+      "updated_at": "2026-11-26T22:18:40+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
@@ -760,10 +774,13 @@
       "depends_on": [
         "EN-07"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "Cash events exist (/cash-events); there is no cheque entity yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "done",
+      "evidence": [
+        "Baseline d37f331: 21 mobile HTTP integration tests passed with a fresh, disposable Docker PostgreSQL and the restricted runtime role.",
+        "Integrated c2bd060f: cheque routes and migration 0017_mobile_cheques. Disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests, including lifecycle concurrency and replay and the D1 baseline trough of BDT 599,500.00."
+      ],
+      "notes": "Backend acceptance verified using the EN-07 handoff. Live Cash UI demonstration and frontend signoff are tracked separately.",
+      "updated_at": "2026-11-26T22:14:30+06:00",
       "priority": "P2",
       "weight": 5,
       "paths": [
@@ -1118,10 +1135,10 @@
       "depends_on": [
         "OPS-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:10+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [
@@ -1136,10 +1153,12 @@
       "done_when": "GitHub Actions runs the README checks on every pull request and is green on main",
       "due": "2026-11-26",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "GitHub Actions CI (.github/workflows/ci.yml) passed all 5 checks on PR #7 (4daa64d) and all 4 jobs on main run 45877417684 (a854682)."
+      ],
       "notes": "AGENTS.md says CI is switched off; agree with the team before enabling required checks.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:41:02+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -1155,10 +1174,12 @@
       "depends_on": [
         "OPS-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "docs/deployment/render.md and docs/appquest/DEPLOYMENT-RUNBOOK.md document Render, Neon TLS/pooler, env vars, Alembic migrations, and rollback steps"
+      ],
       "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:05+06:00",
       "priority": "P2",
       "weight": 2,
       "paths": [

@@ -5,6 +5,7 @@ import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/ap
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
+  type MobileApprovalView,
   type MobileApproveBundleRequest,
   type MobileBundleView,
   type MobileCashSeriesView,
@@ -14,11 +15,21 @@ import {
   type MobileCustomerView,
   type MobileEvaluateOrderRequest,
   type MobileEvaluationView,
+  type MobileExecutionRunView,
   type MobileOperationView,
   type MobileOrderReviewView,
   type MobileOrderView,
   type MobilePrepareBundleRequest,
+  type MobileCashPostingView,
+  type MobileCorrectSettlement,
+  type MobileObligationSummaryView,
+  type MobileRecordSettlement,
+  type MobileRecordUnallocatedCash,
+  type MobileSettlementReceiptView,
+  type MobileReopenOrder,
+  type MobileUpdateOrder,
 } from '@/lib/api/orderfit';
+import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
@@ -68,12 +79,12 @@ export function demoAdvanceTerms(evaluationId: string | undefined, optionKey: st
 
 export const useOverview = (enabled = true) => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['overview', b], enabled, queryFn: () => (isMock ? wait(mock.mockOverview) : orderfitApi.overview(b)) });
+  return useQuery({ queryKey: ['overview', b], enabled: enabled && isMock, queryFn: () => wait(mock.mockOverview) });
 };
 
 export const useDeals = (enabled = true) => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['deals', b], enabled, queryFn: () => (isMock ? wait(page([...mockDrafts.values(), ...mock.mockDeals.filter((d) => !mockDrafts.has(d.id))])) : orderfitApi.deals(b)) });
+  return useQuery({ queryKey: ['deals', b], enabled: enabled && isMock, queryFn: () => wait(page([...mockDrafts.values(), ...mock.mockDeals.filter((d) => !mockDrafts.has(d.id))])) });
 };
 
 export function useOrders() {
@@ -121,6 +132,46 @@ export function useAcceptOrder(orderId: string) {
   });
 }
 
+export function useUpdateOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileUpdateOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.updateOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
+export function useReopenStandaloneOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileReopenOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.reopenOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
 export function useConfirmOrderInputs(orderId: string) {
   const b = useBusinessId();
   const qc = useQueryClient();
@@ -161,6 +212,19 @@ export function useEvaluateOrder(orderId: string) {
   });
 }
 
+export const useMobileOperation = (operationId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileOperationView>({
+    queryKey: ['mobile-operation', b, operationId],
+    enabled: !isMock && !!operationId,
+    queryFn: () => orderfitApi.mobileOperation(b, operationId as string),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'pending' || status === 'running' ? 1000 : false;
+    },
+  });
+};
+
 export const useMobileEvaluation = (evaluationId: string | null | undefined) => {
   const b = useBusinessId();
   return useQuery<MobileEvaluationView>({
@@ -182,6 +246,85 @@ export const useMobileSeries = (
     queryFn: () => orderfitApi.mobileSeries(b, evaluationId as string, optionKey, scenario),
   });
 };
+
+export const useMobileObligations = () => {
+  const b = useBusinessId();
+  return useQuery<MobileObligationSummaryView[]>({
+    queryKey: ['mobile-obligations', b],
+    enabled: !isMock,
+    queryFn: () => orderfitApi.mobileObligations(b),
+  });
+};
+
+export const useMobileCashPostings = () => {
+  const b = useBusinessId();
+  return useQuery<MobileCashPostingView[]>({
+    queryKey: ['mobile-cash-postings', b],
+    enabled: !isMock,
+    queryFn: () => orderfitApi.mobileCashPostings(b),
+  });
+};
+
+export function useRecordSettlement() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    MobileSettlementReceiptView,
+    Error,
+    { obligationId: string; body: MobileRecordSettlement; key: string }
+  >({
+    mutationFn: ({ obligationId, body, key }) =>
+      orderfitApi.recordSettlement(b, obligationId, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
+
+export function useRecordUnallocatedCash() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileCashPostingView, Error, { body: MobileRecordUnallocatedCash; key: string }>({
+    mutationFn: ({ body, key }) =>
+      orderfitApi.recordUnallocatedCash(b, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
+
+export function useCorrectSettlement() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    MobileSettlementReceiptView,
+    Error,
+    { settlementId: string; body: MobileCorrectSettlement; key: string }
+  >({
+    mutationFn: ({ settlementId, body, key }) =>
+      orderfitApi.correctSettlement(b, settlementId, body, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
+        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['order-review', b] }),
+        qc.invalidateQueries({ queryKey: ['order', b] }),
+        qc.invalidateQueries({ queryKey: ['orders', b] }),
+      ]);
+    },
+  });
+}
 
 export function usePrepareMobileBundle(orderId: string) {
   const b = useBusinessId();
@@ -251,11 +394,55 @@ export function useApproveMobileBundle(orderId: string, bundle: MobileBundleView
   });
 }
 
+export const useMobileExecutionRun = (runId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileExecutionRunView>({
+    queryKey: ['mobile-execution-run', b, runId],
+    enabled: !isMock && !!runId,
+    queryFn: () => orderfitApi.mobileExecutionRun(b, runId as string),
+  });
+};
+
+export function useExecuteMobileBundle(
+  orderId: string,
+  bundle: MobileBundleView | undefined,
+  approval: MobileApprovalView | null | undefined,
+) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  const commandRef = useRef<{ scope: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: async () => {
+      if (!bundle || !approval) throw new Error('Missing approved bundle');
+      const scope = `${b}:${bundle.id}:${approval.id}:${bundle.bundle_hash}`;
+      if (commandRef.current?.scope !== scope) {
+        commandRef.current = { scope, key: newIdempotencyKey() };
+      }
+      const cmd = commandRef.current;
+      return dispatchSandboxBundle({
+        businessId: b,
+        bundle,
+        approval,
+        idempotencyKey: cmd.key,
+        executeBundle: orderfitApi.mobileExecuteBundle,
+        fetchBundle: orderfitApi.mobileBundle,
+        fetchExecutionRun: orderfitApi.mobileExecutionRun,
+      });
+    },
+    onSuccess: (run) => {
+      qc.setQueryData(['mobile-execution-run', b, run.id], run);
+      void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+    },
+  });
+}
+
 export const useDeal = (id: string) => {
   const b = useBusinessId();
   return useQuery({
     queryKey: ['deal', b, id],
-    queryFn: () => (isMock ? wait(mockDrafts.get(id) ?? mock.mockDeals.find((d) => d.id === id)).then((d) => { if (!d) throw new ApiError('Order not found', 'NOT_FOUND', 404); return d; }) : orderfitApi.deal(b, id)),
+    enabled: isMock && !!id,
+    queryFn: () => wait(mockDrafts.get(id) ?? mock.mockDeals.find((d) => d.id === id)).then((d) => { if (!d) throw new ApiError('Order not found', 'NOT_FOUND', 404); return d; }),
   });
 };
 
@@ -263,8 +450,8 @@ export const useEvaluation = (evaluationId: string | null | undefined, dealId: s
   const b = useBusinessId();
   return useQuery({
     queryKey: ['evaluation', b, evaluationId],
-    enabled: !!evaluationId,
-    queryFn: (): Promise<EvaluationResultV1> => (isMock ? wait(mockResults.get(dealId) ?? (dealId === 'deal-a104' ? mock.mockEvaluation(dealId) : mock.evaluateDraft(mock.mockDeals.find((d) => d.id === dealId)!))) : orderfitApi.evaluation(b, evaluationId as string)),
+    enabled: isMock && !!evaluationId,
+    queryFn: (): Promise<EvaluationResultV1> => wait(mockResults.get(dealId) ?? (dealId === 'deal-a104' ? mock.mockEvaluation(dealId) : mock.evaluateDraft(mock.mockDeals.find((d) => d.id === dealId)!))),
   });
 };
 
@@ -272,34 +459,36 @@ export const useSeries = (evaluationId: string | null | undefined, optionKey: st
   const b = useBusinessId();
   return useQuery({
     queryKey: ['series', b, evaluationId, optionKey, scenario],
-    enabled: !!evaluationId,
-    queryFn: (): Promise<Series> => (isMock ? wait(evaluationId === 'ev-a104' ? mock.mockSeriesFor(optionKey, scenario) : mock.draftSeries((mockDrafts.get(evaluationId!.slice(3)) ?? mock.mockDeals.find((d) => d.id === evaluationId!.slice(3)))!), 150) : orderfitApi.series(b, evaluationId as string, optionKey, scenario)),
+    enabled: isMock && !!evaluationId,
+    queryFn: (): Promise<Series> => wait(evaluationId === 'ev-a104' ? mock.mockSeriesFor(optionKey, scenario) : mock.draftSeries((mockDrafts.get(evaluationId!.slice(3)) ?? mock.mockDeals.find((d) => d.id === evaluationId!.slice(3)))!), 150),
   });
 };
 
 export const useCashFlow = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['cashflow', b], queryFn: (): Promise<Series> => (isMock ? wait(mock.mockCashFlow) : orderfitApi.cashFlow(b)) });
+  return useQuery({ queryKey: ['cashflow', b], enabled: isMock, queryFn: (): Promise<Series> => wait(mock.mockCashFlow) });
 };
 
 export const useCashEvents = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['cash-events', b], queryFn: () => (isMock ? wait(page([...mockRecordedEvents.values(), ...mock.mockCashEvents.items])) : orderfitApi.cashEvents(b)) });
+  return useQuery({ queryKey: ['cash-events', b], enabled: isMock, queryFn: () => wait(page([...mockRecordedEvents.values(), ...mock.mockCashEvents.items])) });
 };
 
 export const useMessages = (dealId: string) => {
   const b = useBusinessId();
   return useQuery({
     queryKey: ['messages', b, dealId],
-    queryFn: () => (isMock ? wait(page<PreparedMessage>(mock.mockMessages.filter((m) => m.identity.deal_id === dealId))) : orderfitApi.messages(b, dealId)),
+    enabled: isMock && !!dealId,
+    queryFn: () => wait(page<PreparedMessage>(mock.mockMessages.filter((m) => m.identity.deal_id === dealId))),
   });
 };
 
 export function usePreparation(id: string) {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['preparation', b, id], queryFn: () => isMock
-    ? wait<PreparationState>({ deal_id: id, messages: mock.mockMessages.filter((m) => m.identity.deal_id === id), replies: [], acceptances: [], forks: [], operations: [], has_more: false })
-    : orderfitApi.preparation(b, id),
+  return useQuery({
+    queryKey: ['preparation', b, id],
+    enabled: isMock && !!id,
+    queryFn: () => wait<PreparationState>({ deal_id: id, messages: mock.mockMessages.filter((m) => m.identity.deal_id === id), replies: [], acceptances: [], forks: [], operations: [], has_more: false }),
   });
 }
 
@@ -385,21 +574,19 @@ export const useRecords = (kind: RecordKind) => {
   const role = useRole();
   return useQuery({
     queryKey: ['records', kind, b],
-    enabled: (kind !== 'audit' || canAudit(role)) && (kind !== 'members' || role === 'owner'),
+    enabled: (isMock || kind === 'customers') && (kind !== 'audit' || canAudit(role)) && (kind !== 'members' || role === 'owner'),
     queryFn: async () => {
       if (kind === 'customers') return customerRecords(b);
-      if (isMock) {
-        const m = { payees: mock.mockPayees, offers: mock.mockOffers, audit: mock.mockAudit, members: page(mock.mockMembers), notifications: page([]) };
-        return wait(m[kind] as { items: readonly Record<string, unknown>[] });
-      }
-      return (await orderfitApi[kind](b)) as unknown as { items: readonly Record<string, unknown>[] };
+      if (!isMock) throw new ApiError('Register unavailable in this release', 'REGISTER_UNAVAILABLE', 0);
+      const m = { payees: mock.mockPayees, offers: mock.mockOffers, audit: mock.mockAudit, members: page(mock.mockMembers), notifications: page([]) };
+      return wait(m[kind] as { items: readonly Record<string, unknown>[] });
     },
   });
 };
 
 export const useReserve = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['constraints', b], queryFn: () => (isMock ? wait(page(mock.mockConstraints) as unknown as Awaited<ReturnType<typeof orderfitApi.constraints>>) : orderfitApi.constraints(b)) });
+  return useQuery({ queryKey: ['constraints', b], enabled: isMock, queryFn: () => wait(page(mock.mockConstraints) as unknown as Awaited<ReturnType<typeof orderfitApi.constraints>>) });
 };
 
 /** Poll an async operation until it leaves queued/running. A timeout is not a financial result. */
@@ -623,24 +810,18 @@ export type CashEventDraft = { dateIso: string; amountTaka: string; direction: '
 export function useRecordCashEvent() {
   const b = useBusinessId();
   const qc = useQueryClient();
-  const command = useRef<{ key: string; revision: number } | null>(null);
   return useMutation({
     mutationFn: async (d: CashEventDraft) => {
+      if (!isMock) throw new ApiError('Cash event recording unavailable in this release', 'CASH_EVENTS_UNAVAILABLE', 0);
       const event: CashEventInput = {
         deal_id: null, event_date: d.dateIso, amount_minor: takaToMinor(d.amountTaka), direction: d.direction,
         kind: d.direction === 'in' ? 'ar_collection' : 'other', certainty: 'confirmed',
         description: null, invoice_ref: d.description || null, is_deferrable: false, incremental: false, customer_id: null, payee_id: null,
         evidence: { document_id: null, content_hash: null, candidate_id: null, confirmed_field_id: null, source_role: 'baseline', page: null, quote: null, manual_attestation: 'Entered by the signed-in user in the app', override_reason: null },
       };
-      if (isMock) {
-        const recorded = { id: d.key, version: 1, financial_revision: 1, event, voided_at: null };
-        mockRecordedEvents.set(d.key, recorded);
-        return wait(recorded);
-      }
-      const previous = command.current;
-      const revision = previous?.key === d.key ? previous.revision : (await orderfitApi.business(b)).financial_revision;
-      command.current = { key: d.key, revision };
-      return orderfitApi.createCashEvent(b, { expected_financial_revision: revision, event }, { idempotencyKey: d.key });
+      const recorded = { id: d.key, version: 1, financial_revision: 1, event, voided_at: null };
+      mockRecordedEvents.set(d.key, recorded);
+      return wait(recorded);
     },
     onSuccess: (_r, _v) => invalidateCash(qc, b),
   });
@@ -702,7 +883,7 @@ function mockFitInput(deal: DealView | undefined, evaluation: EvaluationResultV1
 export const canManagePolicy = canManageCash;
 export const useAdvancePolicy = () => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['advance-policy', b], queryFn: (): Promise<StoredPolicy> => (isMock ? readPolicy(b) : Promise.reject(new ApiError('Advance policy needs the server', 'POLICY_UNAVAILABLE', 0))) });
+  return useQuery({ queryKey: ['advance-policy', b], enabled: isMock, queryFn: (): Promise<StoredPolicy> => readPolicy(b) });
 };
 export function useSaveAdvancePolicy() {
   const b = useBusinessId();
@@ -813,26 +994,26 @@ let mockSub: SubscriptionView = mock.mockSubscription;
 let mockChargeState: ChargeView['state'] = 'PENDING_OTP';
 
 export const useSubscription = () =>
-  useQuery({ queryKey: ['subscription'], queryFn: () => (isMock ? wait(mockSub) : applinkApi.subscription()) });
+  useQuery({ queryKey: ['subscription'], enabled: isMock, queryFn: () => wait(mockSub) });
 
 export const hasDisclosedPrice = (amount: string | undefined) => !!amount && /^\d+(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount);
 
 export function useRequestLinkOtp() {
   return useMutation({
-    mutationFn: (v: { msisdn: string; consent: string; key: string }) =>
-      isMock ? wait({ attempt_id: 'att-1', expires_at: '' }) : applinkApi.requestSubscriptionOtp(v.msisdn, v.consent, { idempotencyKey: v.key }),
+    mutationFn: (v: { msisdn: string; consent: string; key: string }) => {
+      if (!isMock) return Promise.reject(new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0));
+      return wait({ attempt_id: 'att-1', expires_at: '' });
+    },
   });
 }
 export function useVerifyLinkOtp() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { attemptId: string; otp: string }) => {
-      if (isMock) {
-        if (v.otp.length < 6) throw new ApiError('Invalid code', 'OTP_INVALID', 0);
-        mockSub = mock.mockLinkedSubscription;
-        return wait(mockSub);
-      }
-      return applinkApi.verifySubscriptionOtp(v.attemptId, v.otp);
+      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+      if (v.otp.length < 6) throw new ApiError('Invalid code', 'OTP_INVALID', 0);
+      mockSub = mock.mockLinkedSubscription;
+      return wait(mockSub);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
   });
@@ -841,36 +1022,30 @@ export function useUnsubscribe() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      if (isMock) {
-        mockSub = mock.mockSubscription;
-        return wait(mockSub);
-      }
-      return applinkApi.unsubscribe();
+      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+      mockSub = mock.mockSubscription;
+      return wait(mockSub);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
   });
 }
 export function useCharge(id: string | undefined, poll: boolean) {
-  return useQuery({ queryKey: ['charge', id], enabled: !!id && poll && !isMock, queryFn: () => applinkApi.charge(id!), refetchInterval: (q) => !q.state.data || ['PENDING_OTP', 'SUBMITTED', 'UNKNOWN'].includes(q.state.data.state) ? 3000 : false });
+  return useQuery({ queryKey: ['charge', id], enabled: !!id && poll && isMock, queryFn: () => applinkApi.charge(id!), refetchInterval: (q) => !q.state.data || ['PENDING_OTP', 'SUBMITTED', 'UNKNOWN'].includes(q.state.data.state) ? 3000 : false });
 }
 
 export const useStartCharge = () =>
   useMutation({
-    mutationFn: async (key: string) => {
-      if (isMock) {
-        mockChargeState = 'PENDING_OTP';
-        return wait(mock.mockCharge('PENDING_OTP'));
-      }
-      return applinkApi.startCharge('plan', { idempotencyKey: key });
+    mutationFn: async (_key: string) => {
+      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+      mockChargeState = 'PENDING_OTP';
+      return wait(mock.mockCharge('PENDING_OTP'));
     },
   });
 export const useConfirmCharge = () =>
   useMutation({
     mutationFn: async (v: { chargeId: string; otp: string }) => {
-      if (isMock) {
-        mockChargeState = v.otp.length >= 6 ? 'PAID' : 'FAILED';
-        return wait(mock.mockCharge(mockChargeState));
-      }
-      return applinkApi.confirmCharge(v.chargeId, v.otp);
+      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+      mockChargeState = v.otp.length >= 6 ? 'PAID' : 'FAILED';
+      return wait(mock.mockCharge(mockChargeState));
     },
   });

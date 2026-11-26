@@ -1,0 +1,134 @@
+import { useRef, useState } from 'react';
+
+import { Banner, Button, Field, Segmented, Sheet } from '@/components/ui';
+import { useSaveCashEntry, type CashEntryCommand, type CashObligation, type CashPosting } from '@/lib/api/cash-entries';
+import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
+import { usePrefs } from '@/lib/i18n';
+
+export type CashEntryTarget =
+  | { kind: 'expected' }
+  | { kind: 'correct'; entry: CashObligation }
+  | { kind: 'posted' }
+  | { kind: 'reverse'; entry: CashPosting };
+
+function minorUnits(value: string): string | null {
+  const parts = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!parts) return null;
+  const minor = (parts[1] + (parts[2] ?? '').padEnd(2, '0')).replace(/^0+/, '');
+  return minor.length > 0 && minor.length <= 18 ? minor : null;
+}
+
+function decimalAmount(minor: string): string {
+  const digits = minor.padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+function isCalendarDate(value: string): boolean {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; onClose: () => void }) {
+  const { t, lang } = usePrefs();
+  const save = useSaveCashEntry();
+  const original = target.kind === 'correct' ? target.entry : null;
+  const [direction, setDirection] = useState<'in' | 'out'>(original?.direction ?? 'in');
+  const [amount, setAmount] = useState(original ? decimalAmount(original.amount_minor) : '');
+  const [date, setDate] = useState(original?.due_date ?? '');
+  const [description, setDescription] = useState(original?.description ?? '');
+  const [source, setSource] = useState(original?.source ?? '');
+  const [reason, setReason] = useState('');
+  const keys = useRef(new Map<string, string>());
+  const isExpected = target.kind === 'expected' || target.kind === 'correct';
+  const isReversal = target.kind === 'reverse';
+  const title = {
+    expected: 'recordExpected',
+    correct: 'correctObligation',
+    posted: 'recordPostedCash',
+    reverse: 'reversePosting',
+  } as const;
+  const amountMinor = minorUnits(amount);
+  const dateValid = isCalendarDate(date) && (!isReversal || date >= target.entry.effective_date);
+  const valid = dateValid && !!source.trim() && (isReversal || !!amountMinor) &&
+    (!isExpected || !!description.trim()) &&
+    (!(original || isReversal) || !!reason.trim());
+  const locked = save.isPending || save.isSuccess;
+
+  function submit() {
+    if (!valid || locked) return;
+    const expected = {
+      direction,
+      amount_minor: amountMinor ?? '',
+      due_date: date,
+      description: description.trim(),
+      source: source.trim(),
+    };
+    let command: CashEntryCommand;
+    switch (target.kind) {
+      case 'expected':
+        command = { kind: target.kind, body: expected };
+        break;
+      case 'correct':
+        command = {
+          kind: target.kind, id: target.entry.id, body: { ...expected, reason: reason.trim() },
+        };
+        break;
+      case 'posted':
+        command = {
+          kind: target.kind,
+          body: { direction, amount_minor: amountMinor ?? '', effective_date: date, reference: source.trim() },
+        };
+        break;
+      case 'reverse':
+        command = {
+          kind: target.kind,
+          id: target.entry.id,
+          body: { effective_date: date, reason: reason.trim(), reference: source.trim() },
+        };
+        break;
+    }
+    const fingerprint = JSON.stringify(command);
+    const key = keys.current.get(fingerprint) ?? newIdempotencyKey();
+    keys.current.set(fingerprint, key);
+    save.mutate({ command, key });
+  }
+
+  return (
+    <Sheet open onClose={() => { if (!save.isPending) onClose(); }}
+      title={t(title[target.kind])} closeLabel={t('cancel')} icon="wallet">
+      {isReversal ? (
+        <Banner tone="soft">
+          {formatMoney(target.entry.amount_minor)} · {formatDay(target.entry.effective_date, lang, true)}
+        </Banner>
+      ) : (
+        <>
+          <Segmented value={direction} onChange={(value) => { if (!locked) setDirection(value); }}
+            items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
+          <Field label={t('paymentAmount')} suffix="৳" keyboardType="decimal-pad"
+            value={amount} editable={!locked} onChangeText={(v) => setAmount(asciiDigits(v))} />
+        </>
+      )}
+      <Field label={t(isExpected ? 'dueDateLabel' : 'effectiveDate')} placeholder="YYYY-MM-DD"
+        value={date} editable={!locked} onChangeText={(v) => setDate(asciiDigits(v))} />
+      {isExpected ? (
+        <Field label={t('cashDescription')} value={description} editable={!locked}
+          onChangeText={setDescription} maxLength={240} />
+      ) : null}
+      <Field label={t('cashSource')} value={source} editable={!locked}
+        onChangeText={setSource} maxLength={120} />
+      {original || isReversal ? (
+        <Field label={t('correctionReason')} value={reason} editable={!locked}
+          onChangeText={setReason} maxLength={240} />
+      ) : null}
+      {save.isError ? (
+        <Banner tone="bad">{t(save.error instanceof ApiError && save.error.status === 409
+          ? 'cashCorrectionConflict' : 'errorGeneric')}</Banner>
+      ) : null}
+      {save.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
+      <Button label={t(title[target.kind])} busy={save.isPending}
+        disabled={!valid || locked} onPress={submit} />
+    </Sheet>
+  );
+}
