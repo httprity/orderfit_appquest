@@ -1012,10 +1012,12 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "in_progress",
-      "evidence": [],
-      "notes": "Research ready for review: docs/architecture/orderfit/EN-07-RESEARCH.md. Implementation waits on decisions U1-U8.",
-      "updated_at": "2026-11-25T23:49:48+06:00",
+      "status": "done",
+      "evidence": [
+        "Engine-level acceptance verified 2026-11-26 on upstream main cd5947c: engine-0.3.0 cheque dishonour in backend/orderfit_mobile/engine/dishonour.py (not_cleared removes a named receipt; reversed adds an outflow; recoveries re-add on their own dates; bank charges added as outflows), wired through stress.py, events.py, timeline.py, horizon.py, validation.py, analyse.py. Independent tests: backend/tests/engine/test_dishonour.py checks 14 hand-calculated reference fixtures (docs/architecture/orderfit/fixtures/dishonour/D1-D6i, working in EN-07-RESEARCH.md section 7) plus focused validation, determinism, stress-exclusion and no-regression tests. Checks run now: uv run --locked pytest tests/engine -> 157 passed; ruff check engine + tests/engine clean; check_legacy_equivalence.py -> 26 of 26 results identical to engine-0.2.1 apart from calculator_version and null dishonours; fixtures selftest 0 failures; reference_engine.py --check 22 cases, 0 problems."
+      ],
+      "notes": "Engine scope only. Not covered here and owned separately: BE-10 (Pantha: persisting dishonours, ConfirmedInput mapping, which role may declare irrecoverable, U4), FE-11 (Tayeb: app screens) and end-to-end integration (Sazid: QA). Open product confirmations that do not change engine figures: U2 (amount vs bps recovery rule implemented per recommendation), U5 (re-presentment deadlines as warnings, not blocks), U8 (bank-charge recovery unsupported). Handoff: docs/appquest/EN-07-BE10-HANDOFF.md.",
+      "updated_at": "2026-11-26T22:43:11+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [

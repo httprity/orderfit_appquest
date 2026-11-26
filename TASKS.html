@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">18 / 55</div>
-      <div class="muted">tasks done (33%)</div>
-      <span class="bar"><span style="width:33%"></span></span>
+      <div class="big">19 / 55</div>
+      <div class="muted">tasks done (35%)</div>
+      <span class="bar"><span style="width:35%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -111,9 +111,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="65"><span style="width:65%"></span></span>
-        <span class="small">65% weighted · 8 of 13 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> EN-07 (in progress), EN-08 (in progress)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72"><span style="width:72%"></span></span>
+        <span class="small">72% weighted · 9 of 13 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> EN-08 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> BE-09 — AI live mode for the demo (what-if from the app)</span>
       </button>
       <button class="person" data-person="Sazid" aria-pressed="false">
@@ -308,7 +308,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
         <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#EN-07" title="In progress">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-07" title="Done">EN-07</a> </div>
         <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
       </article>
       <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
@@ -416,18 +416,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-01" title="Done">EN-01</a> </div>
         <p class="note">Not in engine-0.2.1. Version the engine change; never regenerate goldens to pass.</p>
       </article>
-      <article class="task" id="EN-07" data-owner="Samprity" data-status="in_progress" data-due="2026-11-27" data-text="en-07 cheque-dishonour scenario samprity engine scenario removes or delays a named receipt and adds charges; independent test plus reference case research ready for review: docs/architecture/orderfit/en-07-research.md. implementation waits on decisions u1-u8.">
-        <header>
-          <span class="id">EN-07</span>
-          <span class="pill s-in_progress">In progress</span>
-          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
-        </header>
-        <h3>Cheque-dishonour scenario</h3>
-        <p><span class="muted">Done when:</span> Engine scenario removes or delays a named receipt and adds charges; independent test plus reference case</p>
-        <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P2 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-01" title="Done">EN-01</a> </div>
-        <p class="note">Research ready for review: docs/architecture/orderfit/EN-07-RESEARCH.md. Implementation waits on decisions U1-U8.</p>
-      </article>
       <article class="task" id="SD-05" data-owner="Samprity" data-status="todo" data-due="2026-11-28" data-text="sd-05 revenue model, 6-month plan, promotion (p7) and blank page (p8) samprity pages p7 and p8 drafted ">
         <header>
           <span class="id">SD-05</span>
@@ -526,6 +514,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> mobile/ runs in mock mode; backend/orderfit/applink/ contracts pass tests; docs/appquest/ and TASKS.html exist</p>
         <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P1 · weight 3</span></div>
         <details><summary>Evidence (1)</summary><ul><li>mobile lint + typecheck clean; 198 backend tests pass; sign-in → tabs → order → plan verified in browser preview</li></ul></details>
+      </article>
+      <article class="task" id="EN-07" data-owner="Samprity" data-status="done" data-due="2026-11-27" data-text="en-07 cheque-dishonour scenario samprity engine scenario removes or delays a named receipt and adds charges; independent test plus reference case engine scope only. not covered here and owned separately: be-10 (pantha: persisting dishonours, confirmedinput mapping, which role may declare irrecoverable, u4), fe-11 (tayeb: app screens) and end-to-end integration (sazid: qa). open product confirmations that do not change engine figures: u2 (amount vs bps recovery rule implemented per recommendation), u5 (re-presentment deadlines as warnings, not blocks), u8 (bank-charge recovery unsupported). handoff: docs/appquest/en-07-be10-handoff.md.">
+        <header>
+          <span class="id">EN-07</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
+        </header>
+        <h3>Cheque-dishonour scenario</h3>
+        <p><span class="muted">Done when:</span> Engine scenario removes or delays a named receipt and adds charges; independent test plus reference case</p>
+        <div class="row"><span class="muted">Owner</span> Samprity <span class="muted">· P2 · weight 3</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#EN-01" title="Done">EN-01</a> </div>
+        <p class="note">Engine scope only. Not covered here and owned separately: BE-10 (Pantha: persisting dishonours, ConfirmedInput mapping, which role may declare irrecoverable, U4), FE-11 (Tayeb: app screens) and end-to-end integration (Sazid: QA). Open product confirmations that do not change engine figures: U2 (amount vs bps recovery rule implemented per recommendation), U5 (re-presentment deadlines as warnings, not blocks), U8 (bank-charge recovery unsupported). Handoff: docs/appquest/EN-07-BE10-HANDOFF.md.</p>
+        <details><summary>Evidence (1)</summary><ul><li>Engine-level acceptance verified 2026-11-26 on upstream main cd5947c: engine-0.3.0 cheque dishonour in backend/orderfit_mobile/engine/dishonour.py (not_cleared removes a named receipt; reversed adds an outflow; recoveries re-add on their own dates; bank charges added as outflows), wired through stress.py, events.py, timeline.py, horizon.py, validation.py, analyse.py. Independent tests: backend/tests/engine/test_dishonour.py checks 14 hand-calculated reference fixtures (docs/architecture/orderfit/fixtures/dishonour/D1-D6i, working in EN-07-RESEARCH.md section 7) plus focused validation, determinism, stress-exclusion and no-regression tests. Checks run now: uv run --locked pytest tests/engine -&gt; 157 passed; ruff check engine + tests/engine clean; check_legacy_equivalence.py -&gt; 26 of 26 results identical to engine-0.2.1 apart from calculator_version and null dishonours; fixtures selftest 0 failures; reference_engine.py --check 22 cases, 0 problems.</li></ul></details>
       </article></section><section class="group" data-group="Sazid"><h2>DevOps, Testing &amp; Applink · Sazid</h2>
       <article class="task" id="QA-01" data-owner="Sazid" data-status="todo" data-due="2026-11-18" data-text="qa-01 test plan mapped to the booklet checklist and scoring sazid every booklet requirement has a test or a manual check ">
         <header>
@@ -778,7 +779,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-26T19:55:44+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-26T22:43:11+06:00.</footer>
 </main>
 <script>
 (() => {
