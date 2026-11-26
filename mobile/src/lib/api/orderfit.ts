@@ -77,6 +77,9 @@ export type MobileStepUpRequest = MobileSchema['StepUpRequest'];
 export type MobileStepUpView = MobileSchema['StepUpView'];
 export type MobileApproveBundleRequest = MobileSchema['ApproveBundleRequest'];
 export type MobileApprovalView = MobileSchema['ApprovalView'];
+export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
+export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
+export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
 export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
@@ -115,6 +118,10 @@ export const orderfitApi = {
     mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
   mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
     mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
+  mobileExecuteBundle: (b: string, bundleId: string, body: MobileExecuteBundleRequest, o?: WriteOptions) =>
+    mutate<MobileExecutionRunView>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
+  mobileExecutionRun: (b: string, runId: string) =>
+    get<MobileExecutionRunView>(`/businesses/${b}/execution-runs/${runId}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),
