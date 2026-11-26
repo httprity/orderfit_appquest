@@ -7,13 +7,14 @@ mobile backend must not depend on the legacy package at runtime. Run from ``back
 
 For every reference case in docs/architecture/orderfit/fixtures/cases/ and every audit
 case in test_audit_hand_cases.py, the same engine input is analysed by
-``orderfit.engine`` (legacy, engine-0.2.1) and ``orderfit_mobile.engine`` (engine-0.3.0),
+``orderfit.engine`` (legacy, engine-0.2.1) and ``orderfit_mobile.engine`` (engine-0.4.0),
 and the complete ``Result`` is compared as canonical JSON: input hash, decision, every
 candidate, series, event and diagnostic.
 
 Two metadata differences are expected and removed explicitly before the comparison, and
-nothing else: ``calculator_version`` (engine-0.2.1 -> engine-0.3.0, EN-07) and the new
-``ScenarioMetrics.dishonours`` field, which must be ``null`` when no dishonour is given.
+nothing else: ``calculator_version`` (engine-0.2.1 -> engine-0.4.0, EN-07 and EN-06) and
+the new ``ScenarioMetrics.dishonours`` and ``ScenarioMetrics.cancellations`` fields, which
+must be ``null`` when no dishonour or cancellation is given.
 The input hash must be identical. Exit code 1 on any other difference.
 """
 
@@ -29,7 +30,7 @@ from orderfit_mobile.engine import analyse as mobile_analyse
 from orderfit_mobile.engine.models import EngineInput as MobileInput
 
 HERE = Path(__file__).resolve().parent
-EXPECTED_VERSIONS = ("engine-0.2.1", "engine-0.3.0")
+EXPECTED_VERSIONS = ("engine-0.2.1", "engine-0.4.0")
 
 
 def _module(name: str):
@@ -46,11 +47,13 @@ ROOT, fixture_input, load = adapter.ROOT, adapter.fixture_input, adapter.load
 
 
 def without_new_metadata(value):
-    """Drop only the EN-07 field that is null without dishonours; fail if it is not null."""
+    """Drop only the EN-07/EN-06 fields that are null without dishonours or cancellations;
+    fail if either is not null."""
     if isinstance(value, dict):
-        if "dishonours" in value:
-            assert value["dishonours"] is None, "dishonour reporting on a no-dishonour input"
-            value = {k: v for k, v in value.items() if k != "dishonours"}
+        for field in ("dishonours", "cancellations"):
+            if field in value:
+                assert value[field] is None, f"{field} reporting on an input without them"
+                value = {k: v for k, v in value.items() if k != field}
         return {k: without_new_metadata(v) for k, v in value.items()}
     if isinstance(value, list):
         return [without_new_metadata(v) for v in value]
@@ -82,8 +85,10 @@ def legacy_shape(raw: dict) -> dict:
     """The same input without the EN-07 keys, which the legacy model does not know."""
     raw = copy.deepcopy(raw)
     assert raw.pop("known_dishonours", None) is None
+    assert raw.pop("known_cancellations", None) is None
     for stress in raw["scenarios"].values():
         assert stress.pop("dishonours", None) is None
+        assert stress.pop("cancellations", None) is None
     return raw
 
 
@@ -106,7 +111,7 @@ def main() -> int:
               f"{mobile.decision:<24} hash={mobile.input_hash[:12]} "
               f"candidates={len(mobile.catalogue)} bytes={len(canonical(mobile, strip=True))}")
     print(f"\n{len(cases) - failures} of {len(cases)} results identical apart from the "
-          "calculator version and the null dishonours field")
+          "calculator version and the null dishonours and cancellations fields")
     return 1 if failures else 0
 
 
