@@ -1122,6 +1122,8 @@ export interface components {
              * Format: date-time
              */
             confirmed_at: string;
+            /** Forecast Reference Date */
+            forecast_reference_date?: string | null;
         };
         /** CorrectCashObligation */
         CorrectCashObligation: {
@@ -1807,6 +1809,11 @@ export interface components {
             reserve_policy: components["schemas"]["ReservePolicyView"] | null;
             /** Obligations */
             obligations: components["schemas"]["ObligationView"][];
+            /**
+             * Forecast Reference Date
+             * Format: date
+             */
+            forecast_reference_date: string;
             /** Assumptions */
             assumptions: string[];
             /** Findings */
