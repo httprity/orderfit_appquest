@@ -62,6 +62,8 @@ export type MobileCashSettingsView = MobileSchema['CashSettingsView'];
 export type MobileSignUp = MobileSchema['SignUp'];
 export type MobileCustomerView = MobileSchema['CustomerView'];
 export type MobileCreateOrder = MobileSchema['CreateOrder'];
+export type MobileUpdateOrder = MobileSchema['UpdateOrder'];
+export type MobileReopenOrder = MobileSchema['ReopenOrder'];
 export type MobileOrderView = MobileSchema['OrderView'];
 export type MobileOrderReviewView = MobileSchema['OrderReviewView'];
 export type MobileConfirmOrderInputs = MobileSchema['ConfirmOrderInputs'];
@@ -97,6 +99,10 @@ export const orderfitApi = {
     `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
   ),
   order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
+  updateOrder: (b: string, id: string, body: MobileUpdateOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}`, 'PATCH', body, o),
+  reopenOrder: (b: string, id: string, body: MobileReopenOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}/reopen-for-review`, 'POST', body, o),
   acceptOrder: (b: string, id: string, body: MobileSchema['AcceptOrder'], o?: WriteOptions) =>
     mutate<MobileSchema['OrderAcceptanceView']>(`/businesses/${b}/orders/${id}/accept`, 'POST', body, o),
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
