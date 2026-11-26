@@ -48,7 +48,7 @@ Details and rules: [docs/appquest/APPLINK-INTEGRATION.md](docs/appquest/APPLINK-
 
 | Feature | Where |
 |---|---|
-| Daily cash simulation with a per-day reserve check, baseline vs order | `backend/orderfit_mobile/engine/` (engine-0.3.0), ported from the prior-work `backend_legacy/orderfit/engine/` (engine-0.2.1) |
+| Daily cash simulation with a per-day reserve check, baseline vs order | `backend/orderfit_mobile/engine/` (engine-0.4.0), ported from the prior-work `backend_legacy/orderfit/engine/` (engine-0.2.1) |
 | Counter-terms: minimum advance, supplier extension, financing, ranked | `backend/orderfit_mobile/engine/options.py`, `rank.py` |
 | Stress scenarios: late payment, partial payment, cost increase | `backend/orderfit_mobile/engine/stress.py` |
 | Cheque dishonour (EN-07): recorded or what-if, not cleared or reversed; recoveries, bank charges and losses reported separately | `backend/orderfit_mobile/engine/dishonour.py`. Engine only, not yet connected; see the [BE-10 handoff](docs/appquest/EN-07-BE10-HANDOFF.md) |
