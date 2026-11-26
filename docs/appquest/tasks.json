@@ -641,9 +641,11 @@
       "due": "2026-11-21",
       "depends_on": [],
       "status": "in_progress",
-      "evidence": [],
-      "notes": "2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "evidence": [
+        "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md."
+      ],
+      "notes": "Android and iOS release-mode runs against disposable PostgreSQL still pending.",
+      "updated_at": "2026-11-26T22:00:45+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
