@@ -49,14 +49,19 @@ def test_openapi_schema_is_deterministic_and_complete():
 
     schemas = first["components"]["schemas"]
     for name in (
+        "AcceptOrder",
         "ApprovalView",
         "ApproveBundleRequest",
         "BundleView",
         "CashSeriesPointView",
         "CashSeriesView",
+        "CashSettingsInput",
+        "CashSettingsUpdate",
+        "CashSettingsView",
         "ConfirmedSnapshotView",
         "ConfirmOrderInputs",
         "CounterTermOptionView",
+        "CreateCustomer",
         "CreateOrder",
         "CustomerView",
         "ErrorEnvelope",
@@ -68,6 +73,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "ObligationView",
         "OpeningCashView",
         "OperationView",
+        "OrderAcceptanceView",
         "OrderPage",
         "OrderReviewView",
         "OrderView",
