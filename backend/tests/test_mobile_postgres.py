@@ -4,6 +4,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from ipaddress import IPv6Address
 from pathlib import Path
 from secrets import token_hex
 from threading import Barrier
@@ -178,7 +179,9 @@ def provisioned(database):
             },
         )
 
-    with TestClient(create_app(Settings(database_url=runtime_url))) as client:
+    # Give each test its own peer while keeping admission limits enabled.
+    peer = str(IPv6Address(business.int))
+    with TestClient(create_app(Settings(database_url=runtime_url)), client=(peer, 50000)) as client:
         yield (
             client,
             {
