@@ -6,8 +6,21 @@ import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
-import { canManageCash, useCashEvents, useCashFlow, useOverview, useRecordCashEvent, useRole } from '@/lib/api/hooks';
+import {
+  canManageCash,
+  useCashEvents,
+  useCashFlow,
+  useCorrectSettlement,
+  useMobileCashPostings,
+  useMobileObligations,
+  useOverview,
+  useRecordCashEvent,
+  useRecordSettlement,
+  useRecordUnallocatedCash,
+  useRole,
+} from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/generated-api';
+import type { MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
@@ -17,6 +30,9 @@ export default function Cash() {
   const { t } = usePrefs();
   const router = useRouter();
   if (!isFeatureAvailable('cashFlow', config.dataMode)) {
+    if (isFeatureAvailable('settlements', config.dataMode)) {
+      return <LiveCash />;
+    }
     return (
       <Screen title={t('cash')}>
         <Banner tone="soft">{t('cashUnavailable')}</Banner>
@@ -25,6 +41,292 @@ export default function Cash() {
     );
   }
   return <MockCash />;
+}
+
+function LiveCash() {
+  const { t, lang, colors } = usePrefs();
+  const router = useRouter();
+  const role = useRole();
+  const obligations = useMobileObligations();
+  const postings = useMobileCashPostings();
+  const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
+  const [correctTarget, setCorrectTarget] = useState<{
+    obligation: MobileObligationSummaryView;
+    settlement: MobileSettlementView;
+  } | null>(null);
+  const [unallocOpen, setUnallocOpen] = useState(false);
+
+  return (
+    <Screen title={t('cash')}>
+      <Button variant="outline" label={t('openCashSettings')} onPress={() => router.push('/more/settings')} />
+
+      <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('obligationsTitle')}</T>
+      <QueryBoundary q={obligations}>
+        {(items) =>
+          items.length === 0 ? (
+            <Empty title={t('noObligations')} icon="cash" />
+          ) : (
+            <View style={{ gap: 10 }}>
+              {items.map((ob) => {
+                const incoming = ob.direction === 'in';
+                const statusKey =
+                  ob.status === 'settled' ? 'settledStatus' : ob.status === 'partial' ? 'partialStatus' : 'openStatus';
+                const originals = ob.settlements.filter((s) => !s.corrects_settlement_id);
+                return (
+                  <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>{ob.description}</T>
+                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : colors.tealDark }}>
+                        {t(statusKey)}
+                      </T>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <T style={{ color: colors.muted, fontSize: 12 }}>
+                        {t(incoming ? 'inflow' : 'outflow')} · {t('dueDateLabel')} {formatDay(ob.due_date, lang, true)}
+                      </T>
+                      <T fig style={{ fontFamily: fonts.figXBold, fontSize: 15, color: incoming ? colors.green : colors.redInk }}>
+                        {t('remainingBalance')} {formatMoney(ob.remaining_minor, 'BDT')}
+                      </T>
+                    </View>
+                    <T style={{ color: colors.muted, fontSize: 12 }}>
+                      {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
+                      {formatMoney(ob.settled_minor, 'BDT')}
+                    </T>
+                    {originals.length > 0 ? (
+                      <View style={{ gap: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.line }}>
+                        {originals.map((s) => (
+                          <View
+                            key={s.id}
+                            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                          >
+                            <T style={{ fontSize: 12, color: colors.muted }}>
+                              {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
+                            </T>
+                            {canManageCash(role) ? (
+                              <Button
+                                variant="outline"
+                                label={t('correctSettlement')}
+                                onPress={() => setCorrectTarget({ obligation: ob, settlement: s })}
+                              />
+                            ) : null}
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                    {canManageCash(role) && ob.remaining_minor !== '0' ? (
+                      <Button variant="outline" label={t('recordSettlement')} onPress={() => setSettleTarget(ob)} />
+                    ) : null}
+                  </Card>
+                );
+              })}
+            </View>
+          )
+        }
+      </QueryBoundary>
+
+      {canManageCash(role) ? (
+        <Button variant="outline" label={t('recordUnallocated')} onPress={() => setUnallocOpen(true)} />
+      ) : (
+        <Banner tone="soft">{t('riskOnly')}</Banner>
+      )}
+
+      <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('cashPostingsTitle')}</T>
+      <QueryBoundary q={postings}>
+        {(items) =>
+          items.length === 0 ? (
+            <Empty title={t('noPostings')} icon="cash" />
+          ) : (
+            <View style={{ gap: 8 }}>
+              {items.map((p) => {
+                const incoming = p.direction === 'in';
+                return (
+                  <Card key={p.id} style={{ padding: 11, gap: 3 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                      <T style={{ fontFamily: fonts.textBold, fontSize: 13 }}>
+                        {p.kind === 'unallocated' ? t('unallocatedCash') : p.kind}
+                        {p.reference ? ` · ${p.reference}` : ''}
+                      </T>
+                      <T fig style={{ fontFamily: fonts.figXBold, color: incoming ? colors.green : colors.redInk, fontSize: 14 }}>
+                        {formatMoney(p.amount_minor, 'BDT')}
+                      </T>
+                    </View>
+                    <T style={{ color: colors.muted, fontSize: 12 }}>
+                      {formatDay(p.effective_date, lang, true)} · {t(incoming ? 'inflow' : 'outflow')}
+                      {p.correction_reason ? ` · ${p.correction_reason}` : ''}
+                    </T>
+                  </Card>
+                );
+              })}
+            </View>
+          )
+        }
+      </QueryBoundary>
+
+      {settleTarget ? <SettleSheet obligation={settleTarget} onClose={() => setSettleTarget(null)} /> : null}
+      {correctTarget ? (
+        <CorrectSettlementSheet
+          obligation={correctTarget.obligation}
+          settlement={correctTarget.settlement}
+          onClose={() => setCorrectTarget(null)}
+        />
+      ) : null}
+      {unallocOpen ? <UnallocatedSheet onClose={() => setUnallocOpen(false)} /> : null}
+    </Screen>
+  );
+}
+
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function toMinorUnits(taka: string, allowZero = false): string | null {
+  const clean = taka.replace(/,/g, '').trim();
+  if (!/^\d+$/.test(clean)) return null;
+  const stripped = clean.replace(/^0+(?=\d)/, '');
+  if (stripped === '0') return allowZero ? '0' : null;
+  return `${stripped}00`;
+}
+
+function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSummaryView; onClose: () => void }) {
+  const { t } = usePrefs();
+  const rec = useRecordSettlement();
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState('');
+  const [ref, setRef] = useState('');
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const amountMinor = toMinorUnits(amount);
+  const valid = amountMinor !== null && isValidIsoDate(date);
+  const errorMsg =
+    rec.error instanceof ApiError && rec.error.code === 'OVER_ALLOCATION'
+      ? t('overAllocationError')
+      : rec.error instanceof ApiError && rec.error.status === 409
+        ? t('conflict')
+        : t('errorGeneric');
+
+  return (
+    <Sheet open onClose={onClose} title={t('recordSettlement')} closeLabel={t('cancel')} icon="wallet">
+      <Banner tone="soft">
+        {obligation.description} · {t('remainingBalance')} {formatMoney(obligation.remaining_minor, 'BDT')}
+      </Banner>
+      <Field label={t('paymentAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
+      {rec.isError ? <Banner tone="bad">{errorMsg}</Banner> : null}
+      {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
+      <Button
+        label={t('recordSettlement')}
+        busy={rec.isPending}
+        disabled={!valid || rec.isSuccess}
+        onPress={() => {
+          if (!amountMinor) return;
+          const payload = {
+            amount_minor: amountMinor,
+            effective_date: date,
+            ...(ref.trim() ? { reference: ref.trim() } : {}),
+          };
+          const body = JSON.stringify({ obligationId: obligation.id, ...payload });
+          if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
+          rec.mutate({ obligationId: obligation.id, body: payload, key: previous.current.key });
+        }}
+      />
+    </Sheet>
+  );
+}
+
+function UnallocatedSheet({ onClose }: { onClose: () => void }) {
+  const { t } = usePrefs();
+  const rec = useRecordUnallocatedCash();
+  const [dir, setDir] = useState<'in' | 'out'>('in');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState('');
+  const [ref, setRef] = useState('');
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const amountMinor = toMinorUnits(amount);
+  const valid = amountMinor !== null && isValidIsoDate(date);
+
+  return (
+    <Sheet open onClose={onClose} title={t('recordUnallocated')} closeLabel={t('cancel')} icon="wallet">
+      <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
+      <Field label={t('paymentAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
+      {rec.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
+      <Button
+        label={t('recordUnallocated')}
+        busy={rec.isPending}
+        disabled={!valid || rec.isSuccess}
+        onPress={() => {
+          if (!amountMinor) return;
+          const payload = {
+            direction: dir,
+            amount_minor: amountMinor,
+            effective_date: date,
+            ...(ref.trim() ? { reference: ref.trim() } : {}),
+          };
+          const body = JSON.stringify(payload);
+          if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
+          rec.mutate({ body: payload, key: previous.current.key });
+        }}
+      />
+    </Sheet>
+  );
+}
+
+function CorrectSettlementSheet({
+  obligation,
+  settlement,
+  onClose,
+}: {
+  obligation: MobileObligationSummaryView;
+  settlement: MobileSettlementView;
+  onClose: () => void;
+}) {
+  const { t } = usePrefs();
+  const corr = useCorrectSettlement();
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(settlement.effective_date);
+  const [reason, setReason] = useState('');
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const amountMinor = toMinorUnits(amount, true);
+  const valid = amountMinor !== null && isValidIsoDate(date) && reason.trim().length > 0;
+
+  return (
+    <Sheet open onClose={onClose} title={t('correctSettlement')} closeLabel={t('cancel')} icon="wallet">
+      <Banner tone="soft">
+        {obligation.description} · {formatMoney(settlement.delta_minor, 'BDT')}
+      </Banner>
+      <Field label={t('correctedAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      <Field label={t('correctionReason')} value={reason} onChangeText={setReason} />
+      {corr.isError ? (
+        <Banner tone="bad">
+          {corr.error instanceof ApiError && corr.error.code === 'OVER_ALLOCATION'
+            ? t('overAllocationError')
+            : t('errorGeneric')}
+        </Banner>
+      ) : null}
+      {corr.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
+      <Button
+        label={t('correctSettlement')}
+        busy={corr.isPending}
+        disabled={!valid || corr.isSuccess}
+        onPress={() => {
+          if (amountMinor === null) return;
+          const payload = {
+            corrected_amount_minor: amountMinor,
+            effective_date: date,
+            reason: reason.trim(),
+          };
+          const body = JSON.stringify({ settlementId: settlement.id, ...payload });
+          if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
+          corr.mutate({ settlementId: settlement.id, body: payload, key: previous.current.key });
+        }}
+      />
+    </Sheet>
+  );
 }
 
 function MockCash() {

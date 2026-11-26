@@ -108,6 +108,17 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
                 invoice_ref=ob.get("invoice_ref"),
             )
         )
+    for cp in snapshot_payload.get("cash_postings", []):
+        baseline_events.append(
+            EventInput(
+                id=f"cp:{cp['id']}",
+                date=date.fromisoformat(cp["effective_date"]),
+                amount=int(cp["amount_minor"]),
+                direction=cp["direction"],
+                kind="other",
+                certainty="confirmed",
+            )
+        )
 
     return EngineInput(
         as_of=as_of_date,

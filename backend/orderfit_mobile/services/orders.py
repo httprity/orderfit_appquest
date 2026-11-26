@@ -19,6 +19,7 @@ from orderfit_mobile.contracts.orders import (
     ReviewFinding,
     SupplierCost,
 )
+from orderfit_mobile.contracts.settlements import CashPostingView
 from orderfit_mobile.engine.models import MAX_BUSINESS_DATE, MAX_PAYMENT_DAYS, MIN_BUSINESS_DATE
 from orderfit_mobile.errors import ApiError
 
@@ -164,6 +165,7 @@ class _SnapshotCandidate(BaseModel):
     opening_cash: OpeningCashView
     reserve_policy: ReservePolicyView
     obligations: list[ObligationView]
+    cash_postings: list[CashPostingView] = []
     assumptions: list[str]
 
 
@@ -214,10 +216,16 @@ def _resolve_review(
     obligation_rows = (
         db.execute(
             text("""
-            SELECT id, revision, direction, amount_minor, event_date, description, source
-            FROM mobile.obligation
-            WHERE business_id = :business AND voided_at IS NULL
-            ORDER BY event_date ASC, id ASC
+            SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
+                   o.description, o.source,
+                   COALESCE((
+                       SELECT SUM(s.delta_minor)
+                       FROM mobile.settlement AS s
+                       WHERE s.business_id = o.business_id AND s.obligation_id = o.id
+                   ), 0) AS settled_minor
+            FROM mobile.obligation AS o
+            WHERE o.business_id = :business AND o.voided_at IS NULL
+            ORDER BY o.event_date ASC, o.id ASC
         """),
             {"business": business_id},
         )
@@ -251,18 +259,55 @@ def _resolve_review(
         if policy_row is not None
         else None
     )
-    obligations = [
-        ObligationView(
-            id=r["id"],
-            revision=r["revision"],
-            direction=r["direction"],
-            amount_minor=str(r["amount_minor"]),
-            event_date=r["event_date"],
-            description=r["description"],
-            source=r["source"],
+    obligations = []
+    for r in obligation_rows:
+        remaining = int(r["amount_minor"]) - int(r["settled_minor"])
+        if remaining > 0:
+            obligations.append(
+                ObligationView(
+                    id=r["id"],
+                    revision=r["revision"],
+                    direction=r["direction"],
+                    amount_minor=str(remaining),
+                    event_date=r["event_date"],
+                    description=r["description"],
+                    source=r["source"],
+                )
+            )
+    cash_postings: list[CashPostingView] = []
+    if opening_cash is not None:
+        posting_rows = (
+            db.execute(
+                text("""
+                SELECT id, business_id, kind, direction, amount_minor, effective_date,
+                       reference, note, corrects_posting_id, correction_reason,
+                       created_by, created_at
+                FROM mobile.cash_posting
+                WHERE business_id = :business AND effective_date >= :as_of
+                ORDER BY effective_date ASC, created_at ASC, id ASC
+            """),
+                {"business": business_id, "as_of": opening_cash.as_of_date},
+            )
+            .mappings()
+            .all()
         )
-        for r in obligation_rows
-    ]
+        cash_postings = [
+            CashPostingView(
+                id=r["id"],
+                business_id=r["business_id"],
+                kind=r["kind"],
+                direction=r["direction"],
+                amount_minor=str(r["amount_minor"]),
+                effective_date=r["effective_date"],
+                reference=r["reference"],
+                note=r["note"],
+                corrects_posting_id=r["corrects_posting_id"],
+                correction_reason=r["correction_reason"],
+                created_by=r["created_by"],
+                created_at=r["created_at"],
+            )
+            for r in posting_rows
+        ]
 
     findings: list[ReviewFinding] = []
     if opening_cash is None:
@@ -415,6 +460,7 @@ def _resolve_review(
             opening_cash=opening_cash,
             reserve_policy=reserve_policy,
             obligations=obligations,
+            cash_postings=cash_postings,
             assumptions=assumptions,
         )
         snapshot_hash = sha256(canonical_bytes(candidate)).hexdigest()
