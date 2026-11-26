@@ -28,7 +28,7 @@ export function StandaloneOrders() {
                     icon="receipt"
                     title={[draft.public_ref, names[draft.customer_id]].filter(Boolean).join(' · ')}
                     sub={formatMoney(draft.order_value_minor, draft.currency)}
-                    right={<Pill tone={draft.status === 'confirmed' ? 'good' : 'neutral'}>{t(draft.status === 'confirmed' ? 'orderConfirmed' : 'orderDraft')}</Pill>}
+                    right={<Pill tone={draft.status === 'draft' ? 'neutral' : 'good'}>{t(draft.status === 'accepted' ? 'orderAccepted' : draft.status === 'confirmed' ? 'orderConfirmed' : 'orderDraft')}</Pill>}
                     onPress={() => router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
                   />
                 ))}

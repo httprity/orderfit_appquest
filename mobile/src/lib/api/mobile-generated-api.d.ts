@@ -4,22 +4,21 @@
  */
 
 export interface paths {
-    "/api/v1/businesses/{business_id}/cash-settings": {
+    "/api/v1/auth/mobile/signup": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Cash Settings */
-        get: operations["cash_settings_api_v1_businesses__business_id__cash_settings_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Mobile Signup */
+        post: operations["mobile_signup_api_v1_auth_mobile_signup_post"];
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Cash Settings */
-        patch: operations["update_cash_settings_api_v1_businesses__business_id__cash_settings_patch"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/auth/mobile/signin": {
@@ -88,6 +87,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/cash-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Settings */
+        get: operations["cash_settings_api_v1_businesses__business_id__cash_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Cash Settings */
+        patch: operations["update_cash_settings_api_v1_businesses__business_id__cash_settings_patch"];
         trace?: never;
     };
     "/api/v1/businesses/{business_id}/customers": {
@@ -171,6 +188,23 @@ export interface paths {
         put?: never;
         /** Confirm Review */
         post: operations["confirm_review_api_v1_businesses__business_id__orders__order_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Acceptance */
+        post: operations["record_acceptance_api_v1_businesses__business_id__orders__order_id__accept_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -296,6 +330,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/bundles/{bundle_id}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Execution Run */
+        post: operations["create_execution_run_api_v1_businesses__business_id__bundles__bundle_id__execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/execution-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Execution Run */
+        get: operations["read_execution_run_api_v1_businesses__business_id__execution_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -334,72 +402,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** CashReserve */
-        CashReserve: {
-            /** Min Reserve Minor */
-            min_reserve_minor: string;
+        /** AcceptOrder */
+        AcceptOrder: {
             /**
-             * Effective Date
-             * Format: date
+             * Evaluation Id
+             * Format: uuid
              */
-            effective_date: string;
-            /** Source */
-            source: string;
-        };
-        /** CashReserveInput */
-        CashReserveInput: {
-            /** Min Reserve Minor */
-            min_reserve_minor: string;
-            /**
-             * Effective Date
-             * Format: date
-             */
-            effective_date: string;
-            /** Source */
-            source: string;
-        };
-        /** CashSettingsInput */
-        CashSettingsInput: {
-            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
-            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
-        };
-        /** CashSettingsUpdate */
-        CashSettingsUpdate: {
-            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
-            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
-            /** Expected Financial Revision */
-            expected_financial_revision: number;
-        };
-        /** CashSettingsView */
-        CashSettingsView: {
-            /** Financial Revision */
-            financial_revision: number;
-            opening_cash: components["schemas"]["OpeningCash"] | null;
-            reserve_policy: components["schemas"]["CashReserve"] | null;
-        };
-        /** OpeningCash */
-        OpeningCash: {
-            /** Amount Minor */
-            amount_minor: string;
-            /**
-             * As Of Date
-             * Format: date
-             */
-            as_of_date: string;
-            /** Source */
-            source: string;
-        };
-        /** OpeningCashInput */
-        OpeningCashInput: {
-            /** Amount Minor */
-            amount_minor: string;
-            /**
-             * As Of Date
-             * Format: date
-             */
-            as_of_date: string;
-            /** Source */
-            source: string;
+            evaluation_id: string;
         };
         /** ApprovalView */
         ApprovalView: {
@@ -550,6 +559,31 @@ export interface components {
              */
             is_stale: boolean;
             approval?: components["schemas"]["ApprovalView"] | null;
+            execution?: components["schemas"]["ExecutionRunView"] | null;
+        };
+        /** CashReserve */
+        CashReserve: {
+            /** Min Reserve Minor */
+            min_reserve_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Source */
+            source: string;
+        };
+        /** CashReserveInput */
+        CashReserveInput: {
+            /** Min Reserve Minor */
+            min_reserve_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Source */
+            source: string;
         };
         /** CashSeriesPointView */
         CashSeriesPointView: {
@@ -593,6 +627,25 @@ export interface components {
             currency: "BDT";
             /** Points */
             points: components["schemas"]["CashSeriesPointView"][];
+        };
+        /** CashSettingsInput */
+        CashSettingsInput: {
+            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
+            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+        };
+        /** CashSettingsUpdate */
+        CashSettingsUpdate: {
+            opening_cash?: components["schemas"]["OpeningCashInput"] | null;
+            reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+        };
+        /** CashSettingsView */
+        CashSettingsView: {
+            /** Financial Revision */
+            financial_revision: number;
+            opening_cash: components["schemas"]["OpeningCash"] | null;
+            reserve_policy: components["schemas"]["CashReserve"] | null;
         };
         /** ConfirmOrderInputs */
         ConfirmOrderInputs: {
@@ -807,6 +860,93 @@ export interface components {
              */
             is_stale: boolean;
         };
+        /** ExecuteBundleRequest */
+        ExecuteBundleRequest: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /** Bundle Hash */
+            bundle_hash: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Expected Input Version */
+            expected_input_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+        };
+        /** ExecutionRunView */
+        ExecutionRunView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /**
+             * Bundle Id
+             * Format: uuid
+             */
+            bundle_id: string;
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Bundle Hash */
+            bundle_hash: string;
+            /**
+             * Purpose
+             * @default send_message
+             * @constant
+             */
+            purpose: "send_message";
+            /**
+             * Channel
+             * @default email
+             * @constant
+             */
+            channel: "email";
+            /**
+             * Sandbox Mode
+             * @default true
+             * @constant
+             */
+            sandbox_mode: true;
+            /**
+             * Status
+             * @default recorded
+             * @constant
+             */
+            status: "recorded";
+            /** Recipient */
+            recipient: string;
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            receipt: components["schemas"]["SandboxReceiptView"];
+            /**
+             * Executed By
+             * Format: uuid
+             */
+            executed_by: string;
+            /**
+             * Executed At
+             * Format: date-time
+             */
+            executed_at: string;
+        };
         /** Liveness */
         Liveness: {
             /**
@@ -858,6 +998,30 @@ export interface components {
             event_date: string;
             /** Description */
             description: string;
+            /** Source */
+            source: string;
+        };
+        /** OpeningCash */
+        OpeningCash: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Source */
+            source: string;
+        };
+        /** OpeningCashInput */
+        OpeningCashInput: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
             /** Source */
             source: string;
         };
@@ -914,6 +1078,24 @@ export interface components {
             created_at: string;
             /** Completed At */
             completed_at?: string | null;
+        };
+        /** OrderAcceptanceView */
+        OrderAcceptanceView: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /**
+             * Accepted At
+             * Format: date-time
+             */
+            accepted_at: string;
         };
         /** OrderPage */
         OrderPage: {
@@ -1000,7 +1182,7 @@ export interface components {
              * @default draft
              * @enum {string}
              */
-            status: "draft" | "confirmed";
+            status: "draft" | "confirmed" | "accepted";
             /**
              * Version
              * @default 1
@@ -1085,6 +1267,49 @@ export interface components {
              */
             resolution: "correct_input" | "provide_evidence" | "acknowledge_coverage" | "refresh";
         };
+        /** SandboxReceiptView */
+        SandboxReceiptView: {
+            /**
+             * Mode
+             * @default sandbox
+             * @constant
+             */
+            mode: "sandbox";
+            /**
+             * Simulated Transport
+             * @default none
+             * @constant
+             */
+            simulated_transport: "none";
+            /**
+             * Channel
+             * @default email
+             * @constant
+             */
+            channel: "email";
+            /**
+             * Purpose
+             * @default send_message
+             * @constant
+             */
+            purpose: "send_message";
+            /** Recipient */
+            recipient: string;
+            /** Subject */
+            subject: string;
+            /** Bundle Hash */
+            bundle_hash: string;
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
         /** ScenarioSummaryView */
         ScenarioSummaryView: {
             /**
@@ -1148,14 +1373,14 @@ export interface components {
             /**
              * Currency
              * @default BDT
-             * @enum {string}
+             * @constant
              */
-            currency?: "BDT";
+            currency: "BDT";
             /**
              * Timezone
              * @default Asia/Dhaka
              */
-            timezone?: string;
+            timezone: string;
             cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
         /** StepUpRequest */
@@ -1218,113 +1443,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    cash_settings_api_v1_businesses__business_id__cash_settings_get: {
+    mobile_signup_api_v1_auth_mobile_signup_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                business_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CashSettingsView"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    update_cash_settings_api_v1_businesses__business_id__cash_settings_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                business_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CashSettingsUpdate"];
+                "application/json": components["schemas"]["SignUp"];
             };
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CashSettingsView"];
+                    "application/json": components["schemas"]["SessionView"];
                 };
             };
             /** @description Unauthorized */
@@ -1663,6 +1801,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StepUpView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cash_settings_api_v1_businesses__business_id__cash_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSettingsView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    update_cash_settings_api_v1_businesses__business_id__cash_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSettingsView"];
                 };
             };
             /** @description Unauthorized */
@@ -2348,6 +2660,98 @@ export interface operations {
             };
         };
     };
+    record_acceptance_api_v1_businesses__business_id__orders__order_id__accept_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderAcceptanceView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     evaluate_order_api_v1_businesses__business_id__orders__order_id__evaluations_post: {
         parameters: {
             query?: never;
@@ -2904,6 +3308,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovalView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_execution_run_api_v1_businesses__business_id__bundles__bundle_id__execute_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                bundle_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecuteBundleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionRunView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_execution_run_api_v1_businesses__business_id__execution_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionRunView"];
                 };
             };
             /** @description Unauthorized */

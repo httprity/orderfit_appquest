@@ -397,7 +397,12 @@ def _resolve_review(
     has_blocking = any(f.blocking for f in findings)
     candidate: _SnapshotCandidate | None = None
     snapshot_hash: str | None = None
-    if not has_blocking and opening_cash is not None and reserve_policy is not None:
+    if (
+        order.status != "accepted"
+        and not has_blocking
+        and opening_cash is not None
+        and reserve_policy is not None
+    ):
         candidate = _SnapshotCandidate(
             order_id=order.id,
             business_id=business_id,
@@ -438,7 +443,7 @@ def _resolve_review(
             confirmed_snapshot = _confirmed_snapshot_view(snap)
 
     is_stale = False
-    if confirmed_snapshot is None:
+    if confirmed_snapshot is None and order.status != "accepted":
         prior = db.execute(
             text("""
             SELECT 1 FROM mobile.input_snapshot
@@ -529,7 +534,7 @@ def confirm_order_inputs(
     order_row = (
         db.execute(
             text("""
-            SELECT version, input_version FROM mobile.order_draft
+            SELECT version, input_version, status FROM mobile.order_draft
             WHERE business_id = :business AND id = :order_id FOR UPDATE
         """),
             {"business": business_id, "order_id": order_id},
@@ -539,6 +544,8 @@ def confirm_order_inputs(
     )
     if order_row is None:
         raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
+    if order_row["status"] == "accepted":
+        raise ApiError(409, "ORDER_ALREADY_ACCEPTED", "This order has already been accepted.")
     if (order_row["version"], order_row["input_version"]) != (
         body.expected_version,
         body.expected_input_version,

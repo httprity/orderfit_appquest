@@ -104,6 +104,23 @@ export const useStandaloneOrderReview = (id: string) => {
   });
 };
 
+export function useAcceptOrder(orderId: string) {
+  const businessId = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ evaluationId, key }: { evaluationId: string; key: string }) =>
+      orderfitApi.acceptOrder(businessId, orderId, { evaluation_id: evaluationId }, { idempotencyKey: key }),
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['order', businessId] }),
+        qc.invalidateQueries({ queryKey: ['order-review', businessId] }),
+        qc.invalidateQueries({ queryKey: ['orders', businessId] }),
+        qc.invalidateQueries({ queryKey: ['mobile-evaluation', businessId] }),
+      ]);
+    },
+  });
+}
+
 export function useConfirmOrderInputs(orderId: string) {
   const b = useBusinessId();
   const qc = useQueryClient();

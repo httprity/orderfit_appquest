@@ -89,6 +89,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Review & verdict | `orderReview` | `GET /businesses/{b}/orders/{o}/review` | **Available** | Uses `OrderReviewView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `confirmOrder` | `POST /businesses/{b}/orders/{o}/confirm` | **Available** | Uses `ConfirmOrderInputs` / `ConfirmedSnapshotView` from `mobile-generated-api.d.ts`. |
 | Review & verdict | `evaluateOrder` | `POST /businesses/{b}/orders/{o}/evaluations` | **Available** | Evaluates a confirmed order and persists an operation receipt. |
+| Acceptance | `acceptOrder` | `POST /businesses/{b}/orders/{o}/accept` | **Available** | Records a safe order on its original terms and projects its scheduled flows. |
 | Review & verdict | `mobileEvaluation` | `GET /businesses/{b}/evaluations/{e}` | **Available** | Returns the persisted evaluation and counter-terms. |
 | Review & verdict | `catalogue` | `GET /businesses/{b}/evaluations/{e}/catalogue` | Missing | Governed by EN-08. |
 | Review & verdict | `mobileSeries` | `GET /businesses/{b}/evaluations/{e}/series` | **Available** | Returns dated points for an option and scenario. |
@@ -238,3 +239,9 @@ For example, `{"opening_cash":{"amount_minor":"1250000","as_of_date":"2026-11-25
 Amounts are unsigned minor-unit strings with up to 18 digits, including zero. JSON numbers, negative amounts, malformed calendar dates, and blank sources are rejected with 422. Dates use YYYY-MM-DD. Sources are trimmed and limited to 240 characters. The effective date of the active reserve and the opening cash date are checked against the order date by the existing review rules.
 
 A changed reserve retires the previous active rows and creates a new revision. Existing financial revision triggers invalidate current review and evaluation pointers while preserving historical snapshots. The cash settings are separate from the customer advance-payment policy.
+### Accept original order terms
+
+`POST /businesses/{b}/orders/{id}/accept` records an internal commitment. It requires owner or risk-officer membership, a UUID `Idempotency-Key`, and a body such as `{"evaluation_id":"0d77c09d-a3ae-4a01-97a4-870a154b45ee"}`.
+The evaluation must belong to the order, match its current confirmed snapshot and business financial revision, and have the `accept_as_is` decision with `safe` risk. An outdated or ineligible evaluation returns 409. Other roles receive 403.
+
+The response is the saved acceptance receipt with order and evaluation UUIDs and the UTC acceptance timestamp. Exact retries recover that receipt. The same order and evaluation can also recover the receipt with a new key after an app restart. An order can be accepted once. The transaction records the actor, writes the scheduled BDT receivable and any supplier payable as positive integer minor units, and invalidates competing order evaluations through the existing financial revision. Dates follow the evaluated original terms. No communication or settlement is initiated.

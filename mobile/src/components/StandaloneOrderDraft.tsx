@@ -3,11 +3,13 @@ import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
-import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
+  canApprove,
   canWrite,
+  useAcceptOrder,
   useBusinessId,
   useConfirmOrderInputs,
   useEvaluateOrder,
@@ -28,6 +30,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const review = useStandaloneOrderReview(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
+  const accept = useAcceptOrder(id);
+  const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
+  const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
@@ -59,6 +64,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
           const hash = r.snapshot_hash;
           const warnings = r.findings.filter((f) => !f.blocking);
           const blocked = r.findings.some((f) => f.blocking);
+          const accepted = o.status === 'accepted' || accept.data?.order_id === id;
           const isConfirmed = r.confirmed_snapshot !== null;
 
           return (
@@ -69,7 +75,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   <T fig style={{ fontFamily: fonts.figBold, fontSize: 16 }}>{formatMoney(o.order_value_minor, o.currency)}</T>
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  <Pill tone={isConfirmed ? 'good' : 'neutral'}>{t(isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>
+                  <Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>
                 </View>
               </View>
 
@@ -124,13 +130,14 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 </Card>
               ) : null}
 
-              {r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+              {accepted ? <Banner tone="good">{t('acceptedCashFlows')}</Banner> : null}
+              {!accepted && r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
 
-              {r.findings.map((finding, idx) => (
+              {!accepted && r.findings.map((finding, idx) => (
                 <Banner key={`${finding.code}-${idx}`} tone={finding.blocking ? 'bad' : 'warn'}>{finding.message}</Banner>
               ))}
 
-              {r.confirmed_snapshot ? (
+              {accepted ? null : r.confirmed_snapshot ? (
                 <>
                   <Banner tone="good">
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
@@ -209,6 +216,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           accept_with_changes: 'verdictAcceptWithChanges',
                           decline_or_renegotiate: 'verdictDecline',
                         } as const;
+                        const canAccept = canApprove(role) && ev.decision === 'accept_as_is' &&
+                          ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
+                          ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
                           safe: { tone: 'good' as const, key: 'safe' as const },
                           conditional: { tone: 'warn' as const, key: 'conditionalRisk' as const },
@@ -307,6 +317,33 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>
+                            {canAccept && activeOptionKey === 'accept_as_is' ? (
+                              <>
+                                <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
+                                <Sheet
+                                  open={acceptEvaluationId === ev.id}
+                                  onClose={() => { if (!accept.isPending) setAcceptEvaluationId(null); }}
+                                  title={t('acceptOrder')}
+                                  closeLabel={t('cancel')}
+                                >
+                                  <T>{t('acceptOrderExplain')}</T>
+                                  {accept.error ? <Banner tone="bad">{t(accept.error instanceof ApiError && accept.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+                                  <Button
+                                    label={t('confirmAcceptOrder')}
+                                    busy={accept.isPending}
+                                    onPress={() => {
+                                      if (acceptanceKey.current?.businessId !== businessId || acceptanceKey.current.evaluationId !== ev.id) {
+                                        acceptanceKey.current = { businessId, evaluationId: ev.id, key: newIdempotencyKey() };
+                                      }
+                                      accept.mutate(acceptanceKey.current, { onSuccess: () => setAcceptEvaluationId(null) });
+                                    }}
+                                  />
+                                </Sheet>
+                              </>
+                            ) : null}
+                            {accept.error instanceof ApiError && accept.error.status === 409 ? (
+                              <Banner tone="warn">{t('conflict')}</Banner>
+                            ) : null}
                             {writable && activeOption.kind === 'accept' && activeOption.hard_feasible && !ev.is_stale ? (
                               <Button
                                 label={t('prepareMessage')}

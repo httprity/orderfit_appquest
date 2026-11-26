@@ -6,17 +6,20 @@ from sqlalchemy import text
 
 from orderfit_mobile.api.deps import Business
 from orderfit_mobile.contracts.orders import (
+    AcceptOrder,
     ConfirmedSnapshotView,
     ConfirmOrderInputs,
     CreateCustomer,
     CreateOrder,
     CustomerView,
+    OrderAcceptanceView,
     OrderPage,
     OrderReviewView,
     OrderView,
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.customers import create_customer
+from orderfit_mobile.services.order_acceptance import accept_order
 from orderfit_mobile.services.orders import (
     build_order_review,
     confirm_order_inputs,
@@ -77,3 +80,12 @@ def confirm_review(
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
         raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot confirm order inputs.")
     return confirm_order_inputs(scope.db, scope.business_id, scope.user_id, key, order_id, body)
+
+
+@router.post("/orders/{order_id}/accept", response_model=OrderAcceptanceView)
+def record_acceptance(
+    order_id: UUID, body: AcceptOrder, key: OrderKey, scope: Business
+) -> OrderAcceptanceView:
+    if scope.role not in {"owner", "risk_officer"}:
+        raise ApiError(403, "ORDER_ACCEPT_FORBIDDEN", "This role cannot accept orders.")
+    return accept_order(scope.db, scope.business_id, scope.user_id, key, order_id, body)

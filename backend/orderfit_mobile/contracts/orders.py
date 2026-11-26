@@ -67,11 +67,23 @@ class OrderView(CreateOrder):
     id: UUID
     business_id: UUID
     currency: Literal["BDT"] = "BDT"
-    status: Literal["draft", "confirmed"] = "draft"
+    status: Literal["draft", "confirmed", "accepted"] = "draft"
     version: int = 1
     input_version: int = 1
     confirmed_snapshot_id: UUID | None = None
     live_evaluation_id: UUID | None = None
+
+
+class AcceptOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evaluation_id: UUID
+
+
+class OrderAcceptanceView(BaseModel):
+    order_id: UUID
+    evaluation_id: UUID
+    accepted_at: datetime
 
 
 class OrderPage(BaseModel):
