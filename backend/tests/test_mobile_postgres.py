@@ -3295,6 +3295,11 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned):
         == 403
     )
 
+    assert (
+        client.post(path, headers=owner | key, json=original | {"due_date": "9999-12-31"})
+        .status_code
+        == 422
+    )
     start = Barrier(2)
 
     def create_obligation():
@@ -3328,8 +3333,16 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned):
         "reason": "Amended lease",
     }
     correction_path = f"{path}/{entry['id']}/corrections"
+    with admin.begin() as db:
+        db.execute(
+            text("""
+                UPDATE mobile.membership SET role = 'risk_officer'
+                WHERE business_id = :business AND role = 'viewer'
+            """),
+            {"business": data["business"]},
+        )
     correction_key = {"Idempotency-Key": str(uuid4())}
-    corrected = client.post(correction_path, headers=owner | correction_key, json=replacement)
+    corrected = client.post(correction_path, headers=viewer | correction_key, json=replacement)
     assert corrected.status_code == 201, corrected.text
     newer = corrected.json()
     assert newer["corrects_obligation_id"] == entry["id"]

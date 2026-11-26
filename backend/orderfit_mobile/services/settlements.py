@@ -437,7 +437,6 @@ def recover_cash_posting(
     return None
 
 
-
 def record_unallocated_cash(
     db: Connection,
     business_id: UUID,

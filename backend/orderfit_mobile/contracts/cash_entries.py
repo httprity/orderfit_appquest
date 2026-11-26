@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits
 from orderfit_mobile.contracts.settlements import (
@@ -11,6 +11,9 @@ from orderfit_mobile.contracts.settlements import (
     OptionalRef,
     RecordUnallocatedCash,
 )
+from orderfit_mobile.engine.models import business_date
+
+CashDate = Annotated[CalendarDate, AfterValidator(business_date)]
 
 
 class RecordCashObligation(BaseModel):
@@ -18,7 +21,7 @@ class RecordCashObligation(BaseModel):
 
     direction: Literal["in", "out"]
     amount_minor: MinorUnits
-    due_date: CalendarDate
+    due_date: CashDate
     description: OptionalNote
     source: OptionalRef
 
@@ -38,12 +41,13 @@ class CashObligationView(RecordCashObligation):
 
 
 class RecordCashPosting(RecordUnallocatedCash):
+    effective_date: CashDate
     reference: OptionalRef
 
 
 class ReverseCashPosting(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    effective_date: CalendarDate
+    effective_date: CashDate
     reason: CorrectionReason
     reference: OptionalRef
