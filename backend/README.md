@@ -78,3 +78,7 @@ To run the integration checks from `backend/`, set
 The fixture creates a fresh PostgreSQL container bound to loopback, applies
 migrations, uses the restricted runtime login for API calls, and stops the
 test container afterward.
+
+For configuration names, role separation, secret handling, request-driven
+evaluation boundaries, rollback procedures, and remaining hosted checks, see the
+[standalone deployment runbook](../docs/appquest/DEPLOYMENT-RUNBOOK.md).
