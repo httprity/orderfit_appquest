@@ -7,6 +7,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.orders import (
+    CalendarDate,
     ConfirmedSnapshotView,
     ConfirmOrderInputs,
     CreateOrder,
@@ -36,6 +37,8 @@ from orderfit_mobile.services.cheques import list_cheques
 from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
     obligation_forecast,
+    review_forecast_reference,
+    snapshot_forecast_is_current,
 )
 from orderfit_mobile.services.opening_reconciliation import (
     opening_adjustment,
@@ -181,6 +184,7 @@ class _SnapshotCandidate(BaseModel):
     input_version: int
     financial_revision: int
     order: OrderView
+    forecast_reference_date: CalendarDate
     opening_cash: OpeningCashView
     opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView
@@ -201,6 +205,7 @@ def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
         financial_revision=row["financial_revision"],
         confirmed_by=row["confirmed_by"],
         confirmed_at=row["confirmed_at"],
+        forecast_reference_date=row["payload"].get("forecast_reference_date"),
     )
 
 
@@ -208,6 +213,7 @@ def _resolve_review(
     db: Connection, business_id: UUID, order_id: UUID
 ) -> tuple[OrderReviewView, _SnapshotCandidate | None]:
     order = get_order(db, business_id, order_id)
+    reference = review_forecast_reference(order.order_date)
     biz = (
         db.execute(
             text("""
@@ -290,7 +296,7 @@ def _resolve_review(
     )
     forecasts = {
         r["id"]: obligation_forecast(
-            order.order_date, r["event_date"], r["expected_date"], r["direction"]
+            reference, r["event_date"], r["expected_date"], r["direction"]
         )
         for r in obligation_rows
     }
@@ -537,7 +543,8 @@ def _resolve_review(
         )
     if any(ob.forecast_status in {"immediate", "unscheduled", "revised"} for ob in obligations):
         assumptions.append(
-            f"Obligation forecasts use order date {order.order_date.isoformat()}. "
+            f"Obligation forecast reference is {reference.isoformat()}, the later of the "
+            "Bangladesh business date and the order date. "
             "Overdue payables without a current agreed date are funded immediately. "
             "Overdue receivables require a current expected date to enter the forecast."
         )
@@ -570,6 +577,7 @@ def _resolve_review(
             order=order.model_copy(
                 update={"status": "draft", "version": order.version, "confirmed_snapshot_id": None}
             ),
+            forecast_reference_date=reference,
             opening_cash=opening_cash,
             opening_balance_reconciliation=opening_reconciliation,
             reserve_policy=reserve_policy,
@@ -587,7 +595,7 @@ def _resolve_review(
             db.execute(
                 text("""
                 SELECT id, order_id, snapshot_hash, order_version, input_version,
-                       financial_revision, confirmed_by, confirmed_at
+                       financial_revision, confirmed_by, confirmed_at, payload
                 FROM mobile.input_snapshot
                 WHERE business_id = :business AND id = :snap_id
             """),
@@ -601,6 +609,7 @@ def _resolve_review(
             and snap is not None
             and snap["input_version"] == order.input_version
             and snap["financial_revision"] == biz["financial_revision"]
+            and snapshot_forecast_is_current(snap["payload"], reference)
         ):
             confirmed_snapshot = _confirmed_snapshot_view(snap)
 
@@ -638,6 +647,7 @@ def _resolve_review(
         opening_balance_reconciliation=opening_reconciliation,
         reserve_policy=reserve_policy,
         obligations=obligations,
+        forecast_reference_date=reference,
         assumptions=assumptions,
         findings=findings,
         snapshot_hash=snapshot_hash,
@@ -673,7 +683,7 @@ def confirm_order_inputs(
         db.execute(
             text("""
             SELECT id, order_id, snapshot_hash, order_version, input_version,
-                   financial_revision, confirmed_by, confirmed_at, request_digest
+                   financial_revision, confirmed_by, confirmed_at, request_digest, payload
             FROM mobile.input_snapshot
             WHERE business_id = :business AND confirmed_by = :actor AND command_key = :key
         """),
@@ -796,7 +806,8 @@ def confirm_order_inputs(
     db.execute(
         text("""
         UPDATE mobile.order_draft
-        SET status = 'confirmed', confirmed_snapshot_id = :snap_id, version = version + 1
+        SET status = 'confirmed', confirmed_snapshot_id = :snap_id,
+            live_evaluation_id = NULL, version = version + 1
         WHERE business_id = :business AND id = :order_id
     """),
         {"snap_id": snap_id, "business": business_id, "order_id": order_id},
@@ -810,6 +821,7 @@ def confirm_order_inputs(
         financial_revision=fin_rev,
         confirmed_by=actor,
         confirmed_at=now,
+        forecast_reference_date=candidate.forecast_reference_date,
     )
 
 

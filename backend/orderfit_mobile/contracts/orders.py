@@ -176,6 +176,7 @@ class ConfirmedSnapshotView(BaseModel):
     financial_revision: int
     confirmed_by: UUID
     confirmed_at: datetime
+    forecast_reference_date: CalendarDate | None = None
 
 
 class OrderReviewView(BaseModel):
@@ -188,6 +189,7 @@ class OrderReviewView(BaseModel):
     opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView | None
     obligations: list[ObligationView]
+    forecast_reference_date: CalendarDate
     assumptions: list[str]
     findings: list[ReviewFinding]
     snapshot_hash: HashHex | None

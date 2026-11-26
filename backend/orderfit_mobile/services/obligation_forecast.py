@@ -17,6 +17,26 @@ def cash_reference_date() -> date:
     return datetime.now(timezone(timedelta(hours=6))).date()
 
 
+def review_forecast_reference(order_date: date) -> date:
+    return max(cash_reference_date(), order_date)
+
+
+def snapshot_forecast_is_current(payload: dict, reference: date | None = None) -> bool:
+    if reference is None:
+        reference = review_forecast_reference(date.fromisoformat(payload["order"]["order_date"]))
+    recorded = payload.get("forecast_reference_date")
+    if recorded is None:
+        # Older snapshots forecasted from the order date.
+        return reference.isoformat() == payload["order"]["order_date"]
+    current = reference.isoformat()
+    # An unscheduled receivable cannot become forecastable just by waiting.
+    # Scheduled cash can change after its date passes, including immediate payables.
+    return current >= recorded and all(
+        ob["forecast_date"] is None or ob["forecast_date"] >= current
+        for ob in payload["obligations"]
+    )
+
+
 def obligation_forecast(
     reference: date, due: date, expected: date | None, direction: str
 ) -> tuple[date | None, ObligationForecastStatus]:

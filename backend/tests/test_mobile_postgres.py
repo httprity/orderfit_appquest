@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
+from orderfit_mobile.services import obligation_forecast, settlements
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -29,6 +30,22 @@ def docker(*args, **kwargs):
     return subprocess.run(
         ["docker", *args], check=True, capture_output=True, text=True, **kwargs
     ).stdout.strip()
+
+
+@pytest.fixture(autouse=True)
+def business_calendar(monkeypatch):
+    current = date(2026, 11, 25)
+
+    def today():
+        return current
+
+    def advance_to(value):
+        nonlocal current
+        current = value
+
+    monkeypatch.setattr(obligation_forecast, "cash_reference_date", today)
+    monkeypatch.setattr(settlements, "cash_reference_date", today)
+    return advance_to
 
 
 @pytest.fixture(scope="module")
@@ -1114,7 +1131,9 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     assert stale_retry.json() == op
 
 
-def test_evaluate_order_matches_of01_reference_case_over_public_api(database, provisioned):
+def test_evaluate_order_matches_of01_reference_case_over_public_api(
+    database, provisioned, business_calendar
+):
     admin, _runtime_url = database
     client, data = provisioned
     owner_headers = signin(client, data)
@@ -1122,6 +1141,7 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(database, pr
     fixtures = BACKEND.parent / "docs" / "architecture" / "orderfit" / "fixtures"
     case = json.loads((fixtures / "cases" / "OF-01.json").read_text(encoding="utf-8"))
     expected = json.loads((fixtures / "expected" / "OF-01.json").read_text(encoding="utf-8"))
+    business_calendar(date.fromisoformat(case["order"]["anchor_dates"]["order"]))
 
     first_cost = case["order"]["costs"][0]
     extra_costs = case["order"]["costs"][1:]
@@ -3882,7 +3902,9 @@ def test_replacement_opening_reconciles_cutoff_and_preserves_receivable(database
     assert review["snapshot_hash"] is not None
 
 
-def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, provisioned):
+def test_overdue_forecast_retains_open_balance_and_revision_evidence(
+    database, provisioned, business_calendar
+):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client, data = provisioned
@@ -3890,9 +3912,11 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
     viewer = signin(client, data, viewer=True)
     base = f"/api/v1/businesses/{data['business']}"
     review_path = f"{base}/orders/{setup['order']['id']}/review"
-    reference = setup["order"]["order_date"]
-    due = (date.fromisoformat(reference) - timedelta(days=1)).isoformat()
-    later = (date.fromisoformat(reference) + timedelta(days=2)).isoformat()
+    due = setup["order"]["order_date"]
+    today = date.fromisoformat(due) + timedelta(days=1)
+    business_calendar(today)
+    reference = today.isoformat()
+    later = (today + timedelta(days=2)).isoformat()
 
     def post(path, payload, headers=owner, key=None):
         return client.post(
@@ -3928,6 +3952,7 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
     )
 
     before = client.get(review_path, headers=owner).json()
+    assert before["forecast_reference_date"] == reference
     items = {item["id"]: item for item in before["obligations"]}
     assert items[ar]["event_date"] == due
     assert items[ar]["amount_minor"] == "8000"
@@ -3970,9 +3995,11 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
         "8000",
         second_date,
     )
+    same_day_revision = first | {"expected_date": (today + timedelta(days=4)).isoformat()}
+    assert post(f"obligations/{same_day}/date-revisions", same_day_revision).status_code == 201
     review = client.get(review_path, headers=owner).json()
     order_path = f"orders/{setup['order']['id']}"
-    confirmed = post(f"{order_path}/confirm", {
+    confirm_body = {
         "expected_version": review["version"],
         "expected_input_version": review["input_version"],
         "expected_financial_revision": review["financial_revision"],
@@ -3980,15 +4007,22 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
         "acknowledged_warning_codes": [
             finding["code"] for finding in review["findings"] if not finding["blocking"]
         ],
-    })
+    }
+    business_calendar(today + timedelta(days=1))
+    assert post(f"{order_path}/confirm", confirm_body).status_code == 409
+    business_calendar(today)
+    confirm_key = str(uuid4())
+    confirmed = post(f"{order_path}/confirm", confirm_body, key=confirm_key)
     assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["forecast_reference_date"] == reference
     new_review = client.get(review_path, headers=owner).json()
-    evaluated = post(f"{order_path}/evaluations", {
+    evaluation_body = {
         "snapshot_id": confirmed.json()["snapshot_id"],
         "expected_version": new_review["version"],
         "expected_input_version": new_review["input_version"],
         "expected_financial_revision": new_review["financial_revision"],
-    })
+    }
+    evaluated = post(f"{order_path}/evaluations", evaluation_body)
     assert evaluated.status_code == 202, evaluated.text
     evaluation_id = evaluated.json()["evaluation_id"]
     assert evaluation_id != setup["evaluation"]["id"]
@@ -3999,3 +4033,43 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
     }
     assert balances[later] == balances[reference] - 10_000
     assert balances[second_date] == balances[later] + 8_000
+
+    evaluation_path = f"{base}/evaluations/{evaluation_id}"
+    evaluation = client.get(evaluation_path, headers=owner).json()
+    feasible = next(
+        ob for ob in evaluation["counter_terms"]
+        if ob["kind"] == "accept" and ob["hard_feasible"]
+    )
+    bundle_body = {
+        "evaluation_id": evaluation_id,
+        "option_key": feasible["option_key"],
+        "recipient": "buyer@example.com",
+        "expected_version": new_review["version"],
+        "expected_input_version": new_review["input_version"],
+        "expected_financial_revision": new_review["financial_revision"],
+    }
+    bundle = post(f"{order_path}/bundles", bundle_body)
+    assert bundle.status_code == 201, bundle.text
+    business_calendar(today + timedelta(days=1))
+    current = client.get(evaluation_path, headers=owner).json()
+    assert current["is_stale"] is False  # Inclusive revised dates are still current.
+
+    business_calendar(date.fromisoformat(later) + timedelta(days=1))
+    rollover = client.get(review_path, headers=owner).json()
+    assert rollover["confirmed_snapshot"] is None
+    assert rollover["is_stale"] is True
+    forecast = {item["id"]: item for item in rollover["obligations"]}
+    assert forecast[ap]["forecast_date"] == rollover["forecast_reference_date"]
+    assert forecast[ap]["forecast_status"] == "immediate"
+    assert client.get(evaluation_path, headers=owner).json()["is_stale"] is True
+    stale = post(f"{order_path}/evaluations", evaluation_body)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "STALE_INPUT_VERSION"
+    stale_bundle = client.get(f"{base}/bundles/{bundle.json()['id']}", headers=owner)
+    assert stale_bundle.status_code == 200, stale_bundle.text
+    assert stale_bundle.json()["is_stale"] is True
+    assert post(f"{order_path}/bundles", bundle_body).json()["error"]["code"] == "STALE_EVALUATION"
+    acceptance = post(f"{order_path}/accept", {"evaluation_id": evaluation_id})
+    assert acceptance.status_code == 409, acceptance.text
+    assert acceptance.json()["error"]["code"] == "STALE_EVALUATION"
+    assert post(f"{order_path}/confirm", confirm_body, key=confirm_key).json() == confirmed.json()

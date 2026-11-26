@@ -36,6 +36,7 @@ from orderfit_mobile.engine.models import (
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.identity import set_scope
+from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
 from orderfit_mobile.services.orders import canonical_bytes
 
 _VERDICT_DECISIONS = {"accept_as_is", "accept_with_changes", "decline_or_renegotiate"}
@@ -543,6 +544,10 @@ def start_and_run_evaluation(
         snap_input_version = snap_row["input_version"]
         snap_fin_rev = snap_row["financial_revision"]
         if existing is None:
+            if not snapshot_forecast_is_current(snap_payload):
+                raise ApiError(
+                    409, "STALE_INPUT_VERSION", "Cash forecast changed. Review and confirm again."
+                )
             db.execute(
                 text("""
                 INSERT INTO mobile.evaluation_operation (
@@ -605,6 +610,7 @@ def start_and_run_evaluation(
             or cur_order["version"] != body.expected_version
             or cur_order["input_version"] != body.expected_input_version
             or cur_fin_rev != body.expected_financial_revision
+            or not snapshot_forecast_is_current(snap_payload)
         )
         now = datetime.now(UTC)
         if superseded:
@@ -756,10 +762,12 @@ def get_evaluation(db: Connection, business_id: UUID, evaluation_id: UUID) -> Ev
                    e.decision, e.risk_level, e.recommended_option_key, e.payload,
                    o.live_evaluation_id, o.confirmed_snapshot_id,
                    o.input_version AS current_input_version,
-                   b.financial_revision AS current_financial_revision
+                   b.financial_revision AS current_financial_revision, s.payload AS snapshot_payload
             FROM mobile.evaluation AS e
             JOIN mobile.order_draft AS o
               ON o.business_id = e.business_id AND o.id = e.order_id
+            JOIN mobile.input_snapshot AS s
+              ON (s.business_id, s.order_id, s.id) = (e.business_id, e.order_id, e.snapshot_id)
             JOIN mobile.business AS b
               ON b.id = e.business_id
             WHERE e.business_id = :business AND e.id = :eval_id
@@ -777,6 +785,7 @@ def get_evaluation(db: Connection, business_id: UUID, evaluation_id: UUID) -> Ev
         or row["confirmed_snapshot_id"] != row["snapshot_id"]
         or row["current_input_version"] != row["input_version"]
         or row["current_financial_revision"] != row["financial_revision"]
+        or not snapshot_forecast_is_current(row["snapshot_payload"])
     )
     return EvaluationView(
         id=row["id"],
