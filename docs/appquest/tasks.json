@@ -992,10 +992,12 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "in_progress",
-      "evidence": [],
-      "notes": "Research ready for review: docs/architecture/orderfit/EN-06-RESEARCH.md. Implementation waits on decisions U1-U11. Not implemented.",
-      "updated_at": "2026-11-26T22:52:16+06:00",
+      "status": "done",
+      "evidence": [
+        "engine-0.4.0 on dev/financial-ai: engine/cancellation.py drops unpaid receipts, keeps paid and committed costs, removes avoided ones, applies owner-entered refunds, compensation, charges and resale; recorded and what-if, partial cancellation. Tests: backend/tests/engine/test_cancellation.py with 14 hand-calculated fixtures docs/architecture/orderfit/fixtures/cancellation/C1-C6i. Checks run 2026-11-26: pytest tests/engine 207 passed; ruff clean; 39 existing inputs identical to engine-0.3.0 without cancellations; check_legacy_equivalence 26/26; reference_engine --check 22 cases 0 problems."
+      ],
+      "notes": "Engine scope only. Backend storage, contract and app integration remain separate (docs/appquest/EN-06-BE-HANDOFF.md).",
+      "updated_at": "2026-11-26T23:24:47+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
