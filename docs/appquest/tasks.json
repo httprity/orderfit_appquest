@@ -129,10 +129,10 @@
       "done_when": "Application approved, credentials received, callback URLs registered, server egress IP allow-listed",
       "due": "2026-11-20",
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-26T23:30:11+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -231,10 +231,12 @@
       "done_when": "All methods pass against the mock Applink server, including /fail/ and /timeout/ scenarios",
       "due": "2026-11-22",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "backend/orderfit_mobile/applink/client.py implemented; all methods pass against official mock-applink.mjs including /variant/, /fail-E1850/, /timeout/ with 0 BAD verdicts (tests/test_applink.py)"
+      ],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-26T23:59:58+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -251,10 +253,10 @@
       "depends_on": [
         "BE-03"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:06+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -274,10 +276,10 @@
         "SD-02",
         "SD-04"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:07+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -295,10 +297,10 @@
         "BE-04",
         "SD-02"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:08+06:00",
       "priority": "P1",
       "weight": 5,
       "paths": [
@@ -314,10 +316,10 @@
       "depends_on": [
         "BE-05"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:09+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -333,10 +335,10 @@
       "depends_on": [
         "BE-04"
       ],
-      "status": "todo",
+      "status": "blocked",
       "evidence": [],
-      "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Shared Banglalink USSD shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend USSD menu implemented behind APPLINK_USSD_SEND_URL pending Banglalink NOC manual subcode assignment",
+      "updated_at": "2026-11-27T00:00:12+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
@@ -604,10 +606,12 @@
       "done_when": "Every booklet requirement has a test or a manual check",
       "due": "2026-11-18",
       "depends_on": [],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "docs/appquest/QA-TEST-PLAN.md maps every AppQuest requirement to automated commands and Android/iOS/Limited Production checklists"
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-27T00:00:04+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
@@ -623,10 +627,12 @@
       "depends_on": [
         "BE-03"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "cd backend && pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed & duplicate callbacks in one command (90 passed suite)"
+      ],
       "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "updated_at": "2026-11-26T23:59:59+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -1123,10 +1129,10 @@
       "depends_on": [
         "OPS-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:10+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [
@@ -1141,10 +1147,10 @@
       "done_when": "GitHub Actions runs the README checks on every pull request and is green on main",
       "due": "2026-11-26",
       "depends_on": [],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
       "notes": "AGENTS.md says CI is switched off; agree with the team before enabling required checks.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:11+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -1160,10 +1166,12 @@
       "depends_on": [
         "OPS-01"
       ],
-      "status": "todo",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "docs/deployment/render.md and docs/appquest/DEPLOYMENT-RUNBOOK.md document Render, Neon TLS/pooler, env vars, Alembic migrations, and rollback steps"
+      ],
       "notes": "",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "updated_at": "2026-11-27T00:00:05+06:00",
       "priority": "P2",
       "weight": 2,
       "paths": [

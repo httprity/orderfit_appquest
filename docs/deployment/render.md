@@ -1,5 +1,13 @@
 # Deploying the backend on Render
 
+> **Mobile Backend Cutover Note (AppQuest 2.0, updated 26 Nov 2026):**
+> The hosted `orderfit-api` service (`https://orderfit-api.onrender.com`) now serves `backend/` (`OrderFit Mobile API`, built from `backend/Dockerfile`).
+> - `backend/orderfit_mobile/config.py` accepts `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or `DATABASE_URL` **only** when the URL targets the dedicated `orderfit_mobile` database (ignoring legacy `orderfit` URLs). Neon targets require `sslmode=verify-full`.
+> - `backend/orderfit_mobile/api/main.py` applies `SET LOCAL statement_timeout = 2000` per transaction (`@event.listens_for(engine, "begin")`) because Neon transaction pooling rejects startup `options`.
+> - `/ready` requires the `mobile` schema (`alembic upgrade head` via `ORDERFIT_MOBILE_MIGRATION_URL` in an operator shell) AND a non-owner, non-superuser `mobile_runtime` role.
+> - Setting `RENDER=true` hides `/docs`, `/redoc`, and `/openapi.json` in production. Configure `ORDERFIT_MOBILE_CORS_ORIGINS` (or `ALLOWED_ORIGINS`) as a JSON list of allowed Expo Web origins.
+> - See [AppQuest Deployment Runbook](../appquest/DEPLOYMENT-RUNBOOK.md) for Compose setup, migrations, secrets, and rollback steps.
+
 The Blueprint runs migrations before the API starts. Render keeps the migration
 secret on the API service so its pre-deploy command can use it; the custom API
 command removes it before starting the long-running server process. API and worker
