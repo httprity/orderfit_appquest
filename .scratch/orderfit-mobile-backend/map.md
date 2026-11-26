@@ -11,8 +11,9 @@
 - The [standalone acceptance checklist](issues/17-verify-standalone-release-on-android-and-ios.md) records the Android and iOS release procedure. Local Expo exports produced both JavaScript bundles. Device acceptance requires the installed release to exercise the synthetic journey on each platform.
 - [Cheque handling](issues/09-track-cheque-clearance-and-dishonour.md) merged at `c2bd060f`. The disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests.
 - [Standalone cash entries](issues/11-record-and-correct-standalone-cash-events.md) resolved and merged at `0507fa2a`. The local Cash screen showed persisted cheque history, residual principal, actual cash and a dated reversal after reload.
+- [Opening balance reconciliation](issues/12-reconcile-replacement-opening-balance.md) resolved. Expo Web saved an included partial receipt and displayed the remaining principal. Disposable PostgreSQL verified no double count in the engine series.
 
 ## Fog
 
 - Cheque frontend signoff remains open. The Android and iOS runs have been deferred.
-- [Opening balance reconciliation](issues/12-reconcile-replacement-opening-balance.md) and [overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) are in implementation.
+- [Overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) passed the persisted series check. Review flagged the forecast date used when evaluating a backdated Order.

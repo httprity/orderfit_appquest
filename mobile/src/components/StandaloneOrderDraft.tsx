@@ -356,6 +356,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         sub={[
                           formatDay(ob.event_date, lang, true),
                           ob.source,
+                          ob.forecast_amount_minor != null && ob.forecast_date
+                            && ob.forecast_amount_minor !== ob.amount_minor
+                            ? `${lang === 'bn' ? 'চেক বাদে পূর্বাভাস' : 'Forecast outside linked cheques'} ${formatMoney(ob.forecast_amount_minor, o.currency)}`
+                            : null,
                           ob.forecast_status === 'unscheduled' ? (lang === 'bn' ? 'পূর্বাভাসে নেই' : 'Excluded from forecast') : null,
                           ob.forecast_date && ob.forecast_status !== 'original'
                             ? `${ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত তারিখ' : 'Revised date')} · ${formatDay(ob.forecast_date, lang, true)}` : null,

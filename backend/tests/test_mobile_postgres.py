@@ -3970,3 +3970,32 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(database, p
         "8000",
         second_date,
     )
+    review = client.get(review_path, headers=owner).json()
+    order_path = f"orders/{setup['order']['id']}"
+    confirmed = post(f"{order_path}/confirm", {
+        "expected_version": review["version"],
+        "expected_input_version": review["input_version"],
+        "expected_financial_revision": review["financial_revision"],
+        "snapshot_hash": review["snapshot_hash"],
+        "acknowledged_warning_codes": [
+            finding["code"] for finding in review["findings"] if not finding["blocking"]
+        ],
+    })
+    assert confirmed.status_code == 200, confirmed.text
+    new_review = client.get(review_path, headers=owner).json()
+    evaluated = post(f"{order_path}/evaluations", {
+        "snapshot_id": confirmed.json()["snapshot_id"],
+        "expected_version": new_review["version"],
+        "expected_input_version": new_review["input_version"],
+        "expected_financial_revision": new_review["financial_revision"],
+    })
+    assert evaluated.status_code == 202, evaluated.text
+    evaluation_id = evaluated.json()["evaluation_id"]
+    assert evaluation_id != setup["evaluation"]["id"]
+    series = client.get(f"{base}/evaluations/{evaluation_id}/series", headers=owner)
+    assert series.status_code == 200, series.text
+    balances = {
+        point["date"]: int(point["baseline_close_minor"]) for point in series.json()["points"]
+    }
+    assert balances[later] == balances[reference] - 10_000
+    assert balances[second_date] == balances[later] + 8_000

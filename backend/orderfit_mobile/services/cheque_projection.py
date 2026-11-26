@@ -13,12 +13,13 @@ def project_cheque_cash(
     as_of: date,
     *,
     revised_at: dict[UUID, datetime],
-) -> tuple[list[EventInput], list[Dishonour], set]:
+) -> tuple[list[EventInput], list[Dishonour], set[UUID], dict[UUID, tuple[int, date | None]]]:
     """Carve named cheque receipts out of the shared receivable balance."""
     events: list[EventInput] = []
     dishonours: list[Dishonour] = []
     consumed_postings = set()
     postings = {posting.id: posting for posting in cash_postings}
+    remaining_by_obligation = outstanding.copy()
     # Assign available principal to live forecasts first, then unscheduled returns.
     ordered = sorted(
         cheques,
@@ -30,9 +31,9 @@ def project_cheque_cash(
     )
     for cheque in ordered:
         latest = cheque.history[-1]
-        if latest.status == "cleared" or cheque.obligation_id not in outstanding:
+        if latest.status == "cleared" or cheque.obligation_id not in remaining_by_obligation:
             continue
-        remaining, due = outstanding[cheque.obligation_id]
+        remaining, due = remaining_by_obligation[cheque.obligation_id]
         credited = next((item for item in cheque.history if item.status == "cleared"), None)
         amount = min(int(cheque.amount_minor), remaining)
         if credited is not None:
@@ -40,8 +41,10 @@ def project_cheque_cash(
         revision = revised_at.get(cheque.obligation_id)
         pending = latest.status != "dishonoured"
         recovery_scheduled = not pending and revision is not None and revision > latest.created_at
+        if recovery_scheduled and credited is None:
+            continue
         if not recovery_scheduled:
-            outstanding[cheque.obligation_id] = (remaining - amount, due)
+            remaining_by_obligation[cheque.obligation_id] = (remaining - amount, due)
 
         target = f"cheque:{cheque.id}"
         fee = postings.get(latest.fee_posting_id)
@@ -110,4 +113,4 @@ def project_cheque_cash(
         if fee is not None:
             consumed_postings.add(fee.id)
 
-    return events, dishonours, consumed_postings
+    return events, dishonours, consumed_postings, remaining_by_obligation

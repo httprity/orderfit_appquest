@@ -1,28 +1,39 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, model_validator
 
+from orderfit_mobile.contracts.cash_entries import CashDate
 from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits, NonnegativeMinorUnits
 from orderfit_mobile.contracts.settlements import OptionalRef
+from orderfit_mobile.engine.models import MAX_MONEY_ABS
 
 ChequeStatus = Literal["received", "deposited", "cleared", "dishonoured"]
+
+
+def engine_amount(value: str) -> str:
+    if int(value) > MAX_MONEY_ABS:
+        raise ValueError("Amount is outside the supported evaluation range")
+    return value
+
+
+ChequeAmount = Annotated[MinorUnits, AfterValidator(engine_amount)]
 
 
 class RecordCheque(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    amount_minor: MinorUnits
-    effective_date: CalendarDate
+    amount_minor: ChequeAmount
+    effective_date: CashDate
     reference: OptionalRef
 
 
 class ChequeFee(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    amount_minor: MinorUnits
-    effective_date: CalendarDate
+    amount_minor: ChequeAmount
+    effective_date: CashDate
     reference: OptionalRef
 
 
@@ -30,7 +41,7 @@ class TransitionCheque(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["deposited", "cleared", "dishonoured"]
-    effective_date: CalendarDate
+    effective_date: CashDate
     reference: OptionalRef | None = None
     fee: ChequeFee | None = None
 

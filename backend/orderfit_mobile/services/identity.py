@@ -7,6 +7,7 @@ from argon2 import PasswordHasher, Type, exceptions
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
+from orderfit_mobile.contracts.cash_settings import CashSettingsUpdate
 from orderfit_mobile.contracts.identity import (
     MembershipView,
     MobileSession,
@@ -84,7 +85,12 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
                 {"user": user_id, "business": business_id},
             )
             if body.cash_settings is not None:
-                save_cash_settings(db, business_id, body.cash_settings, expected_revision=1)
+                save_cash_settings(
+                    db, business_id,
+                    CashSettingsUpdate(
+                        **body.cash_settings.model_dump(), expected_financial_revision=1
+                    ),
+                )
             return session_view(db, user_id)
     except IntegrityError as exc:
         if (

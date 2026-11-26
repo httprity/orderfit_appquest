@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.orders import (
@@ -340,12 +340,21 @@ def _resolve_review(
 
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
+    findings: list[ReviewFinding] = []
     if opening_cash is not None:
-        cheque_events, known_dishonours, consumed_postings = project_cheque_cash(
-            list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
-            revised_at=revised_at,
-        )
-        cash_postings = [p for p in cash_postings if p.id not in consumed_postings]
+        try:
+            cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(
+                list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
+                revised_at=revised_at,
+            )
+        except ValidationError:
+            findings.append(ReviewFinding(
+                code="UNSUPPORTED_CHEQUE_EVIDENCE", field="obligations", blocking=True,
+                message="Review cheque amounts and dates before confirming these inputs.",
+                resolution="correct_input",
+            ))
+        else:
+            cash_postings = [p for p in cash_postings if p.id not in consumed]
     obligations = []
     for r in obligation_rows:
         balance = balances[r["id"]]
@@ -368,7 +377,6 @@ def _resolve_review(
                 )
             )
 
-    findings: list[ReviewFinding] = []
     opening_reconciliation = None
     if opening_cash is not None:
         preview = read_opening_reconciliation(db, business_id, opening_cash.as_of_date)
