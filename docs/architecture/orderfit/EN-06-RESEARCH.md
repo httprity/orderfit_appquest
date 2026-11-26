@@ -1,6 +1,6 @@
 # EN-06 research: order-cancellation scenario
 
-**Status:** research for review. **Not implemented.** No engine code, fixture or contract has
+**Status:** research for review; U2, U3, U7 and U8 provisionally accepted (section 12). **Not implemented.** No engine code, fixture or contract has
 changed for EN-06. Implementation waits on the decisions in section 9.
 **Author:** Samprity (Financial Engine & AI), 2026-11-26.
 **Task:** EN-06: "Engine scenario drops the order's future receipts and keeps committed
@@ -323,6 +323,7 @@ class Cancellation(Frozen):
     cost_dispositions: list[CostDisposition] = []
     flows: list[CancellationFlow] = []
     reason: Literal["customer_cancelled", "business_cancelled", "mutual"] | None = None  # information only
+    unrecovered_spend: Literal["open", "written_off"]   # owner-declared; section 12
 ```
 
 Model-level checks: exactly one of `amount` / `bps_of_advance`; `bps_of_advance` only for
@@ -401,6 +402,8 @@ class CancellationEffect(Frozen):
     salvage_proceeds_minor: int
     cash_effect_minor: int           # signed
     net_order_cash_minor: int        # signed
+    unrecovered_spend_minor: int     # max(0, -net_order_cash); see section 12
+    confirmed_loss_minor: int        # only when the owner declares written_off
 ```
 
 `ScenarioMetrics.cancellations: list[CancellationEffect] | None`, `null` without
@@ -623,7 +626,36 @@ These are not part of EN-06 and need their own task (BE-10 or a new one):
 
 ---
 
-## 12. What is not established
+## 12. Decision record (provisional, 2026-11-26)
+
+| # | Status |
+|---|---|
+| U2, U3, U7, U8 | **Provisionally accepted** as recommended, on one condition: projected profit, cancellation impact and confirmed financial losses must stay clearly separate |
+| U1, U4, U5, U6, U9, U10, U11 | Waiting for review |
+
+**How the condition is met [P]:** three figures that are never added together.
+
+| Figure | Field | Meaning | Changes with cancellation? |
+|---|---|---|---|
+| Projected profit | `Candidate.net_profit` | The plan's profit if the order goes ahead as planned | No (U3) |
+| Cancellation impact | daily series and metrics; `cash_effect_minor`; `net_order_cash_minor`; `unrecovered_spend_minor` | What the cancellation does to cash, and money spent and not yet recovered | Yes |
+| Confirmed loss | `confirmed_loss_minor` | Money the owner has declared will not come back | Only when the owner declares it |
+
+To support the third figure, U8 is refined (same pattern as EN-07's `remainder`):
+
+- `Cancellation.unrecovered_spend: Literal["open", "written_off"]`, required.
+- `unrecovered_spend_minor = max(0, −net_order_cash_minor)`.
+- `confirmed_loss_minor` = `unrecovered_spend_minor` when the owner sets `written_off`, else 0.
+- The engine never sets `written_off` itself and never infers a loss from a date, a
+  shortfall or a missing sale.
+
+Example (C1): `net_order_cash` −350,000, so `unrecovered_spend` 350,000. With `open` the
+confirmed loss is 0 (the goods may still sell). With `written_off` it is 350,000. In both
+cases the projected profit stays 200,000.
+
+---
+
+## 13. What is not established
 
 - Whether a particular customer advance is refundable, or a supplier contract cancellable
   without charge. That is a contract fact for each order (L1–L6, P3).
