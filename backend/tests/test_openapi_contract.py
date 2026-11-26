@@ -51,6 +51,19 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/cheques/{cheque_id}/replacement-payments": {"post"},
         "/api/v1/businesses/{business_id}/cash-postings/unallocated": {"post"},
         "/api/v1/businesses/{business_id}/settlements/{settlement_id}/corrections": {"post"},
+        "/api/v1/applink/subscription": {"get"},
+        "/api/v1/applink/subscription/otp": {"post"},
+        "/api/v1/applink/subscription/otp/verify": {"post"},
+        "/api/v1/applink/subscription/cancel": {"post"},
+        "/api/v1/applink/charges": {"post"},
+        "/api/v1/applink/charges/{charge_id}/otp": {"post"},
+        "/api/v1/applink/charges/{charge_id}": {"get"},
+        "/api/v1/applink/alerts/sms": {"post"},
+        "/applink/callbacks/sms/mo": {"post"},
+        "/applink/callbacks/sms/delivery-report": {"post"},
+        "/applink/callbacks/ussd": {"post"},
+        "/applink/callbacks/subscription/notification": {"post"},
+        "/applink/callbacks/caas/notification": {"post"},
     }
     assert set(paths.keys()) == set(expected_paths.keys())
     for path, methods in expected_paths.items():

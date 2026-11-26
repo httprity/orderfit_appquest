@@ -251,17 +251,23 @@ The mobile prototype keeps linking unavailable until a subscription price is dis
 A one-off payment requires a separate amount and purpose before the first charge request.
 See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI state.
 
-## Environments
+## Environments & Live Provisioning Status
 
 | Stage | Target |
 |---|---|
-| Local | Mock Applink server from the official skill; set `APPLINK_*_URL` to it |
+| Local | Official mock Applink server (`~/.claude/skills/applink/scripts/mock-applink.mjs`); set `APPLINK_*_URL` to `http://127.0.0.1:8089/...` |
 | Integration | Real platform, **Limited Production**: whitelisted numbers only (others get `E1343`, which looks like nothing happened) |
 | Finale (16 Dec) | Production, live APIs |
 
-BE-03 will define mobile provider settings when it implements the adapter. The legacy
-reference uses `APPLINK_APP_ID`, `APPLINK_PASSWORD` and one URL per service. An unset
-service URL should keep that integration unavailable.
+### Provisioned Application (verified 26 Nov 2026)
 
-First smoke test once credentials arrive: `base_size()` (subscription query-base). It needs no
-subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.
+| Item | Value |
+|---|---|
+| Portal App Name | `order_fit` (Secondary CaaS test draft: `orderfit` / `APP_019129`) |
+| Application ID | `APP_019222` (Operator: Banglalink) |
+| Approved APIs | **SMS** (shortcode `21213`, keyword `orderfit`), **Subscription** (OTP-based subscription enabled), **OTP** |
+| SMS MO Webhook | `https://orderfit-api.onrender.com/applink/callbacks/sms/mo` |
+| Subscription Webhook | `https://orderfit-api.onrender.com/applink/callbacks/subscription/notification` |
+| USSD Status (**Blocked**) | Shared Banglalink shortcode `213` returned `This keyword is not available for the shortcode` across all tested 3-digit codes (`000`–`999`). USSD backend menu logic (`BE-08`) is implemented and tested against `mock-applink.mjs`, but live USSD requires Banglalink NOC support to allocate an unused subcode. |
+
+First smoke test once `APPLINK_PASSWORD` is configured in server secrets: `ApplinkClient.base_size()` (`subscription/query-base`). It needs no subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.
