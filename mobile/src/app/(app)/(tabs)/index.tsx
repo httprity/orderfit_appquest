@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import { Banner, Card, Empty, IconTile, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, IconTile, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
 import { useDeals, useOverview } from '@/lib/api/hooks';
 import { NetworkError } from '@/lib/api/client';
@@ -17,8 +17,9 @@ export default function Overview() {
   const { t, lang, setLang, colors } = usePrefs();
   const router = useRouter();
   const { state } = useSession();
-  const q = useOverview();
-  const deals = useDeals();
+  const isMock = config.dataMode === 'mock';
+  const q = useOverview(isMock);
+  const deals = useDeals(isMock);
   const name = state.status === 'signed-in' ? state.email.split('@')[0] : '';
   const nameParts = name.split(/[._-]+/).filter(Boolean);
   const initials = (nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : name.slice(0, 2)).toUpperCase();
@@ -44,7 +45,7 @@ export default function Overview() {
           <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12, backgroundColor: colors.tealSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill }}>{lang === 'bn' ? 'English' : 'বাংলা'}</T>
         </Pressable>
       </View>
-      <QueryBoundary q={q}>
+      {isMock ? <QueryBoundary q={q}>
         {(o) => (
           <>
             {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
@@ -110,7 +111,12 @@ export default function Overview() {
             </Card>
           </>
         )}
-      </QueryBoundary>
+      </QueryBoundary> : (
+        <>
+          <Banner tone="soft">{t('overviewUnavailable')}</Banner>
+          <Button label={t('orders')} onPress={() => router.navigate('/orders')} />
+        </>
+      )}
     </Screen>
   );
 }

@@ -1,0 +1,142 @@
+import json
+
+from orderfit_mobile.api.main import create_app
+
+
+def test_openapi_schema_is_deterministic_and_complete():
+    app = create_app()
+    first = app.openapi()
+    second = create_app().openapi()
+    assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+
+    paths = first["paths"]
+    expected_paths = {
+        "/health": {"get"},
+        "/ready": {"get"},
+        "/api/v1/auth/mobile/signup": {"post"},
+        "/api/v1/auth/mobile/signin": {"post"},
+        "/api/v1/auth/me": {"get"},
+        "/api/v1/auth/signout": {"post"},
+        "/api/v1/auth/step-up": {"post"},
+        "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
+        "/api/v1/businesses/{business_id}/cash-settings/opening-reconciliation": {"get"},
+        "/api/v1/businesses/{business_id}/customers": {"get", "post"},
+        "/api/v1/businesses/{business_id}/orders": {"get", "post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}": {"get", "patch"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/reopen-for-review": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/accept": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/bundles": {"post"},
+        "/api/v1/businesses/{business_id}/operations/{operation_id}": {"get"},
+        "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}": {"get"},
+        "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}/series": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/approvals": {"post"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/execute": {"post"},
+        "/api/v1/businesses/{business_id}/execution-runs/{run_id}": {"get"},
+        "/api/v1/businesses/{business_id}/obligations": {"get"},
+        "/api/v1/businesses/{business_id}/obligations/{obligation_id}/settlements": {"post"},
+        "/api/v1/businesses/{business_id}/cash-postings": {"get", "post"},
+        "/api/v1/businesses/{business_id}/cash-postings/{posting_id}/reversals": {"post"},
+        "/api/v1/businesses/{business_id}/cash-obligations": {"get", "post"},
+        "/api/v1/businesses/{business_id}/cash-obligations/{obligation_id}/corrections": {"post"},
+        "/api/v1/businesses/{business_id}/obligations/{obligation_id}/date-revisions": {
+            "get", "post"
+        },
+        "/api/v1/businesses/{business_id}/cheques": {"get"},
+        "/api/v1/businesses/{business_id}/obligations/{obligation_id}/cheques": {"post"},
+        "/api/v1/businesses/{business_id}/cheques/{cheque_id}/transitions": {"post"},
+        "/api/v1/businesses/{business_id}/cheques/{cheque_id}/replacement-payments": {"post"},
+        "/api/v1/businesses/{business_id}/cash-postings/unallocated": {"post"},
+        "/api/v1/businesses/{business_id}/settlements/{settlement_id}/corrections": {"post"},
+        "/api/v1/applink/subscription": {"get"},
+        "/api/v1/applink/subscription/otp": {"post"},
+        "/api/v1/applink/subscription/otp/verify": {"post"},
+        "/api/v1/applink/subscription/cancel": {"post"},
+        "/api/v1/applink/charges": {"post"},
+        "/api/v1/applink/charges/{charge_id}/otp": {"post"},
+        "/api/v1/applink/charges/{charge_id}": {"get"},
+        "/api/v1/applink/alerts/sms": {"post"},
+        "/applink/callbacks/sms/mo": {"post"},
+        "/applink/callbacks/sms/delivery-report": {"post"},
+        "/applink/callbacks/ussd": {"post"},
+        "/applink/callbacks/subscription/notification": {"post"},
+        "/applink/callbacks/caas/notification": {"post"},
+    }
+    assert set(paths.keys()) == set(expected_paths.keys())
+    for path, methods in expected_paths.items():
+        assert set(paths[path].keys()) == methods
+
+    for path, operations in paths.items():
+        if not path.startswith("/api/v1/"):
+            continue
+        for operation in operations.values():
+            for status in ("401", "403", "404", "409", "422", "429", "503"):
+                schema = operation["responses"][status]["content"]["application/json"]["schema"]
+                assert schema["$ref"] == "#/components/schemas/ErrorEnvelope"
+
+    schemas = first["components"]["schemas"]
+    for name in (
+        "AcceptOrder",
+        "ApprovalView",
+        "ApproveBundleRequest",
+        "BundleView",
+        "CashPostingView",
+        "ChequeView",
+        "RecordCheque",
+        "TransitionCheque",
+        "CashSeriesPointView",
+        "CashSeriesView",
+        "CashSettingsInput",
+        "CashSettingsUpdate",
+        "CashSettingsView",
+        "ConfirmedSnapshotView",
+        "ConfirmOrderInputs",
+        "CorrectSettlement",
+        "CounterTermOptionView",
+        "CreateCustomer",
+        "CreateOrder",
+        "CustomerView",
+        "DatedEventView",
+        "ErrorEnvelope",
+        "EvaluateOrderRequest",
+        "EvaluationView",
+        "ExecuteBundleRequest",
+        "ExecutionRunView",
+        "MinimumChangeView",
+        "MobileSession",
+        "ObligationSummaryView",
+        "ObligationView",
+        "OpeningCashView",
+        "OperationView",
+        "OrderAcceptanceView",
+        "OrderPage",
+        "OrderReviewView",
+        "OrderView",
+        "PrepareBundleRequest",
+        "RecordSettlement",
+        "RecordUnallocatedCash",
+        "ReopenOrder",
+        "ReservePolicyView",
+        "ReviewFinding",
+        "SandboxReceiptView",
+        "ScenarioSummaryView",
+        "SessionView",
+        "SettlementReceiptView",
+        "SettlementView",
+        "SignIn",
+        "SignUp",
+        "StepUpRequest",
+        "StepUpView",
+        "SupplierCost",
+        "UpdateOrder",
+    ):
+        assert name in schemas
+
+    create_order = schemas["CreateOrder"]
+    assert create_order["additionalProperties"] is False
+    assert create_order["properties"]["order_value_minor"]["pattern"] == "^[1-9][0-9]{0,17}$"
+    assert create_order["properties"]["payment_days"]["minimum"] == 0
+    assert create_order["properties"]["payment_days"]["maximum"] == 999

@@ -1,12 +1,12 @@
 /**
- * OrderFit API endpoints used by the app. Types come from generated-api.d.ts, which is a
- * copy of web/lib/generated-api.d.ts (regenerate with `python -m orderfit.contracts.export`
- * in backend_legacy/ for the reference types).
+ * Split between the standalone mobile contracts and legacy screen bindings.
+ * See docs/appquest/MOBILE-API.md for the migration inventory.
  *
  * Add endpoints here as screens need them. Money stays integer minor units as strings;
  * the app never does financial arithmetic or derives verdicts.
  */
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import type { components as MobileContract } from '@/lib/api/mobile-generated-api';
 import type {
   ApprovalRequest,
   ApprovalView,
@@ -33,7 +33,6 @@ import type {
   Page_AuditRow_,
   Page_CashEventView_,
   Page_ConstraintsView_,
-  Page_CustomerView_,
   Page_DealView_,
   Page_Member_,
   Page_Notification_,
@@ -49,22 +48,103 @@ import type {
   ReplyIntake,
   ReasonCommand,
   Series,
-  SessionView,
-  SignIn,
   SnapshotConfirmed,
   StepUp,
   StepUpView,
 } from '@/lib/api/generated-api';
 
-/**
- * Proposed by task BE-01: a mobile sign-in that returns the session token in the body
- * instead of only a cookie. Shape to be confirmed by the Backend role.
- */
-export type MobileSession = { readonly token: string; readonly session: SessionView };
+type MobileSchema = MobileContract['schemas'];
+export type MobileSession = MobileSchema['MobileSession'];
+export type MobileSessionView = MobileSchema['SessionView'];
+export type MobileCashSettingsInput = MobileSchema['CashSettingsInput'];
+export type MobileCashSettingsUpdate = MobileSchema['CashSettingsUpdate'];
+export type MobileCashSettingsView = MobileSchema['CashSettingsView'];
+export type MobileSignUp = MobileSchema['SignUp'];
+export type MobileCustomerView = MobileSchema['CustomerView'];
+export type MobileCreateOrder = MobileSchema['CreateOrder'];
+export type MobileUpdateOrder = MobileSchema['UpdateOrder'];
+export type MobileReopenOrder = MobileSchema['ReopenOrder'];
+export type MobileOrderView = MobileSchema['OrderView'];
+export type MobileOrderReviewView = MobileSchema['OrderReviewView'];
+export type MobileConfirmOrderInputs = MobileSchema['ConfirmOrderInputs'];
+export type MobileConfirmedSnapshotView = MobileSchema['ConfirmedSnapshotView'];
+export type MobileEvaluateOrderRequest = MobileSchema['EvaluateOrderRequest'];
+export type MobileOperationView = MobileSchema['OperationView'];
+export type MobileEvaluationView = MobileSchema['EvaluationView'];
+export type MobileCashSeriesView = MobileSchema['CashSeriesView'];
+export type MobileCounterTermOptionView = MobileSchema['CounterTermOptionView'];
+export type MobilePrepareBundleRequest = MobileSchema['PrepareBundleRequest'];
+export type MobileBundleView = MobileSchema['BundleView'];
+export type MobileStepUpRequest = MobileSchema['StepUpRequest'];
+export type MobileStepUpView = MobileSchema['StepUpView'];
+export type MobileApproveBundleRequest = MobileSchema['ApproveBundleRequest'];
+export type MobileApprovalView = MobileSchema['ApprovalView'];
+export type MobileCashPostingView = MobileSchema['CashPostingView'];
+export type MobileObligationSummaryView = MobileSchema['ObligationSummaryView'];
+export type MobileSettlementView = MobileSchema['SettlementView'];
+export type MobileSettlementReceiptView = MobileSchema['SettlementReceiptView'];
+export type MobileRecordSettlement = MobileSchema['RecordSettlement'];
+export type MobileRecordUnallocatedCash = MobileSchema['RecordUnallocatedCash'];
+export type MobileCorrectSettlement = MobileSchema['CorrectSettlement'];
+export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
+export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
+export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
 export const orderfitApi = {
-  signIn: (body: SignIn) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
-  me: () => get<SessionView>('/auth/me'),
+  signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
+  signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
+  me: () => get<MobileSessionView>('/auth/me'),
+  signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
+  saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
+    mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
+  mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
+  createCustomer: (b: string, body: MobileSchema['CreateCustomer'], options?: WriteOptions) =>
+    mutate<MobileCustomerView>(`/businesses/${b}/customers`, 'POST', body, options),
+  createOrder: (b: string, body: MobileCreateOrder, o?: WriteOptions) => mutate<MobileOrderView>(`/businesses/${b}/orders`, 'POST', body, o),
+  orders: (b: string, cursor: string | null, signal: AbortSignal) => get<MobileSchema['OrderPage']>(
+    `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
+  ),
+  order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
+  updateOrder: (b: string, id: string, body: MobileUpdateOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}`, 'PATCH', body, o),
+  reopenOrder: (b: string, id: string, body: MobileReopenOrder, o?: WriteOptions) =>
+    mutate<MobileOrderView>(`/businesses/${b}/orders/${id}/reopen-for-review`, 'POST', body, o),
+  acceptOrder: (b: string, id: string, body: MobileSchema['AcceptOrder'], o?: WriteOptions) =>
+    mutate<MobileSchema['OrderAcceptanceView']>(`/businesses/${b}/orders/${id}/accept`, 'POST', body, o),
+  orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
+  confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
+    mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
+  evaluateOrder: (b: string, id: string, body: MobileEvaluateOrderRequest, o?: WriteOptions) =>
+    mutate<MobileOperationView>(`/businesses/${b}/orders/${id}/evaluations`, 'POST', body, o),
+  mobileOperation: (b: string, operationId: string) =>
+    get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`),
+  mobileEvaluation: (b: string, evaluationId: string) =>
+    get<MobileEvaluationView>(`/businesses/${b}/evaluations/${evaluationId}`),
+  mobileSeries: (b: string, evaluationId: string, optionKey: string, scenario: 'base' | 'downside' | 'severe' = 'base') =>
+    get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
+  mobilePrepareBundle: (b: string, orderId: string, body: MobilePrepareBundleRequest, o?: WriteOptions) =>
+    mutate<MobileBundleView>(`/businesses/${b}/orders/${orderId}/bundles`, 'POST', body, o),
+  mobileBundle: (b: string, bundleId: string) =>
+    get<MobileBundleView>(`/businesses/${b}/bundles/${bundleId}`),
+  mobileStepUp: (body: MobileStepUpRequest) =>
+    mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
+  mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
+    mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
+  mobileObligations: (b: string) =>
+    get<MobileObligationSummaryView[]>(`/businesses/${b}/obligations`),
+  mobileCashPostings: (b: string) =>
+    get<MobileCashPostingView[]>(`/businesses/${b}/cash-postings`),
+  recordSettlement: (b: string, obligationId: string, body: MobileRecordSettlement, o?: WriteOptions) =>
+    mutate<MobileSettlementReceiptView>(`/businesses/${b}/obligations/${obligationId}/settlements`, 'POST', body, o),
+  recordUnallocatedCash: (b: string, body: MobileRecordUnallocatedCash, o?: WriteOptions) =>
+    mutate<MobileCashPostingView>(`/businesses/${b}/cash-postings/unallocated`, 'POST', body, o),
+  correctSettlement: (b: string, settlementId: string, body: MobileCorrectSettlement, o?: WriteOptions) =>
+    mutate<MobileSettlementReceiptView>(`/businesses/${b}/settlements/${settlementId}/corrections`, 'POST', body, o),
+  mobileExecuteBundle: (b: string, bundleId: string, body: MobileExecuteBundleRequest, o?: WriteOptions) =>
+    mutate<MobileExecutionRunView>(`/businesses/${b}/bundles/${bundleId}/execute`, 'POST', body, o),
+  mobileExecutionRun: (b: string, runId: string) =>
+    get<MobileExecutionRunView>(`/businesses/${b}/execution-runs/${runId}`),
   deals: (businessId: string) => get<Page_DealView_>(`/businesses/${businessId}/deals`),
   business: (b: string) => get<BusinessView>(`/businesses/${b}/profile`),
   overview: (businessId: string) => get<BusinessOverviewView>(`/businesses/${businessId}/overview`),
@@ -110,7 +190,6 @@ export const orderfitApi = {
     mutate<CashEventView>(`/businesses/${b}/cash-events`, 'POST', body, o),
   constraints: (b: string) => get<Page_ConstraintsView_>(`/businesses/${b}/constraints`),
   members: (b: string) => get<Page_Member_>(`/businesses/${b}/members`),
-  customers: (b: string) => get<Page_CustomerView_>(`/businesses/${b}/customers`),
   payees: (b: string) => get<Page_PayeeView_>(`/businesses/${b}/payees`),
   offers: (b: string) => get<Page_OfferView_>(`/businesses/${b}/financing-offers`),
   audit: (b: string) => get<Page_AuditRow_>(`/businesses/${b}/audit`),

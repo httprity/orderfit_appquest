@@ -19,8 +19,8 @@ services:
       retries: 20
 
   migrate:
+    build: .
     image: orderfit-mobile-api:local
-    pull_policy: never
     command: ["alembic", "upgrade", "head"]
     environment:
       ORDERFIT_MOBILE_MIGRATION_URL: postgresql+psycopg://mobile_migrator:${ORDERFIT_MOBILE_MIGRATOR_PASSWORD:?Set a mobile migrator password}@db:5432/orderfit_mobile
@@ -33,8 +33,9 @@ services:
     image: orderfit-mobile-api:local
     environment:
       ORDERFIT_MOBILE_DATABASE_URL: postgresql+psycopg://mobile_runtime:${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}@db:5432/orderfit_mobile
+      ORDERFIT_MOBILE_CORS_ORIGINS: '${ORDERFIT_MOBILE_CORS_ORIGINS:-["http://127.0.0.1:8081","http://localhost:8081"]}'
     ports:
-      - "127.0.0.1:${ORDERFIT_MOBILE_API_PORT:-8001}:8000"
+      - "${ORDERFIT_MOBILE_BIND_ADDRESS:-127.0.0.1}:${ORDERFIT_MOBILE_API_PORT:-8001}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -43,6 +44,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  expo:
+    build: ../mobile
+    env_file: ../mobile/.env.local
+    environment:
+      CI: "1"
+      REACT_NATIVE_PACKAGER_HOSTNAME: ${ORDERFIT_MOBILE_CLIENT_HOST:-127.0.0.1}
+    ports:
+      - "${ORDERFIT_MOBILE_BIND_ADDRESS:-127.0.0.1}:8081:8081"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/status').then(async r => { if (!r.ok || (await r.text()) !== 'packager-status:running') process.exitCode = 1 })"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   mobile-pg-data:

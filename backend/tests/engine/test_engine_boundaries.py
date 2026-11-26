@@ -4,9 +4,7 @@ Ported from backend_legacy/tests/test_architecture.py and tightened for the new 
 
 - engine/ imports only an explicit set of standard-library modules, pydantic and itself:
   no AI, database, API, network, clock or Applink code.
-- no module outside engine/ reaches the engine entry point yet. The confirmed-input compute
-  boundary is added to ``COMPUTE_BOUNDARY`` when that contract lands (see
-  docs/appquest/proposals/EN-08-financial-result-contract.md).
+- only the mobile evaluation service's single compute boundary reaches the engine entry point.
 - no module imports an AI provider SDK until the agent/llm.py boundary is ported.
 """
 
@@ -30,7 +28,7 @@ ENGINE_ALLOWED_STDLIB = {
 }
 ENGINE_ALLOWED_THIRD_PARTY = {"pydantic", "pydantic_core"}
 AI_SDKS = {"anthropic", "openai", "langchain_anthropic", "langchain_openai", "google"}
-COMPUTE_BOUNDARY: set[Path] = set()
+COMPUTE_BOUNDARY: set[Path] = {PKG / "services" / "evaluations.py"}
 
 
 def _imports(path: Path) -> set[str]:

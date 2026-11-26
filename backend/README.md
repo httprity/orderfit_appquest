@@ -3,18 +3,26 @@
 This service owns the new mobile API and PostgreSQL schema. The legacy web
 service and its migrations live in [backend_legacy](../backend_legacy/).
 
-## Start the local API and database
+## Start and stop the mobile stack
 
 From the repository root, create `backend/.env` using the three keys in
 [`.env.example`](.env.example). Use a different random URL-safe password for
 each role, such as a value from `python -c "import secrets; print(secrets.token_hex(24))"`.
+Copy [`mobile/.env.example`](../mobile/.env.example) to `mobile/.env.local` for live mode.
+Keep existing passwords when reusing a local database volume.
 
 ```sh
-docker compose --env-file backend/.env -f backend/compose.yaml build api
-docker compose --env-file backend/.env -f backend/compose.yaml up -d --wait
+docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --wait
+docker compose --env-file backend/.env -f backend/compose.yaml down
 ```
 
-The API is available on loopback at `http://127.0.0.1:8001`. Compose initializes
+Run the commands from the repository root. After the first build, omit `--build`
+for a quick restart. Use it again after source or dependency changes. To start
+only the API and database for host-based Expo development, add `api` to the
+end of the `up` command.
+
+Open Expo Web at `http://127.0.0.1:8081`. The API is available at
+`http://127.0.0.1:8001` by default. Compose initializes
 the `orderfit_mobile` database in its own named volume and runs migrations before
 starting the API. PostgreSQL has no published host port. Its bootstrap login
 creates the non-superuser migration owner and the restricted runtime login on
@@ -27,8 +35,8 @@ feature-specific schema and table grants in the migrations that need them.
 | `GET /ready` | HTTP 200 with `{"status":"ready"}` after a database round trip, or HTTP 503 with `{"status":"unavailable"}` |
 | `GET /docs` | Local OpenAPI explorer |
 
-Use `docker compose --env-file backend/.env -f backend/compose.yaml stop` to
-stop the mobile stack and retain its data. The credentials initialize a fresh
+Plain `down` removes the containers and retains PostgreSQL data. Adding `-v`
+deletes the database volume. The credentials initialize a fresh
 volume. Rotating credentials on a populated volume requires updating the
 PostgreSQL roles as well as the environment.
 
@@ -52,7 +60,25 @@ Compose supplies each value to its corresponding process. Use verified TLS
 for a remote mobile database. The health check queries connectivity and Compose
 gates startup on migration success.
 
-The first migration creates the empty `mobile` schema. Add domain tables and
-role grants through forward Alembic revisions after agreeing on their contracts.
-Expo uses mock mode while mobile auth, persistence, and business routes are
-developed. See the [AppQuest tracker](../TASKS.html) for feature acceptance.
+The [mobile API contract](../docs/appquest/MOBILE-API.md) documents Bearer
+sign-in, session restore, sign-out, customer lookup, and order drafts.
+To provision an account in the local Compose mobile database after migration:
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate python -m orderfit_mobile.provision_demo owner@example.com "Demo business"
+```
+
+The command prompts for a password. It creates a synthetic business, owner
+membership, and customer. Use a dedicated local database for this command.
+In live mode, the Expo Orders tab lists, saves, and reopens these drafts.
+Mock mode continues to cover the full UI preview.
+
+To run the integration checks from `backend/`, set
+`ORDERFIT_MOBILE_TEST_DOCKER=1` before running `uv run --locked pytest`.
+The fixture creates a fresh PostgreSQL container bound to loopback, applies
+migrations, uses the restricted runtime login for API calls, and stops the
+test container afterward.
+
+For configuration names, role separation, secret handling, request-driven
+evaluation boundaries, rollback procedures, and remaining hosted checks, see the
+[standalone deployment runbook](../docs/appquest/DEPLOYMENT-RUNBOOK.md).

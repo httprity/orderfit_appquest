@@ -10,6 +10,7 @@ import type { ChartMarker } from '@/components/CashChart';
 import { CalculationDetails, ResultChart } from '@/components/CashResult';
 import { BigNumber, Disclosure } from '@/components/OrderFitting';
 import { Banner, Button, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, SummaryRow, T } from '@/components/ui';
+import { StandaloneOrderDraft } from '@/components/StandaloneOrderDraft';
 import { fonts } from '@/constants/theme';
 import type { SeriesPoint } from '@/lib/api/generated-api';
 import {
@@ -43,6 +44,11 @@ const gapOf = (headroom: string) => (headroom.startsWith('-') ? headroom.slice(1
  */
 export default function Verdict() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  if (config.dataMode !== 'mock') return <StandaloneOrderDraft id={id} />;
+  return <MockVerdict id={id} />;
+}
+
+function MockVerdict({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const role = useRole();

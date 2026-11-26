@@ -12,18 +12,30 @@ integration and system design.
 
 ## Run
 
+Docker Compose starts Expo, the API, and PostgreSQL together. See the
+[mobile stack commands](../backend/README.md#start-and-stop-the-mobile-stack).
+For host Expo with hot reload, start only the Compose `api` service and run:
+
 ```bash
-npm install
-cp .env.example .env.local    # mock mode by default: no backend needed
-npm start                     # scan the QR code with Expo Go
+npm ci
+cp .env.example .env.local    # if you do not already have it
+npm start
 ```
 
 - `EXPO_PUBLIC_DATA_MODE=mock` uses synthetic data in `src/lib/mock/`. Use a throwaway password.
   The `@rahmantraders.example` accounts use `rafiq` for owner, `risk` for risk officer,
   `sales` for commercial lead, `audit` for auditor, and `nasrin` for viewer.
-- `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. A phone cannot reach your laptop's
-  `localhost`. The [mobile backend scaffold](../backend/README.md) currently serves health
-  probes on loopback. Keep the app in mock mode until mobile auth and business routes land.
+- `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. Use `http://127.0.0.1:8001`
+  for host browser development. For an Android Studio emulator, use
+  `http://10.0.2.2:8001` and launch Metro on the host.
+- For Expo Go on a phone, connect both devices to the same trusted network. In
+  `backend/.env`, set `ORDERFIT_MOBILE_BIND_ADDRESS` and `ORDERFIT_MOBILE_CLIENT_HOST`
+  to the computer's LAN IPv4 address. In `.env.local`, set the API URL to
+  `http://<computer-LAN-IP>:8001`, matching the configured API port. Run Compose
+  `up` again to apply the changes, then open `exp://<computer-LAN-IP>:8081`
+  in Expo Go. Allow inbound TCP 8081 and the API port on the private network
+  if Windows Firewall blocks access. For Expo Web over LAN, also add its exact
+  origin to `ORDERFIT_MOBILE_CORS_ORIGINS`.
 - Never put secrets in `EXPO_PUBLIC_*`: they are bundled into the app. Applink credentials live
   only on the backend. See the [prototype review](../docs/appquest/MOBILE-DESIGN-REVIEW.md)
   for verified behavior and live acceptance gaps.

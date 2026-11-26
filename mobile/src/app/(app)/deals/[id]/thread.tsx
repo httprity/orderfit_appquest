@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { Banner, Button, Card, Empty, Field, IconTile, List, Pill, QueryBoundary, Row, Screen, Segmented, SmsBubble, StickyBar, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { canApprove, canPrepare, canPrepareTerms, useDeal, useMockDispatch, usePreparation, useReplyWorkflow, useRole } from '@/lib/api/hooks';
 import { formatDay } from '@/lib/format';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -15,6 +16,18 @@ import { dealStatus } from '@/lib/status';
 type Filter = 'all' | 'needs' | 'failed';
 
 export default function Thread() {
+  const { t } = usePrefs();
+  if (!isFeatureAvailable('buyerReplies', config.dataMode)) {
+    return (
+      <Screen title={t('smsThread')} back>
+        <Banner tone="soft">{t('messagesUnavailable')}</Banner>
+      </Screen>
+    );
+  }
+  return <MockThread />;
+}
+
+function MockThread() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
