@@ -381,7 +381,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </Banner>
                   ) : null}
                   {confirm.error instanceof ApiError && confirm.error.status === 409 ? (
-                    <Button variant="outline" label={t('refreshReview')} onPress={() => void review.refetch()} />
+                    <Button variant="outline" label={t('refreshReview')} onPress={() => { confirm.reset(); void review.refetch(); }} />
                   ) : null}
                   {writable ? (
                     <Button
