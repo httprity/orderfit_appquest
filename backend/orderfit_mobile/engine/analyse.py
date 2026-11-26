@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from orderfit_mobile.engine.cancellation import CancellationConflict
 from orderfit_mobile.engine.constants import BASE_SC
 from orderfit_mobile.engine.diagnostics import (
     alerts_for,
@@ -15,6 +16,7 @@ from orderfit_mobile.engine.diagnostics import (
 from orderfit_mobile.engine.evaluation import evaluate, target_level
 from orderfit_mobile.engine.models import (
     BreachInterval,
+    CancellationEffect,
     Candidate,
     DishonourEffect,
     EngineInput,
@@ -45,7 +47,7 @@ from orderfit_mobile.engine.validation import (
     validate_case,
 )
 
-ENGINE_VERSION = "engine-0.3.0"
+ENGINE_VERSION = "engine-0.4.0"
 
 
 def calculate(case: dict, check_bruteforce: bool = True) -> dict:
@@ -86,6 +88,13 @@ def calculate(case: dict, check_bruteforce: bool = True) -> dict:
             r = evaluate(case, st, ecache, check_bruteforce)
             if r is not None:
                 results.append(r)
+    except CancellationConflict as e:
+        out.update(
+            decision="blocked_data_conflict",
+            escalations=[{"code": e.code, "message": e.message}],
+            recommended=None,
+        )
+        return out
     except Unsupported as e:
         out.update(
             decision="unsupported_escalate",
@@ -365,10 +374,13 @@ def analyse(engine_input: EngineInput) -> Result:
                     **{
                         k: v
                         for k, v in metric.items()
-                        if not k.startswith("_") and k != "dishonours"
+                        if not k.startswith("_") and k not in ("dishonours", "cancellations")
                     },
                     dishonours=[DishonourEffect(**x) for x in metric["dishonours"]]
                     if "dishonours" in metric
+                    else None,
+                    cancellations=[CancellationEffect(**x) for x in metric["cancellations"]]
+                    if "cancellations" in metric
                     else None,
                     inherited_baseline_breaches=breach_intervals(
                         series[name], lambda p: p.reserve - p.baseline_trough

@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.cancellation import cancellation_dates
 from orderfit_mobile.engine.dishonour import dishonour_dates
 from orderfit_mobile.engine.stress import SHIFTED_BY_ORDER_DELAY
 from orderfit_mobile.engine.utilities import d
@@ -57,6 +58,8 @@ def horizon_end(case):
         ends.append(draw + timedelta(days=offer["term_days"]))
     # Every dishonour reversal, recovery and charge date (EN-07) must be inside the horizon.
     ends += dishonour_dates(case)
+    # Every cancellation refund, charge, compensation and resale date (EN-06) too.
+    ends += cancellation_dates(case)
     required = max(ends)
     ceiling = min(date(2100, 12, 31), start + timedelta(days=1095))
     if required > ceiling:
