@@ -16,6 +16,8 @@ from orderfit_mobile.contracts.orders import (
     OrderPage,
     OrderReviewView,
     OrderView,
+    ReopenOrder,
+    UpdateOrder,
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.customers import create_customer
@@ -26,6 +28,8 @@ from orderfit_mobile.services.orders import (
     create_order,
     get_order,
     list_orders,
+    reopen_order,
+    update_order,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["orders"])
@@ -66,6 +70,20 @@ def drafts(scope: Business, cursor: UUID | None = None) -> OrderPage:
 @router.get("/orders/{order_id}", response_model=OrderView)
 def read_draft(order_id: UUID, scope: Business) -> OrderView:
     return get_order(scope.db, scope.business_id, order_id)
+
+
+@router.patch("/orders/{order_id}", response_model=OrderView)
+def correct_draft(order_id: UUID, body: UpdateOrder, scope: Business) -> OrderView:
+    if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+        raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot edit orders.")
+    return update_order(scope.db, scope.business_id, scope.user_id, order_id, body)
+
+
+@router.post("/orders/{order_id}/reopen-for-review", response_model=OrderView)
+def reopen_draft(order_id: UUID, body: ReopenOrder, scope: Business) -> OrderView:
+    if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+        raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot reopen orders.")
+    return reopen_order(scope.db, scope.business_id, scope.user_id, order_id, body)
 
 
 @router.get("/orders/{order_id}/review", response_model=OrderReviewView)

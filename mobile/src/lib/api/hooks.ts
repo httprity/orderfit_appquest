@@ -18,6 +18,8 @@ import {
   type MobileOrderReviewView,
   type MobileOrderView,
   type MobilePrepareBundleRequest,
+  type MobileReopenOrder,
+  type MobileUpdateOrder,
 } from '@/lib/api/orderfit';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
@@ -117,6 +119,46 @@ export function useAcceptOrder(orderId: string) {
         qc.invalidateQueries({ queryKey: ['orders', businessId] }),
         qc.invalidateQueries({ queryKey: ['mobile-evaluation', businessId] }),
       ]);
+    },
+  });
+}
+
+export function useUpdateOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileUpdateOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.updateOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
+export function useReopenStandaloneOrder(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOrderView, Error, { body: MobileReopenOrder; key: string }>({
+    mutationFn: ({ body, key }) => orderfitApi.reopenOrder(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
     },
   });
 }
