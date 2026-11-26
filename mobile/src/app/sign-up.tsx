@@ -7,6 +7,7 @@ import { AdvancePolicyPicker, usePolicyForm } from '@/components/AdvancePolicyPi
 import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
 import { Banner, Button, Card, Field, Heading, IconTile, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { ApiError } from '@/lib/api/client';
 import { saveSignupPolicy } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
@@ -26,7 +27,8 @@ export default function SignUp() {
   const [error, setError] = useState<StringKey | null>(null);
   const cash = useCashSettingsForm();
   const policy = usePolicyForm({ kind: 'unspecified' });
-  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && !!policy.policy && cash.valid;
+  const policyAvailable = isFeatureAvailable('advancePolicy', config.dataMode);
+  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && (!policyAvailable || !!policy.policy) && cash.valid;
 
   async function submit() {
     if (!valid || busy) return;
@@ -34,7 +36,7 @@ export default function SignUp() {
     setBusy(true);
     try {
       await signUp({ email: email.trim(), password, full_name: name.trim(), business_name: business.trim(), currency: 'BDT', timezone: 'Asia/Dhaka', cash_settings: cash.value });
-      if (policy.policy) await saveSignupPolicy(email, policy.policy);
+      if (policyAvailable && policy.policy) await saveSignupPolicy(email, policy.policy);
       setPassword('');
       setSaved(true);
     } catch (err) {
@@ -63,7 +65,7 @@ export default function SignUp() {
         <Card style={{ gap: 8 }}>
           <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('policyTitle')}</T>
           <T style={{ color: colors.muted, fontSize: 12 }}>{t('policySub')}</T>
-          <AdvancePolicyPicker form={policy} allowLater />
+          {policyAvailable ? <AdvancePolicyPicker form={policy} allowLater /> : <Banner tone="soft">{t('policyUnavailable')}</Banner>}
         </Card>
         <Banner tone="soft">{t('cashSettingsOptional')}</Banner>
         <CashSettingsFields form={cash} editable={!busy} />

@@ -8,6 +8,7 @@ import { AccountCard } from '@/components/AccountCard';
 import { AdvancePolicyPicker, policyLabel, usePolicyForm } from '@/components/AdvancePolicyPicker';
 import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { ApiError } from '@/lib/api/client';
 import { canManageCash, canManagePolicy, useAdvancePolicy, useBusinessId, useRole, useSaveAdvancePolicy, type StoredPolicy } from '@/lib/api/hooks';
 import { orderfitApi, type MobileCashSettingsUpdate, type MobileCashSettingsView } from '@/lib/api/orderfit';
@@ -130,6 +131,19 @@ function CashSettingsEditor({ stored, reload, onSave }: {
 
 /** Business advance-payment policy: used for every order's recommended terms. */
 function PolicyCard() {
+  const { t } = usePrefs();
+  if (!isFeatureAvailable('advancePolicy', config.dataMode)) {
+    return (
+      <Card>
+        <SettingsHeading title={t('policyTitle')} subtitle={t('policySub')} icon="cash" />
+        <Banner tone="soft">{t('policyUnavailable')}</Banner>
+      </Card>
+    );
+  }
+  return <MockPolicyCard />;
+}
+
+function MockPolicyCard() {
   const { t } = usePrefs();
   const policy = useAdvancePolicy();
   return (
