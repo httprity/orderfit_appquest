@@ -253,10 +253,12 @@
       "depends_on": [
         "BE-03"
       ],
-      "status": "in_progress",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "Fast ACK (S1000), replay deduplication, and password stripping verified in tests/test_applink.py, CI tests/test_mobile_postgres.py, live Neon applink_webhook_event persistence, and live https://orderfit-api.onrender.com/applink/callbacks/subscription/notification (200 S1000)."
+      ],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-27T00:00:06+06:00",
+      "updated_at": "2026-11-27T00:41:01+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -1147,10 +1149,12 @@
       "done_when": "GitHub Actions runs the README checks on every pull request and is green on main",
       "due": "2026-11-26",
       "depends_on": [],
-      "status": "in_progress",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "GitHub Actions CI (.github/workflows/ci.yml) passed all 5 checks on PR #7 (4daa64d) and all 4 jobs on main run 45877417684 (a854682)."
+      ],
       "notes": "AGENTS.md says CI is switched off; agree with the team before enabling required checks.",
-      "updated_at": "2026-11-27T00:00:11+06:00",
+      "updated_at": "2026-11-27T00:41:02+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
