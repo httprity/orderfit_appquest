@@ -1074,10 +1074,11 @@
       "depends_on": [],
       "status": "in_progress",
       "evidence": [
-        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24)."
+        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).",
+        "2026-11-26 11:07 UTC, deployed mobile API 9c88139: HTTPS /health 200, /ready 503; docs/OpenAPI 200, CORS preflight 405. Verified restricted orderfit_runtime on Neon via verify-full, but orderfit has legacy 0025_admin_read_isolation, not mobile 0001_mobile_schema. See docs/deployment/render.md."
       ],
-      "notes": "render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.",
-      "updated_at": "2026-11-24T20:05:12+00:00",
+      "notes": "Pending: isolated mobile DB/migration, hosted readiness and hardening re-test, and dedicated static egress. Shared ranges are not a dedicated IP.",
+      "updated_at": "2026-11-26T11:12:47+00:00",
       "priority": "P0",
       "weight": 5,
       "paths": [

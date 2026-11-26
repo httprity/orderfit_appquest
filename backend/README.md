@@ -24,7 +24,7 @@ feature-specific schema and table grants in the migrations that need them.
 | Route | Result |
 |---|---|
 | `GET /health` | HTTP 200 with `{"status":"ok"}` when the API responds |
-| `GET /ready` | HTTP 200 with `{"status":"ready"}` after a database round trip, or HTTP 503 with `{"status":"unavailable"}` |
+| `GET /ready` | HTTP 200 with `{"status":"ready"}` when the restricted login connects and sees the `mobile` schema, otherwise HTTP 503 with `{"status":"unavailable"}` |
 | `GET /docs` | Local OpenAPI explorer |
 
 Use `docker compose --env-file backend/.env -f backend/compose.yaml stop` to
@@ -45,12 +45,17 @@ uv run --locked uvicorn orderfit_mobile.api.main:app --port 8001 --reload
 ```
 
 The standalone API supports liveness and OpenAPI with zero configuration.
-For database readiness, supply `ORDERFIT_MOBILE_DATABASE_URL` as a
-`postgresql+psycopg://` URL for a restricted mobile login. Alembic reads
+For database readiness, supply `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or
+`DATABASE_URL` as a `postgresql+psycopg://` URL for a restricted login on the
+**dedicated mobile database**, not the legacy web database. Neon URLs require
+`sslmode=verify-full`; use a trusted root certificate. Alembic reads
 `ORDERFIT_MOBILE_MIGRATION_URL` using the migration owner when upgrading.
 Compose supplies each value to its corresponding process. Use verified TLS
-for a remote mobile database. The health check queries connectivity and Compose
-gates startup on migration success.
+for a remote mobile database. Compose gates startup on migration success; use
+`alembic current` and `alembic heads` to verify the revision, not `/ready` alone.
+Render's `RENDER=true` disables the OpenAPI and interactive docs endpoints.
+Set `ALLOWED_ORIGINS` to a JSON list of permitted browser origins for GET
+preflights (empty by default). See the [hosted smoke evidence](../docs/deployment/render.md).
 
 The first migration creates the empty `mobile` schema. Add domain tables and
 role grants through forward Alembic revisions after agreeing on their contracts.

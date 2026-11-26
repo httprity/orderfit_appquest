@@ -1,6 +1,75 @@
 # Deploying the backend on Render
 
-The Blueprint runs migrations before the API starts. Render keeps the migration
+## Mobile API: hosted smoke test, 26 Nov 2026
+
+Public base: **https://orderfit-api.onrender.com**. The Render dashboard for
+`orderfit-api` showed [`9c88139`](https://github.com/md-sazid9089/orderfit_appquest/commit/9c88139c44f5577694c83cc3827311b1866d40d1).
+The live OpenAPI title was `OrderFit Mobile API`. This service uses `backend/`,
+not the root Blueprint's `backend_legacy/`. Its readiness probe does not require a worker.
+
+**External HTTPS observations, 11:07 UTC**, before the fix below. Times are curl
+total wall-clock times from the probe client, not server processing times.
+
+| Request | HTTP/2 | Response excerpt or relevant headers | Total |
+|---|---:|---|---:|
+| `GET /health` (60 s timeout) | 200 | `application/json`, `{"status":"ok"}` | 0.244 s |
+| `GET /ready` (30 s timeout) | 503 | `application/json`, `x-render-origin-server: uvicorn`, `{"status":"unavailable"}` | 0.654 s |
+| `GET /docs` | 200 | `text/html`; public, not secured | 0.241 s |
+| `GET /openapi.json` | 200 | `application/json`, OpenAPI 3.1.0; public | 0.253 s |
+| `OPTIONS /health` (Origin `http://localhost:8081`, requested method `GET`) | 405 | No `Access-Control-Allow-Origin` | 0.232 s |
+
+**Cold start:** after more than 16 minutes without a probe from this client,
+`GET /health` started at 11:23:43 UTC and returned HTTP 200 with a response
+dated 11:24:07 UTC (**about 24 s**). Render logs confirmed shutdown at 11:22:23
+and application startup at 11:24:03. The next warm request returned
+`{"status":"ok"}` in **0.244 s**. `/ready` still returned 503 after wake-up.
+
+**Database evidence (read-only).** Render had `DATABASE_URL` but not
+`ORDERFIT_MOBILE_DATABASE_URL`. Its pooled URL selects `orderfit_runtime` on
+`orderfit` with `sslmode=verify-full`. Neon reported PostgreSQL 17.12 and that
+same `current_user`, not the database owner, with no superuser, bypass-RLS,
+create-role or create-database privileges. This verifies the configured login,
+not a successful connection from the deployed mobile process: the deployed
+settings ignore `DATABASE_URL`.
+
+| Migration lineage | Repository head | Hosted evidence |
+|---|---|---|
+| Legacy web | `0025_admin_read_isolation` | `public.alembic_version` on `orderfit` has this revision |
+| Mobile | `0001_mobile_schema` (`cd backend && uv run --frozen alembic heads`) | No `orderfit_mobile` database or `mobile` schema on the inspected target |
+
+**Safe cutover, not yet deployed:**
+
+1. Provision a **separate mobile database** with a dedicated migration owner and
+   a separate non-owner runtime login. Never run mobile migrations or stamp the
+   mobile head on `orderfit`; its Alembic version table belongs to the legacy app.
+2. In an operator shell only, set `ORDERFIT_MOBILE_MIGRATION_URL` to the direct
+   mobile migrator URL with verified TLS. Confirm the database/role and inspect
+   `uv run --frozen alembic current` from `backend/` before upgrading. On the
+   verified new target, `uv run --frozen alembic upgrade head`, then confirm
+   `current` matches `heads`. Do not set the migration URL in the Render runtime.
+3. Point `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or `DATABASE_URL` at the
+   **mobile** runtime login/database. Use `postgresql+psycopg://`, Neon
+   `sslmode=verify-full&sslrootcert=system` and `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt`.
+   The Neon pooler rejected `options="-c statement_timeout=2000"` at connect
+   time; `SET LOCAL statement_timeout = 2000` succeeded (`SHOW statement_timeout`
+   returned `2s`). The updated API sets it per transaction.
+4. Deploy the reviewed mobile image from `backend/Dockerfile` with `backend/`
+   as the build context. Re-run all five probes above. Expect health/readiness
+   200, docs/OpenAPI 404 on Render, and CORS 200 echoing only the allowed
+   origin (configure `ALLOWED_ORIGINS` as a JSON list). Local tests against a
+   disposable PostgreSQL 17 returned readiness 503 before the migration, 200
+   afterward using the runtime login, and 503 with the migration owner.
+
+**OPS-01 remains in progress.** Public liveness alone does not establish mobile
+database readiness, migrations, or a static egress IP. Render's Connect panel
+listed `74.220.52.0/24` and `74.220.60.0/24` as shared outbound ranges, not a
+dedicated IP. No paid resource or production schema change was made for this test.
+
+## Legacy web backend reference
+
+The following sections describe the separate legacy architecture, **not** the
+currently deployed mobile service. In the paid configuration, Render runs migrations
+before the API starts. Render keeps the migration
 secret on the API service so its pre-deploy command can use it; the custom API
 command removes it before starting the long-running server process. API and worker
 use separate restricted database logins.
@@ -13,7 +82,7 @@ The frontend runs on Vercel (`web/`), the database on Neon.
 See [Vercel deployment](vercel.md) for the frontend side and
 [Neon connection review](../evidence/reports/neon_connection_review.md) for database setup.
 
-## 0. Current AppQuest deployment (verified 24 Nov 2026)
+## 0. Historical legacy deployment (24 Nov 2026; superseded on the public URL)
 
 | Item | Value |
 |---|---|

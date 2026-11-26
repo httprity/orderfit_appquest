@@ -1,5 +1,6 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
@@ -13,7 +14,7 @@ def anyio_backend():
 @pytest.mark.anyio
 async def test_liveness_and_readiness_without_database(monkeypatch):
     monkeypatch.delenv("ORDERFIT_MOBILE_DATABASE_URL", raising=False)
-    monkeypatch.setenv("DATABASE_URL", "legacy-url-must-be-ignored")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
 
     app = create_app()
     transport = ASGITransport(app=app)
@@ -28,6 +29,47 @@ async def test_liveness_and_readiness_without_database(monkeypatch):
         readiness = await client.get("/ready")
         assert readiness.status_code == 503
         assert readiness.json() == {"status": "unavailable"}
+
+
+def test_runtime_url_fallback_and_precedence(monkeypatch):
+    standard = "postgresql+psycopg://runtime@db/mobile"
+    explicit = "postgresql+psycopg://runtime@db/other_mobile"
+    monkeypatch.delenv("ORDERFIT_MOBILE_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", standard)
+    assert Settings().database_url.get_secret_value() == standard
+    monkeypatch.setenv("ORDERFIT_MOBILE_DATABASE_URL", explicit)
+    assert Settings().database_url.get_secret_value() == explicit
+
+
+def test_neon_requires_verified_tls(monkeypatch):
+    url = "postgresql+psycopg://runtime:private@ep-example.neon.tech/orderfit_mobile"
+    monkeypatch.setenv("ORDERFIT_MOBILE_DATABASE_URL", url + "?sslmode=require")
+    with pytest.raises(ValidationError, match="sslmode=verify-full") as error:
+        Settings()
+    assert "private" not in str(error.value)
+    monkeypatch.setenv("ORDERFIT_MOBILE_DATABASE_URL", url + "?sslmode=verify-full")
+    assert Settings().database_url is not None
+
+
+@pytest.mark.anyio
+async def test_render_docs_and_preflight(monkeypatch):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("ORDERFIT_MOBILE_ALLOWED_ORIGINS", raising=False)
+    monkeypatch.setenv("ALLOWED_ORIGINS", '["http://localhost:8081"]')
+    transport = ASGITransport(app=create_app())
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert (await client.get(path)).status_code == 404
+        headers = {"Origin": "http://localhost:8081", "Access-Control-Request-Method": "GET"}
+        preflight = await client.options("/health", headers=headers)
+        assert preflight.status_code == 200
+        assert preflight.headers["access-control-allow-origin"] == headers["Origin"]
+        headers["Origin"] = "https://unlisted.invalid"
+        denied = await client.options("/health", headers=headers)
+        assert denied.status_code == 400
+        assert "access-control-allow-origin" not in denied.headers
+    monkeypatch.delenv("RENDER")
+    assert create_app().openapi_url == "/openapi.json"
 
 
 @pytest.mark.anyio
