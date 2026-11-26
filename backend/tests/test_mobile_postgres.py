@@ -3541,7 +3541,7 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned):
     assert newer["corrects_obligation_id"] == entry["id"]
     assert newer["correction_reason"] == replacement["reason"]
     assert (
-        client.post(correction_path, headers=owner | correction_key, json=replacement).json()
+        client.post(correction_path, headers=viewer | correction_key, json=replacement).json()
         == newer
     )
     assert (
