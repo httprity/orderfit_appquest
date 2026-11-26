@@ -356,10 +356,10 @@
       "depends_on": [
         "BE-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "Reassigned from Pantha to Samprity on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Standalone AI agent ready in backend/orderfit_mobile/agent (run_what_if, template/recorded/live modes, 126 agent tests). Done when needs Pantha's what-if route, Tayeb's badge and Sazid's provider key: docs/appquest/ai-agent/HANDOFF.md. Live provider not yet verified.",
+      "updated_at": "2026-11-27T02:33:07+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
