@@ -356,10 +356,10 @@
       "depends_on": [
         "BE-01"
       ],
-      "status": "todo",
+      "status": "in_progress",
       "evidence": [],
-      "notes": "Reassigned from Pantha to Samprity on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "notes": "Standalone AI agent ready in backend/orderfit_mobile/agent (run_what_if, template/recorded/live modes, 126 agent tests). Done when needs Pantha's what-if route, Tayeb's badge and Sazid's provider key: docs/appquest/ai-agent/HANDOFF.md. Live provider not yet verified.",
+      "updated_at": "2026-11-27T02:33:07+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -1009,10 +1009,12 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "Not in engine-0.2.1. Version the engine change; never regenerate goldens to pass.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "done",
+      "evidence": [
+        "engine-0.4.0 on dev/financial-ai: engine/cancellation.py drops unpaid receipts, keeps paid and committed costs, removes avoided ones, applies owner-entered refunds, compensation, charges and resale; recorded and what-if, partial cancellation. Tests: backend/tests/engine/test_cancellation.py with 14 hand-calculated fixtures docs/architecture/orderfit/fixtures/cancellation/C1-C6i. Checks run 2026-11-26: pytest tests/engine 207 passed; ruff clean; 39 existing inputs identical to engine-0.3.0 without cancellations; check_legacy_equivalence 26/26; reference_engine --check 22 cases 0 problems."
+      ],
+      "notes": "Engine scope only. Backend storage, contract and app integration remain separate (docs/appquest/EN-06-BE-HANDOFF.md).",
+      "updated_at": "2026-11-26T23:24:47+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
@@ -1029,10 +1031,12 @@
       "depends_on": [
         "EN-01"
       ],
-      "status": "in_progress",
-      "evidence": [],
-      "notes": "Research ready for review: docs/architecture/orderfit/EN-07-RESEARCH.md. Implementation waits on decisions U1-U8.",
-      "updated_at": "2026-11-25T23:49:48+06:00",
+      "status": "done",
+      "evidence": [
+        "Engine-level acceptance verified 2026-11-26 on upstream main cd5947c: engine-0.3.0 cheque dishonour in backend/orderfit_mobile/engine/dishonour.py (not_cleared removes a named receipt; reversed adds an outflow; recoveries re-add on their own dates; bank charges added as outflows), wired through stress.py, events.py, timeline.py, horizon.py, validation.py, analyse.py. Independent tests: backend/tests/engine/test_dishonour.py checks 14 hand-calculated reference fixtures (docs/architecture/orderfit/fixtures/dishonour/D1-D6i, working in EN-07-RESEARCH.md section 7) plus focused validation, determinism, stress-exclusion and no-regression tests. Checks run now: uv run --locked pytest tests/engine -> 157 passed; ruff check engine + tests/engine clean; check_legacy_equivalence.py -> 26 of 26 results identical to engine-0.2.1 apart from calculator_version and null dishonours; fixtures selftest 0 failures; reference_engine.py --check 22 cases, 0 problems."
+      ],
+      "notes": "Engine scope only. Not covered here and owned separately: BE-10 (Pantha: persisting dishonours, ConfirmedInput mapping, which role may declare irrecoverable, U4), FE-11 (Tayeb: app screens) and end-to-end integration (Sazid: QA). Open product confirmations that do not change engine figures: U2 (amount vs bps recovery rule implemented per recommendation), U5 (re-presentment deadlines as warnings, not blocks), U8 (bank-charge recovery unsupported). Handoff: docs/appquest/EN-07-BE10-HANDOFF.md.",
+      "updated_at": "2026-11-26T22:43:11+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [

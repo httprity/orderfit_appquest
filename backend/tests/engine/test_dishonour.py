@@ -129,7 +129,7 @@ def test_dishonour_results_are_deterministic():
     raw = load("D3")["input"]
     first, second = run(raw), run(raw)
     assert first.model_dump(mode="json") == second.model_dump(mode="json")
-    assert first.calculator_version == "engine-0.3.0"
+    assert first.calculator_version == "engine-0.4.0"
 
 
 # ---------- model-level input rules ----------

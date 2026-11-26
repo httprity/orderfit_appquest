@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from orderfit_mobile.engine.cancellation import all_cancellations, validate_cancellations
 from orderfit_mobile.engine.dishonour import all_dishonours, validate_dishonours
 from orderfit_mobile.engine.horizon import AnalysisLimit, horizon_end
 from orderfit_mobile.engine.utilities import d
@@ -73,7 +74,15 @@ def validate_case(case):
             {"code": "E-DATE-IN-PAST", "message": "Deposit precedes reconciled opening balance."}
         )
     dishonour_flags, dishonour_blocks = validate_dishonours(case)
-    return flags + dishonour_flags, blocks + dishonour_blocks
+    cancel_flags, cancel_blocks, cancel_needs = validate_cancellations(case)
+    if cancel_needs and not (blocks + dishonour_blocks + cancel_blocks):
+        raise NeedsInput(
+            cancel_needs[0]["code"], "; ".join(n["message"] for n in cancel_needs)
+        )
+    return (
+        flags + dishonour_flags + cancel_flags,
+        blocks + dishonour_blocks + cancel_blocks,
+    )
 
 
 def admit(case):
@@ -114,6 +123,9 @@ def admit(case):
         total += (x.get("reversed_amount") or 0) * 4
         total += sum((r.get("amount") or 0) * 4 for r in x["recoveries"])
         total += sum(c["amount"] * 4 for c in x["charges"])
+    for _, _, x in all_cancellations(case):
+        total += x.get("received_before_as_of", 0) + x.get("paid_before_as_of", 0)
+        total += sum((f.get("amount") or 0) * 4 for f in x["flows"])
     # Input amounts, expanded movements, profit differences and daily balances
     # share the supported minor-unit envelope. SQL BIGINT alone is too wide for
     # the frozen application money contract; never discover that during storage.

@@ -1,0 +1,40 @@
+{
+ "question": "What if payment is delayed by 15 days?",
+ "series_points_in_full_response": 0,
+ "response": {
+  "schema_version": "agent.whatif.v1",
+  "status": "failed",
+  "provenance": "template",
+  "language": {
+   "prompt_version": "whatif.mobile.v1",
+   "model": null,
+   "response_id": null,
+   "fallback_code": null
+  },
+  "interpretation": [],
+  "applied_changes": [
+   {
+    "kind": "customer_delay_days",
+    "value": 15,
+    "description": "The customer pays 15 days later than agreed."
+   }
+  ],
+  "clarification": null,
+  "unsupported_reason": null,
+  "error": {
+   "code": "NEEDS_INPUT",
+   "message": "The confirmed order could not be evaluated: The payment-term anchor date is missing."
+  },
+  "engine_version": null,
+  "original_snapshot_sha256": "f9ad5bc21f50356bbee8934eedd10286c2541d189d00e795f0debb6db5fe6234",
+  "scenario_snapshot_sha256": null,
+  "original": null,
+  "updated": null,
+  "comparison": null,
+  "explanation": [],
+  "explanation_provenance": "template",
+  "short_summary": null,
+  "warnings": [],
+  "context": null
+ }
+}

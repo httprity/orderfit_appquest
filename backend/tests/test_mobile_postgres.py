@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
+from orderfit_mobile.engine import ENGINE_VERSION
 from orderfit_mobile.services import obligation_forecast, settlements
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
@@ -1048,7 +1049,7 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
         f"/api/v1/businesses/{data['business']}/evaluations/{eval_id}",
         headers=owner_headers,
     ).json()
-    assert ev["engine_version"] == "engine-0.3.0"
+    assert ev["engine_version"] == ENGINE_VERSION
     assert ev["snapshot_id"] == snap["snapshot_id"]
     assert ev["decision"] == "accept_with_changes"
     assert ev["risk_level"] == "unsafe"
