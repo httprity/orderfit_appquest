@@ -1,7 +1,8 @@
 # EN-06 research: order-cancellation scenario
 
-**Status:** research for review; U2, U3, U7 and U8 provisionally accepted (section 12). **Not implemented.** No engine code, fixture or contract has
-changed for EN-06. Implementation waits on the decisions in section 9.
+**Status:** U1–U11 approved on 2026-11-26 with refinements to U4, U8 and U9 (section 12).
+Implemented at engine level in `engine-0.4.0` (section 12). Not integrated end to end:
+backend, contract and app work remain ([handoff](../../appquest/EN-06-BE-HANDOFF.md)).
 **Author:** Samprity (Financial Engine & AI), 2026-11-26.
 **Task:** EN-06: "Engine scenario drops the order's future receipts and keeps committed
 costs; independent test plus reference case" (`docs/appquest/tasks.json`).
@@ -626,32 +627,33 @@ These are not part of EN-06 and need their own task (BE-10 or a new one):
 
 ---
 
-## 12. Decision record (provisional, 2026-11-26)
+## 12. Decision record and implementation (2026-11-26)
 
-| # | Status |
-|---|---|
-| U2, U3, U7, U8 | **Provisionally accepted** as recommended, on one condition: projected profit, cancellation impact and confirmed financial losses must stay clearly separate |
-| U1, U4, U5, U6, U9, U10, U11 | Waiting for review |
+All of U1–U11 are approved, with three refinements from the product owner:
 
-**How the condition is met [P]:** three figures that are never added together.
+| # | Refinement | Implemented as |
+|---|---|---|
+| U4 | Payments that already happened are kept, including ones made **on** the cancellation date. Rules apply only to unpaid events. Ambiguous status is asked, not guessed | An event dated on the date needs a status (`settled`, `unpaid`, `committed`, `avoided`); without one the result is `needs_input` (`E-CANCELLATION-STATUS-UNKNOWN`). Events before the date are history |
+| U8 | Explicit partial write-offs; unrecovered spend, confirmed write-offs, cash impact and projected profit stay separate; zero confirmed loss is not zero damage | `unrecovered_spend`: `open` / `partly_written_off` + `written_off_amount` / `written_off`. Reported `unrecovered_spend_minor`, `confirmed_loss_minor` (capped at unrecovered spend, `write_off_capped`), `still_unrecovered_minor`, `cash_effect_minor`; `net_profit` unchanged |
+| U9 | Refunds are checked against money actually received and kept, counting confirmed cheque recoveries; only refunds above that are blocked | `refundable_received` = settled receipts (a dishonoured one counts only its **confirmed** recoveries) + `received_before_as_of`. Above it: `blocked_data_conflict` (`E-CANCELLATION-REFUND-EXCEEDS`). Cases C6h and C6i |
 
-| Figure | Field | Meaning | Changes with cancellation? |
-|---|---|---|---|
-| Projected profit | `Candidate.net_profit` | The plan's profit if the order goes ahead as planned | No (U3) |
-| Cancellation impact | daily series and metrics; `cash_effect_minor`; `net_order_cash_minor`; `unrecovered_spend_minor` | What the cancellation does to cash, and money spent and not yet recovered | Yes |
-| Confirmed loss | `confirmed_loss_minor` | Money the owner has declared will not come back | Only when the owner declares it |
+**Changes from the section 4 proposal:** `cost_dispositions` became `statuses` (covers
+receipts on the date too); refunds use `bps_of_received` (the money actually received, not
+only the deposit); `received_before_as_of` and `paid_before_as_of` were added for accepted
+orders whose money is already in the opening balance; `advance_outcome` has no `none`.
+Partial cancellation keeps `kept_receipt_bps` of **each** unpaid target receipt.
 
-To support the third figure, U8 is refined (same pattern as EN-07's `remainder`):
+**Code:** `engine/cancellation.py` (transformation, validation, reporting); `models.py`
+(`EventStatus`, `CancellationFlow`, `Cancellation`, `CancellationEffect`); `events.py` and
+`timeline.py` (both series, before any stress); `horizon.py`; `validation.py`; `analyse.py`
+(version, result mapping, plan-level conflicts).
 
-- `Cancellation.unrecovered_spend: Literal["open", "written_off"]`, required.
-- `unrecovered_spend_minor = max(0, −net_order_cash_minor)`.
-- `confirmed_loss_minor` = `unrecovered_spend_minor` when the owner sets `written_off`, else 0.
-- The engine never sets `written_off` itself and never infers a loss from a date, a
-  shortfall or a missing sale.
+**Version:** `engine-0.4.0`. Inputs without cancellations keep their input hash and give
+output identical to `engine-0.3.0` apart from the version string (39 inputs compared, and
+`check_legacy_equivalence.py` against `engine-0.2.1`).
 
-Example (C1): `net_order_cash` −350,000, so `unrecovered_spend` 350,000. With `open` the
-confirmed loss is 0 (the goods may still sell). With `written_off` it is 350,000. In both
-cases the projected profit stays 200,000.
+**Fixtures:** `fixtures/cancellation/` (14 files, C1–C6i). **Tests:**
+`backend/tests/engine/test_cancellation.py`.
 
 ---
 
