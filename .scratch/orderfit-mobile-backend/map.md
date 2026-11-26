@@ -10,8 +10,9 @@
 - The integration baseline `d37f331` passed 21 HTTP integration tests against disposable PostgreSQL with the restricted runtime role. The backend's ordinary suite passed 168 tests, and mobile lint and typecheck passed.
 - The [standalone acceptance checklist](issues/17-verify-standalone-release-on-android-and-ios.md) records the Android and iOS release procedure. Local Expo exports produced both JavaScript bundles. Device acceptance requires the installed release to exercise the synthetic journey on each platform.
 - [Cheque handling](issues/09-track-cheque-clearance-and-dishonour.md) merged at `c2bd060f`. The disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests.
+- [Standalone cash entries](issues/11-record-and-correct-standalone-cash-events.md) resolved and merged at `0507fa2a`. The local Cash screen showed persisted cheque history, residual principal, actual cash and a dated reversal after reload.
 
 ## Fog
 
-- Cheque Cash screen demonstration and frontend signoff remain open. The Android and iOS runs have been deferred.
-- [Opening balance reconciliation](issues/12-reconcile-replacement-opening-balance.md) and [overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) depend on the standalone cash entry work.
+- Cheque frontend signoff remains open. The Android and iOS runs have been deferred.
+- [Opening balance reconciliation](issues/12-reconcile-replacement-opening-balance.md) and [overdue obligations](issues/13-handle-overdue-receivables-and-payables.md) are in implementation.

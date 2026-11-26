@@ -12,8 +12,10 @@
 - [x] Effective changes feed the existing compute boundary and invalidate stale reviews. Verify role and business scope, duplicate requests, and revised projections against disposable PostgreSQL.
 
 
-## Evidence
+## Answer
 
 The live Cash tab reads dated expected obligations, actual postings and correction history from the standalone API. Owners and risk officers can add either entry type. Expected corrections supersede an unallocated obligation while retaining its original record. A real reversal is a separate opposite posting with a date, source and reason. A pending cheque or settlement history blocks replacement.
 
 Integrated disposable PostgreSQL and OpenAPI checks passed (4 selected tests). They cover concurrent exact replay, owner and risk-officer authority, tenant scope, preserved correction history, linked-cheque constraints and dated reversal effects in the persisted engine series. The full backend suite before integrating ticket 09 passed 191 tests. Mobile lint and typecheck, Ruff and OpenAPI generation passed. Native Android and iOS acceptance is tracked in ticket 17.
+
+Merged at `0507fa2a`. The Expo Web smoke test recorded a BDT 1,000 expected receivable and a separate BDT 75 actual receipt. After recording a dated reversal and reloading, the Cash screen showed both actual entries and the reversal reason.

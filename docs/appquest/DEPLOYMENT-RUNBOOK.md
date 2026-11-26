@@ -45,7 +45,7 @@ Initialized by [`backend/db/init.sql`](../../backend/db/init.sql) and governed b
 | `mobile_migrator` | Non-superuser owner of `orderfit_mobile` (`ALTER DATABASE orderfit_mobile OWNER TO mobile_migrator`) | Runs `alembic upgrade head` (and local `python -m orderfit_mobile.provision_demo`). Owns schema `mobile`, tables, functions, and RLS policies. |
 | `mobile_runtime` | Restricted login (`REVOKE ALL ON DATABASE orderfit_mobile FROM PUBLIC`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `GRANT CONNECT ON DATABASE orderfit_mobile TO mobile_runtime`) | Used exclusively by the running API (`ORDERFIT_MOBILE_DATABASE_URL`). Receives explicit per-table/per-column grants and RLS enforcement (`set_scope(..., "business_id", ...)` via `mobile.membership`) from Alembic migrations. |
 
-- Current migration head: `0014_mobile_order_acceptance`.
+- Run `uv run --locked alembic heads` in `backend/` to identify the expected migration head for the checkout you are releasing.
 - In Compose, `api` depends on `migrate` with `condition: service_completed_successfully`, so the API container never starts against an unmigrated schema and never receives `ORDERFIT_MOBILE_MIGRATION_URL`.
 
 ---
@@ -132,7 +132,7 @@ docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --w
    uv run --locked alembic heads
    docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate alembic current
    ```
-   Both must report `0014_mobile_order_acceptance (head)`.
+   Both must report the same single revision for the checkout you are releasing.
 
 2. **Verify liveness and DB readiness:**
    ```sh

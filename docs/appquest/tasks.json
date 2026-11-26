@@ -724,10 +724,11 @@
       ],
       "status": "in_progress",
       "evidence": [
-        "The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in."
+        "The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in.",
+        "Expo Web live smoke against disposable PostgreSQL on 0507fa2a: a BDT 400 cheque was received, deposited, cleared and read back after reload with a single posting and a BDT 600 residual."
       ],
-      "notes": "Cheque history and write controls are integrated. Persisted browser demonstration and frontend signoff pending.",
-      "updated_at": "2026-11-26T22:14:31+06:00",
+      "notes": "Persisted browser demonstration passed. Frontend signoff is pending and native release acceptance is deferred.",
+      "updated_at": "2026-11-26T22:18:40+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
