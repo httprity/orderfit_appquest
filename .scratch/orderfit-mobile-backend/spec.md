@@ -2,6 +2,37 @@
 
 Status: ready-for-agent
 
+## Agreed pre-deployment scope
+
+The first live order journey below is an implementation milestone within a broader pre-deployment phase. This phase covers mobile cash setup and cash events, order entry and correction, review and evaluation, comparison of counter-terms, acceptance of safe original terms, sandbox proposal approval and dispatch, and receipt and cheque tracking. Document extraction, interactive what-if, buyer reply intake and reassessment, and the remaining administrative screens are follow-on work.
+
+Before public deployment, verify the agreed workflow from Android and iOS against the local standalone mobile API and PostgreSQL using synthetic data. Verify that retries recover the original saved order, acceptance, or sandbox dispatch receipt. In the release build, each visible feature must work against the standalone API or explicitly indicate that it is unavailable. Keep mock mode for development.
+
+The phase also requires a deployment runbook and an agreed app-facing Applink interface. Public deployment and Applink provider calls follow local acceptance.
+
+### Agreed order and cash rules
+
+- Correct an order before acceptance through a new revision, confirmation and evaluation. Preserve historical evaluations and prevent stale approvals from executing. Acceptance requires a current, safe evaluation of the original terms. Counter-term comparison and proposal end at sandbox dispatch for this phase. Acceptance of negotiated terms is follow-on work.
+- Record partial or full settlement against a specific receivable or payable using its actual amount and date. Keep the remainder outstanding. An exact retry recovers the same settlement. An effective cash change invalidates evaluations using the previous financial revision.
+- Recheck the outstanding amount when saving a settlement. Allocations above that amount are rejected. An operator can record an actual excess as a separate unallocated cash entry.
+- A received or deposited cheque remains pending. Clearance records actual cash once. Dishonour before clearance removes the forecast cheque inflow and leaves the unpaid amount outstanding. For a credit subsequently returned, record the actual dated debit. Record fees or scheduled recoveries only with explicit evidence.
+- A replacement payment and a pending cheque share the same outstanding receivable. If both clear, preserve both cash movements, allocate only up to the unpaid amount, and flag the excess for reconciliation.
+- Preserve the original due date. Overdue receivables remain visible and enter the forecast again only with an explicit revised expected date. Overdue payables remain funding obligations.
+- Forecast overdue payables as immediately due unless the business records an agreed later payment date. Show this assumption in review and keep the original due date.
+- A replacement opening balance has an explicit start-of-day cutoff. Reconcile earlier postings against it before using it for evaluation. Preserve those postings as history, count included cash once, and carry outstanding obligations forward.
+- Owners and risk officers manage cash entries, settlements, cheque transitions, and corrections. Keep original postings and record a linked correction with a reason. Record actual bank reversals as dated cash movements. Existing read and order-preparation permissions still apply.
+- Keep request-driven evaluation with persisted operation state while it meets runtime and interruption-recovery acceptance. Add a worker if the agreed workload or recovery behavior requires it.
+
+### Implementation sequence
+
+| Slice | Release evidence |
+|---|---|
+| Confirm the existing order journey (01–04, BE-01, EN-08, FE-05) | An authenticated app session creates and reopens one saved order after an ambiguous response. Confirmed inputs yield the same persisted evaluation after reconnecting. |
+| Complete order correction and acceptance (FE-05) | A correction requires review and confirmation again. Old evaluation and approval evidence remains available as history. Current safe original terms can be accepted once, with scheduled flows visible in the next evaluation. |
+| Complete sandbox dispatch on mobile (05–06, BE-02, FE-08) | A current exact bundle can be approved and dispatched after password re-entry. The app recovers the same simulated dispatch receipt after reopening. |
+| Complete Cash, settlement and cheques (08–09, FE-06, BE-10, FE-11) | A disposable PostgreSQL journey covers reconciliation at the opening balance cutoff, overdue items, partial settlement, cheque clearance and dishonour, corrections, duplicate requests and authority checks. Updated balances feed the existing compute boundary. |
+| Verify the standalone release (QA-03, preparation for SD-02 and OPS-04) | Android and iOS exercise the scoped standalone workflow with synthetic data. Visible unsupported screens disclose their availability. The deployment runbook and app-facing Applink contract are ready for their own acceptance phases. FE-12 still requires the deployed endpoint. |
+
 ## Problem Statement
 
 A small-business owner can walk through the Expo mockup, but needs the app to save a real order draft, show what assumptions went into its financial verdict, and record an approved sandbox action. The legacy web app has useful financial and security contracts. Its screens, session transport and API shapes differ from what the phone needs. The team needs one standalone mobile contract that tells Tayeb which flows are supported, Samprity which inputs and results to exchange, and Sazid what to verify and describe in the AppQuest submission.

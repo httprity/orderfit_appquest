@@ -2,8 +2,10 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
+import { config } from '@/lib/config';
 import { fonts } from '@/constants/theme';
 import { usePrefs } from '@/lib/i18n';
 import { frequencyKey, subStateKey } from '@/lib/status';
@@ -11,6 +13,18 @@ import { frequencyKey, subStateKey } from '@/lib/status';
 const tone = (s: SubscriptionState) => (s === 'REGISTERED' || s === 'TRIAL' ? 'good' : s === 'TEMPORARY_BLOCKED' ? 'bad' : 'neutral') as 'good' | 'bad' | 'neutral';
 
 export default function Plan() {
+  const { t } = usePrefs();
+  if (!isFeatureAvailable('applinkPlan', config.dataMode)) {
+    return (
+      <Screen title={t('yourPlan')} back>
+        <Banner tone="soft">{t('planUnavailable')}</Banner>
+      </Screen>
+    );
+  }
+  return <MockPlan />;
+}
+
+function MockPlan() {
   const { t } = usePrefs();
   const router = useRouter();
   const q = useSubscription();

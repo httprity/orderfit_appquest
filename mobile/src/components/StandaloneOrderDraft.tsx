@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
-import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
@@ -12,16 +12,64 @@ import {
   useAcceptOrder,
   useBusinessId,
   useConfirmOrderInputs,
+  useCustomers,
   useEvaluateOrder,
   useMobileEvaluation,
+  useMobileOperation,
   useMobileSeries,
+  useReopenStandaloneOrder,
   useRole,
   useStandaloneOrderReview,
+  useUpdateOrder,
 } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
-import type { MobileEvaluateOrderRequest } from '@/lib/api/orderfit';
-import { formatDay, formatMoney } from '@/lib/format';
+import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+
+function minorToTakaInput(minor: string): string {
+  const padded = minor.padStart(3, '0');
+  const whole = padded.slice(0, -2);
+  const frac = padded.slice(-2);
+  return frac === '00' ? whole : `${whole}.${frac}`;
+}
+
+function positiveTakaToMinor(value: string): string | null {
+  if (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.replace(/,/g, '').split('.');
+  const minor = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
+  return minor.length >= 1 && minor.length <= 18 ? minor : null;
+}
+
+function validDate(value: string) {
+  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+type EditDraft = {
+  ref: string;
+  customerId: string;
+  orderValueTaka: string;
+  paymentDays: string;
+  orderDate: string;
+  deliveryDate: string;
+  costTaka: string;
+  costDate: string;
+};
+
+function draftFromOrder(o: MobileOrderView): EditDraft {
+  return {
+    ref: o.public_ref,
+    customerId: o.customer_id,
+    orderValueTaka: minorToTakaInput(o.order_value_minor),
+    paymentDays: String(o.payment_days),
+    orderDate: o.order_date,
+    deliveryDate: o.delivery_date,
+    costTaka: o.supplier_cost ? minorToTakaInput(o.supplier_cost.amount_minor) : '',
+    costDate: o.supplier_cost ? o.supplier_cost.event_date : '',
+  };
+}
 
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
@@ -31,12 +79,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
+  const updateOrder = useUpdateOrder(id);
+  const reopenOrder = useReopenStandaloneOrder(id);
+  const customersQuery = useCustomers();
+  const [editing, setEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
+  const [pendingOpId, setPendingOpId] = useState<string | null>(null);
+  const pendingOp = useMobileOperation(pendingOpId);
   const commandRef = useRef<{ hash: string; key: string } | null>(null);
   const evalCommandRef = useRef<{
     businessId: string;
@@ -48,6 +103,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
+  const isPollingOp =
+    !!pendingOpId &&
+    pendingOp.data?.status !== 'succeeded' &&
+    pendingOp.data?.status !== 'failed';
+
+  useEffect(() => {
+    const op = pendingOp.data;
+    if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
+    evalCommandRef.current = null;
+    if (op.status === 'succeeded') {
+      void review.refetch();
+    }
+  }, [pendingOp.data, review]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -92,11 +160,183 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 ) : null}
               </Card>
 
+              {writable && !accepted ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Button
+                    variant="outline"
+                    label={editing ? t('cancel') : t('editOrder')}
+                    onPress={() => {
+                      updateOrder.reset();
+                      reopenOrder.reset();
+                      if (editing) {
+                        setEditing(false);
+                        setEditDraft(null);
+                      } else {
+                        setEditDraft(draftFromOrder(o));
+                        setEditing(true);
+                      }
+                    }}
+                  />
+                  {isConfirmed && !editing ? (
+                    <Button
+                      variant="outline"
+                      label={t('reopenOrder')}
+                      busy={reopenOrder.isPending}
+                      onPress={() => {
+                        updateOrder.reset();
+                        reopenOrder.mutate(
+                          { body: { expected_version: r.version }, key: newIdempotencyKey() },
+                          {
+                            onSuccess: () => {
+                              setAcknowledged(null);
+                              commandRef.current = null;
+                              evalCommandRef.current = null;
+                              setPendingOpId(null);
+                              setAcceptEvaluationId(null);
+                            },
+                          },
+                        );
+                      }}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+
+              {reopenOrder.error ? (
+                <>
+                  <Banner tone={reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'warn' : 'bad'}>
+                    {t(reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                  </Banner>
+                  {reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? (
+                    <Button variant="outline" label={t('refreshReview')} onPress={() => { reopenOrder.reset(); void review.refetch(); }} />
+                  ) : null}
+                </>
+              ) : null}
+
+              {editing && editDraft && writable && !accepted ? (() => {
+                const setField = (k: keyof EditDraft) => (v: string) =>
+                  setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
+                const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
+                const ref = editDraft.ref.trim();
+                const orderMinor = positiveTakaToMinor(editDraft.orderValueTaka);
+                const costMinor = positiveTakaToMinor(editDraft.costTaka);
+                const paymentDays = Number(editDraft.paymentDays);
+                const validPaymentDays = /^\d{1,3}$/.test(editDraft.paymentDays);
+                const validOrderDate = validDate(editDraft.orderDate);
+                const paymentDateOutOfRange =
+                  validOrderDate &&
+                  validPaymentDays &&
+                  Date.parse(editDraft.orderDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
+                const validDetails =
+                  !!ref &&
+                  !/[\u0000-\u001f\u007f]/.test(ref) &&
+                  !!editDraft.customerId &&
+                  !!orderMinor &&
+                  validPaymentDays &&
+                  validOrderDate &&
+                  !paymentDateOutOfRange &&
+                  validDate(editDraft.deliveryDate) &&
+                  editDraft.deliveryDate >= editDraft.orderDate;
+                const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
+                const validCost =
+                  noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
+                const canSubmitEdit = validDetails && validCost && !updateOrder.isPending;
+
+                return (
+                  <Card style={{ gap: 10 }}>
+                    <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
+                    <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
+                    <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
+                    <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
+                    <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
+                    <Field label={t('paymentDay')} value={editDraft.paymentDays} onChangeText={setNum('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
+                    {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+                    <QueryBoundary q={customersQuery}>
+                      {({ items }) => (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {items.map((c) => (
+                            <Button
+                              key={c.id}
+                              label={c.name}
+                              variant={c.id === editDraft.customerId ? 'primary' : 'outline'}
+                              onPress={() => setField('customerId')(c.id)}
+                            />
+                          ))}
+                        </View>
+                      )}
+                    </QueryBoundary>
+                    <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
+                    <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
+                    {updateOrder.error ? (
+                      <>
+                        <Banner tone={updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'warn' : 'bad'}>
+                          {t(updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                        </Banner>
+                        {updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? (
+                          <Button
+                            variant="outline"
+                            label={t('refreshReview')}
+                            onPress={() => {
+                              updateOrder.reset();
+                              setEditing(false);
+                              setEditDraft(null);
+                              void review.refetch();
+                            }}
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
+                    <Button
+                      label={t('saveOrderChanges')}
+                      busy={updateOrder.isPending}
+                      disabled={!canSubmitEdit}
+                      onPress={() => {
+                        if (!orderMinor) return;
+                        updateOrder.mutate(
+                          {
+                            key: newIdempotencyKey(),
+                            body: {
+                              public_ref: ref,
+                              customer_id: editDraft.customerId,
+                              order_date: editDraft.orderDate,
+                              delivery_date: editDraft.deliveryDate,
+                              payment_days: paymentDays,
+                              order_value_minor: orderMinor,
+                              supplier_cost: costMinor
+                                ? { amount_minor: costMinor, event_date: editDraft.costDate }
+                                : null,
+                              expected_version: r.version,
+                            },
+                          },
+                          {
+                            onSuccess: () => {
+                              setEditing(false);
+                              setEditDraft(null);
+                              setAcknowledged(null);
+                              commandRef.current = null;
+                              evalCommandRef.current = null;
+                              setPendingOpId(null);
+                              setAcceptEvaluationId(null);
+                            },
+                          },
+                        );
+                      }}
+                    />
+                  </Card>
+                );
+              })() : null}
+
               <Card style={{ padding: 0, overflow: 'hidden' }}>
                 <SummaryRow
                   label={t('openingCash')}
                   value={r.opening_cash ? `${formatMoney(r.opening_cash.amount_minor, r.opening_cash.currency)} · ${formatDay(r.opening_cash.as_of_date, lang, true)}` : t('missing')}
                 />
+                {r.opening_balance_reconciliation ? (
+                  <SummaryRow
+                    label={lang === 'bn' ? 'মূল্যায়নের ওপেনিং ব্যালেন্স' : 'Opening balance for evaluation'}
+                    value={formatMoney(r.opening_balance_reconciliation.engine_amount_minor, o.currency)}
+                  />
+                ) : null}
                 <SummaryRow
                   label={t('minReserve')}
                   value={r.reserve_policy ? `${formatMoney(r.reserve_policy.min_reserve_minor, r.reserve_policy.currency)} · ${formatDay(r.reserve_policy.effective_date, lang, true)}` : t('missing')}
@@ -107,13 +347,28 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               {r.obligations.length > 0 ? (
                 <View style={{ gap: 6 }}>
                   <T style={{ color: colors.tealDark }}>{t('obligations')}</T>
+                  {r.forecast_reference_date ? (
+                    <T style={{ color: colors.muted }}>
+                      {lang === 'bn' ? 'পূর্বাভাসের ভিত্তি তারিখ' : 'Forecast reference date'} · {formatDay(r.forecast_reference_date, lang, true)}
+                    </T>
+                  ) : null}
                   <List>
                     {r.obligations.map((ob) => (
                       <Row
                         key={ob.id}
                         icon={ob.direction === 'in' ? 'wallet' : 'receipt'}
                         title={ob.description}
-                        sub={`${formatDay(ob.event_date, lang, true)} · ${ob.source}`}
+                        sub={[
+                          formatDay(ob.event_date, lang, true),
+                          ob.source,
+                          ob.forecast_amount_minor != null && ob.forecast_date
+                            && ob.forecast_amount_minor !== ob.amount_minor
+                            ? `${lang === 'bn' ? 'চেক বাদে পূর্বাভাস' : 'Forecast outside linked cheques'} ${formatMoney(ob.forecast_amount_minor, o.currency)}`
+                            : null,
+                          ob.forecast_status === 'unscheduled' ? (lang === 'bn' ? 'পূর্বাভাসে নেই' : 'Excluded from forecast') : null,
+                          ob.forecast_date && ob.forecast_status !== 'original'
+                            ? `${ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত তারিখ' : 'Revised date')} · ${formatDay(ob.forecast_date, lang, true)}` : null,
+                        ].filter(Boolean).join(' · ')}
                         right={<T fig>{ob.direction === 'out' ? '−' : '+'}{formatMoney(ob.amount_minor, o.currency)}</T>}
                       />
                     ))}
@@ -149,16 +404,16 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </Banner>
                   ) : null}
 
-                  {evaluate.data?.status === 'failed' ? (
+                  {evaluate.data?.status === 'failed' || pendingOp.data?.status === 'failed' ? (
                     <Banner tone="warn">
-                      {t('evalFailed')}: {evaluate.data.error_message ?? evaluate.data.error_code}
+                      {t('evalFailed')}: {(pendingOp.data ?? evaluate.data)?.error_message ?? (pendingOp.data ?? evaluate.data)?.error_code}
                     </Banner>
                   ) : null}
 
                   {writable && (!r.order.live_evaluation_id || evaluation.data?.is_stale) ? (
                     <Button
                       label={t('evaluateOrder')}
-                      busy={evaluate.isPending}
+                      busy={evaluate.isPending || isPollingOp}
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
@@ -167,7 +422,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           !command ||
                           command.businessId !== businessId ||
                           command.orderId !== id ||
-                          command.body.snapshot_id !== snap.snapshot_id
+                          command.body.snapshot_id !== snap.snapshot_id ||
+                          command.body.expected_version !== r.version ||
+                          command.body.expected_input_version !== r.input_version ||
+                          command.body.expected_financial_revision !== r.financial_revision
                         ) {
                           command = {
                             businessId,
@@ -185,10 +443,12 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         const sent = command;
                         evaluate.mutate(sent, {
                           onSuccess: (op) => {
-                            if (
-                              evalCommandRef.current === sent &&
-                              (op.status === 'succeeded' || op.status === 'failed')
-                            ) {
+                            if (op.status === 'pending' || op.status === 'running') {
+                              setPendingOpId(op.operation_id);
+                              return;
+                            }
+                            setPendingOpId(null);
+                            if (evalCommandRef.current === sent) {
                               evalCommandRef.current = null;
                             }
                           },
@@ -248,14 +508,18 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
                               />
                               <SummaryRow
-                                label={t('shortfall')}
-                                value={formatMoney(asIsBase.shortfall_minor, ev.currency)}
-                                last={!asIsBase.first_breach_date}
+                                label={t('fundingGap')}
+                                value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
+                                last={!(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date)}
                               />
-                              {asIsBase.first_breach_date ? (
+                              {(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) ? (
                                 <SummaryRow
                                   label={t('firstShortfall')}
-                                  value={formatDay(asIsBase.first_breach_date, lang, true)}
+                                  value={formatDay(
+                                    (asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) as string,
+                                    lang,
+                                    true,
+                                  )}
                                   last
                                 />
                               ) : null}
@@ -381,7 +645,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </Banner>
                   ) : null}
                   {confirm.error instanceof ApiError && confirm.error.status === 409 ? (
-                    <Button variant="outline" label={t('refreshReview')} onPress={() => void review.refetch()} />
+                    <Button variant="outline" label={t('refreshReview')} onPress={() => { confirm.reset(); void review.refetch(); }} />
                   ) : null}
                   {writable ? (
                     <Button

@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">18 / 55</div>
-      <div class="muted">tasks done (33%)</div>
-      <span class="bar"><span style="width:33%"></span></span>
+      <div class="big">19 / 55</div>
+      <div class="muted">tasks done (35%)</div>
+      <span class="bar"><span style="width:35%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -99,15 +99,15 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Tayeb</strong><span class="muted">Mobile Frontend</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="29"><span style="width:29%"></span></span>
         <span class="small">29% weighted · 4 of 12 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review)</span>
+        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review), FE-11 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> FE-12 — Live mode against the deployed backend: loading, error and offline states</span>
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
         <span class="person-head"><strong>Pantha</strong><span class="muted">Backend &amp; Database</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47"><span style="width:47%"></span></span>
-        <span class="small">47% weighted · 5 of 9 tasks done</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="63"><span style="width:63%"></span></span>
+        <span class="small">63% weighted · 6 of 9 tasks done</span>
         <span class="small"><span class="muted">Now:</span> SD-03 (in review), BE-01 (in progress), BE-02 (in review)</span>
-        <span class="small"><span class="muted">Next:</span> BE-10 — Payment and cheque management APIs (record receipts, cheque status, dishonour)</span>
+        <span class="small"><span class="muted">Next:</span> all picked up</span>
       </button>
       <button class="person" data-person="Samprity" aria-pressed="false">
         <span class="person-head"><strong>Samprity</strong><span class="muted">Financial Engine &amp; AI</span></span>
@@ -216,17 +216,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-01" title="Done">FE-01</a> </div>
         <details><summary>Evidence (2)</summary><ul><li>Switched Bengali and English on 360 × 800 Expo web and verified localized date digits. Full truncation and device checks remain open.</li><li>Browser switched English and Bangla, reviewed key mobile layouts and measured visible Verdict/share targets. A fluent end-to-end copy review and truncation checks across primary screens on a phone remain open.</li></ul></details>
       </article>
-      <article class="task" id="FE-11" data-owner="Tayeb" data-status="todo" data-due="2026-11-28" data-text="fe-11 payment and cheque tracking screens (receivables, cheque status, dishonour flag) tayeb payments and cheques from be-10 are listed, filtered and updated in live mode; no app-side arithmetic no cheque concept exists in mobile/ or backend/ today.">
+      <article class="task" id="FE-11" data-owner="Tayeb" data-status="in_progress" data-due="2026-11-28" data-text="fe-11 payment and cheque tracking screens (receivables, cheque status, dishonour flag) tayeb payments and cheques from be-10 are listed, filtered and updated in live mode; no app-side arithmetic persisted browser demonstration passed. frontend signoff is pending and native release acceptance is deferred.">
         <header>
           <span class="id">FE-11</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-28">due 2026-11-28</span>
         </header>
         <h3>Payment and cheque tracking screens (receivables, cheque status, dishonour flag)</h3>
         <p><span class="muted">Done when:</span> Payments and cheques from BE-10 are listed, filtered and updated in live mode; no app-side arithmetic</p>
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P2 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-todo" href="#BE-10" title="To do">BE-10</a> <span class="waiting">waiting on BE-10</span></div>
-        <p class="note">No cheque concept exists in mobile/ or backend/ today.</p>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-done" href="#BE-10" title="Done">BE-10</a> </div>
+        <p class="note">Persisted browser demonstration passed. Frontend signoff is pending and native release acceptance is deferred.</p>
+        <details><summary>Evidence (2)</summary><ul><li>The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in.</li><li>Expo Web live smoke against disposable PostgreSQL on 0507fa2a: a BDT 400 cheque was received, deposited, cleared and read back after reload with a single posting and a BDT 600 residual.</li></ul></details>
       </article>
       <article class="task" id="FE-01" data-owner="Tayeb" data-status="done" data-due="2026-11-18" data-text="fe-01 design tokens and shared components (buttons, inputs, cards, status pills, money display) tayeb screens use shared components only; light and dark both work ">
         <header>
@@ -299,18 +300,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <details><summary>Evidence (3)</summary><ul><li>22 backend tests pass against disposable PostgreSQL; mobile tsc and eslint clean; step-up and bundle approval endpoints and screens wired</li><li>Review follow-up fixes bundle scope, financial revision locking and step-up expiry handling. Live approval through the app still requires verification.</li><li>24 backend tests passed with disposable Docker PostgreSQL and restricted runtime access. Concurrent dispatch returns one receipt, audit failure rolls back the run, and the database rejects mismatched approval evidence. Live Expo approval and receipt recovery remain unverified.</li></ul></details>
       </article>
-      <article class="task" id="BE-10" data-owner="Pantha" data-status="todo" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event cash events exist (/cash-events); there is no cheque entity yet.">
-        <header>
-          <span class="id">BE-10</span>
-          <span class="pill s-todo">To do</span>
-          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
-        </header>
-        <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
-        <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
-        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#EN-07" title="In progress">EN-07</a> <span class="waiting">waiting on EN-07</span></div>
-        <p class="note">Cash events exist (/cash-events); there is no cheque entity yet.</p>
-      </article>
       <article class="task" id="SD-03" data-owner="Pantha" data-status="review" data-due="2026-11-27" data-text="sd-03 architecture diagram and proposal pages p5 (technical) and p6 (applink apis and flows) pantha both pages drafted, with the operational-contract table for otp, sms, ussd and caas reassigned from samprity to pantha on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-03</span>
@@ -379,6 +368,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Locked backend installs, lint and smoke tests pass, and the isolated Compose database migrates and serves API readiness with a restricted runtime login.</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P0 · weight 3</span></div>
         <details><summary>Evidence (2)</summary><ul><li>Legacy backend moved to backend_legacy; the independent mobile FastAPI, Alembic and PostgreSQL scaffold is in backend.</li><li>Locked uv install and Ruff checks passed; 2 scaffold tests passed; Docker Compose migrated a fresh orderfit_mobile database to 0001_mobile_schema; /health and /ready returned 200; read-only SQL verified a separate non-superuser migration owner and a restricted API login without CREATE privileges.</li></ul></details>
+      </article>
+      <article class="task" id="BE-10" data-owner="Pantha" data-status="done" data-due="2026-11-27" data-text="be-10 payment and cheque management apis (record receipts, cheque status, dishonour) pantha routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event backend acceptance verified using the en-07 handoff. live cash ui demonstration and frontend signoff are tracked separately.">
+        <header>
+          <span class="id">BE-10</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-27">due 2026-11-27</span>
+        </header>
+        <h3>Payment and cheque management APIs (record receipts, cheque status, dishonour)</h3>
+        <p><span class="muted">Done when:</span> Routes, migration and tests for cheque status (received, deposited, cleared, dishonoured); dishonour feeds the engine as a cash event</p>
+        <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P2 · weight 5</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#EN-07" title="In progress">EN-07</a> </div>
+        <p class="note">Backend acceptance verified using the EN-07 handoff. Live Cash UI demonstration and frontend signoff are tracked separately.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Baseline d37f331: 21 mobile HTTP integration tests passed with a fresh, disposable Docker PostgreSQL and the restricted runtime role.</li><li>Integrated c2bd060f: cheque routes and migration 0017_mobile_cheques. Disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests, including lifecycle concurrency and replay and the D1 baseline trough of BDT 599,500.00.</li></ul></details>
       </article></section><section class="group" data-group="Samprity"><h2>Financial Engine &amp; AI · Samprity</h2>
       <article class="task" id="EN-08" data-owner="Samprity" data-status="in_progress" data-due="2026-11-21" data-text="en-08 financial result schema for the app (risk level, cash timeline, reserve shortfall, counter-terms) samprity fields agreed with tayeb and present in the evaluation contract consumed by mobile/src/lib/api/orderfit.ts contract proposal ready for tayeb and pantha: docs/appquest/proposals/en-08-financial-result-contract.md. engine ported to backend/orderfit_mobile/engine (engine-0.2.1, byte-identical). contract merge waits on confirmedinputv1 and joint review.">
         <header>
@@ -571,7 +573,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms 2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (node 22.14, linux). the android + ios device checklist does not exist yet.">
+      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms both installed release runs are deferred. the standalone device checklist is recorded in engineering ticket 17.">
         <header>
           <span class="id">QA-03</span>
           <span class="pill s-in_progress">In progress</span>
@@ -580,7 +582,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Mobile checks and a device test checklist (Android + iOS)</h3>
         <p><span class="muted">Done when:</span> npm run lint and npm run typecheck pass; checklist passes on both platforms</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
-        <p class="note">2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.</p>
+        <p class="note">Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li></ul></details>
       </article>
       <article class="task" id="BE-03" data-owner="Sazid" data-status="todo" data-due="2026-11-22" data-text="be-03 implement applinkclient (backend/orderfit_mobile/applink/client.py) sazid all methods pass against the mock applink server, including /fail/ and /timeout/ scenarios reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -778,7 +781,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-26T19:55:44+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-26T22:40:16+06:00.</footer>
 </main>
 <script>
 (() => {

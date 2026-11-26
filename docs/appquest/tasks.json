@@ -641,9 +641,12 @@
       "due": "2026-11-21",
       "depends_on": [],
       "status": "in_progress",
-      "evidence": [],
-      "notes": "2026-11-25: npm run lint and npm run typecheck pass on main 6ee40c3 (Node 22.14, Linux). The Android + iOS device checklist does not exist yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "evidence": [
+        "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
+        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL."
+      ],
+      "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
+      "updated_at": "2026-11-26T22:40:16+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
@@ -720,10 +723,13 @@
         "FE-03",
         "BE-10"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "No cheque concept exists in mobile/ or backend/ today.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "in_progress",
+      "evidence": [
+        "The Cash screen rendered cheque tracking in Expo Web against a disposable standalone API after synthetic sign-up and sign-in.",
+        "Expo Web live smoke against disposable PostgreSQL on 0507fa2a: a BDT 400 cheque was received, deposited, cleared and read back after reload with a single posting and a BDT 600 residual."
+      ],
+      "notes": "Persisted browser demonstration passed. Frontend signoff is pending and native release acceptance is deferred.",
+      "updated_at": "2026-11-26T22:18:40+06:00",
       "priority": "P2",
       "weight": 3,
       "paths": [
@@ -760,10 +766,13 @@
       "depends_on": [
         "EN-07"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "Cash events exist (/cash-events); there is no cheque entity yet.",
-      "updated_at": "2026-11-25T01:30:00+06:00",
+      "status": "done",
+      "evidence": [
+        "Baseline d37f331: 21 mobile HTTP integration tests passed with a fresh, disposable Docker PostgreSQL and the restricted runtime role.",
+        "Integrated c2bd060f: cheque routes and migration 0017_mobile_cheques. Disposable PostgreSQL, OpenAPI and EN-07 suite passed 66 tests, including lifecycle concurrency and replay and the D1 baseline trough of BDT 599,500.00."
+      ],
+      "notes": "Backend acceptance verified using the EN-07 handoff. Live Cash UI demonstration and frontend signoff are tracked separately.",
+      "updated_at": "2026-11-26T22:14:30+06:00",
       "priority": "P2",
       "weight": 5,
       "paths": [

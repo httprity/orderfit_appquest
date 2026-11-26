@@ -5,6 +5,7 @@ from sqlalchemy import Connection, text
 
 from orderfit_mobile.contracts.orders import AcceptOrder, OrderAcceptanceView, OrderView
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
 
 
 def accept_order(
@@ -93,6 +94,7 @@ def accept_order(
         current["status"] != "confirmed"
         or current["live_evaluation_id"] != body.evaluation_id
         or evaluated is None
+        or not snapshot_forecast_is_current(evaluated["payload"])
     ):
         raise ApiError(409, "STALE_EVALUATION", "Review and evaluate the order again.")
     if evaluated["decision"] != "accept_as_is" or evaluated["risk_level"] != "safe":

@@ -74,6 +74,16 @@ class OrderView(CreateOrder):
     live_evaluation_id: UUID | None = None
 
 
+class UpdateOrder(CreateOrder):
+    expected_version: Annotated[StrictInt, Field(ge=1)]
+
+
+class ReopenOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: Annotated[StrictInt, Field(ge=1)]
+
+
 class AcceptOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -114,6 +124,11 @@ class OpeningCashView(BaseModel):
     source: str
 
 
+class OpeningBalanceReconciliationView(BaseModel):
+    balance_version: int
+    engine_amount_minor: str
+
+
 class ReservePolicyView(BaseModel):
     id: UUID
     revision: int
@@ -121,6 +136,9 @@ class ReservePolicyView(BaseModel):
     effective_date: CalendarDate
     currency: Literal["BDT"] = "BDT"
     source: str
+
+
+ObligationForecastStatus = Literal["original", "revised", "immediate", "unscheduled"]
 
 
 class ObligationView(BaseModel):
@@ -131,6 +149,14 @@ class ObligationView(BaseModel):
     event_date: CalendarDate
     description: str
     source: str
+    forecast_date: CalendarDate | None = None
+    forecast_amount_minor: NonnegativeMinorUnits | None = None
+    forecast_status: ObligationForecastStatus | None = None
+    expected_date: CalendarDate | None = None
+    # Historical confirmed obligations omit certainty from their canonical snapshot.
+    certainty: Literal["expected", "confirmed"] = Field(
+        default="confirmed", exclude_if=lambda certainty: certainty == "confirmed"
+    )
 
 
 class ReviewFinding(BaseModel):
@@ -150,6 +176,7 @@ class ConfirmedSnapshotView(BaseModel):
     financial_revision: int
     confirmed_by: UUID
     confirmed_at: datetime
+    forecast_reference_date: CalendarDate | None = None
 
 
 class OrderReviewView(BaseModel):
@@ -159,8 +186,10 @@ class OrderReviewView(BaseModel):
     input_version: int
     financial_revision: int
     opening_cash: OpeningCashView | None
+    opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView | None
     obligations: list[ObligationView]
+    forecast_reference_date: CalendarDate
     assumptions: list[str]
     findings: list[ReviewFinding]
     snapshot_hash: HashHex | None

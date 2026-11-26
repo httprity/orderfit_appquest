@@ -4,13 +4,27 @@ import { View } from 'react-native';
 
 import { Banner, Button, Card, CheckboxCard, Field, Heading, IconTile, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { canApprove, hasDisclosedPrice, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
+import { config } from '@/lib/config';
 import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 import { frequencyKey } from '@/lib/status';
 
 export default function LinkNumber() {
+  const { t } = usePrefs();
+  if (!isFeatureAvailable('applinkPlan', config.dataMode)) {
+    return (
+      <Screen title={t('linkTitle')} back>
+        <Banner tone="soft">{t('planUnavailable')}</Banner>
+      </Screen>
+    );
+  }
+  return <MockLinkNumber />;
+}
+
+function MockLinkNumber() {
   const { t } = usePrefs();
   const router = useRouter();
   const sub = useSubscription();
