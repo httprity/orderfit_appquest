@@ -1,14 +1,20 @@
+import json
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, text
 
 from orderfit_mobile.contracts.cash_settings import (
     CashReserve,
-    CashSettingsInput,
+    CashSettingsUpdate,
     CashSettingsView,
     OpeningCash,
 )
+from orderfit_mobile.engine.models import MAX_MONEY_ABS
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.opening_reconciliation import (
+    opening_adjustment,
+    read_opening_reconciliation,
+)
 
 
 def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
@@ -52,21 +58,60 @@ def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
 
 
 def save_cash_settings(
-    db: Connection, business_id: UUID, settings: CashSettingsInput, expected_revision: int
+    db: Connection, business_id: UUID, settings: CashSettingsUpdate
 ) -> CashSettingsView:
     params = {"business": business_id}
     revision = db.execute(
         text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
         params,
     ).scalar_one()
-    if revision != expected_revision:
+    if revision != settings.expected_financial_revision:
         raise ApiError(
             409, "STALE_CASH_SETTINGS", "Business financial inputs changed. Reload settings."
         )
 
     current = read_cash_settings(db, business_id).model_dump()
     opening = settings.opening_cash
-    if opening is not None and opening.model_dump() != current["opening_cash"]:
+    changed_opening = opening is not None and opening.model_dump() != current["opening_cash"]
+    if opening is not None and (changed_opening or settings.opening_reconciliation is not None):
+        preview = read_opening_reconciliation(db, business_id, opening.as_of_date)
+        decisions = settings.opening_reconciliation or []
+        dispositions = {item.posting_id: item.disposition for item in decisions}
+        if len(dispositions) != len(decisions) or dispositions.keys() != {
+            posting.id for posting in preview.postings
+        }:
+            raise ApiError(
+                409, "OPENING_RECONCILIATION_REQUIRED",
+                "Review each posting before the opening cash cutoff and resubmit.",
+            )
+        amount = int(opening.amount_minor)
+        adjusted = amount + opening_adjustment(preview.postings, dispositions)
+        if not -MAX_MONEY_ABS <= adjusted <= MAX_MONEY_ABS:
+            raise ApiError(
+                422, "UNSUPPORTED_ADJUSTED_OPENING_CASH",
+                "The adjusted opening cash is outside the supported evaluation range.",
+            )
+        if changed_opening or any(
+            posting.disposition != dispositions[posting.id] for posting in preview.postings
+        ):
+            db.execute(
+                text("""
+                    INSERT INTO mobile.opening_cash_version
+                        (business_id, version, amount_minor, cutoff, source,
+                         dispositions, recorded_by)
+                    SELECT :business, COALESCE(MAX(version), 0) + 1, :amount, :cutoff,
+                           :source, CAST(:dispositions AS jsonb),
+                           nullif(current_setting('mobile.user_id', true), '')::uuid
+                    FROM mobile.opening_cash_version WHERE business_id = :business
+                """),
+                params | {
+                    "amount": amount, "cutoff": opening.as_of_date, "source": opening.source,
+                    "dispositions": json.dumps(
+                        {str(key): value for key, value in dispositions.items()}
+                    ),
+                },
+            )
+    if changed_opening:
         db.execute(
             text("""
                 UPDATE mobile.business

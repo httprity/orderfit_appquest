@@ -1,0 +1,24 @@
+{
+ "suppose the buyer is 20 days late while materials get 15% dearer": {
+  "status": "changes",
+  "changes": [
+   {
+    "kind": "customer_delay_days",
+    "days": 20
+   },
+   {
+    "kind": "cost_change_bps",
+    "percent": "15"
+   }
+  ]
+ },
+ "what if the buyer delays?": {
+  "status": "clarify",
+  "clarification": "How many days late would the buyer pay?"
+ },
+ "what if i get a loan?": {
+  "status": "unsupported",
+  "unsupported_reason": "financing"
+ },
+ "what if the provider is down?": "PROVIDER_UNAVAILABLE"
+}

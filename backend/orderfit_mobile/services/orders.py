@@ -3,24 +3,47 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.orders import (
+    CalendarDate,
     ConfirmedSnapshotView,
     ConfirmOrderInputs,
     CreateOrder,
     ObligationView,
+    OpeningBalanceReconciliationView,
     OpeningCashView,
     OrderPage,
     OrderReviewView,
     OrderView,
+    ReopenOrder,
     ReservePolicyView,
     ReviewFinding,
     SupplierCost,
+    UpdateOrder,
 )
-from orderfit_mobile.engine.models import MAX_BUSINESS_DATE, MAX_PAYMENT_DAYS, MIN_BUSINESS_DATE
+from orderfit_mobile.contracts.settlements import CashPostingView
+from orderfit_mobile.engine.models import (
+    MAX_BUSINESS_DATE,
+    MAX_PAYMENT_DAYS,
+    MIN_BUSINESS_DATE,
+    Dishonour,
+    EventInput,
+)
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.cheque_projection import project_cheque_cash
+from orderfit_mobile.services.cheques import list_cheques
+from orderfit_mobile.services.obligation_forecast import (
+    LATEST_OBLIGATION_DATE,
+    obligation_forecast,
+    review_forecast_reference,
+    snapshot_forecast_is_current,
+)
+from orderfit_mobile.services.opening_reconciliation import (
+    opening_adjustment,
+    read_opening_reconciliation,
+)
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
@@ -161,9 +184,14 @@ class _SnapshotCandidate(BaseModel):
     input_version: int
     financial_revision: int
     order: OrderView
+    forecast_reference_date: CalendarDate
     opening_cash: OpeningCashView
+    opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView
     obligations: list[ObligationView]
+    cash_postings: list[CashPostingView] = []
+    cheque_events: list[EventInput] = []
+    known_dishonours: list[Dishonour] = []
     assumptions: list[str]
 
 
@@ -177,6 +205,7 @@ def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
         financial_revision=row["financial_revision"],
         confirmed_by=row["confirmed_by"],
         confirmed_at=row["confirmed_at"],
+        forecast_reference_date=row["payload"].get("forecast_reference_date"),
     )
 
 
@@ -184,6 +213,7 @@ def _resolve_review(
     db: Connection, business_id: UUID, order_id: UUID
 ) -> tuple[OrderReviewView, _SnapshotCandidate | None]:
     order = get_order(db, business_id, order_id)
+    reference = review_forecast_reference(order.order_date)
     biz = (
         db.execute(
             text("""
@@ -213,11 +243,24 @@ def _resolve_review(
     policy_row = policy_rows[0] if len(policy_rows) == 1 else None
     obligation_rows = (
         db.execute(
-            text("""
-            SELECT id, revision, direction, amount_minor, event_date, description, source
-            FROM mobile.obligation
-            WHERE business_id = :business AND voided_at IS NULL
-            ORDER BY event_date ASC, id ASC
+            text(f"""
+            SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
+                   o.description, o.source, o.recorded_by,
+                   dates.expected_date, dates.created_at AS date_revised_at,
+                   COALESCE((
+                       SELECT SUM(s.delta_minor)
+                       FROM mobile.settlement AS s
+                       WHERE s.business_id = o.business_id AND s.obligation_id = o.id
+                   ), 0) AS settled_minor
+            FROM mobile.obligation AS o
+            {LATEST_OBLIGATION_DATE}
+            WHERE o.business_id = :business AND o.voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
+            ORDER BY o.event_date ASC, o.id ASC
         """),
             {"business": business_id},
         )
@@ -251,20 +294,126 @@ def _resolve_review(
         if policy_row is not None
         else None
     )
-    obligations = [
-        ObligationView(
-            id=r["id"],
-            revision=r["revision"],
-            direction=r["direction"],
-            amount_minor=str(r["amount_minor"]),
-            event_date=r["event_date"],
-            description=r["description"],
-            source=r["source"],
+    forecasts = {
+        r["id"]: obligation_forecast(
+            reference, r["event_date"], r["expected_date"], r["direction"]
         )
         for r in obligation_rows
-    ]
+    }
+    balances = {r["id"]: int(r["amount_minor"]) - int(r["settled_minor"]) for r in obligation_rows}
+    outstanding = {
+        r["id"]: (balances[r["id"]], forecasts[r["id"]][0])
+        for r in obligation_rows
+    }
+    revised_at = {
+        r["id"]: r["date_revised_at"]
+        for r in obligation_rows if forecasts[r["id"]][1] == "revised"
+    }
+    cash_postings: list[CashPostingView] = []
+    if opening_cash is not None:
+        posting_rows = (
+            db.execute(
+                text("""
+                SELECT id, business_id, kind, direction, amount_minor, effective_date,
+                       reference, note, corrects_posting_id, correction_reason,
+                       created_by, created_at
+                FROM mobile.cash_posting
+                WHERE business_id = :business AND effective_date >= :as_of
+                ORDER BY effective_date ASC, created_at ASC, id ASC
+            """),
+                {"business": business_id, "as_of": opening_cash.as_of_date},
+            )
+            .mappings()
+            .all()
+        )
+        cash_postings = [
+            CashPostingView(
+                id=r["id"],
+                business_id=r["business_id"],
+                kind=r["kind"],
+                direction=r["direction"],
+                amount_minor=str(r["amount_minor"]),
+                effective_date=r["effective_date"],
+                reference=r["reference"],
+                note=r["note"],
+                corrects_posting_id=r["corrects_posting_id"],
+                correction_reason=r["correction_reason"],
+                created_by=r["created_by"],
+                created_at=r["created_at"],
+            )
+            for r in posting_rows
+        ]
 
+    cheque_events: list[EventInput] = []
+    known_dishonours: list[Dishonour] = []
     findings: list[ReviewFinding] = []
+    if opening_cash is not None:
+        try:
+            cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(
+                list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
+                revised_at=revised_at,
+            )
+        except ValidationError:
+            findings.append(ReviewFinding(
+                code="UNSUPPORTED_CHEQUE_EVIDENCE", field="obligations", blocking=True,
+                message="Review cheque amounts and dates before confirming these inputs.",
+                resolution="correct_input",
+            ))
+        else:
+            cash_postings = [p for p in cash_postings if p.id not in consumed]
+    obligations = []
+    for r in obligation_rows:
+        balance = balances[r["id"]]
+        forecast_date, forecast_status = forecasts[r["id"]]
+        if balance > 0:
+            obligations.append(
+                ObligationView(
+                    id=r["id"],
+                    revision=r["revision"],
+                    direction=r["direction"],
+                    amount_minor=str(balance),
+                    event_date=r["event_date"],
+                    forecast_date=forecast_date,
+                    forecast_amount_minor=str(outstanding[r["id"]][0]) if forecast_date else "0",
+                    forecast_status=forecast_status,
+                    expected_date=r["expected_date"],
+                    description=r["description"],
+                    source=r["source"],
+                    certainty="expected" if r["recorded_by"] else "confirmed",
+                )
+            )
+
+    opening_reconciliation = None
+    if opening_cash is not None:
+        preview = read_opening_reconciliation(db, business_id, opening_cash.as_of_date)
+        if any(posting.disposition is None for posting in preview.postings):
+            findings.append(
+                ReviewFinding(
+                    code="OPENING_RECONCILIATION_REQUIRED",
+                    field="opening_cash",
+                    message="Review postings before the opening cash cutoff in Cash settings.",
+                    blocking=True,
+                    resolution="correct_input",
+                )
+            )
+        elif preview.balance_version is not None:
+            dispositions = {
+                posting.id: posting.disposition
+                for posting in preview.postings
+                if posting.disposition is not None
+            }
+            adjusted = int(opening_cash.amount_minor) + opening_adjustment(
+                preview.postings, dispositions
+            )
+            opening_reconciliation = OpeningBalanceReconciliationView(
+                balance_version=preview.balance_version, engine_amount_minor=str(adjusted)
+            )
+    if len(known_dishonours) > 50:
+        findings.append(ReviewFinding(
+            code="CHEQUE_FORECAST_LIMIT", field="obligations",
+            message="The evaluation supports up to 50 recorded cheque returns per review.",
+            blocking=True, resolution="provide_evidence",
+        ))
     if opening_cash is None:
         findings.append(
             ReviewFinding(
@@ -348,7 +497,11 @@ def _resolve_review(
     evaluation_dates = [
         ("order_date", order.order_date),
         ("delivery_date", order.delivery_date),
-        *((f"obligations.{ob.id}.event_date", ob.event_date) for ob in obligations),
+        *(
+            (f"obligations.{ob.id}.forecast_date", ob.forecast_date)
+            for ob in obligations if ob.forecast_date is not None
+        ),
+        *((f"cheques.{event.id}.event_date", event.date) for event in cheque_events),
     ]
     if opening_cash is not None:
         evaluation_dates.append(("opening_cash", opening_cash.as_of_date))
@@ -388,6 +541,18 @@ def _resolve_review(
             f"Opening cash is sourced from {opening_cash.source} "
             f"as of {opening_cash.as_of_date.isoformat()}."
         )
+    if any(ob.forecast_status in {"immediate", "unscheduled", "revised"} for ob in obligations):
+        assumptions.append(
+            f"Obligation forecast reference is {reference.isoformat()}, the later of the "
+            "Bangladesh business date and the order date. "
+            "Overdue payables without a current agreed date are funded immediately. "
+            "Overdue receivables require a current expected date to enter the forecast."
+        )
+    if cheque_events or known_dishonours:
+        assumptions.append(
+            "Pending cheques share the receivable forecast. Returned cheques require "
+            "a later explicit forecast revision or confirmed cash to schedule recovery."
+        )
     if reserve_policy is not None:
         assumptions.append(
             f"Cash reserve floor is sourced from {reserve_policy.source} "
@@ -412,9 +577,14 @@ def _resolve_review(
             order=order.model_copy(
                 update={"status": "draft", "version": order.version, "confirmed_snapshot_id": None}
             ),
+            forecast_reference_date=reference,
             opening_cash=opening_cash,
+            opening_balance_reconciliation=opening_reconciliation,
             reserve_policy=reserve_policy,
             obligations=obligations,
+            cash_postings=cash_postings,
+            cheque_events=cheque_events,
+            known_dishonours=known_dishonours,
             assumptions=assumptions,
         )
         snapshot_hash = sha256(canonical_bytes(candidate)).hexdigest()
@@ -425,7 +595,7 @@ def _resolve_review(
             db.execute(
                 text("""
                 SELECT id, order_id, snapshot_hash, order_version, input_version,
-                       financial_revision, confirmed_by, confirmed_at
+                       financial_revision, confirmed_by, confirmed_at, payload
                 FROM mobile.input_snapshot
                 WHERE business_id = :business AND id = :snap_id
             """),
@@ -439,6 +609,7 @@ def _resolve_review(
             and snap is not None
             and snap["input_version"] == order.input_version
             and snap["financial_revision"] == biz["financial_revision"]
+            and snapshot_forecast_is_current(snap["payload"], reference)
         ):
             confirmed_snapshot = _confirmed_snapshot_view(snap)
 
@@ -473,8 +644,10 @@ def _resolve_review(
         input_version=order.input_version,
         financial_revision=biz["financial_revision"],
         opening_cash=opening_cash,
+        opening_balance_reconciliation=opening_reconciliation,
         reserve_policy=reserve_policy,
         obligations=obligations,
+        forecast_reference_date=reference,
         assumptions=assumptions,
         findings=findings,
         snapshot_hash=snapshot_hash,
@@ -510,7 +683,7 @@ def confirm_order_inputs(
         db.execute(
             text("""
             SELECT id, order_id, snapshot_hash, order_version, input_version,
-                   financial_revision, confirmed_by, confirmed_at, request_digest
+                   financial_revision, confirmed_by, confirmed_at, request_digest, payload
             FROM mobile.input_snapshot
             WHERE business_id = :business AND confirmed_by = :actor AND command_key = :key
         """),
@@ -633,7 +806,8 @@ def confirm_order_inputs(
     db.execute(
         text("""
         UPDATE mobile.order_draft
-        SET status = 'confirmed', confirmed_snapshot_id = :snap_id, version = version + 1
+        SET status = 'confirmed', confirmed_snapshot_id = :snap_id,
+            live_evaluation_id = NULL, version = version + 1
         WHERE business_id = :business AND id = :order_id
     """),
         {"snap_id": snap_id, "business": business_id, "order_id": order_id},
@@ -647,4 +821,154 @@ def confirm_order_inputs(
         financial_revision=fin_rev,
         confirmed_by=actor,
         confirmed_at=now,
+        forecast_reference_date=candidate.forecast_reference_date,
     )
+
+
+def _lock_editable_order(
+    db: Connection, business_id: UUID, order_id: UUID, expected_version: int
+) -> RowMapping:
+    """Lock an unaccepted order row and enforce optimistic version currency."""
+    row = (
+        db.execute(
+            text("""
+            SELECT version, input_version, status
+            FROM mobile.order_draft
+            WHERE business_id = :business AND id = :order_id
+            FOR UPDATE
+        """),
+            {"business": business_id, "order_id": order_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
+    if row["status"] == "accepted":
+        raise ApiError(409, "ORDER_ALREADY_ACCEPTED", "This order has already been accepted.")
+    if row["version"] != expected_version:
+        raise ApiError(
+            409, "STALE_ORDER_VERSION", "Order draft changed. Refresh and review again."
+        )
+    return row
+
+
+def _record_order_revision_audit(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    order_id: UUID,
+    action: str,
+    previous_status: str,
+    updated: RowMapping,
+) -> None:
+    db.execute(
+        text("""
+        INSERT INTO mobile.audit_log (
+            id, business_id, actor_id, action, order_id, payload, created_at
+        )
+        VALUES (
+            :id, :business, :actor, :action, :order_id, CAST(:payload AS jsonb), :now
+        )
+    """),
+        {
+            "id": uuid4(),
+            "business": business_id,
+            "actor": actor,
+            "action": action,
+            "order_id": order_id,
+            "payload": json.dumps(
+                {
+                    "previous_status": previous_status,
+                    "version": updated["version"],
+                    "input_version": updated["input_version"],
+                }
+            ),
+            "now": datetime.now(UTC),
+        },
+    )
+
+
+def update_order(
+    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: UpdateOrder
+) -> OrderView:
+    """Correct a draft or unaccepted confirmed order, invalidating active snapshots/evaluations."""
+    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    customer_exists = db.execute(
+        text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
+        {"business": business_id, "customer": body.customer_id},
+    ).scalar_one_or_none()
+    if customer_exists is None:
+        raise ApiError(404, "CUSTOMER_NOT_FOUND", "Customer is unavailable in this business.")
+
+    updated = (
+        db.execute(
+            text(f"""
+        UPDATE mobile.order_draft
+        SET customer_id = :customer,
+            public_ref = :reference,
+            order_date = :order_date,
+            delivery_date = :delivery_date,
+            payment_days = :payment_days,
+            order_value_minor = :amount,
+            cost_date = :cost_date,
+            cost_minor = :cost,
+            status = 'draft',
+            confirmed_snapshot_id = NULL,
+            live_evaluation_id = NULL,
+            version = version + 1,
+            input_version = input_version + 1
+        WHERE business_id = :business AND id = :order_id
+        RETURNING {ORDER_COLUMNS}
+    """),
+            {
+                "business": business_id,
+                "order_id": order_id,
+                "customer": body.customer_id,
+                "reference": body.public_ref,
+                "order_date": body.order_date,
+                "delivery_date": body.delivery_date,
+                "payment_days": body.payment_days,
+                "amount": int(body.order_value_minor),
+                "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
+                "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,
+            },
+        )
+        .mappings()
+        .one()
+    )
+    _record_order_revision_audit(
+        db, business_id, actor, order_id, "correct_order", current["status"], updated
+    )
+    return order_view(updated)
+
+
+def reopen_order(
+    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: ReopenOrder
+) -> OrderView:
+    """Return an unaccepted confirmed order to draft so inputs can be reviewed or corrected."""
+    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    if current["status"] != "confirmed":
+        raise ApiError(409, "ORDER_NOT_CONFIRMED", "Only confirmed orders can be reopened.")
+
+    updated = (
+        db.execute(
+            text(f"""
+        UPDATE mobile.order_draft
+        SET status = 'draft',
+            confirmed_snapshot_id = NULL,
+            live_evaluation_id = NULL,
+            version = version + 1,
+            input_version = input_version + 1
+        WHERE business_id = :business AND id = :order_id
+        RETURNING {ORDER_COLUMNS}
+    """),
+            {"business": business_id, "order_id": order_id},
+        )
+        .mappings()
+        .one()
+    )
+    _record_order_revision_audit(
+        db, business_id, actor, order_id, "reopen_order", current["status"], updated
+    )
+    return order_view(updated)

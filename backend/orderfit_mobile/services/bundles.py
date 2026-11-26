@@ -17,6 +17,7 @@ from orderfit_mobile.contracts.bundles import (
     SandboxReceiptView,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
 
 BUNDLE_LIFETIME = timedelta(hours=24)
 
@@ -82,6 +83,7 @@ def _is_bundle_stale(order_state: RowMapping, bundle: RowMapping) -> bool:
         or order_state["financial_revision"] != bundle["financial_revision"]
         or order_state["confirmed_snapshot_id"] != bundle["snapshot_id"]
         or order_state["live_evaluation_id"] != bundle["evaluation_id"]
+        or not snapshot_forecast_is_current(order_state["snapshot_payload"])
     )
 
 
@@ -130,9 +132,11 @@ def _bundle_view(
         db.execute(
             text("""
             SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
-                   b.financial_revision
+                   b.financial_revision, s.payload AS snapshot_payload
             FROM mobile.order_draft AS o
             JOIN mobile.business AS b ON b.id = o.business_id
+            LEFT JOIN mobile.input_snapshot AS s
+              ON (s.business_id, s.order_id, s.id) = (o.business_id, o.id, o.confirmed_snapshot_id)
             WHERE o.business_id = :business AND o.id = :order
         """),
             {"business": row["business_id"], "order": row["order_id"]},
@@ -316,10 +320,12 @@ def prepare_bundle(
     evaluation = (
         db.execute(
             text("""
-            SELECT id, snapshot_id, snapshot_hash, input_version, financial_revision,
-                   engine_version, payload
-            FROM mobile.evaluation
-            WHERE business_id = :business AND order_id = :order AND id = :eval_id
+            SELECT e.id, e.snapshot_id, e.snapshot_hash, e.input_version, e.financial_revision,
+                   e.engine_version, e.payload, s.payload AS snapshot_payload
+            FROM mobile.evaluation AS e
+            JOIN mobile.input_snapshot AS s
+              ON (s.business_id, s.order_id, s.id) = (e.business_id, e.order_id, e.snapshot_id)
+            WHERE e.business_id = :business AND e.order_id = :order AND e.id = :eval_id
         """),
             {"business": business_id, "order": order_id, "eval_id": body.evaluation_id},
         )
@@ -330,6 +336,7 @@ def prepare_bundle(
         evaluation is None
         or evaluation["snapshot_id"] != order["confirmed_snapshot_id"]
         or evaluation["financial_revision"] != financial_revision
+        or not snapshot_forecast_is_current(evaluation["snapshot_payload"])
     ):
         raise ApiError(409, "STALE_EVALUATION", "Evaluation is no longer current.")
 
@@ -485,8 +492,10 @@ def _lock_bundle_order(
         db.execute(
             text("""
             SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
-                   CAST(:revision AS bigint) AS financial_revision
+                   CAST(:revision AS bigint) AS financial_revision, s.payload AS snapshot_payload
             FROM mobile.order_draft AS o
+            LEFT JOIN mobile.input_snapshot AS s
+              ON (s.business_id, s.order_id, s.id) = (o.business_id, o.id, o.confirmed_snapshot_id)
             WHERE o.business_id = :business AND o.id = :order
             FOR UPDATE OF o
         """),

@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tasks-check:
+    name: Task tracker consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check TASKS.html and README sync
+        run: python scripts/tasks.py check
+
+  backend:
+    name: Mobile backend lint and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run --locked ruff check orderfit_mobile migrations tests/test_applink.py tests/test_health.py tests/test_openapi_contract.py tests/test_engine_compute.py tests/test_mobile_postgres.py
+      - name: Pytest (non-Docker suites)
+        run: uv run --locked pytest -q --ignore=tests/test_mobile_postgres.py
+
+  backend-postgres:
+    name: Mobile PostgreSQL integration suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Run PostgreSQL tests on disposable container
+        env:
+          ORDERFIT_MOBILE_TEST_DOCKER: "1"
+        run: uv run --locked pytest -q tests/test_mobile_postgres.py
+
+  mobile:
+    name: Mobile Expo lint, typecheck, and checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Order fitting and prototype checks
+        run: |
+          node --experimental-strip-types scripts/check-order-fitting.mjs
+          node --experimental-strip-types scripts/check-prototype.mjs
+          node --experimental-strip-types scripts/check-availability.mjs
+          node --experimental-strip-types scripts/check-sandbox-execution.mjs

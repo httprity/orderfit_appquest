@@ -1,0 +1,31 @@
+{
+ "question": "What if I reduce my safety reserve?",
+ "series_points_in_full_response": 0,
+ "response": {
+  "schema_version": "agent.whatif.v1",
+  "status": "needs_clarification",
+  "provenance": "template",
+  "language": {
+   "prompt_version": "whatif.mobile.v1",
+   "model": null,
+   "response_id": null,
+   "fallback_code": null
+  },
+  "interpretation": [],
+  "applied_changes": [],
+  "clarification": "By how much should the safety reserve change? Give an amount or a percentage.",
+  "unsupported_reason": null,
+  "error": null,
+  "engine_version": null,
+  "original_snapshot_sha256": "f9ad5bc21f50356bbee8934eedd10286c2541d189d00e795f0debb6db5fe6234",
+  "scenario_snapshot_sha256": null,
+  "original": null,
+  "updated": null,
+  "comparison": null,
+  "explanation": [],
+  "explanation_provenance": "template",
+  "short_summary": null,
+  "warnings": [],
+  "context": null
+ }
+}

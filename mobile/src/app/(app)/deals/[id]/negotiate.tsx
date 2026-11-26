@@ -7,6 +7,7 @@ import { Disclosure, FittingCta, OrderFitting, useOrderFitting } from '@/compone
 import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import {
   canApprove,
   canPrepare,
@@ -92,96 +93,105 @@ function LiveNegotiate() {
       right={review.data ? <OrderRef value={review.data.order.public_ref} /> : undefined}
     >
       {stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
-      <QueryBoundary q={ev}>
-        {() => (
-          <>
-            {selected ? (
-              <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow label={t('tabNew')} value={selected.option_key} />
-                <SummaryRow label={t('depositTerm')} value={`${selected.deposit_pct}%`} />
-                <SummaryRow
-                  label={t('extensionTerm')}
-                  value={selected.extension_days > 0 ? `+${selected.extension_days}d` : '0d'}
-                  last
-                />
-              </Card>
-            ) : (
-              <Banner tone="warn">{t('noPreparedMessage')}</Banner>
-            )}
+      {!isFeatureAvailable('orderFitting', config.dataMode) ? <Banner tone="soft">{t('fitUnavailable')}</Banner> : null}
+      <QueryBoundary q={review}>
+        {(r) =>
+          !r.confirmed_snapshot || !r.latest_evaluation_id ? (
+            <Banner tone="warn">{t('noPreparedMessage')}</Banner>
+          ) : (
+            <QueryBoundary q={ev}>
+              {() => (
+                <>
+                  {selected ? (
+                    <Card style={{ padding: 0, overflow: 'hidden' }}>
+                      <SummaryRow label={t('tabNew')} value={selected.option_key} />
+                      <SummaryRow label={t('depositTerm')} value={`${selected.deposit_pct}%`} />
+                      <SummaryRow
+                        label={t('extensionTerm')}
+                        value={selected.extension_days > 0 ? `+${selected.extension_days}d` : '0d'}
+                        last
+                      />
+                    </Card>
+                  ) : (
+                    <Banner tone="warn">{t('noPreparedMessage')}</Banner>
+                  )}
 
-            {writable && selected && !stale ? (
-              <Card style={{ gap: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-                  <Pill tone="neutral">EMAIL</Pill>
-                </View>
-                <Field
-                  label={t('recipientEmail')}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  value={recipient}
-                  onChangeText={setRecipient}
-                />
-                {prepare.error ? (
-                  <Banner tone="bad">
-                    {t(prepare.error instanceof ApiError && prepare.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                  </Banner>
-                ) : null}
-                <Button
-                  label={t('prepareMessage')}
-                  busy={prepare.isPending}
-                  disabled={!validEmail}
-                  onPress={() => {
-                    if (!review.data || !ev.data) return;
-                    const trimmed = recipient.trim();
-                    const scope = JSON.stringify([
-                      review.data.order.business_id,
-                      id,
-                      ev.data.id,
-                      selected.option_key,
-                      trimmed,
-                      review.data.version,
-                      review.data.input_version,
-                      review.data.financial_revision,
-                    ]);
-                    const previousBundleExpired = prepared &&
-                      new Date(prepared.expires_at).getTime() <= Date.now();
-                    if (keyRef.current?.scope !== scope || previousBundleExpired) {
-                      keyRef.current = { scope, key: newIdempotencyKey() };
-                    }
-                    prepare.mutate(
-                      {
-                        key: keyRef.current.key,
-                        body: {
-                          evaluation_id: ev.data.id,
-                          option_key: selected.option_key,
-                          recipient: trimmed,
-                          expected_version: review.data.version,
-                          expected_input_version: review.data.input_version,
-                          expected_financial_revision: review.data.financial_revision,
-                        },
-                      },
-                    );
-                  }}
-                />
-              </Card>
-            ) : null}
+                  {writable && selected && !stale ? (
+                    <Card style={{ gap: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                        <Pill tone="neutral">EMAIL</Pill>
+                      </View>
+                      <Field
+                        label={t('recipientEmail')}
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                        value={recipient}
+                        onChangeText={setRecipient}
+                      />
+                      {prepare.error ? (
+                        <Banner tone="bad">
+                          {t(prepare.error instanceof ApiError && prepare.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                        </Banner>
+                      ) : null}
+                      <Button
+                        label={t('prepareMessage')}
+                        busy={prepare.isPending}
+                        disabled={!validEmail}
+                        onPress={() => {
+                          if (!ev.data) return;
+                          const trimmed = recipient.trim();
+                          const scope = JSON.stringify([
+                            r.order.business_id,
+                            id,
+                            ev.data.id,
+                            selected.option_key,
+                            trimmed,
+                            r.version,
+                            r.input_version,
+                            r.financial_revision,
+                          ]);
+                          const previousBundleExpired = prepared &&
+                            new Date(prepared.expires_at).getTime() <= Date.now();
+                          if (keyRef.current?.scope !== scope || previousBundleExpired) {
+                            keyRef.current = { scope, key: newIdempotencyKey() };
+                          }
+                          prepare.mutate(
+                            {
+                              key: keyRef.current.key,
+                              body: {
+                                evaluation_id: ev.data.id,
+                                option_key: selected.option_key,
+                                recipient: trimmed,
+                                expected_version: r.version,
+                                expected_input_version: r.input_version,
+                                expected_financial_revision: r.financial_revision,
+                              },
+                            },
+                          );
+                        }}
+                      />
+                    </Card>
+                  ) : null}
 
-            {prepared ? (
-              <Card style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{prepared.channel.toUpperCase()}</T>
-                  <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-                </View>
-                <SummaryRow label={t('recipientEmail')} value={prepared.recipient} />
-                <SummaryRow label="Subject" value={prepared.subject} last />
-                <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{prepared.body}</T>
-              </Card>
-            ) : null}
+                  {prepared ? (
+                    <Card style={{ gap: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{prepared.channel.toUpperCase()}</T>
+                        <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+                      </View>
+                      <SummaryRow label={t('recipientEmail')} value={prepared.recipient} />
+                      <SummaryRow label="Subject" value={prepared.subject} last />
+                      <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{prepared.body}</T>
+                    </Card>
+                  ) : null}
 
-            {!approvable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
-          </>
-        )}
+                  {!approvable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
+                </>
+              )}
+            </QueryBoundary>
+          )
+        }
       </QueryBoundary>
     </Screen>
   );

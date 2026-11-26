@@ -7,6 +7,7 @@ from argon2 import PasswordHasher, Type, exceptions
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
+from orderfit_mobile.contracts.cash_settings import CashSettingsUpdate
 from orderfit_mobile.contracts.identity import (
     MembershipView,
     MobileSession,
@@ -18,6 +19,7 @@ from orderfit_mobile.contracts.identity import (
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.cash_settings import save_cash_settings
+from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
 
 PASSWORDS = PasswordHasher(
     type=Type.ID, memory_cost=65536, time_cost=3, parallelism=4, hash_len=32, salt_len=16
@@ -84,7 +86,12 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
                 {"user": user_id, "business": business_id},
             )
             if body.cash_settings is not None:
-                save_cash_settings(db, business_id, body.cash_settings, expected_revision=1)
+                save_cash_settings(
+                    db, business_id,
+                    CashSettingsUpdate(
+                        **body.cash_settings.model_dump(), expected_financial_revision=1
+                    ),
+                )
             return session_view(db, user_id)
     except IntegrityError as exc:
         if (
@@ -243,10 +250,14 @@ def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
                        o.version AS current_order_version,
                        o.input_version AS current_input_version,
                        o.confirmed_snapshot_id, o.live_evaluation_id,
-                       b.financial_revision AS current_financial_revision
+                       b.financial_revision AS current_financial_revision,
+                       s.payload AS snapshot_payload
                 FROM mobile.action_bundle AS ab
                 JOIN mobile.order_draft AS o
                   ON o.business_id = ab.business_id AND o.id = ab.order_id
+                JOIN mobile.input_snapshot AS s
+                  ON (s.business_id, s.order_id, s.id) =
+                     (ab.business_id, ab.order_id, ab.snapshot_id)
                 JOIN mobile.business AS b ON b.id = ab.business_id
                 WHERE ab.business_id = :business AND ab.id = :bundle_id
                   AND ab.expires_at > clock_timestamp()
@@ -264,6 +275,7 @@ def step_up(engine: Engine, digest: bytes, body: StepUpRequest) -> StepUpView:
             or bundle["financial_revision"] != bundle["current_financial_revision"]
             or bundle["snapshot_id"] != bundle["confirmed_snapshot_id"]
             or bundle["evaluation_id"] != bundle["live_evaluation_id"]
+            or not snapshot_forecast_is_current(bundle["snapshot_payload"])
         ):
             raise ApiError(409, "STALE_BUNDLE", "Order or business inputs changed.")
         if not hmac.compare_digest(bytes(bundle["bundle_hash"]).hex(), body.bundle_hash):
