@@ -2,10 +2,12 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
+import { CashEntrySheet, type CashEntryTarget } from '@/components/CashEntrySheet';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { ChequeSection } from '@/components/ChequeSection';
 import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
+import { useCashObligationHistory } from '@/lib/api/cash-entries';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import {
   canManageCash,
@@ -49,6 +51,7 @@ function LiveCash() {
   const router = useRouter();
   const role = useRole();
   const obligations = useMobileObligations();
+  const history = useCashObligationHistory();
   const postings = useMobileCashPostings();
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{
@@ -56,11 +59,23 @@ function LiveCash() {
     settlement: MobileSettlementView;
   } | null>(null);
   const [unallocOpen, setUnallocOpen] = useState(false);
+  const [entryTarget, setEntryTarget] = useState<CashEntryTarget | null>(null);
+  const cashManager = canManageCash(role);
+  const historyById = new Map(history.data?.map((entry) => [entry.id, entry]));
+  const superseded = history.data?.filter((entry) => entry.superseded_by_id);
+  const reversed = new Set(postings.data?.filter((posting) => posting.kind === 'cash_entry')
+    .map((posting) => posting.corrects_posting_id).filter(Boolean));
 
   return (
     <Screen title={t('cash')}>
       <Button variant="outline" label={t('openCashSettings')} onPress={() => router.push('/more/settings')} />
 
+      {cashManager ? (
+        <View style={{ gap: 6 }}>
+          <Button variant="outline" label={t('recordExpected')} onPress={() => setEntryTarget({ kind: 'expected' })} />
+          <Button variant="outline" label={t('recordPostedCash')} onPress={() => setEntryTarget({ kind: 'posted' })} />
+        </View>
+      ) : null}
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('obligationsTitle')}</T>
       <QueryBoundary q={obligations}>
         {(items) =>
@@ -72,6 +87,7 @@ function LiveCash() {
                 const incoming = ob.direction === 'in';
                 const statusKey =
                   ob.status === 'settled' ? 'settledStatus' : ob.status === 'partial' ? 'partialStatus' : 'openStatus';
+                const standalone = historyById.get(ob.id);
                 const originals = ob.settlements.filter((s) => !s.corrects_settlement_id);
                 return (
                   <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
@@ -93,6 +109,18 @@ function LiveCash() {
                       {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
                       {formatMoney(ob.settled_minor, 'BDT')}
                     </T>
+                    {standalone ? (
+                      <>
+                        <T style={{ color: colors.muted, fontSize: 12 }}>
+                          {t('expectedCash')} · {standalone.source}
+                          {standalone.correction_reason ? ` · ${standalone.correction_reason}` : ''}
+                        </T>
+                        {cashManager && !standalone.superseded_by_id && ob.settlements.length === 0 ? (
+                          <Button variant="outline" label={t('correctObligation')}
+                            onPress={() => setEntryTarget({ kind: 'correct', entry: standalone })} />
+                        ) : null}
+                      </>
+                    ) : null}
                     {originals.length > 0 ? (
                       <View style={{ gap: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.line }}>
                         {originals.map((s) => (
@@ -125,6 +153,24 @@ function LiveCash() {
         }
       </QueryBoundary>
 
+      {history.isError ? <Banner tone="bad">{t('cashHistoryUnavailable')}</Banner> : null}
+      {superseded?.length ? (
+        <View style={{ gap: 6 }}>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>{t('cashCorrectionHistory')}</T>
+          {superseded.map((entry) => (
+            <Card key={entry.id} style={{ padding: 10, gap: 4 }}>
+              <T style={{ fontFamily: fonts.textBold }}>{entry.description}</T>
+              <T style={{ color: colors.muted, fontSize: 12 }}>
+                {formatDay(entry.due_date, lang, true)} · {t(entry.direction === 'in' ? 'inflow' : 'outflow')}
+                {' · '}{formatMoney(entry.amount_minor)} · {entry.source}
+              </T>
+              <T style={{ color: colors.muted, fontSize: 12 }}>
+                {t('replacedCashEntry')} · {historyById.get(entry.superseded_by_id ?? '')?.correction_reason}
+              </T>
+            </Card>
+          ))}
+        </View>
+      ) : null}
       <ChequeSection obligations={obligations.data ?? []} />
 
       {canManageCash(role) ? (
@@ -142,11 +188,16 @@ function LiveCash() {
             <View style={{ gap: 8 }}>
               {items.map((p) => {
                 const incoming = p.direction === 'in';
+                const canReverse = !p.corrects_posting_id && !reversed.has(p.id)
+                  && (p.kind === 'unallocated' || p.kind === 'cash_entry');
+                const postingLabel = p.kind === 'cash_entry'
+                  ? t(p.corrects_posting_id ? 'cashReversal' : 'postedCash')
+                  : p.kind === 'unallocated' ? t('unallocatedCash') : p.kind;
                 return (
                   <Card key={p.id} style={{ padding: 11, gap: 3 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                       <T style={{ fontFamily: fonts.textBold, fontSize: 13 }}>
-                        {p.kind === 'unallocated' ? t('unallocatedCash') : p.kind}
+                        {postingLabel}
                         {p.reference ? ` · ${p.reference}` : ''}
                       </T>
                       <T fig style={{ fontFamily: fonts.figXBold, color: incoming ? colors.green : colors.redInk, fontSize: 14 }}>
@@ -156,7 +207,12 @@ function LiveCash() {
                     <T style={{ color: colors.muted, fontSize: 12 }}>
                       {formatDay(p.effective_date, lang, true)} · {t(incoming ? 'inflow' : 'outflow')}
                       {p.correction_reason ? ` · ${p.correction_reason}` : ''}
+                      {reversed.has(p.id) ? ` · ${t('reversedCashEntry')}` : ''}
                     </T>
+                    {cashManager && canReverse ? (
+                      <Button variant="outline" label={t('reversePosting')}
+                        onPress={() => setEntryTarget({ kind: 'reverse', entry: p })} />
+                    ) : null}
                     {p.reconciliation_minor && p.reconciliation_minor !== '0' ? (
                       <T>{lang === 'bn' ? 'হিসাব মেলানো প্রয়োজন' : 'Needs reconciliation'} · {formatMoney(p.reconciliation_minor, 'BDT')}</T>
                     ) : null}
@@ -177,6 +233,7 @@ function LiveCash() {
         />
       ) : null}
       {unallocOpen ? <UnallocatedSheet onClose={() => setUnallocOpen(false)} /> : null}
+      {entryTarget ? <CashEntrySheet target={entryTarget} onClose={() => setEntryTarget(null)} /> : null}
     </Screen>
   );
 }

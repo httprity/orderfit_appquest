@@ -141,6 +141,10 @@ class ObligationView(BaseModel):
     event_date: CalendarDate
     description: str
     source: str
+    # Historical confirmed obligations omit certainty from their canonical snapshot.
+    certainty: Literal["expected", "confirmed"] = Field(
+        default="confirmed", exclude_if=lambda certainty: certainty == "confirmed"
+    )
 
 
 class ReviewFinding(BaseModel):

@@ -66,8 +66,13 @@ def _load_obligation_summary(
             text("""
             SELECT id, business_id, direction, amount_minor, event_date,
                    description, source, accepted_order_id
-            FROM mobile.obligation
+            FROM mobile.obligation AS o
             WHERE business_id = :business AND id = :obligation AND voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
         """),
             {"business": business_id, "obligation": obligation_id},
         )
@@ -127,8 +132,13 @@ def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummar
             text("""
             SELECT id, business_id, direction, amount_minor, event_date,
                    description, source, accepted_order_id
-            FROM mobile.obligation
+            FROM mobile.obligation AS o
             WHERE business_id = :business AND voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
             ORDER BY event_date ASC, id ASC
         """),
             {"business": business_id},
@@ -197,6 +207,7 @@ def _recover_settlement_receipt(
         .one_or_none()
     )
     if existing is None:
+        recover_cash_posting(db, business_id, actor_id, key, digest)
         return None
     if bytes(existing["request_digest"]) != digest:
         raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This key was used for another settlement.")
@@ -305,8 +316,13 @@ def record_settlement(
         db.execute(
             text("""
             SELECT id, direction, amount_minor, accepted_order_id
-            FROM mobile.obligation
+            FROM mobile.obligation AS o
             WHERE business_id = :business AND id = :obligation AND voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
         """),
             {"business": business_id, "obligation": obligation_id},
         )
@@ -405,19 +421,9 @@ def record_settlement(
     )
 
 
-def record_unallocated_cash(
-    db: Connection,
-    business_id: UUID,
-    actor_id: UUID,
-    key: UUID,
-    body: RecordUnallocatedCash,
-) -> CashPostingView:
-    digest = _digest({"op": "record_unallocated_cash", **body.model_dump(mode="json")})
-    db.execute(
-        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
-        {"business": business_id},
-    ).scalar_one()
-
+def recover_cash_posting(
+    db: Connection, business_id: UUID, actor_id: UUID, key: UUID, digest: bytes
+) -> RowMapping | None:
     existing = (
         db.execute(
             text("""
@@ -435,6 +441,25 @@ def record_unallocated_cash(
     if existing is not None:
         if bytes(existing["request_digest"]) != digest:
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This key was used for another posting.")
+        return existing
+    return None
+
+
+def record_unallocated_cash(
+    db: Connection,
+    business_id: UUID,
+    actor_id: UUID,
+    key: UUID,
+    body: RecordUnallocatedCash,
+) -> CashPostingView:
+    digest = _digest({"op": "record_unallocated_cash", **body.model_dump(mode="json")})
+    db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+        {"business": business_id},
+    ).scalar_one()
+
+    existing = recover_cash_posting(db, business_id, actor_id, key, digest)
+    if existing is not None:
         return _posting_view(existing)
 
     posting = _insert_cash_posting(
@@ -535,8 +560,13 @@ def correct_settlement(
         db.execute(
             text("""
             SELECT id, direction, amount_minor, accepted_order_id
-            FROM mobile.obligation
+            FROM mobile.obligation AS o
             WHERE business_id = :business AND id = :obligation AND voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
         """),
             {"business": business_id, "obligation": target["obligation_id"]},
         )

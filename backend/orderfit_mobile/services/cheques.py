@@ -110,6 +110,11 @@ def _receivable(db: Connection, business: UUID, obligation: UUID):
             ), 0) AS remaining_minor
             FROM mobile.obligation AS o
             WHERE o.business_id = :business AND o.id = :obligation AND o.voided_at IS NULL
+              AND NOT EXISTS (
+                  SELECT FROM mobile.obligation AS successor
+                  WHERE successor.business_id = o.business_id
+                    AND successor.corrects_obligation_id = o.id
+              )
         """),
             {"business": business, "obligation": obligation},
         )
