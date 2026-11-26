@@ -1,0 +1,92 @@
+import json
+
+from orderfit_mobile.api.main import create_app
+
+
+def test_openapi_schema_is_deterministic_and_complete():
+    app = create_app()
+    first = app.openapi()
+    second = create_app().openapi()
+    assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
+
+    paths = first["paths"]
+    expected_paths = {
+        "/health": {"get"},
+        "/ready": {"get"},
+        "/api/v1/auth/mobile/signup": {"post"},
+        "/api/v1/auth/mobile/signin": {"post"},
+        "/api/v1/auth/me": {"get"},
+        "/api/v1/auth/signout": {"post"},
+        "/api/v1/auth/step-up": {"post"},
+        "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
+        "/api/v1/businesses/{business_id}/customers": {"get", "post"},
+        "/api/v1/businesses/{business_id}/orders": {"get", "post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/accept": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/confirm": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/bundles": {"post"},
+        "/api/v1/businesses/{business_id}/operations/{operation_id}": {"get"},
+        "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}": {"get"},
+        "/api/v1/businesses/{business_id}/evaluations/{evaluation_id}/series": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}": {"get"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/approvals": {"post"},
+        "/api/v1/businesses/{business_id}/bundles/{bundle_id}/execute": {"post"},
+        "/api/v1/businesses/{business_id}/execution-runs/{run_id}": {"get"},
+    }
+    assert set(paths.keys()) == set(expected_paths.keys())
+    for path, methods in expected_paths.items():
+        assert set(paths[path].keys()) == methods
+
+    for path, operations in paths.items():
+        if not path.startswith("/api/v1/"):
+            continue
+        for operation in operations.values():
+            for status in ("401", "403", "404", "409", "422", "429", "503"):
+                schema = operation["responses"][status]["content"]["application/json"]["schema"]
+                assert schema["$ref"] == "#/components/schemas/ErrorEnvelope"
+
+    schemas = first["components"]["schemas"]
+    for name in (
+        "ApprovalView",
+        "ApproveBundleRequest",
+        "BundleView",
+        "CashSeriesPointView",
+        "CashSeriesView",
+        "ConfirmedSnapshotView",
+        "ConfirmOrderInputs",
+        "CounterTermOptionView",
+        "CreateOrder",
+        "CustomerView",
+        "ErrorEnvelope",
+        "EvaluateOrderRequest",
+        "EvaluationView",
+        "ExecuteBundleRequest",
+        "ExecutionRunView",
+        "MobileSession",
+        "ObligationView",
+        "OpeningCashView",
+        "OperationView",
+        "OrderPage",
+        "OrderReviewView",
+        "OrderView",
+        "PrepareBundleRequest",
+        "ReservePolicyView",
+        "ReviewFinding",
+        "SandboxReceiptView",
+        "ScenarioSummaryView",
+        "SessionView",
+        "SignIn",
+        "SignUp",
+        "StepUpRequest",
+        "StepUpView",
+        "SupplierCost",
+    ):
+        assert name in schemas
+
+    create_order = schemas["CreateOrder"]
+    assert create_order["additionalProperties"] is False
+    assert create_order["properties"]["order_value_minor"]["pattern"] == "^[1-9][0-9]{0,17}$"
+    assert create_order["properties"]["payment_days"]["minimum"] == 0
+    assert create_order["properties"]["payment_days"]["maximum"] == 999

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AdvancePolicyPicker, usePolicyForm } from '@/components/AdvancePolicyPicker';
+import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
 import { Banner, Button, Card, Field, Heading, IconTile, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
@@ -23,16 +24,17 @@ export default function SignUp() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<StringKey | null>(null);
+  const cash = useCashSettingsForm();
   const policy = usePolicyForm({ kind: 'unspecified' });
-  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && !!policy.policy;
+  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && !!policy.policy && cash.valid;
 
   async function submit() {
     if (!valid || busy) return;
     setError(null);
     setBusy(true);
     try {
-      await signUp({ email: email.trim(), password, full_name: name.trim(), business_name: business.trim(), currency: 'BDT', timezone: 'Asia/Dhaka' });
-      if (policy.policy) await saveSignupPolicy(policy.policy);
+      await signUp({ email: email.trim(), password, full_name: name.trim(), business_name: business.trim(), currency: 'BDT', timezone: 'Asia/Dhaka', cash_settings: cash.value });
+      if (policy.policy) await saveSignupPolicy(email, policy.policy);
       setPassword('');
       setSaved(true);
     } catch (err) {
@@ -44,13 +46,13 @@ export default function SignUp() {
 
   return (
     <Screen title={t('signUp')} back>
-      {config.dataMode !== 'mock' ? <Banner tone="warn">{t('signupUnavailable')}</Banner> : saved ? <>
+      {saved ? <>
         <Banner tone="good">{t('signupSaved')}</Banner>
         <Button label={t('signInCta')} onPress={() => router.replace('/sign-in')} />
       </> : <>
         <View style={{ gap: 8, alignItems: 'center' }}>
           <IconTile name="store" size={56} />
-          <Heading title={t('signUp')} subtitle={t('demoData')} centered />
+          <Heading title={t('signUp')} subtitle={config.dataMode === 'mock' ? t('demoData') : undefined} centered />
         </View>
         <Card style={{ gap: 12 }}>
           <Field label={t('fullName')} value={name} onChangeText={setName} />
@@ -63,6 +65,8 @@ export default function SignUp() {
           <T style={{ color: colors.muted, fontSize: 12 }}>{t('policySub')}</T>
           <AdvancePolicyPicker form={policy} allowLater />
         </Card>
+        <Banner tone="soft">{t('cashSettingsOptional')}</Banner>
+        <CashSettingsFields form={cash} editable={!busy} />
         {error ? <Banner tone="bad">{t(error)}</Banner> : null}
         <Button label={t('signUp')} busy={busy} disabled={!valid} onPress={() => void submit()} />
       </>}

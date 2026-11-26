@@ -28,7 +28,11 @@ export default function SignIn() {
     try {
       await signIn(email.trim(), password);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? t('wrongCredentials') : t('errorNetwork'));
+      if (e instanceof ApiError) {
+        setError(e.status === 401 ? t('wrongCredentials') : e.message);
+      } else {
+        setError(t('errorNetwork'));
+      }
     } finally {
       setBusy(false);
     }

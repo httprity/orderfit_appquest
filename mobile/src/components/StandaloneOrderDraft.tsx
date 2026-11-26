@@ -1,0 +1,417 @@
+import { useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
+
+import { ResultChart } from '@/components/CashResult';
+import { Banner, Button, Card, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
+import { fonts } from '@/constants/theme';
+import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import {
+  canApprove,
+  canWrite,
+  useAcceptOrder,
+  useBusinessId,
+  useConfirmOrderInputs,
+  useEvaluateOrder,
+  useMobileEvaluation,
+  useMobileSeries,
+  useRole,
+  useStandaloneOrderReview,
+} from '@/lib/api/hooks';
+import { useCustomerNames } from '@/lib/api/names';
+import type { MobileEvaluateOrderRequest } from '@/lib/api/orderfit';
+import { formatDay, formatMoney } from '@/lib/format';
+import { usePrefs } from '@/lib/i18n';
+
+export function StandaloneOrderDraft({ id }: { id: string }) {
+  const { t, lang, colors } = usePrefs();
+  const router = useRouter();
+  const businessId = useBusinessId();
+  const review = useStandaloneOrderReview(id);
+  const confirm = useConfirmOrderInputs(id);
+  const evaluate = useEvaluateOrder(id);
+  const accept = useAcceptOrder(id);
+  const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
+  const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
+  const names = useCustomerNames();
+  const role = useRole();
+  const [acknowledged, setAcknowledged] = useState<string | null>(null);
+  const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
+  const commandRef = useRef<{ hash: string; key: string } | null>(null);
+  const evalCommandRef = useRef<{
+    businessId: string;
+    orderId: string;
+    body: MobileEvaluateOrderRequest;
+    key: string;
+  } | null>(null);
+  const writable = canWrite(role);
+
+  const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
+  const evaluation = useMobileEvaluation(evalId);
+  const activeOptionKey =
+    evaluation.data &&
+    (selectedOption === 'accept_as_is' ||
+      evaluation.data.counter_terms.some((c) => c.option_key === selectedOption))
+      ? selectedOption
+      : 'accept_as_is';
+  const series = useMobileSeries(evalId, activeOptionKey, 'base');
+
+  return (
+    <Screen title={t('reviewInputs')} back>
+      <QueryBoundary q={review}>
+        {(r) => {
+          const o = r.order;
+          const hash = r.snapshot_hash;
+          const warnings = r.findings.filter((f) => !f.blocking);
+          const blocked = r.findings.some((f) => f.blocking);
+          const accepted = o.status === 'accepted' || accept.data?.order_id === id;
+          const isConfirmed = r.confirmed_snapshot !== null;
+
+          return (
+            <>
+              <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <T style={{ flex: 1, color: colors.muted }}>{[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}</T>
+                  <T fig style={{ fontFamily: fonts.figBold, fontSize: 16 }}>{formatMoney(o.order_value_minor, o.currency)}</T>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  <Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>
+                </View>
+              </View>
+
+              <Card style={{ padding: 0, overflow: 'hidden' }}>
+                <SummaryRow label={t('dateOrder')} value={formatDay(o.order_date, lang, true)} />
+                <SummaryRow label={t('deliveryDate')} value={formatDay(o.delivery_date, lang, true)} />
+                <SummaryRow label={t('paymentDay')} value={`${o.payment_days} ${t('day')} · ${t('paymentAnchor')}`} last={!o.supplier_cost} />
+                {o.supplier_cost ? (
+                  <SummaryRow
+                    label={t('costAmount')}
+                    value={`${formatMoney(o.supplier_cost.amount_minor, o.currency)} · ${formatDay(o.supplier_cost.event_date, lang, true)}`}
+                    last
+                  />
+                ) : null}
+              </Card>
+
+              <Card style={{ padding: 0, overflow: 'hidden' }}>
+                <SummaryRow
+                  label={t('openingCash')}
+                  value={r.opening_cash ? `${formatMoney(r.opening_cash.amount_minor, r.opening_cash.currency)} · ${formatDay(r.opening_cash.as_of_date, lang, true)}` : t('missing')}
+                />
+                <SummaryRow
+                  label={t('minReserve')}
+                  value={r.reserve_policy ? `${formatMoney(r.reserve_policy.min_reserve_minor, r.reserve_policy.currency)} · ${formatDay(r.reserve_policy.effective_date, lang, true)}` : t('missing')}
+                  last
+                />
+              </Card>
+
+              {r.obligations.length > 0 ? (
+                <View style={{ gap: 6 }}>
+                  <T style={{ color: colors.tealDark }}>{t('obligations')}</T>
+                  <List>
+                    {r.obligations.map((ob) => (
+                      <Row
+                        key={ob.id}
+                        icon={ob.direction === 'in' ? 'wallet' : 'receipt'}
+                        title={ob.description}
+                        sub={`${formatDay(ob.event_date, lang, true)} · ${ob.source}`}
+                        right={<T fig>{ob.direction === 'out' ? '−' : '+'}{formatMoney(ob.amount_minor, o.currency)}</T>}
+                      />
+                    ))}
+                  </List>
+                </View>
+              ) : null}
+
+              {r.assumptions.length > 0 ? (
+                <Card style={{ gap: 4 }}>
+                  <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>{t('assumptions')}</T>
+                  {r.assumptions.map((item, idx) => (
+                    <T key={idx} style={{ color: colors.muted, fontSize: 12 }}>{item}</T>
+                  ))}
+                </Card>
+              ) : null}
+
+              {accepted ? <Banner tone="good">{t('acceptedCashFlows')}</Banner> : null}
+              {!accepted && r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
+
+              {!accepted && r.findings.map((finding, idx) => (
+                <Banner key={`${finding.code}-${idx}`} tone={finding.blocking ? 'bad' : 'warn'}>{finding.message}</Banner>
+              ))}
+
+              {accepted ? null : r.confirmed_snapshot ? (
+                <>
+                  <Banner tone="good">
+                    {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
+                  </Banner>
+
+                  {evaluate.error ? (
+                    <Banner tone="bad">
+                      {t(evaluate.error instanceof ApiError && evaluate.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                    </Banner>
+                  ) : null}
+
+                  {evaluate.data?.status === 'failed' ? (
+                    <Banner tone="warn">
+                      {t('evalFailed')}: {evaluate.data.error_message ?? evaluate.data.error_code}
+                    </Banner>
+                  ) : null}
+
+                  {writable && (!r.order.live_evaluation_id || evaluation.data?.is_stale) ? (
+                    <Button
+                      label={t('evaluateOrder')}
+                      busy={evaluate.isPending}
+                      onPress={() => {
+                        const snap = r.confirmed_snapshot;
+                        if (!snap) return;
+                        let command = evalCommandRef.current;
+                        if (
+                          !command ||
+                          command.businessId !== businessId ||
+                          command.orderId !== id ||
+                          command.body.snapshot_id !== snap.snapshot_id
+                        ) {
+                          command = {
+                            businessId,
+                            orderId: id,
+                            key: newIdempotencyKey(),
+                            body: {
+                              snapshot_id: snap.snapshot_id,
+                              expected_version: r.version,
+                              expected_input_version: r.input_version,
+                              expected_financial_revision: r.financial_revision,
+                            },
+                          };
+                          evalCommandRef.current = command;
+                        }
+                        const sent = command;
+                        evaluate.mutate(sent, {
+                          onSuccess: (op) => {
+                            if (
+                              evalCommandRef.current === sent &&
+                              (op.status === 'succeeded' || op.status === 'failed')
+                            ) {
+                              evalCommandRef.current = null;
+                            }
+                          },
+                          onError: (error) => {
+                            if (
+                              evalCommandRef.current === sent &&
+                              error instanceof ApiError &&
+                              error.status >= 400 && error.status < 500 &&
+                              error.status !== 408 && error.status !== 429
+                            ) {
+                              evalCommandRef.current = null;
+                            }
+                          },
+                        });
+                      }}
+                    />
+                  ) : null}
+
+                  {evalId ? (
+                    <QueryBoundary q={evaluation}>
+                      {(ev) => {
+                        const asIsBase = ev.as_is.scenarios.find((s) => s.scenario === 'base') ?? ev.as_is.scenarios[0];
+                        const verdictKeys = {
+                          accept_as_is: 'verdictAcceptAsIs',
+                          accept_with_changes: 'verdictAcceptWithChanges',
+                          decline_or_renegotiate: 'verdictDecline',
+                        } as const;
+                        const canAccept = canApprove(role) && ev.decision === 'accept_as_is' &&
+                          ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
+                          ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
+                        const riskMeta = {
+                          safe: { tone: 'good' as const, key: 'safe' as const },
+                          conditional: { tone: 'warn' as const, key: 'conditionalRisk' as const },
+                          unsafe: { tone: 'bad' as const, key: 'unsafe' as const },
+                        }[ev.risk_level];
+                        const activeOption =
+                          activeOptionKey === 'accept_as_is'
+                            ? ev.as_is
+                            : ev.counter_terms.find((c) => c.option_key === activeOptionKey) ?? ev.as_is;
+                        const activeBase =
+                          activeOption.scenarios.find((s) => s.scenario === 'base') ?? activeOption.scenarios[0];
+
+                        return (
+                          <View style={{ gap: 12 }}>
+                            {ev.is_stale || ev.id !== r.order.live_evaluation_id ||
+                            ev.snapshot_id !== r.confirmed_snapshot?.snapshot_id ? (
+                              <Banner tone="warn">{t('stale')}</Banner>
+                            ) : null}
+
+                            <Card style={{ gap: 8 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
+                                <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
+                              </View>
+                              <SummaryRow
+                                label={t('minCash')}
+                                value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
+                              />
+                              <SummaryRow
+                                label={t('shortfall')}
+                                value={formatMoney(asIsBase.shortfall_minor, ev.currency)}
+                                last={!asIsBase.first_breach_date}
+                              />
+                              {asIsBase.first_breach_date ? (
+                                <SummaryRow
+                                  label={t('firstShortfall')}
+                                  value={formatDay(asIsBase.first_breach_date, lang, true)}
+                                  last
+                                />
+                              ) : null}
+                            </Card>
+
+                            <QueryBoundary q={series}>
+                              {(chart) => chart.points.length > 0 ? (
+                                <Card style={{ gap: 8 }}>
+                                  <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                                    {t('cashTimeline')} · {activeOption.option_key}
+                                  </T>
+                                  <ResultChart
+                                    points={chart.points}
+                                    firstBreach={activeBase.first_breach_date}
+                                    minimum={activeBase.lowest_balance_minor}
+                                    unsafe={!activeBase.hard_feasible}
+                                    currency={ev.currency}
+                                    markers={[]}
+                                    showBaseline
+                                  />
+                                </Card>
+                              ) : null}
+                            </QueryBoundary>
+
+                            {ev.counter_terms.length > 0 ? (
+                              <View style={{ gap: 6 }}>
+                                <T style={{ color: colors.tealDark }}>{t('counterTerms')}</T>
+                                <List>
+                                  <Row
+                                    icon={ev.as_is.meets_target ? 'check' : 'alert'}
+                                    title={t('tabAsIs')}
+                                    onPress={() => setSelectedOption('accept_as_is')}
+                                  />
+                                  {ev.counter_terms.map((opt) => {
+                                    const parts = [
+                                      opt.deposit_pct > 0 ? `${t('depositTerm')} ${opt.deposit_pct}%` : null,
+                                      opt.extension_days > 0 ? `${t('extensionTerm')} +${opt.extension_days}d` : null,
+                                    ].filter(Boolean);
+                                    const label = parts.length > 0 ? parts.join(' · ') : opt.option_key;
+                                    const selected = activeOptionKey === opt.option_key;
+                                    return (
+                                      <Row
+                                        key={opt.option_key}
+                                        icon={opt.meets_target ? 'check' : 'alert'}
+                                        title={label}
+                                        sub={opt.option_key === ev.recommended_option_key ? t('recommended') : opt.option_key}
+                                        right={<T fig style={{ color: selected ? colors.tealDark : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
+                                        onPress={() => setSelectedOption(opt.option_key)}
+                                      />
+                                    );
+                                  })}
+                                </List>
+                              </View>
+                            ) : null}
+
+                            {ev.assumptions.filter((item) => !r.assumptions.includes(item)).map((item) => (
+                              <T key={item} style={{ color: colors.muted, fontSize: 12 }}>{item}</T>
+                            ))}
+                            <T style={{ color: colors.muted, fontSize: 12 }}>
+                              {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
+                            </T>
+                            {canAccept && activeOptionKey === 'accept_as_is' ? (
+                              <>
+                                <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
+                                <Sheet
+                                  open={acceptEvaluationId === ev.id}
+                                  onClose={() => { if (!accept.isPending) setAcceptEvaluationId(null); }}
+                                  title={t('acceptOrder')}
+                                  closeLabel={t('cancel')}
+                                >
+                                  <T>{t('acceptOrderExplain')}</T>
+                                  {accept.error ? <Banner tone="bad">{t(accept.error instanceof ApiError && accept.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+                                  <Button
+                                    label={t('confirmAcceptOrder')}
+                                    busy={accept.isPending}
+                                    onPress={() => {
+                                      if (acceptanceKey.current?.businessId !== businessId || acceptanceKey.current.evaluationId !== ev.id) {
+                                        acceptanceKey.current = { businessId, evaluationId: ev.id, key: newIdempotencyKey() };
+                                      }
+                                      accept.mutate(acceptanceKey.current, { onSuccess: () => setAcceptEvaluationId(null) });
+                                    }}
+                                  />
+                                </Sheet>
+                              </>
+                            ) : null}
+                            {accept.error instanceof ApiError && accept.error.status === 409 ? (
+                              <Banner tone="warn">{t('conflict')}</Banner>
+                            ) : null}
+                            {writable && activeOption.kind === 'accept' && activeOption.hard_feasible && !ev.is_stale ? (
+                              <Button
+                                label={t('prepareMessage')}
+                                trailingIcon="send"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/negotiate',
+                                    params: { id, optionKey: activeOption.option_key },
+                                  })
+                                }
+                              />
+                            ) : null}
+                          </View>
+                        );
+                      }}
+                    </QueryBoundary>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {!writable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
+                  {writable && warnings.length > 0 && hash ? (
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: acknowledged === hash }}
+                      onPress={() => setAcknowledged(acknowledged === hash ? null : hash)}
+                      style={{ minHeight: 48, justifyContent: 'center' }}
+                    >
+                      <T style={{ color: colors.tealDark }}>{acknowledged === hash ? '☑' : '☐'} {t('confirmWarnings')}</T>
+                    </Pressable>
+                  ) : null}
+                  {confirm.error ? (
+                    <Banner tone="bad">
+                      {t(confirm.error instanceof ApiError && confirm.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                    </Banner>
+                  ) : null}
+                  {confirm.error instanceof ApiError && confirm.error.status === 409 ? (
+                    <Button variant="outline" label={t('refreshReview')} onPress={() => void review.refetch()} />
+                  ) : null}
+                  {writable ? (
+                    <Button
+                      label={t('confirmInputs')}
+                      busy={confirm.isPending}
+                      disabled={!hash || blocked || (warnings.length > 0 && acknowledged !== hash)}
+                      onPress={() => {
+                        if (!hash) return;
+                        if (commandRef.current?.hash !== hash) {
+                          commandRef.current = { hash, key: newIdempotencyKey() };
+                        }
+                        confirm.mutate({
+                          key: commandRef.current.key,
+                          body: {
+                            expected_version: r.version,
+                            expected_input_version: r.input_version,
+                            expected_financial_revision: r.financial_revision,
+                            snapshot_hash: hash,
+                            acknowledged_warning_codes: warnings.map((w) => w.code),
+                          },
+                        });
+                      }}
+                    />
+                  ) : null}
+                </>
+              )}
+            </>
+          );
+        }}
+      </QueryBoundary>
+    </Screen>
+  );
+}
