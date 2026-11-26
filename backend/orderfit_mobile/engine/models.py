@@ -233,6 +233,94 @@ class Dishonour(Frozen):
         return self
 
 
+class EventStatus(Frozen):
+    """The owner's statement about one target event of a cancellation (EN-06).
+
+    ``settled``: already paid or received (allowed up to the cancellation date).
+    ``unpaid``: a receipt due on the cancellation date that has not arrived.
+    ``committed``: an outflow on or after the cancellation date that must still be paid.
+    ``avoided``: an outflow on or after the cancellation date that will not be paid.
+    """
+
+    event_id: Annotated[str, Field(min_length=1, max_length=100)]
+    status: Literal["settled", "unpaid", "committed", "avoided"]
+
+
+class CancellationFlow(Frozen):
+    """Owner-entered dated money caused by a cancellation. Never generated or defaulted."""
+
+    kind: Literal[
+        "advance_refund", "customer_compensation", "supplier_cancellation_charge",
+        "salvage_proceeds",
+    ]
+    date: Date
+    amount: Positive | None = None
+    bps_of_received: Annotated[int, Field(ge=1, le=10000)] | None = None
+    certainty: Certainty
+    ref: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def one_measure(self):
+        if (self.amount is None) == (self.bps_of_received is None):
+            raise ValueError("a cancellation flow needs exactly one of amount or bps_of_received")
+        if self.bps_of_received is not None and self.kind != "advance_refund":
+            raise ValueError("only an advance refund may use bps_of_received")
+        return self
+
+
+class Cancellation(Frozen):
+    """A cancelled order (EN-06). See docs/architecture/orderfit/EN-06-RESEARCH.md.
+
+    ``order`` scope cancels the order under evaluation (what-if only); ``baseline`` scope
+    cancels an accepted order whose events are already in the baseline.
+    """
+
+    id: Annotated[str, Field(min_length=1, max_length=100)]
+    target_scope: Literal["order", "baseline"]
+    cancellation_date: Date
+    baseline_event_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] | None = (
+        Field(default=None, max_length=50)
+    )
+    kept_receipt_bps: Annotated[int, Field(ge=0, le=10000)]
+    advance_outcome: Literal["retained", "refunded"]
+    statuses: list[EventStatus] = Field(default_factory=list, max_length=200)
+    flows: list[CancellationFlow] = Field(default_factory=list, max_length=20)
+    # Baseline scope only: money of this order already inside the opening balance.
+    received_before_as_of: Nonnegative = 0
+    paid_before_as_of: Nonnegative = 0
+    unrecovered_spend: Literal["open", "partly_written_off", "written_off"]
+    written_off_amount: Positive | None = None
+    reason: Literal["customer_cancelled", "business_cancelled", "mutual"] | None = None
+
+    @model_validator(mode="after")
+    def shape(self):
+        order = self.target_scope == "order"
+        if order == (self.baseline_event_ids is not None):
+            raise ValueError("baseline_event_ids go with baseline scope only")
+        if self.baseline_event_ids is not None and (
+            not self.baseline_event_ids
+            or len(set(self.baseline_event_ids)) != len(self.baseline_event_ids)
+        ):
+            raise ValueError("baseline_event_ids must be non-empty and distinct")
+        if order and (self.received_before_as_of or self.paid_before_as_of):
+            raise ValueError("an order under evaluation has no money before as_of")
+        refunds = [f for f in self.flows if f.kind == "advance_refund"]
+        if (self.advance_outcome == "refunded") != bool(refunds):
+            raise ValueError("refund flows go with advance_outcome 'refunded' only")
+        if any((f.bps_of_received is None) == order for f in refunds):
+            raise ValueError("order-scope refunds use bps_of_received; baseline refunds an amount")
+        if sum(f.bps_of_received or 0 for f in refunds) > 10000:
+            raise ValueError("refunds exceed the amount received")
+        if (self.unrecovered_spend == "partly_written_off") != (
+            self.written_off_amount is not None
+        ):
+            raise ValueError("written_off_amount goes with partly_written_off only")
+        ids = [s.event_id for s in self.statuses]
+        if len(ids) != len(set(ids)):
+            raise ValueError("an event status is repeated")
+        return self
+
+
 def _no_empty_dishonours(value):
     # An empty list means "no dishonour": normalise it to None so the input hash of an
     # input without dishonours stays exactly what engine-0.2.1 produced.
@@ -241,6 +329,8 @@ def _no_empty_dishonours(value):
 
 ScenarioDishonours = Annotated[list[Dishonour], Field(max_length=20)]
 RecordedDishonours = Annotated[list[Dishonour], Field(max_length=50)]
+ScenarioCancellations = Annotated[list[Cancellation], Field(max_length=20)]
+RecordedCancellations = Annotated[list[Cancellation], Field(max_length=50)]
 
 
 class Stress(Frozen):
@@ -251,6 +341,10 @@ class Stress(Frozen):
     order_receipt_haircut_bps: Bps = 0
     # What-if dishonours applied in this scenario only.
     dishonours: Annotated[ScenarioDishonours | None, AfterValidator(_no_empty_dishonours)] = None
+    # What-if cancellations applied in this scenario only (EN-06).
+    cancellations: Annotated[
+        ScenarioCancellations | None, AfterValidator(_no_empty_dishonours)
+    ] = None
 
 
 SENSITIVITY_PATHS = Literal[
@@ -321,6 +415,10 @@ class EngineInput(Frozen):
     # Recorded (actual) dishonours: facts applied in every scenario and scan.
     known_dishonours: Annotated[
         RecordedDishonours | None, AfterValidator(_no_empty_dishonours)
+    ] = None
+    # Recorded (actual) cancellations of accepted orders: applied in every scenario (EN-06).
+    known_cancellations: Annotated[
+        RecordedCancellations | None, AfterValidator(_no_empty_dishonours)
     ] = None
 
     @model_validator(mode="after")
@@ -462,6 +560,40 @@ class DishonourEffect(Frozen):
     bank_charges_minor: Annotated[int, Field(ge=0)]
 
 
+class CancellationEffect(Frozen):
+    """Separately reported money of one cancellation in one scenario of one plan (EN-06).
+
+    Projected profit is never changed. ``unrecovered_spend_minor`` is financial damage still
+    open; ``confirmed_loss_minor`` is only what the owner has written off. A zero confirmed
+    loss does not mean zero damage.
+    """
+
+    cancellation_id: str
+    source: Literal["recorded", "what_if"]
+    target_scope: Literal["order", "baseline"]
+    applicable: bool
+    attributed_to: Literal["baseline", "order"]
+    receipts_removed_minor: Annotated[int, Field(ge=0)]
+    receipts_kept_partial_minor: Annotated[int, Field(ge=0)]
+    received_minor: Annotated[int, Field(ge=0)]
+    refundable_received_minor: Annotated[int, Field(ge=0)]
+    refunded_minor: Annotated[int, Field(ge=0)]
+    retained_minor: Annotated[int, Field(ge=0)]
+    refund_applicable: bool
+    costs_paid_minor: Annotated[int, Field(ge=0)]
+    costs_committed_minor: Annotated[int, Field(ge=0)]
+    costs_avoided_minor: Annotated[int, Field(ge=0)]
+    supplier_charges_minor: Annotated[int, Field(ge=0)]
+    compensation_received_minor: Annotated[int, Field(ge=0)]
+    salvage_proceeds_minor: Annotated[int, Field(ge=0)]
+    cash_effect_minor: int
+    net_order_cash_minor: int
+    unrecovered_spend_minor: Annotated[int, Field(ge=0)]
+    confirmed_loss_minor: Annotated[int, Field(ge=0)]
+    still_unrecovered_minor: Annotated[int, Field(ge=0)]
+    write_off_capped: bool
+
+
 class ScenarioMetrics(Frozen):
     scenario: str
     lowest_balance: int
@@ -478,6 +610,7 @@ class ScenarioMetrics(Frozen):
     inherited_baseline_breaches: list[BreachInterval] = Field(default_factory=list)
     order_caused_breaches: list[BreachInterval] = Field(default_factory=list)
     dishonours: list[DishonourEffect] | None = None
+    cancellations: list[CancellationEffect] | None = None
 
 
 class Candidate(Frozen):
