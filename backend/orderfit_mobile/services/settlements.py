@@ -33,6 +33,11 @@ def _posting_view(row: RowMapping) -> CashPostingView:
         note=row["note"],
         corrects_posting_id=row["corrects_posting_id"],
         correction_reason=row["correction_reason"],
+        replacement_cheque_id=row.get("replacement_cheque_id"),
+        reconciliation_minor=(
+            str(row["reconciliation_minor"])
+            if row.get("reconciliation_minor") is not None else None
+        ),
         created_by=row["created_by"],
         created_at=row["created_at"],
     )
@@ -158,12 +163,13 @@ def list_cash_postings(db: Connection, business_id: UUID) -> list[CashPostingVie
     rows = (
         db.execute(
             text("""
-            SELECT id, business_id, kind, direction, amount_minor, effective_date,
-                   reference, note, corrects_posting_id, correction_reason,
-                   created_by, created_at
-            FROM mobile.cash_posting
-            WHERE business_id = :business
-            ORDER BY effective_date DESC, created_at DESC, id DESC
+            SELECT p.*, CASE WHEN p.replacement_cheque_id IS NOT NULL
+                   THEN p.amount_minor - COALESCE(s.delta_minor, 0) END AS reconciliation_minor
+            FROM mobile.cash_posting AS p
+            LEFT JOIN mobile.settlement AS s
+              ON s.business_id = p.business_id AND s.cash_posting_id = p.id
+            WHERE p.business_id = :business
+            ORDER BY p.effective_date DESC, p.created_at DESC, p.id DESC
         """),
             {"business": business_id},
         )
@@ -231,6 +237,7 @@ def _insert_cash_posting(
     actor_id: UUID,
     command_key: UUID,
     request_digest: bytes,
+    replacement_cheque_id: UUID | None = None,
 ) -> RowMapping:
     return (
         db.execute(
@@ -238,11 +245,11 @@ def _insert_cash_posting(
             INSERT INTO mobile.cash_posting (
                 id, business_id, kind, direction, amount_minor, effective_date,
                 reference, note, corrects_posting_id, correction_reason,
-                created_by, command_key, request_digest
+                created_by, command_key, request_digest, replacement_cheque_id
             ) VALUES (
                 :id, :business, :kind, :direction, :amount, :effective_date,
                 :reference, :note, :corrects_posting_id, :correction_reason,
-                :actor, :key, :digest
+                :actor, :key, :digest, :replacement_cheque_id
             )
             RETURNING id, business_id, kind, direction, amount_minor, effective_date,
                       reference, note, corrects_posting_id, correction_reason,
@@ -262,6 +269,7 @@ def _insert_cash_posting(
                 "actor": actor_id,
                 "key": command_key,
                 "digest": request_digest,
+                "replacement_cheque_id": replacement_cheque_id,
             },
         )
         .mappings()
@@ -504,6 +512,18 @@ def correct_settlement(
     )
     if target is None:
         raise ApiError(404, "SETTLEMENT_NOT_FOUND", "Settlement is unavailable in this business.")
+    if db.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT FROM mobile.cheque_transition
+                WHERE business_id = :business AND cash_posting_id = :posting
+            )
+        """),
+        {"business": business_id, "posting": target["cash_posting_id"]},
+    ).scalar_one():
+        raise ApiError(
+            409, "CHEQUE_TRANSITION_REQUIRED", "Use the cheque return to reverse its cash."
+        )
     if target["corrects_settlement_id"] is not None:
         raise ApiError(
             409,

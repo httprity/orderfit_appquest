@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from orderfit_mobile.api.routes import (
     bundles,
     cash_settings,
+    cheques,
     evaluations,
     identity,
     orders,
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
     app.include_router(bundles.router, prefix="/api/v1", responses=errors)
     app.include_router(settlements.router, prefix="/api/v1", responses=errors)
+    app.include_router(cheques.router, prefix="/api/v1", responses=errors)
 
     @app.middleware("http")
     async def private_api(request: Request, call_next):

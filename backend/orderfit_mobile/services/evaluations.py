@@ -23,6 +23,7 @@ from orderfit_mobile.engine import analyse
 from orderfit_mobile.engine.models import (
     Candidate,
     Cost,
+    Dishonour,
     EngineInput,
     EventInput,
     Extension,
@@ -120,7 +121,17 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             )
         )
 
+    baseline_events.extend(
+        EventInput.model_validate_json(json.dumps(event))
+        for event in snapshot_payload.get("cheque_events", [])
+    )
+    known_dishonours = [
+        Dishonour.model_validate_json(json.dumps(dishonour))
+        for dishonour in snapshot_payload.get("known_dishonours", [])
+    ]
+
     return EngineInput(
+        known_dishonours=known_dishonours or None,
         as_of=as_of_date,
         opening_balance=int(opening["amount_minor"]),
         reserve=int(reserve["min_reserve_minor"]),

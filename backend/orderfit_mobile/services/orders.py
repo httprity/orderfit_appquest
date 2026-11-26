@@ -22,8 +22,16 @@ from orderfit_mobile.contracts.orders import (
     UpdateOrder,
 )
 from orderfit_mobile.contracts.settlements import CashPostingView
-from orderfit_mobile.engine.models import MAX_BUSINESS_DATE, MAX_PAYMENT_DAYS, MIN_BUSINESS_DATE
+from orderfit_mobile.engine.models import (
+    MAX_BUSINESS_DATE,
+    MAX_PAYMENT_DAYS,
+    MIN_BUSINESS_DATE,
+    Dishonour,
+    EventInput,
+)
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.cheque_projection import project_cheque_cash
+from orderfit_mobile.services.cheques import list_cheques
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
@@ -168,6 +176,8 @@ class _SnapshotCandidate(BaseModel):
     reserve_policy: ReservePolicyView
     obligations: list[ObligationView]
     cash_postings: list[CashPostingView] = []
+    cheque_events: list[EventInput] = []
+    known_dishonours: list[Dishonour] = []
     assumptions: list[str]
 
 
@@ -261,21 +271,10 @@ def _resolve_review(
         if policy_row is not None
         else None
     )
-    obligations = []
-    for r in obligation_rows:
-        remaining = int(r["amount_minor"]) - int(r["settled_minor"])
-        if remaining > 0:
-            obligations.append(
-                ObligationView(
-                    id=r["id"],
-                    revision=r["revision"],
-                    direction=r["direction"],
-                    amount_minor=str(remaining),
-                    event_date=r["event_date"],
-                    description=r["description"],
-                    source=r["source"],
-                )
-            )
+    outstanding = {
+        r["id"]: (int(r["amount_minor"]) - int(r["settled_minor"]), r["event_date"])
+        for r in obligation_rows
+    }
     cash_postings: list[CashPostingView] = []
     if opening_cash is not None:
         posting_rows = (
@@ -311,7 +310,36 @@ def _resolve_review(
             for r in posting_rows
         ]
 
+    cheque_events: list[EventInput] = []
+    known_dishonours: list[Dishonour] = []
+    if opening_cash is not None:
+        cheque_events, known_dishonours, consumed_postings = project_cheque_cash(
+            list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date
+        )
+        cash_postings = [p for p in cash_postings if p.id not in consumed_postings]
+    obligations = []
+    for r in obligation_rows:
+        remaining = outstanding[r["id"]][0]
+        if remaining > 0:
+            obligations.append(
+                ObligationView(
+                    id=r["id"],
+                    revision=r["revision"],
+                    direction=r["direction"],
+                    amount_minor=str(remaining),
+                    event_date=r["event_date"],
+                    description=r["description"],
+                    source=r["source"],
+                )
+            )
+
     findings: list[ReviewFinding] = []
+    if len(known_dishonours) > 50:
+        findings.append(ReviewFinding(
+            code="CHEQUE_FORECAST_LIMIT", field="obligations",
+            message="The evaluation supports up to 50 recorded cheque returns per review.",
+            blocking=True, resolution="provide_evidence",
+        ))
     if opening_cash is None:
         findings.append(
             ReviewFinding(
@@ -396,6 +424,7 @@ def _resolve_review(
         ("order_date", order.order_date),
         ("delivery_date", order.delivery_date),
         *((f"obligations.{ob.id}.event_date", ob.event_date) for ob in obligations),
+        *((f"cheques.{event.id}.event_date", event.date) for event in cheque_events),
     ]
     if opening_cash is not None:
         evaluation_dates.append(("opening_cash", opening_cash.as_of_date))
@@ -435,6 +464,11 @@ def _resolve_review(
             f"Opening cash is sourced from {opening_cash.source} "
             f"as of {opening_cash.as_of_date.isoformat()}."
         )
+    if cheque_events or known_dishonours:
+        assumptions.append(
+            "Pending cheques share the receivable forecast. Returned cheques have no "
+            "scheduled recovery unless supported by a separate confirmed cash record."
+        )
     if reserve_policy is not None:
         assumptions.append(
             f"Cash reserve floor is sourced from {reserve_policy.source} "
@@ -463,6 +497,8 @@ def _resolve_review(
             reserve_policy=reserve_policy,
             obligations=obligations,
             cash_postings=cash_postings,
+            cheque_events=cheque_events,
+            known_dishonours=known_dishonours,
             assumptions=assumptions,
         )
         snapshot_hash = sha256(canonical_bytes(candidate)).hexdigest()
