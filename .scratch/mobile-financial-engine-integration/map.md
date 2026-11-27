@@ -34,3 +34,4 @@ No open product decisions from this interview.
 ## Ticket Status
 
 - [01: Stress-test unpaid accepted-order receivables](issues/01-stress-test-accepted-order-receivables.md) — **resolved** (`c59ae79`, merged in `07a38ad`).
+- [02: Run a what-if preview from the mobile app](issues/02-mobile-what-if-preview.md) — **resolved** (`96fdb44`, merged in `aee007d`).
