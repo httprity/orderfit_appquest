@@ -2246,7 +2246,7 @@ export interface components {
              */
             password: string;
             /** Full Name */
-            full_name: string;
+            full_name?: string | null;
             /** Business Name */
             business_name: string;
             /**
@@ -2254,12 +2254,12 @@ export interface components {
              * @default BDT
              * @constant
              */
-            currency: "BDT";
+            currency?: "BDT";
             /**
              * Timezone
              * @default Asia/Dhaka
              */
-            timezone: string;
+            timezone?: string;
             cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
         /** StepUpRequest */

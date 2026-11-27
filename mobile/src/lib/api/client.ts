@@ -45,10 +45,12 @@ function isSessionExpired(status: number, code: string) {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getToken();
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
-  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (!headers.has('Authorization')) {
+    const token = await getToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+  }
 
   let response: Response;
   try {
@@ -78,7 +80,7 @@ export function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { signal });
 }
 
-export type WriteOptions = { idempotencyKey?: string };
+export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string> };
 
 export function newIdempotencyKey(): string {
   return randomUUID();
@@ -88,11 +90,15 @@ export function mutate<T>(
   path: string,
   method: 'POST' | 'PATCH',
   body: unknown,
-  { idempotencyKey = newIdempotencyKey() }: WriteOptions = {},
+  { idempotencyKey = newIdempotencyKey(), headers }: WriteOptions = {},
 ): Promise<T> {
   return request<T>(path, {
     method,
-    body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      'Idempotency-Key': idempotencyKey,
+      ...headers,
+    },
   });
 }

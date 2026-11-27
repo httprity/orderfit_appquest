@@ -94,7 +94,13 @@ export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
-  signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  signOut: (token?: string) =>
+    mutate<void>(
+      '/auth/signout',
+      'POST',
+      undefined,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    ),
   cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
   saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
     mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
