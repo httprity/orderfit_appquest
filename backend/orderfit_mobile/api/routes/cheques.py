@@ -4,10 +4,16 @@ from fastapi import APIRouter
 
 from orderfit_mobile.api.deps import Business
 from orderfit_mobile.api.routes.settlements import CommandKey, _require_cash_manager
-from orderfit_mobile.contracts.cheques import ChequeView, RecordCheque, TransitionCheque
+from orderfit_mobile.contracts.cheques import (
+    ChequeView,
+    ReconcileCheque,
+    RecordCheque,
+    TransitionCheque,
+)
 from orderfit_mobile.contracts.settlements import RecordSettlement, ReplacementPaymentView
 from orderfit_mobile.services.cheques import (
     list_cheques,
+    reconcile_cheque,
     record_cheque,
     record_replacement_payment,
     transition_cheque,
@@ -49,3 +55,11 @@ def post_replacement_payment(
     return record_replacement_payment(
         scope.db, scope.business_id, scope.user_id, key, cheque_id, body
     )
+
+
+@router.post("/cheques/{cheque_id}/reconcile", response_model=ChequeView, status_code=201)
+def post_reconcile_cheque(
+    cheque_id: UUID, body: ReconcileCheque, key: CommandKey, scope: Business
+) -> ChequeView:
+    _require_cash_manager(scope)
+    return reconcile_cheque(scope.db, scope.business_id, scope.user_id, key, cheque_id, body)

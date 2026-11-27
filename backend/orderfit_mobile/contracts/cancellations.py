@@ -44,6 +44,15 @@ class CancellationObligationStatusView(BaseModel):
     remaining_minor: NonnegativeMinorUnits
 
 
+class PendingCancellationChequeView(BaseModel):
+    cheque_id: UUID
+    obligation_id: UUID
+    reference: str
+    amount_minor: MinorUnits
+    status: Literal["received", "deposited"]
+    effective_date: CalendarDate
+
+
 class OrderCancellationView(BaseModel):
     id: UUID
     business_id: UUID
@@ -56,6 +65,7 @@ class OrderCancellationView(BaseModel):
     unrecovered_spend: Literal["open", "partly_written_off", "written_off"]
     written_off_amount_minor: NonnegativeMinorUnits | None = None
     statuses: list[CancellationObligationStatusView]
+    pending_cheques: list[PendingCancellationChequeView] = Field(default_factory=list)
     recorded_by: UUID
     recorded_at: datetime
     financial_revision: int

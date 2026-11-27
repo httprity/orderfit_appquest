@@ -373,11 +373,50 @@ def _resolve_review(
                 resolution="acknowledge_coverage",
             )
         )
+    cancel_rows = (
+        db.execute(
+            text("""
+            SELECT DISTINCT ON (order_id)
+                   id, order_id, cancellation_date, advance_outcome,
+                   unrecovered_spend, written_off_amount_minor
+            FROM mobile.order_cancellation
+            WHERE business_id = :business
+            ORDER BY order_id, revision DESC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    status_rows = (
+        db.execute(
+            text("""
+            SELECT cs.cancellation_id, cs.obligation_id, cs.status
+            FROM mobile.order_cancellation_status AS cs
+            WHERE cs.business_id = :business
+              AND cs.cancellation_id = ANY(:ids)
+            ORDER BY cs.obligation_id ASC
+        """),
+            {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
+        )
+        .mappings()
+        .all()
+        if cancel_rows
+        else []
+    )
+    cancelled_obligation_ids = {
+        sr["obligation_id"] for sr in status_rows if sr["status"] == "unpaid"
+    }
+
     if opening_cash is not None:
         try:
             cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(
-                list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
+                list_cheques(db, business_id),
+                outstanding,
+                cash_postings,
+                opening_cash.as_of_date,
                 revised_at=revised_at,
+                cancelled_obligation_ids=cancelled_obligation_ids,
             )
         except ValidationError:
             findings.append(ReviewFinding(
@@ -415,41 +454,12 @@ def _resolve_review(
             )
 
     known_cancellations: list[Cancellation] = []
-    cancel_rows = (
-        db.execute(
-            text("""
-            SELECT DISTINCT ON (order_id)
-                   id, order_id, cancellation_date, advance_outcome,
-                   unrecovered_spend, written_off_amount_minor
-            FROM mobile.order_cancellation
-            WHERE business_id = :business
-            ORDER BY order_id, revision DESC
-        """),
-            {"business": business_id},
-        )
-        .mappings()
-        .all()
-    )
     if cancel_rows:
         forecastable_ids = {
             ob.id
             for ob in obligations
             if ob.forecast_date is not None and ob.forecast_amount_minor not in (None, "0")
         }
-        status_rows = (
-            db.execute(
-                text("""
-                SELECT cs.cancellation_id, cs.obligation_id, cs.status
-                FROM mobile.order_cancellation_status AS cs
-                WHERE cs.business_id = :business
-                  AND cs.cancellation_id = ANY(:ids)
-                ORDER BY cs.obligation_id ASC
-            """),
-                {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
-            )
-            .mappings()
-            .all()
-        )
         statuses_by_cancel: dict[UUID, list[RowMapping]] = {}
         for sr in status_rows:
             statuses_by_cancel.setdefault(sr["cancellation_id"], []).append(sr)

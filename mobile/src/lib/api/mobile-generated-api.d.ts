@@ -1324,6 +1324,14 @@ export interface components {
             allocated_minor: string;
             /** Reconciliation Minor */
             reconciliation_minor: string;
+            /** Post Cancellation Reconciliation Required */
+            post_cancellation_reconciliation_required?: boolean;
+            /** Reconciled At */
+            reconciled_at?: string | null;
+            /** Reconciled By */
+            reconciled_by?: string | null;
+            /** Reconciliation Note */
+            reconciliation_note?: string | null;
             /**
              * Created By
              * Format: uuid
@@ -1356,8 +1364,21 @@ export interface components {
              * @enum {string}
              */
             status: "received" | "deposited" | "cleared" | "dishonoured";
+            /** Reconciliation Required */
+            reconciliation_required?: boolean;
+            /** Reconciled At */
+            reconciled_at?: string | null;
+            /** Reconciled By */
+            reconciled_by?: string | null;
+            /** Reconciliation Note */
+            reconciliation_note?: string | null;
             /** History */
             history: components["schemas"]["ChequeTransitionView"][];
+        };
+        /** ReconcileCheque */
+        ReconcileCheque: {
+            /** Note */
+            note?: string | null;
         };
         /** ConfirmOrderInputs */
         ConfirmOrderInputs: {
@@ -2462,6 +2483,14 @@ export interface components {
             cancelled_minor: string;
             remaining_minor: string;
         };
+        PendingCancellationChequeView: {
+            cheque_id: string;
+            obligation_id: string;
+            reference: string;
+            amount_minor: string;
+            status: "received" | "deposited";
+            effective_date: string;
+        };
         OrderCancellationView: {
             id: string;
             business_id: string;
@@ -2474,6 +2503,7 @@ export interface components {
             unrecovered_spend: "open" | "partly_written_off" | "written_off";
             written_off_amount_minor?: string | null;
             statuses: components["schemas"]["CancellationObligationStatusView"][];
+            pending_cheques?: components["schemas"]["PendingCancellationChequeView"][];
             recorded_by: string;
             recorded_at: string;
             financial_revision: number;

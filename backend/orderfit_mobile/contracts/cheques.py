@@ -54,6 +54,12 @@ class TransitionCheque(BaseModel):
         return self
 
 
+class ReconcileCheque(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: OptionalRef | None = None
+
+
 class ChequeTransitionView(BaseModel):
     id: UUID
     status: ChequeStatus
@@ -63,6 +69,10 @@ class ChequeTransitionView(BaseModel):
     fee_posting_id: UUID | None
     allocated_minor: NonnegativeMinorUnits
     reconciliation_minor: NonnegativeMinorUnits
+    post_cancellation_reconciliation_required: bool = False
+    reconciled_at: datetime | None = None
+    reconciled_by: UUID | None = None
+    reconciliation_note: str | None = None
     created_by: UUID
     created_at: datetime
 
@@ -73,4 +83,8 @@ class ChequeView(BaseModel):
     amount_minor: MinorUnits
     reference: str
     status: ChequeStatus
+    reconciliation_required: bool = False
+    reconciled_at: datetime | None = None
+    reconciled_by: UUID | None = None
+    reconciliation_note: str | None = None
     history: list[ChequeTransitionView]

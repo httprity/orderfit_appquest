@@ -16,6 +16,7 @@ import {
   useCustomers,
   useEvaluateOrder,
   useMobileEvaluation,
+  useMobileCheques,
   useMobileOperation,
   useMobileOrderBundles,
   useMobileObligations,
@@ -110,6 +111,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const accept = useAcceptOrder(id);
   const recordCancellation = useRecordOrderCancellation(id);
   const orderCancellations = useOrderCancellations(id, review.data?.order.status === 'accepted');
+  const cheques = useMobileCheques(review.data?.order.status === 'accepted');
   const obligations = useMobileObligations();
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
@@ -533,6 +535,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       {lang === 'bn' ? 'বাকি' : 'remaining'} {formatMoney(st.remaining_minor, 'BDT')}
                     </T>
                   ))}
+                  {orderCancellations.data[0].pending_cheques?.length ? (
+                    <Banner tone="warn">
+                      {lang === 'bn'
+                        ? `অমীমাংসিত চেক (${orderCancellations.data[0].pending_cheques.length}): বাতিল প্রাপ্য পুনরায় চালু হবে না; পরে ক্লিয়ার হলে নগদ হিসাবে সমন্বয়ের জন্য চিহ্নিত হবে।`
+                        : `Pending cheques (${orderCancellations.data[0].pending_cheques.length}): ${orderCancellations.data[0].pending_cheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')}, ${c.status})`).join(', ')}. Later clearance is recorded as actual cash and flagged for reconciliation.`}
+                    </Banner>
+                  ) : null}
                 </Card>
               ) : accepted && canApprove(role) && (!orderCancellations.data || orderCancellations.data.length === 0) ? (
                 <>
@@ -563,6 +572,25 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       onChangeText={setCancelEvidence}
                       placeholder={lang === 'bn' ? 'যেমন: ক্রেতার ইমেইল বাতিল' : 'e.g. Buyer cancellation email'}
                     />
+                    {(() => {
+                      const orderObIds = new Set(
+                        (obligations.data ?? [])
+                          .filter((ob) => ob.accepted_order_id === id)
+                          .map((ob) => ob.id),
+                      );
+                      const pendingCheques = (cheques.data ?? []).filter(
+                        (c) =>
+                          orderObIds.has(c.obligation_id) &&
+                          (c.status === 'received' || c.status === 'deposited'),
+                      );
+                      return pendingCheques.length > 0 ? (
+                        <Banner tone="warn">
+                          {lang === 'bn'
+                            ? `অমীমাংসিত চেক পর্যালোচনা: ${pendingCheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')})`).join(', ')} — ইতিহাস সংরক্ষিত থাকবে এবং বাতিল প্রাপ্য আদায়যোগ্য থাকবে না।`
+                            : `Pending cheques to review: ${pendingCheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')}, ${c.status})`).join(', ')}. History is preserved, the cancelled receivable stays non-collectible, and any later clearance is flagged for reconciliation.`}
+                        </Banner>
+                      ) : null;
+                    })()}
                     {(obligations.data ?? [])
                       .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0')
                       .map((ob) => {
