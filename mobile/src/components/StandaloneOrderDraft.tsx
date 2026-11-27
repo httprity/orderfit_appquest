@@ -23,6 +23,7 @@ import {
   useOrderCancellations,
   useOrderOperations,
   useRecordOrderCancellation,
+  useCorrectOrderCancellation,
   useReopenStandaloneOrder,
   useResumeMobileOperation,
   useRole,
@@ -109,6 +110,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
   const recordCancellation = useRecordOrderCancellation(id);
+  const correctCancellation = useCorrectOrderCancellation(id);
   const orderCancellations = useOrderCancellations(id, review.data?.order.status === 'accepted');
   const obligations = useMobileObligations();
   const updateOrder = useUpdateOrder(id);
@@ -136,8 +138,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [correctingCancellationId, setCorrectingCancellationId] = useState<string | null>(null);
   const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cancelEvidence, setCancelEvidence] = useState('');
+  const [cancelReason, setCancelReason] = useState('');
   const [costChoices, setCostChoices] = useState<Record<string, 'committed' | 'avoided'>>({});
   const [cancelFlowKind, setCancelFlowKind] = useState<
     'advance_refund' | 'customer_compensation' | 'supplier_cancellation_charge' | 'salvage_proceeds'
@@ -532,10 +536,21 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>
                       {lang === 'bn' ? 'অর্ডার বাতিল নথিভুক্ত' : 'Order cancellation recorded'}
                     </T>
-                    <Pill tone="warn">{lang === 'bn' ? 'বাতিল' : 'Cancelled'}</Pill>
+                    <Pill tone="warn">
+                      {lang === 'bn'
+                        ? `বাতিল · সংস্করণ ${orderCancellations.data[0].revision}`
+                        : `Cancelled · Rev ${orderCancellations.data[0].revision}`}
+                    </Pill>
                   </View>
                   <T style={{ color: colors.muted, fontSize: 12 }}>
                     {formatDay(orderCancellations.data[0].cancellation_date, lang, true)} · {orderCancellations.data[0].evidence}
+                  </T>
+                  <T style={{ color: colors.muted, fontSize: 11 }}>
+                    {lang === 'bn' ? 'নথিভুক্তির তারিখ' : 'Recorded'}:{' '}
+                    {formatDay(orderCancellations.data[0].recorded_at.slice(0, 10), lang, true)}
+                    {orderCancellations.data[0].correction_reason
+                      ? ` · ${lang === 'bn' ? 'সংশোধনের কারণ' : 'Reason'}: ${orderCancellations.data[0].correction_reason}`
+                      : ''}
                   </T>
                   {orderCancellations.data[0].statuses.map((st) => (
                     <T key={st.obligation_id} style={{ color: colors.muted, fontSize: 12 }}>
@@ -553,156 +568,270 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       {formatMoney(fl.remaining_minor, 'BDT')})
                     </T>
                   ))}
-                </Card>
-              ) : accepted && canApprove(role) && (!orderCancellations.data || orderCancellations.data.length === 0) ? (
-                <>
-                  <Button
-                    variant="outline"
-                    label={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
-                    onPress={() => {
-                      recordCancellation.reset();
-                      setCancelSheetOpen(true);
-                    }}
-                  />
-                  <Sheet
-                    open={cancelSheetOpen}
-                    onClose={() => { if (!recordCancellation.isPending) setCancelSheetOpen(false); }}
-                    title={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
-                    closeLabel={t('cancel')}
-                    icon="close"
-                  >
-                    <Field
-                      label={lang === 'bn' ? 'কার্যকর তারিখ (YYYY-MM-DD)' : 'Effective date (YYYY-MM-DD)'}
-                      value={cancelDate}
-                      onChangeText={setCancelDate}
-                      placeholder="YYYY-MM-DD"
-                    />
-                    <Field
-                      label={lang === 'bn' ? 'প্রমাণ / কারণ' : 'Evidence / reason'}
-                      value={cancelEvidence}
-                      onChangeText={setCancelEvidence}
-                      placeholder={lang === 'bn' ? 'যেমন: ক্রেতার ইমেইল বাতিল' : 'e.g. Buyer cancellation email'}
-                    />
-                    {(obligations.data ?? [])
-                      .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0')
-                      .map((ob) => {
-                        const chosen = costChoices[ob.id] ?? 'committed';
-                        return (
-                          <View key={ob.id} style={{ gap: 6 }}>
-                            <T style={{ fontSize: 12, color: colors.muted }}>
-                              {ob.description} ({formatMoney(ob.remaining_minor, 'BDT')})
-                            </T>
-                            <View style={{ flexDirection: 'row', gap: 8 }}>
-                              <Button
-                                variant={chosen === 'committed' ? 'primary' : 'outline'}
-                                label={lang === 'bn' ? 'পরিশোধযোগ্য' : 'Still payable'}
-                                onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'committed' }))}
-                              />
-                              <Button
-                                variant={chosen === 'avoided' ? 'primary' : 'outline'}
-                                label={lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided'}
-                                onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'avoided' }))}
-                              />
-                            </View>
-                          </View>
-                        );
-                      })}
-                    <View style={{ gap: 6 }}>
-                      <T style={{ fontSize: 12, color: colors.tealDark, fontFamily: fonts.textSemi }}>
-                        {lang === 'bn' ? 'সম্মত বাতিল প্রবাহ (ঐচ্ছিক)' : 'Agreed cancellation cash flows (optional)'}
+                  {orderCancellations.data.length > 1 ? (
+                    <View style={{ gap: 2, marginTop: 4 }}>
+                      <T style={{ fontSize: 11, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                        {lang === 'bn' ? 'পূর্ববর্তী সংস্করণ' : 'Revision history'}
                       </T>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                        {(
-                          [
-                            ['advance_refund', lang === 'bn' ? 'অগ্রিম ফেরত' : 'Advance refund'],
-                            ['supplier_cancellation_charge', lang === 'bn' ? 'সরবরাহকারী চার্জ' : 'Supplier charge'],
-                            ['customer_compensation', lang === 'bn' ? 'ক্ষতিপূরণ' : 'Compensation'],
-                            ['salvage_proceeds', lang === 'bn' ? 'পুনর্বিক্রয় আয়' : 'Resale proceeds'],
-                          ] as const
-                        ).map(([k, lbl]) => (
-                          <Button
-                            key={k}
-                            variant={cancelFlowKind === k ? 'primary' : 'outline'}
-                            label={lbl}
-                            onPress={() => setCancelFlowKind(k)}
-                          />
-                        ))}
-                      </View>
-                      <Field
-                        label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
-                        value={cancelFlowAmount}
-                        onChangeText={setCancelFlowAmount}
-                        placeholder="e.g. 200000"
-                      />
-                      <Field
-                        label={lang === 'bn' ? 'প্রবাহের তারিখ (YYYY-MM-DD)' : 'Flow date (YYYY-MM-DD)'}
-                        value={cancelFlowDate}
-                        onChangeText={setCancelFlowDate}
-                        placeholder="YYYY-MM-DD"
-                      />
-                      <Button
-                        variant="outline"
-                        label={lang === 'bn' ? 'প্রবাহ যোগ করুন' : 'Add flow'}
-                        disabled={!/^\d+$/.test(cancelFlowAmount.trim()) || cancelFlowAmount.trim() === '0' || !cancelFlowDate.trim()}
-                        onPress={() => {
-                          setCancelFlows((prev) => [
-                            ...prev,
-                            {
-                              kind: cancelFlowKind,
-                              amount_minor: cancelFlowAmount.trim(),
-                              effective_date: cancelFlowDate.trim(),
-                              certainty: 'confirmed',
-                            },
-                          ]);
-                          setCancelFlowAmount('');
-                        }}
-                      />
-                      {cancelFlows.map((fl, idx) => (
-                        <T key={`${fl.kind}-${idx}`} style={{ fontSize: 12, color: colors.muted }}>
-                          {fl.kind.replace(/_/g, ' ')} · {fl.effective_date} · {formatMoney(fl.amount_minor, 'BDT')}
+                      {orderCancellations.data.slice(1).map((hist) => (
+                        <T key={hist.id} style={{ fontSize: 11, color: colors.muted }}>
+                          Rev {hist.revision} · {formatDay(hist.cancellation_date, lang, true)} · {hist.evidence}
+                          {hist.correction_reason ? ` (${hist.correction_reason})` : ''}
                         </T>
                       ))}
                     </View>
-                    {recordCancellation.error ? (
-                      <Banner tone="bad">
-                        {t(recordCancellation.error instanceof ApiError && recordCancellation.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                      </Banner>
-                    ) : null}
+                  ) : null}
+                  {canApprove(role) ? (
                     <Button
-                      label={lang === 'bn' ? 'বাতিল সংরক্ষণ করুন' : 'Save cancellation'}
-                      busy={recordCancellation.isPending}
-                      disabled={!cancelDate.trim() || !cancelEvidence.trim()}
+                      variant="outline"
+                      label={lang === 'bn' ? 'বাতিল সংশোধন করুন' : 'Correct cancellation'}
                       onPress={() => {
-                        const openPayables = (obligations.data ?? []).filter(
-                          (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0',
-                        );
-                        const body = {
-                          expected_version: r.version,
-                          expected_financial_revision: r.financial_revision,
-                          cancellation_date: cancelDate.trim(),
-                          evidence: cancelEvidence.trim(),
-                          cost_statuses: openPayables.map((ob) => ({
-                            obligation_id: ob.id,
-                            status: costChoices[ob.id] ?? ('committed' as const),
+                        const latest = orderCancellations.data![0];
+                        recordCancellation.reset();
+                        correctCancellation.reset();
+                        setCorrectingCancellationId(latest.id);
+                        setCancelDate(latest.cancellation_date);
+                        setCancelEvidence(latest.evidence);
+                        setCancelReason('');
+                        const nextChoices: Record<string, 'committed' | 'avoided'> = {};
+                        latest.statuses.forEach((st) => {
+                          if (st.direction === 'out' && (st.status === 'committed' || st.status === 'avoided')) {
+                            nextChoices[st.obligation_id] = st.status;
+                          }
+                        });
+                        setCostChoices(nextChoices);
+                        setCancelFlows(
+                          (latest.flows ?? []).map((fl) => ({
+                            kind: fl.kind,
+                            amount_minor: fl.amount_minor,
+                            effective_date: fl.effective_date,
+                            certainty: fl.certainty,
                           })),
-                          flows: cancelFlows,
-                        };
-                        const digest = JSON.stringify(body);
-                        if (
-                          cancelKey.current?.businessId !== businessId ||
-                          cancelKey.current.orderId !== id ||
-                          cancelKey.current.digest !== digest
-                        ) {
-                          cancelKey.current = { businessId, orderId: id, digest, key: newIdempotencyKey() };
-                        }
-                        recordCancellation.mutate(
-                          { body, key: cancelKey.current.key },
-                          { onSuccess: () => setCancelSheetOpen(false) },
                         );
+                        setCancelSheetOpen(true);
                       }}
                     />
-                  </Sheet>
-                </>
+                  ) : null}
+                </Card>
+              ) : accepted && canApprove(role) ? (
+                <Button
+                  variant="outline"
+                  label={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
+                  onPress={() => {
+                    recordCancellation.reset();
+                    correctCancellation.reset();
+                    setCorrectingCancellationId(null);
+                    setCancelReason('');
+                    setCancelFlows([]);
+                    setCancelSheetOpen(true);
+                  }}
+                />
+              ) : null}
+              {accepted && canApprove(role) ? (
+                <Sheet
+                  open={cancelSheetOpen}
+                  onClose={() => {
+                    if (!recordCancellation.isPending && !correctCancellation.isPending) {
+                      setCancelSheetOpen(false);
+                    }
+                  }}
+                  title={
+                    correctingCancellationId
+                      ? (lang === 'bn' ? 'বাতিল সংশোধন করুন' : 'Correct cancellation')
+                      : (lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation')
+                  }
+                  closeLabel={t('cancel')}
+                  icon="close"
+                >
+                  {r.opening_cash?.as_of_date && cancelDate.trim() && cancelDate.trim() < r.opening_cash.as_of_date ? (
+                    <Banner tone="warn">
+                      {lang === 'bn'
+                        ? `কার্যকর তারিখ প্রারম্ভিক নগদের কাটঅফ (${r.opening_cash.as_of_date}) এর আগের; সমন্বিত নগদ সংরক্ষিত থাকবে।`
+                        : `Late cancellation: effective date precedes the opening cash cutoff (${r.opening_cash.as_of_date}); reconciled pre-cutoff cash is preserved.`}
+                    </Banner>
+                  ) : null}
+                  {r.findings.some((f) => f.code === 'OPENING_RECONCILIATION_REQUIRED') ? (
+                    <Banner tone="bad">
+                      {lang === 'bn'
+                        ? 'অসমন্বিত প্রাক-কাটঅফ নগদ এন্ট্রি রয়েছে; নতুন সিদ্ধান্তের আগে Cash সেটিংসে সমন্বয় করুন।'
+                        : 'Unresolved pre-cutoff cash evidence exists; reconcile it in Cash settings before issuing a new verdict.'}
+                    </Banner>
+                  ) : null}
+                  <Field
+                    label={lang === 'bn' ? 'কার্যকর তারিখ (YYYY-MM-DD)' : 'Effective date (YYYY-MM-DD)'}
+                    value={cancelDate}
+                    onChangeText={setCancelDate}
+                    placeholder="YYYY-MM-DD"
+                  />
+                  <Field
+                    label={lang === 'bn' ? 'প্রমাণ' : 'Evidence'}
+                    value={cancelEvidence}
+                    onChangeText={setCancelEvidence}
+                    placeholder={lang === 'bn' ? 'যেমন: ক্রেতার ইমেইল বাতিল' : 'e.g. Buyer cancellation email'}
+                  />
+                  {correctingCancellationId ? (
+                    <Field
+                      label={lang === 'bn' ? 'সংশোধনের কারণ' : 'Correction reason'}
+                      value={cancelReason}
+                      onChangeText={setCancelReason}
+                      placeholder={lang === 'bn' ? 'যেমন: ফেরত পরিমাণ পুনর্নির্ধারণ' : 'e.g. Negotiated lower refund'}
+                    />
+                  ) : null}
+                  {(obligations.data ?? [])
+                    .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0')
+                    .map((ob) => {
+                      const chosen = costChoices[ob.id] ?? 'committed';
+                      return (
+                        <View key={ob.id} style={{ gap: 6 }}>
+                          <T style={{ fontSize: 12, color: colors.muted }}>
+                            {ob.description} ({formatMoney(ob.remaining_minor, 'BDT')})
+                          </T>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Button
+                              variant={chosen === 'committed' ? 'primary' : 'outline'}
+                              label={lang === 'bn' ? 'পরিশোধযোগ্য' : 'Still payable'}
+                              onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'committed' }))}
+                            />
+                            <Button
+                              variant={chosen === 'avoided' ? 'primary' : 'outline'}
+                              label={lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided'}
+                              onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'avoided' }))}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  <View style={{ gap: 6 }}>
+                    <T style={{ fontSize: 12, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                      {lang === 'bn' ? 'সম্মত বাতিল প্রবাহ (ঐচ্ছিক)' : 'Agreed cancellation cash flows (optional)'}
+                    </T>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {(
+                        [
+                          ['advance_refund', lang === 'bn' ? 'অগ্রিম ফেরত' : 'Advance refund'],
+                          ['supplier_cancellation_charge', lang === 'bn' ? 'সরবরাহকারী চার্জ' : 'Supplier charge'],
+                          ['customer_compensation', lang === 'bn' ? 'ক্ষতিপূরণ' : 'Compensation'],
+                          ['salvage_proceeds', lang === 'bn' ? 'পুনর্বিক্রয় আয়' : 'Resale proceeds'],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <Button
+                          key={k}
+                          variant={cancelFlowKind === k ? 'primary' : 'outline'}
+                          label={lbl}
+                          onPress={() => setCancelFlowKind(k)}
+                        />
+                      ))}
+                    </View>
+                    <Field
+                      label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
+                      value={cancelFlowAmount}
+                      onChangeText={setCancelFlowAmount}
+                      placeholder="e.g. 200000"
+                    />
+                    <Field
+                      label={lang === 'bn' ? 'প্রবাহের তারিখ (YYYY-MM-DD)' : 'Flow date (YYYY-MM-DD)'}
+                      value={cancelFlowDate}
+                      onChangeText={setCancelFlowDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <Button
+                      variant="outline"
+                      label={lang === 'bn' ? 'প্রবাহ যোগ করুন' : 'Add flow'}
+                      disabled={!/^\d+$/.test(cancelFlowAmount.trim()) || cancelFlowAmount.trim() === '0' || !cancelFlowDate.trim()}
+                      onPress={() => {
+                        setCancelFlows((prev) => [
+                          ...prev,
+                          {
+                            kind: cancelFlowKind,
+                            amount_minor: cancelFlowAmount.trim(),
+                            effective_date: cancelFlowDate.trim(),
+                            certainty: 'confirmed',
+                          },
+                        ]);
+                        setCancelFlowAmount('');
+                      }}
+                    />
+                    {cancelFlows.map((fl, idx) => (
+                      <View key={`${fl.kind}-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <T style={{ fontSize: 12, color: colors.muted }}>
+                          {fl.kind.replace(/_/g, ' ')} · {fl.effective_date} · {formatMoney(fl.amount_minor, 'BDT')}
+                        </T>
+                        <Button
+                          variant="outline"
+                          label={lang === 'bn' ? 'সরান' : 'Remove'}
+                          onPress={() => setCancelFlows((prev) => prev.filter((_, i) => i !== idx))}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  {(recordCancellation.error || correctCancellation.error) ? (
+                    <Banner tone="bad">
+                      {(() => {
+                        const err = correctCancellation.error ?? recordCancellation.error;
+                        if (err instanceof ApiError) {
+                          return err.status === 409 ? err.message || t('conflict') : err.message || t('errorGeneric');
+                        }
+                        return t('errorGeneric');
+                      })()}
+                    </Banner>
+                  ) : null}
+                  <Button
+                    label={
+                      correctingCancellationId
+                        ? (lang === 'bn' ? 'সংশোধন সংরক্ষণ করুন' : 'Save correction')
+                        : (lang === 'bn' ? 'বাতিল সংরক্ষণ করুন' : 'Save cancellation')
+                    }
+                    busy={recordCancellation.isPending || correctCancellation.isPending}
+                    disabled={
+                      !cancelDate.trim() ||
+                      !cancelEvidence.trim() ||
+                      (Boolean(correctingCancellationId) && !cancelReason.trim())
+                    }
+                    onPress={() => {
+                      const openPayables = (obligations.data ?? []).filter(
+                        (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0',
+                      );
+                      const baseBody = {
+                        expected_version: r.version,
+                        expected_financial_revision: r.financial_revision,
+                        cancellation_date: cancelDate.trim(),
+                        evidence: cancelEvidence.trim(),
+                        cost_statuses: openPayables.map((ob) => ({
+                          obligation_id: ob.id,
+                          status: costChoices[ob.id] ?? ('committed' as const),
+                        })),
+                        flows: cancelFlows,
+                      };
+                      const digest = JSON.stringify({
+                        cid: correctingCancellationId,
+                        reason: cancelReason.trim(),
+                        ...baseBody,
+                      });
+                      if (
+                        cancelKey.current?.businessId !== businessId ||
+                        cancelKey.current.orderId !== id ||
+                        cancelKey.current.digest !== digest
+                      ) {
+                        cancelKey.current = { businessId, orderId: id, digest, key: newIdempotencyKey() };
+                      }
+                      if (correctingCancellationId) {
+                        correctCancellation.mutate(
+                          {
+                            cancellationId: correctingCancellationId,
+                            body: { ...baseBody, reason: cancelReason.trim() },
+                            key: cancelKey.current.key,
+                          },
+                          { onSuccess: () => setCancelSheetOpen(false) },
+                        );
+                      } else {
+                        recordCancellation.mutate(
+                          { body: baseBody, key: cancelKey.current.key },
+                          { onSuccess: () => setCancelSheetOpen(false) },
+                        );
+                      }
+                    }}
+                  />
+                </Sheet>
               ) : null}
               {!accepted && r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
 

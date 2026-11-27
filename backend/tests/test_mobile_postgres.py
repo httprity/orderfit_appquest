@@ -5847,3 +5847,330 @@ def test_partial_actual_refund_counts_once_and_forecasts_remainder(
     ev3 = client.get(f"{base}/evaluations/{eval3_id}", headers=owner).json()
     ef3 = ev3["as_is"]["scenarios"][0]["cancellations"][0]
     assert ef3["refunded_minor"] == "0"
+
+
+def test_late_cancellation_before_opening_cutoff_and_reconciliation(
+    database, provisioned, business_calendar
+):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    owner = data["owner_headers"]
+    business = data["business"]
+    base = f"/api/v1/businesses/{business}"
+    order1_id = data["order"]["id"]
+
+    acc1 = client.post(
+        f"{base}/orders/{order1_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obligations = client.get(f"{base}/obligations", headers=owner).json()
+    ob_in = next(
+        o for o in obligations if o["accepted_order_id"] == order1_id and o["direction"] == "in"
+    )
+    ob_out = next(
+        o for o in obligations if o["accepted_order_id"] == order1_id and o["direction"] == "out"
+    )
+
+    # Advance business calendar to 2026-11-28 and opening cash cutoff to 2026-11-27
+    business_calendar(date(2026, 11, 28))
+    settings = client.get(f"{base}/cash-settings", headers=owner).json()
+    upd = client.patch(
+        f"{base}/cash-settings",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_financial_revision": settings["financial_revision"],
+            "opening_cash": {
+                "amount_minor": "400000000",
+                "as_of_date": "2026-11-27",
+                "source": "Updated bank cutoff",
+            },
+        },
+    )
+    assert upd.status_code == 200, upd.text
+
+    # Record a late pre-cutoff settlement of 300,000 minor on 2026-11-25 (< 2026-11-27 cutoff)
+    settle_in = client.post(
+        f"{base}/obligations/{ob_in['id']}/settlements",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "amount_minor": "300000",
+            "effective_date": "2026-11-25",
+            "reference": "PRE-CUTOFF-1",
+        },
+    )
+    assert settle_in.status_code == 201, settle_in.text
+    cp_id = settle_in.json()["cash_posting"]["id"]
+
+    # Record a late cancellation with effective date 2026-11-26 (< 2026-11-27 cutoff)
+    rev1 = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()
+    cancel_resp = client.post(
+        f"{base}/orders/{order1_id}/cancellations",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev1["version"],
+            "expected_financial_revision": rev1["financial_revision"],
+            "cancellation_date": "2026-11-26",
+            "evidence": "Late-recorded customer cancellation notice",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "committed"}],
+            "flows": [
+                {
+                    "kind": "advance_refund",
+                    "amount_minor": "100000",
+                    "effective_date": "2026-12-05",
+                    "certainty": "confirmed",
+                }
+            ],
+        },
+    )
+    assert cancel_resp.status_code == 201, cancel_resp.text
+    c_view = cancel_resp.json()
+    assert c_view["cancellation_date"] == "2026-11-26"
+    assert c_view["recorded_at"][:10] >= "2026-11-27"
+
+    # Second order review must block on unresolved pre-cutoff cash evidence
+    order2 = post_draft(
+        client,
+        f"{base}/orders",
+        owner,
+        draft(data["data"]) | {"public_ref": "ORD-LATE-2", "order_date": "2026-11-28"},
+    ).json()
+    rev2 = client.get(f"{base}/orders/{order2['id']}/review", headers=owner).json()
+    assert any(
+        f["code"] == "OPENING_RECONCILIATION_REQUIRED" and f["blocking"]
+        for f in rev2["findings"]
+    )
+    blocked_confirm = client.post(
+        f"{base}/orders/{order2['id']}/confirm",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev2["version"],
+            "expected_financial_revision": rev2["financial_revision"],
+            "acknowledgements": [],
+        },
+    )
+    assert blocked_confirm.status_code == 422
+
+    # Reconcile the pre-cutoff settlement as "apply"
+    settings2 = client.get(f"{base}/cash-settings", headers=owner).json()
+    rec_upd = client.patch(
+        f"{base}/cash-settings",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_financial_revision": settings2["financial_revision"],
+            "opening_cash": {
+                "amount_minor": "400000000",
+                "as_of_date": "2026-11-27",
+                "source": "Updated bank cutoff",
+            },
+            "opening_reconciliation": [{"posting_id": cp_id, "disposition": "apply"}],
+        },
+    )
+    assert rec_upd.status_code == 200, rec_upd.text
+
+    # Now order2 can be reviewed, confirmed, and evaluated; reconciled cash counted once
+    rev2_ready = client.get(f"{base}/orders/{order2['id']}/review", headers=owner).json()
+    assert not any(f["blocking"] for f in rev2_ready["findings"])
+    assert (
+        rev2_ready["opening_balance_reconciliation"]["engine_amount_minor"] == "400300000"
+    )
+    _r2, _s2, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+    ev2 = client.get(f"{base}/evaluations/{eval2_id}", headers=owner).json()
+    ef = ev2["as_is"]["scenarios"][0]["cancellations"][0]
+    assert ef["received_minor"] == "300000"
+    assert ef["refunded_minor"] == "100000"
+    assert ef["retained_minor"] == "200000"
+    assert ef["costs_committed_minor"] == ob_out["original_amount_minor"]
+    series = client.get(
+        f"{base}/evaluations/{eval2_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner,
+    ).json()
+    assert series["points"][0]["baseline_close_minor"] == "400300000"
+
+
+def test_cancellation_correction_preserves_history_and_rejects_cash_conflicts(
+    database, provisioned, business_calendar
+):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    owner = data["owner_headers"]
+    business = data["business"]
+    base = f"/api/v1/businesses/{business}"
+    order1_id = data["order"]["id"]
+
+    acc1 = client.post(
+        f"{base}/orders/{order1_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obligations = client.get(f"{base}/obligations", headers=owner).json()
+    ob_in = next(
+        o for o in obligations if o["accepted_order_id"] == order1_id and o["direction"] == "in"
+    )
+    ob_out = next(
+        o for o in obligations if o["accepted_order_id"] == order1_id and o["direction"] == "out"
+    )
+    assert (
+        client.post(
+            f"{base}/obligations/{ob_in['id']}/settlements",
+            headers=owner | {"Idempotency-Key": str(uuid4())},
+            json={"amount_minor": "300000", "effective_date": "2026-11-25", "reference": "ADV-1"},
+        ).status_code
+        == 201
+    )
+
+    rev1 = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()
+    c1_resp = client.post(
+        f"{base}/orders/{order1_id}/cancellations",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev1["version"],
+            "expected_financial_revision": rev1["financial_revision"],
+            "cancellation_date": "2026-11-25",
+            "evidence": "Initial cancellation",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "committed"}],
+            "flows": [
+                {
+                    "kind": "advance_refund",
+                    "amount_minor": "200000",
+                    "effective_date": "2026-12-05",
+                    "certainty": "confirmed",
+                }
+            ],
+        },
+    )
+    assert c1_resp.status_code == 201, c1_resp.text
+    c1 = c1_resp.json()
+    flow1_id = c1["flows"][0]["id"]
+
+    # Post partial refund of 120,000 on 2026-11-25
+    post_resp = client.post(
+        f"{base}/cancellation-flows/{flow1_id}/postings",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"amount_minor": "120000", "effective_date": "2026-11-25", "reference": "REF-1"},
+    )
+    assert post_resp.status_code == 201, post_resp.text
+
+    # Confirm & evaluate a second order before the correction
+    order2 = post_draft(
+        client,
+        f"{base}/orders",
+        owner,
+        draft(data["data"]) | {"public_ref": "ORD-CORR-2"},
+    ).json()
+    _r2, _s2, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+
+    rev_after_post = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()
+
+    # Reject correction lowering refund below 120,000 already paid
+    bad_lower = client.post(
+        f"{base}/orders/{order1_id}/cancellations/{c1['id']}/corrections",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev_after_post["version"],
+            "expected_financial_revision": rev_after_post["financial_revision"],
+            "cancellation_date": "2026-11-25",
+            "evidence": "Initial cancellation",
+            "reason": "Try lowering below paid",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "committed"}],
+            "flows": [
+                {
+                    "kind": "advance_refund",
+                    "amount_minor": "100000",
+                    "effective_date": "2026-12-05",
+                    "certainty": "confirmed",
+                }
+            ],
+        },
+    )
+    assert bad_lower.status_code == 409
+    assert bad_lower.json()["error"]["code"] == "CANCELLATION_CONFLICTS_WITH_CASH"
+
+    # Reject stale expected_financial_revision
+    stale_corr = client.post(
+        f"{base}/orders/{order1_id}/cancellations/{c1['id']}/corrections",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev_after_post["version"],
+            "expected_financial_revision": c1["financial_revision"],
+            "cancellation_date": "2026-11-25",
+            "evidence": "Initial cancellation",
+            "reason": "Stale revision",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+            "flows": [],
+        },
+    )
+    assert stale_corr.status_code == 409
+    assert stale_corr.json()["error"]["code"] == "STALE_ORDER"
+
+    # Valid correction: lower refund to 150,000 (>= 120,000 paid) and mark cost avoided
+    corr_key = str(uuid4())
+    corr_body = {
+        "expected_version": rev_after_post["version"],
+        "expected_financial_revision": rev_after_post["financial_revision"],
+        "cancellation_date": "2026-11-25",
+        "evidence": "Updated signed settlement",
+        "reason": "Negotiated lower refund and avoided supplier bill",
+        "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+        "flows": [
+            {
+                "kind": "advance_refund",
+                "amount_minor": "150000",
+                "effective_date": "2026-12-05",
+                "certainty": "confirmed",
+            }
+        ],
+    }
+    c2_resp = client.post(
+        f"{base}/orders/{order1_id}/cancellations/{c1['id']}/corrections",
+        headers=owner | {"Idempotency-Key": corr_key},
+        json=corr_body,
+    )
+    assert c2_resp.status_code == 201, c2_resp.text
+    c2 = c2_resp.json()
+    assert c2["revision"] == 2
+    assert c2["corrects_cancellation_id"] == c1["id"]
+    assert c2["correction_reason"] == "Negotiated lower refund and avoided supplier bill"
+    assert c2["flows"][0]["amount_minor"] == "150000"
+    assert c2["flows"][0]["settled_minor"] == "120000"
+    assert c2["flows"][0]["remaining_minor"] == "30000"
+
+    # Idempotent retry returns same revision 2
+    c2_retry = client.post(
+        f"{base}/orders/{order1_id}/cancellations/{c1['id']}/corrections",
+        headers=owner | {"Idempotency-Key": corr_key},
+        json=corr_body,
+    )
+    assert c2_retry.status_code == 201
+    assert c2_retry.json()["id"] == c2["id"]
+
+    # History preserves both revisions and the 120,000 cash posting
+    history = client.get(f"{base}/orders/{order1_id}/cancellations", headers=owner).json()
+    assert [item["revision"] for item in history] == [2, 1]
+    postings = client.get(f"{base}/cash-postings", headers=owner).json()
+    assert any(
+        p["cancellation_flow_id"] == flow1_id and p["amount_minor"] == "120000"
+        for p in postings
+    )
+
+    # Prior evaluation of order2 is now stale and cannot be accepted without fresh confirmation
+    stale_accept = client.post(
+        f"{base}/orders/{order2['id']}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": eval2_id},
+    )
+    assert stale_accept.status_code == 409
+
+    # Fresh confirmation & evaluation reflects remaining 30,000 refund and avoided supplier bill
+    _r2_new, _s2_new, eval2_new_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+    ev2_new = client.get(f"{base}/evaluations/{eval2_new_id}", headers=owner).json()
+    ef_new = ev2_new["as_is"]["scenarios"][0]["cancellations"][0]
+    assert ef_new["refunded_minor"] == "30000"
+    assert ef_new["costs_avoided_minor"] == ob_out["original_amount_minor"]

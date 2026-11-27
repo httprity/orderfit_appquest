@@ -7,12 +7,14 @@ from orderfit_mobile.api.deps import Business
 from orderfit_mobile.contracts.cancellations import (
     CancellationFlowPostingReceiptView,
     CancellationFlowView,
+    CorrectOrderCancellation,
     OrderCancellationView,
     RecordCancellationFlowPosting,
     RecordOrderCancellation,
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.cancellations import (
+    correct_order_cancellation,
     list_cancellation_flows,
     list_order_cancellations,
     record_cancellation_flow_posting,
@@ -53,6 +55,29 @@ def post_order_cancellation(
         )
     return record_order_cancellation(
         scope.db, scope.business_id, scope.user_id, key, order_id, body
+    )
+
+
+@router.post(
+    "/orders/{order_id}/cancellations/{cancellation_id}/corrections",
+    response_model=OrderCancellationView,
+    status_code=201,
+)
+def post_order_cancellation_correction(
+    order_id: UUID,
+    cancellation_id: UUID,
+    body: CorrectOrderCancellation,
+    key: CommandKey,
+    scope: Business,
+) -> OrderCancellationView:
+    if scope.role not in {"owner", "risk_officer"}:
+        raise ApiError(
+            403,
+            "ORDER_CANCEL_FORBIDDEN",
+            "Only owners and risk officers can record order cancellations.",
+        )
+    return correct_order_cancellation(
+        scope.db, scope.business_id, scope.user_id, key, order_id, cancellation_id, body
     )
 
 

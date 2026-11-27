@@ -149,6 +149,29 @@ export function useRecordOrderCancellation(orderId: string) {
   });
 }
 
+export function useCorrectOrderCancellation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileOrderCancellationView,
+    Error,
+    { cancellationId: string; body: import('./orderfit').MobileCorrectOrderCancellation; key: string }
+  >({
+    mutationFn: ({ cancellationId, body, key }) =>
+      orderfitApi.correctOrderCancellation(b, orderId, cancellationId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
 export function useCancellationFlows(enabled = true) {
   const b = useBusinessId();
   return useQuery({

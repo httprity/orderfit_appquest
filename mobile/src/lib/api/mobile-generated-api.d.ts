@@ -2461,6 +2461,17 @@ export interface components {
             unrecovered_spend?: "open" | "partly_written_off" | "written_off";
             written_off_amount_minor?: string | null;
         };
+        CorrectOrderCancellation: {
+            expected_version: number;
+            expected_financial_revision: number;
+            cancellation_date: string;
+            evidence: string;
+            reason: string;
+            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
+            flows?: components["schemas"]["RecordCancellationFlow"][];
+            unrecovered_spend?: "open" | "partly_written_off" | "written_off";
+            written_off_amount_minor?: string | null;
+        };
         CancellationFlowView: {
             id: string;
             business_id: string;
@@ -2502,6 +2513,7 @@ export interface components {
             business_id: string;
             order_id: string;
             revision: number;
+            corrects_cancellation_id?: string | null;
             cancellation_date: string;
             evidence: string;
             correction_reason?: string | null;
