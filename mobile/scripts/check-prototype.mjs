@@ -6,11 +6,13 @@ import { asciiDigits, formatMoney } from '../src/lib/format.ts';
 
 const textPairs = [
   ['ink', 'paper'], ['muted', 'paper'], ['muted', 'surface'], ['muted', 'tabsBg'],
-  ['navInactive', 'surface'], ['ink', 'tipIcon'], ['tealDark', 'smsOut'],
-  ['tealDark', 'tealSoft'], ['onTeal', 'teal'], ['redInk', 'redSoft'],
+  ['navInactive', 'surface'], ['ink', 'tipIcon'], ['accentInk', 'smsOut'],
+  ['accentInk', 'accentSoft'], ['onAccent', 'accent'], ['redInk', 'redSoft'],
   ['green', 'greenSoft'], ['amber', 'amberSoft'], ['neutralText', 'neutralBg'],
-  ['ink', 'surface'], ['tealDark', 'surface'], ['redInk', 'surface'],
+  ['ink', 'surface'], ['accentInk', 'surface'], ['redInk', 'surface'],
   ['green', 'surface'], ['amber', 'surface'], ['muted', 'tipBg'],
+  ['ink', 'coolSurface'], ['accentInk', 'coolSurface'], ['accent', 'surface'],
+  ['muted', 'disabled'], ['muted', 'nav'], ['accent', 'accentSoft'],
   ['white', 'heroFrom'], ['white', 'heroTo'], ['white', 'profileInk'],
 ];
 

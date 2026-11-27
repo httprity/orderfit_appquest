@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, Card, CheckboxCard, Field, Heading, IconTile, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, CheckboxCard, ErrorView, Field, Heading, IconTile, Loading, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import { newIdempotencyKey } from '@/lib/api/client';
@@ -44,6 +44,15 @@ function MockLinkNumber() {
   const priced = hasDisclosedPrice(plan?.amount_bdt);
   if (!canApprove(role)) return <Screen title={t('linkTitle')} back><Banner tone="soft">{t('readOnly')}</Banner></Screen>;
 
+  if (!attempt && !priced) {
+    return (
+      <Screen title={t('linkTitle')} back>
+        {sub.isLoading ? <Loading /> : sub.isError ? <ErrorView error={sub.error} onRetry={() => void sub.refetch()} />
+          : <Banner tone="soft">{t('paymentUnavailable')}</Banner>}
+      </Screen>
+    );
+  }
+
   return (
     <Screen title={t('linkTitle')} back>
       <View style={{ alignItems: 'center', gap: 8 }}>
@@ -60,8 +69,7 @@ function MockLinkNumber() {
             <SummaryRow label={t('planAmount')} value={amount} />
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
-          {!priced ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
-          {priced ? <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : consentText)} title={t('consentText')} /> : null}
+          <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : consentText)} title={t('consentText')} />
           {req.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
           <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !priced} onPress={() => {
             const terms = JSON.stringify([phone, consentText]);

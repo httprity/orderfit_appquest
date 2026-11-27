@@ -25,7 +25,7 @@ export function OrderReview({ deal, writable }: { deal: DealView; writable: bool
         const blocked = r.findings.some((finding) => finding.blocking);
         return (
           <>
-            <T style={{ color: colors.tealDark }}>{t('reviewInputs')}</T>
+            <T style={{ color: colors.accentInk }}>{t('reviewInputs')}</T>
             <Card style={{ padding: 0 }}>
               <SummaryRow label={t('buyer')} value={customers[input.customer_id ?? ''] ?? t('noBuyer')} />
               <SummaryRow label={t('orderValue')} value={formatMoney(input.order_value_minor, deal.currency)} />
@@ -40,7 +40,7 @@ export function OrderReview({ deal, writable }: { deal: DealView; writable: bool
             {!writable ? <Banner tone="soft">{t('riskOnly')}</Banner> : null}
             {writable && warnings && hash ? (
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: acknowledged === hash }} onPress={() => setAcknowledged(acknowledged === hash ? null : hash)} style={{ minHeight: 48, justifyContent: 'center' }}>
-                <T style={{ color: colors.tealDark }}>{acknowledged === hash ? '☑' : '☐'} {t('confirmWarnings')}</T>
+                <T style={{ color: colors.accentInk }}>{acknowledged === hash ? '☑' : '☐'} {t('confirmWarnings')}</T>
               </Pressable>
             ) : null}
             {evaluate.error ? <Banner tone="bad">{t(evaluate.error instanceof ApiError && evaluate.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}

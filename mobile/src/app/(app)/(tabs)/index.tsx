@@ -1,14 +1,12 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import { Banner, Button, Card, Empty, IconTile, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
-import { useDeals, useOverview } from '@/lib/api/hooks';
+import { canWrite, useDeals, useOverview, useRole } from '@/lib/api/hooks';
 import { NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
-import { useSession } from '@/lib/auth/session';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 import { dealStatus } from '@/lib/status';
@@ -16,53 +14,52 @@ import { dealStatus } from '@/lib/status';
 export default function Overview() {
   const { t, lang, setLang, colors } = usePrefs();
   const router = useRouter();
-  const { state } = useSession();
   const isMock = config.dataMode === 'mock';
   const q = useOverview(isMock);
   const deals = useDeals(isMock);
-  const name = state.status === 'signed-in' ? state.email.split('@')[0] : '';
-  const nameParts = name.split(/[._-]+/).filter(Boolean);
-  const initials = (nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : name.slice(0, 2)).toUpperCase();
-
+  const writer = canWrite(useRole());
   return (
-    <Screen
-      title="OrderFit"
-      right={
-        <Pressable accessibilityRole="button" accessibilityLabel={t('settings')} onPress={() => router.push('/more/settings')} style={{ width: 48, height: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
-          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 12 }}>{initials}</Text>
-          </View>
-        </Pressable>
-      }
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ flex: 1 }}>
-          <T style={{ color: colors.muted, fontFamily: fonts.textSemi }}>{t('goodMorning')}</T>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 22 }}>{name}</T>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={lang === 'bn' ? 'English' : 'বাংলা'} onPress={() => setLang(lang === 'bn' ? 'en' : 'bn')}
-          style={{ minWidth: 48, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
-          <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12, backgroundColor: colors.tealSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill }}>{lang === 'bn' ? 'English' : 'বাংলা'}</T>
-        </Pressable>
-      </View>
+    <Screen title="OrderFit" right={
+      <Pressable accessibilityRole="button" onPress={() => setLang(lang === 'bn' ? 'en' : 'bn')}
+        style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}>
+        <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{lang === 'bn' ? 'English' : 'বাংলা'}</T>
+      </Pressable>
+    }>
       {isMock ? <QueryBoundary q={q}>
         {(o) => (
           <>
             {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
-            <LinearGradient colors={[colors.heroFrom, colors.heroTo]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: radius.cardLg, paddingVertical: 19, paddingHorizontal: 20, overflow: 'hidden' }, shadow.cash]}>
-              <Text accessibilityElementsHidden importantForAccessibility="no" style={{ position: 'absolute', right: 8, top: -14, fontSize: 110, color: 'rgba(255,255,255,0.07)', fontFamily: fonts.figXBold }}>৳</Text>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
-                <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 13 }}>{t('cashNow')}</Text>
-                {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+            <View style={[{ borderRadius: radius.cardLg, backgroundColor: colors.surface, borderColor: colors.highlight, borderWidth: 1.5, overflow: 'hidden' }, shadow.card]}>
+              <View style={{ padding: 18, gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <T style={{ fontFamily: fonts.textSemi, fontSize: 16 }}>{t('cashNow')}</T>
+                  {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
+                </View>
+                <T fig style={{ color: colors.ink, fontFamily: fonts.figXBold, fontSize: 34 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</T>
+                <T style={{ color: colors.muted }}>{t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}</T>
               </View>
-              <Text accessibilityLabel={formatMoney(o.kpis.total_balance_minor, o.primary_currency)} style={{ color: '#fff', fontFamily: fonts.figXBold, fontSize: 32, marginTop: 4 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</Text>
-              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 12, marginTop: 6 }}>
-                {t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}
-              </Text>
-              <Text style={{ color: '#fff', fontFamily: fonts.textSemi, fontSize: 14, marginTop: 8 }}>
-                {t('reserveHeadroom')}: {formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}
-              </Text>
-            </LinearGradient>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18, paddingVertical: 12, backgroundColor: colors.coolSurface }}>
+                <Icon name="shield" size={18} color={colors.accentInk} />
+                <T style={{ flexGrow: 1 }}>{t('reserveHeadroom')}</T>
+                <T fig>{formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}</T>
+              </View>
+            </View>
+
+            <T style={{ fontFamily: fonts.textBold, fontSize: 19 }}>{t('shortcuts')}</T>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {([
+                { icon: writer ? 'plus' : 'order', label: writer ? 'newCheck' : 'orders', route: writer ? '/deals/new' : '/orders' },
+                { icon: 'message', label: 'messages', route: '/more/messages' },
+                { icon: 'phone', label: 'yourPlan', route: '/plan' },
+              ] as const).map((item) => (
+                <Pressable key={item.route} accessibilityRole="button" onPress={() => router.push(item.route)}
+                  style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 4, gap: 6,
+                    backgroundColor: pressed ? colors.accentSoft : colors.surface, borderRadius: radius.field, borderWidth: 1, borderColor: colors.line })}>
+                  <Icon name={item.icon} size={22} color={colors.accent} />
+                  <T style={{ textAlign: 'center', fontFamily: fonts.textSemi, fontSize: 13 }}>{t(item.label)}</T>
+                </Pressable>
+              ))}
+            </View>
 
             {o.data_warnings.length ? (
               <Card tone="warn">
@@ -73,13 +70,13 @@ export default function Overview() {
             ) : null}
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('latestVerdicts')}</T>
+              <T style={{ fontFamily: fonts.textBold, fontSize: 19 }}>{t('latestVerdicts')}</T>
               <Pressable accessibilityRole="link" onPress={() => router.navigate('/orders')} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center' }}>
-                <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 14 }}>{t('seeAll')}</T>
+                <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 14 }}>{t('seeAll')}</T>
               </Pressable>
             </View>
             {o.recent_settlements.length === 0 ? (
-              <Empty title={t('emptyOrders')} sub={t('emptyOrdersSub')} />
+              <Empty title={t('emptyOrders')} sub={writer ? t('emptyOrdersSub') : undefined} />
             ) : (
               <List>
                 {o.recent_settlements.map((r) => {
@@ -93,22 +90,6 @@ export default function Overview() {
               </List>
             )}
 
-            {config.dataMode === 'mock' ? (
-              <Card tone="tip" style={{ gap: 10, flexDirection: 'row', alignItems: 'center' }}>
-                <IconTile name="clock" />
-                <View style={{ flex: 1 }}>
-                  <T style={{ fontFamily: fonts.textBold }}>{t('orderEvidence')}</T>
-                  <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('evidenceTiming')}</T>
-                  <T style={{ color: colors.muted, fontSize: 12 }}>{t('evidenceNote')}</T>
-                </View>
-              </Card>
-            ) : null}
-            <Card tone="tip" style={{ flexDirection: 'row', gap: 12, alignItems: 'center', borderRadius: 15, padding: 13 }}>
-              <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tipIcon, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="info" color={colors.ink} size={18} />
-              </View>
-              <T style={{ flex: 1, fontSize: 13 }}>{t('whyReserveSub')}</T>
-            </Card>
           </>
         )}
       </QueryBoundary> : (

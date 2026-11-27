@@ -9,7 +9,7 @@ import { canWrite, useCreateOrder, useCustomers, useOverview, useRole } from '@/
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { asciiDigits, formatMoney } from '@/lib/format';
-import { usePrefs } from '@/lib/i18n';
+import { usePrefs, type StringKey } from '@/lib/i18n';
 
 type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
 
@@ -36,6 +36,7 @@ export default function NewOrder() {
   const customersQuery = useCustomers();
   const [step, setStep] = useState(1);
   const [addingBuyer, setAddingBuyer] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
@@ -49,12 +50,28 @@ export default function NewOrder() {
   const validOrderDate = validDate(d.startDate);
   const paymentDateOutOfRange = validOrderDate && validPaymentDays &&
     Date.parse(d.startDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
-  const validDetails = !!reference && !/[\u0000-\u001f\u007f]/.test(reference) &&
-    !!customer && !!orderMinor && validPaymentDays && validOrderDate &&
-    !paymentDateOutOfRange && validDate(d.deliveryDate) && d.deliveryDate >= d.startDate;
-  const noCost = !d.costTaka && !d.costDate;
-  const validCost = noCost || (!!costMinor && validDate(d.costDate) && d.costDate >= d.startDate);
-  const canSave = validDetails && validCost && canWrite(role) && (!isMock || !!ov.data);
+  function detailIssue(): StringKey | undefined {
+    if (!reference || /[\u0000-\u001f\u007f]/.test(reference)) return 'needOrderCode';
+    if (!orderMinor) return 'needOrderValue';
+    if (!validOrderDate) return 'needOrderDate';
+    if (!validDate(d.deliveryDate) || d.deliveryDate < d.startDate) return 'needDeliveryDate';
+    if (!customer) return 'needBuyer';
+    if (!validPaymentDays) return 'needPaymentDays';
+    if (paymentDateOutOfRange) return 'paymentDateRange';
+  }
+  function supplierCostIssue(): StringKey | undefined {
+    if (!d.costTaka && !d.costDate) return;
+    if (!costMinor) return 'needCostAmount';
+    if (!validDate(d.costDate) || d.costDate < d.startDate) return 'needCostDate';
+  }
+  const detailsIssue = detailIssue();
+  const costIssue = supplierCostIssue();
+  const issue = step === 1 ? detailsIssue : costIssue;
+  const canSave = !detailsIssue && !costIssue && canWrite(role) && (!isMock || !!ov.data);
+  const goToStep = (next: number) => {
+    setAttempted(false);
+    setStep(next);
+  };
 
   const submit = () => {
     if (!canSave || create.isPending || !customer || !orderMinor) return;
@@ -77,11 +94,15 @@ export default function NewOrder() {
     );
   };
 
+  if (!canWrite(role)) {
+    return <Screen title={t('newOrderCheck')} back><Banner tone="warn">{t('noPermission')}</Banner></Screen>;
+  }
+
   const bar = (
     <StickyBar>
-      {step > 1 ? <Button variant="outline" label={t('back')} onPress={() => setStep(step - 1)} disabled={create.isPending} /> : null}
+      {attempted && issue ? <Banner tone="bad">{t(issue)}</Banner> : null}
       {step < 3 ? (
-        <Button label={t('next')} trailingIcon="chevron" disabled={step === 1 ? !validDetails || addingBuyer : !validCost} onPress={() => setStep(step + 1)} />
+        <Button label={t(step === 1 ? 'enterCosts' : isMock ? 'reviewReserve' : 'next')} trailingIcon="chevron" disabled={step === 1 && addingBuyer} onPress={() => issue ? setAttempted(true) : goToStep(step + 1)} />
       ) : (
         <Button label={t('draftSave')} busy={create.isPending} disabled={!canSave} onPress={submit} />
       )}
@@ -95,8 +116,7 @@ export default function NewOrder() {
       : t('errorGeneric');
 
   return (
-    <Screen title={t('newOrderCheck')} back bar={bar} right={<Pill tone="neutral">{`${t('step')} ${step}/3`}</Pill>} belowHeader={<ProgressBar step={step} of={3} />}>
-      {!canWrite(role) ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
+    <Screen key={step} title={t('newOrderCheck')} back={step === 1 ? true : () => { if (!create.isPending) goToStep(step - 1); }} bar={bar} right={<Pill tone="neutral">{`${t('step')} ${step}/3`}</Pill>} belowHeader={<ProgressBar step={step} of={3} />}>
       {step === 1 ? (
         <>
           <Heading title={t('orderQ')} subtitle={t('orderQSub')} />

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { isFeatureAvailable } from '@/lib/api/availability';
-import { useSubscription, useUnsubscribe, useRole, canApprove } from '@/lib/api/hooks';
+import { useSubscription, useUnsubscribe, useRole, canApprove, hasDisclosedPrice } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { config } from '@/lib/config';
 import { fonts } from '@/constants/theme';
@@ -61,9 +61,11 @@ function MockPlan() {
               {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
               {authorized && linked ? (
                 <>
-                  <Button variant="outline" label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
+                  <Banner tone="soft">{t('oneOffUnavailable')}</Banner>
                   <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
                 </>
+              ) : authorized && !hasDisclosedPrice(s.plan.amount_bdt) ? (
+                <Banner tone="soft">{t('paymentUnavailable')}</Banner>
               ) : authorized ? (
                 <Button label={t('linkNumber')} trailingIcon="phone" onPress={() => router.push('/plan/link-number')} />
               ) : null}

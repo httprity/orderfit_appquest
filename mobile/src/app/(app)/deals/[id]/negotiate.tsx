@@ -195,7 +195,7 @@ function LiveNegotiate() {
                   {prepared ? (
                     <Card style={{ gap: 8 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{prepared.channel.toUpperCase()}</T>
+                        <T style={{ fontFamily: fonts.textSemi, color: colors.accentInk }}>{prepared.channel.toUpperCase()}</T>
                         <Pill tone="neutral">{t('sandboxBadge')}</Pill>
                       </View>
                       <SummaryRow label={t('recipientEmail')} value={prepared.recipient} />

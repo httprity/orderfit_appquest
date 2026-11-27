@@ -240,8 +240,8 @@ function MockVerdict({ id }: { id: string }) {
 
   function scenarioView(s: Scenario) {
     const tone = !s.safe ? 'bad' : s.conditional ? 'conditional' : 'good';
-    const bg = tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : colors.tealSoft;
-    const ink = tone === 'bad' ? colors.redInk : tone === 'good' ? colors.green : colors.tealDark;
+    const bg = tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : colors.accentSoft;
+    const ink = tone === 'bad' ? colors.redInk : tone === 'good' ? colors.green : colors.accentInk;
     const gap = gapOf(s.headroom);
     const markers: ChartMarker[] = s.items.map((e) => ({ date: e.date, tone: e.direction }));
     const activeLabel = t(tab === 'none' ? 'tabNoOrder' : tab === 'asis' ? 'tabAsIs' : 'tabNew');
@@ -274,7 +274,7 @@ function MockVerdict({ id }: { id: string }) {
 
         <View style={{ backgroundColor: colors.surface, borderRadius: R.tile, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 8, gap: 8 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {legend(s.safe ? colors.teal : colors.red, activeLabel, false)}
+            {legend(s.safe ? colors.accent : colors.red, activeLabel, false)}
             {s.showBaseline ? legend(colors.muted, compareLabel, true) : null}
           </View>
           <ResultChart points={chartPoints} firstBreach={s.firstBreach} unsafe={!s.safe} minimum={s.lowest} currency={currency} markers={markers} showBaseline={s.showBaseline} domain={domain} />
@@ -291,8 +291,8 @@ function MockVerdict({ id }: { id: string }) {
   }
 
   function tile(label: string, value: string, tone: 'bad' | 'good' | 'conditional' | 'plain', sub?: string) {
-    const bg = tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : tone === 'conditional' ? colors.tealSoft : colors.surface;
-    const ink = tone === 'bad' ? colors.redInk : tone === 'good' ? colors.green : tone === 'conditional' ? colors.tealDark : colors.ink;
+    const bg = tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : tone === 'conditional' ? colors.accentSoft : colors.surface;
+    const ink = tone === 'bad' ? colors.redInk : tone === 'good' ? colors.green : tone === 'conditional' ? colors.accentInk : colors.ink;
     return (
       <View key={label} style={{ flex: 1, minWidth: 0, backgroundColor: bg, borderRadius: R.tile, padding: 16, gap: 4, borderWidth: tone === 'plain' ? 1 : 0, borderColor: colors.line }}>
         <T style={{ color: tone === 'plain' ? colors.muted : ink, fontFamily: fonts.textSemi, fontSize: 12 }}>{label}</T>

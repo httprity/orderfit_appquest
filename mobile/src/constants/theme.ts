@@ -1,12 +1,10 @@
-/**
- * Design tokens ported 1:1 from the Figma Make prototype (index.css :root).
- * The dark scheme is derived from the same hues: deep teal-tinted surfaces, with teal and
- * status hues lifted for contrast. Colors and sizes live only here.
- */
+/** Color, surface and layout tokens shared across the bilingual mobile client. */
 export type Palette = {
-  teal: string;
-  tealDark: string;
-  tealSoft: string;
+  highlight: string;
+  coolSurface: string;
+  accent: string;
+  accentInk: string;
+  accentSoft: string;
   paper: string;
   surface: string;
   ink: string;
@@ -28,7 +26,7 @@ export type Palette = {
   topbar: string;
   navInactive: string;
   scrim: string;
-  onTeal: string;
+  onAccent: string;
   disabled: string;
   tipBg: string;
   tipBorder: string;
@@ -45,15 +43,17 @@ export type Palette = {
 };
 
 export const light: Palette = {
-  teal: '#0f766e',
-  tealDark: '#075e57',
-  tealSoft: '#e6f2ef',
-  paper: '#f7f7f2',
+  highlight: '#f57b38',
+  coolSurface: '#f2f7fa',
+  accent: '#b5450c',
+  accentInk: '#913506',
+  accentSoft: '#fff0e5',
+  paper: '#fbfaf8',
   surface: '#ffffff',
-  ink: '#17332f',
-  muted: '#536963',
-  line: '#dce6e2',
-  lineSoft: '#edf1ef',
+  ink: '#232323',
+  muted: '#5d5b57',
+  line: '#e4dfd9',
+  lineSoft: '#ede9e4',
   red: '#a82720',
   redSoft: '#fcebe8',
   redBorder: '#f2ccc7',
@@ -63,38 +63,40 @@ export const light: Palette = {
   green: '#16704e',
   greenSoft: '#e8f5ed',
   greenBorder: '#acd5c1',
-  neutralBg: '#edf1f2',
-  neutralText: '#526a70',
-  nav: 'rgba(255,255,255,0.97)',
-  topbar: 'rgba(247,247,242,0.96)',
-  navInactive: '#536963',
-  scrim: 'rgba(9,34,30,0.48)',
-  onTeal: '#ffffff',
-  disabled: '#9baca9',
-  tipBg: '#fffbea',
-  tipBorder: '#f3e7b8',
-  tipIcon: '#f5d96e',
-  smsOut: '#dff2eb',
-  reserve: '#d2941a',
-  trackBg: '#dbe6e2',
-  heroFrom: '#0f766e',
-  heroTo: '#095f59',
-  signInFrom: '#eff8f5',
-  brandFill: '#0f766e',
-  inputBorder: '#bfd0cc',
-  tabsBg: '#e9eeeb',
+  neutralBg: '#f1efec',
+  neutralText: '#514d48',
+  nav: '#fffdfb',
+  topbar: '#fffdfb',
+  navInactive: '#524d47',
+  scrim: 'rgba(28,24,20,0.52)',
+  onAccent: '#ffffff',
+  disabled: '#e2dcd6',
+  tipBg: '#fff2e4',
+  tipBorder: '#f0dac3',
+  tipIcon: '#ffdab2',
+  smsOut: '#fff0e5',
+  reserve: '#896018',
+  trackBg: '#e7e2dd',
+  heroFrom: '#913506',
+  heroTo: '#703420',
+  signInFrom: '#fff1e6',
+  brandFill: '#b5450c',
+  inputBorder: '#95897f',
+  tabsBg: '#f1eeea',
 };
 
 export const dark: Palette = {
-  teal: '#2aa89d',
-  tealDark: '#7fd6cb',
-  tealSoft: '#143a36',
-  paper: '#0d1f1c',
-  surface: '#14292a',
-  ink: '#e4f0ed',
-  muted: '#92a9a5',
-  line: '#244340',
-  lineSoft: '#1c3835',
+  highlight: '#ff924f',
+  coolSurface: '#252b2e',
+  accent: '#ff9b5c',
+  accentInk: '#ffb989',
+  accentSoft: '#452c20',
+  paper: '#191817',
+  surface: '#232220',
+  ink: '#fbf5ef',
+  muted: '#c2b8ad',
+  line: '#48423d',
+  lineSoft: '#393531',
   red: '#ef7a70',
   redSoft: '#3b1f1d',
   redBorder: '#5e312d',
@@ -104,31 +106,31 @@ export const dark: Palette = {
   green: '#6fcf9f',
   greenSoft: '#143527',
   greenBorder: '#376952',
-  neutralBg: '#1d3436',
-  neutralText: '#a6bfc4',
-  nav: 'rgba(20,41,42,0.97)',
-  topbar: 'rgba(13,31,28,0.96)',
-  navInactive: '#8aa19d',
-  scrim: 'rgba(0,0,0,0.6)',
-  onTeal: '#0d1f1c',
-  disabled: '#4d6764',
-  tipBg: '#332c14',
-  tipBorder: '#5a4d1f',
-  tipIcon: '#6c5721',
-  smsOut: '#1d4a40',
+  neutralBg: '#383430',
+  neutralText: '#e6dcd1',
+  nav: '#292724',
+  topbar: '#211f1d',
+  navInactive: '#cbc3ba',
+  scrim: 'rgba(15,13,11,0.75)',
+  onAccent: '#31190b',
+  disabled: '#393531',
+  tipBg: '#392d20',
+  tipBorder: '#584532',
+  tipIcon: '#604423',
+  smsOut: '#472e21',
   reserve: '#e5b155',
-  trackBg: '#244340',
-  heroFrom: '#0f766e',
-  heroTo: '#095f59',
-  signInFrom: '#143a36',
-  brandFill: '#0f766e',
-  inputBorder: '#3a5a56',
-  tabsBg: '#1a3330',
+  trackBg: '#453e38',
+  heroFrom: '#8e370f',
+  heroTo: '#653020',
+  signInFrom: '#33271e',
+  brandFill: '#a44110',
+  inputBorder: '#948376',
+  tabsBg: '#383430',
 };
 
 export const palettes = { light, dark } as const;
 
-export const radius = { field: 14, card: 16, cardLg: 18, pill: 12, button: 14, sheet: 22, chip: 10 } as const;
+export const radius = { field: 12, card: 16, cardLg: 18, pill: 12, button: 12, sheet: 22, chip: 10 } as const;
 
 export const fonts = {
   text: 'HindSiliguri_400Regular',
@@ -141,17 +143,17 @@ export const fonts = {
   figXBold: 'Inter_800ExtraBold',
 } as const;
 
-export const layout = { topbar: 64, bottomNav: 76, fabBottom: 12, gutter: 18, scrollBottom: 110 } as const;
+export const layout = { topbar: 64, bottomNav: 76, fabBottom: 24, gutter: 16, scrollBottom: 110, readingWidth: 760 } as const;
 
 export const shadow = {
   segment: { boxShadow: '0 2px 7px rgba(22,50,46,0.09)' },
   chart: { boxShadow: '0 8px 24px rgba(23,51,47,0.08)' },
   message: { boxShadow: '0 3px 10px rgba(20,80,66,0.08)' },
-  signInLogo: { boxShadow: '0 8px 24px rgba(15,118,110,0.25)' },
-  signInCard: { boxShadow: '0 8px 32px rgba(22,54,49,0.09)' },
-  card: { shadowColor: '#1b3833', shadowOpacity: 0.06, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  hero: { shadowColor: '#17332f', shadowOpacity: 0.08, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
-  cash: { shadowColor: '#0f766e', shadowOpacity: 0.22, shadowRadius: 28, shadowOffset: { width: 0, height: 10 }, elevation: 6 },
-  fab: { shadowColor: '#0f766e', shadowOpacity: 0.3, shadowRadius: 22, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
-  button: { shadowColor: '#0f766e', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
+  signInLogo: { boxShadow: '0 8px 24px rgba(108,54,22,0.12)' },
+  signInCard: { boxShadow: '0 8px 32px rgba(57,42,30,0.07)' },
+  card: { shadowColor: '#382b23', shadowOpacity: 0.06, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  hero: { shadowColor: '#302920', shadowOpacity: 0.08, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
+  cash: { shadowColor: '#713818', shadowOpacity: 0.1, shadowRadius: 28, shadowOffset: { width: 0, height: 10 }, elevation: 6 },
+  fab: { shadowColor: '#713818', shadowOpacity: 0.12, shadowRadius: 22, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  button: { shadowColor: '#713818', shadowOpacity: 0.09, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
 } as const;

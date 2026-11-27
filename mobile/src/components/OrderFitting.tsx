@@ -118,12 +118,12 @@ export function Disclosure({ title, subtitle, children, initiallyOpen = false }:
   return (
     <View style={{ gap: 10 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
-        style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, borderRadius: 12, backgroundColor: pressed ? colors.tealSoft : 'transparent' })}>
+        style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, borderRadius: 12, backgroundColor: pressed ? colors.accentSoft : 'transparent' })}>
         <View style={{ flex: 1 }}>
-          <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{title}</T>
+          <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{title}</T>
           {subtitle ? <T style={{ color: colors.muted, fontSize: 12 }}>{subtitle}</T> : null}
         </View>
-        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}><Icon name="chevron" color={colors.tealDark} size={16} /></View>
+        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}><Icon name="chevron" color={colors.accentInk} size={16} /></View>
       </Pressable>
       {open ? children : null}
     </View>
@@ -151,7 +151,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
     if (error.code === 'ABOVE_POLICY') return fill(t('aboveCap'), { pct: fitInput.formatBps(f.cap ?? 0) });
     return t('errorGeneric');
   };
-  const settingsLink = canManagePolicy(role) ? <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 13 }} onPress={() => router.push('/more/settings')}>{t('openPolicySettings')} ›</T> : null;
+  const settingsLink = canManagePolicy(role) ? <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 13 }} onPress={() => router.push('/more/settings')}>{t('openPolicySettings')} ›</T> : null;
 
   return (
     <View style={{ gap: 14 }}>
@@ -181,7 +181,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         <Pill tone={unset ? 'warn' : 'neutral'}>{policyLabel(t, f.stored.policy)}</Pill>
-        {canManagePolicy(role) ? <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12 }} onPress={() => router.push('/more/settings')}>{t(unset ? 'policySetNow' : 'policyChange')} ›</T> : null}
+        {canManagePolicy(role) ? <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 12 }} onPress={() => router.push('/more/settings')}>{t(unset ? 'policySetNow' : 'policyChange')} ›</T> : null}
       </View>
     );
   }
@@ -251,8 +251,8 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
             <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('advancePct')}</T>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
               <TextInput value={f.percent} onChangeText={f.setPercent} keyboardType="decimal-pad" accessibilityLabel={t('advancePct')} maxLength={6} selectTextOnFocus editable={cap > 0}
-                style={{ color: colors.tealDark, fontFamily: fonts.figXBold, fontSize: 40, lineHeight: 48, padding: 0, width: Math.max(1, f.percent.length) * 26 + 6 }} />
-              <T fig style={{ color: colors.tealDark, fontFamily: fonts.figBold, fontSize: 20, paddingBottom: 8, paddingLeft: 2 }}>%</T>
+                style={{ color: colors.accentInk, fontFamily: fonts.figXBold, fontSize: 40, lineHeight: 48, padding: 0, width: Math.max(1, f.percent.length) * 26 + 6 }} />
+              <T fig style={{ color: colors.accentInk, fontFamily: fonts.figBold, fontSize: 20, paddingBottom: 8, paddingLeft: 2 }}>%</T>
             </View>
             <T fig style={{ fontFamily: fonts.figBold }}>{t('advance')} {quote ? money(quote.advanceMinor) : '—'} · {t('rest')} {quote ? money(quote.remainingMinor) : '—'}</T>
           </View>
@@ -397,25 +397,25 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
     const open = expanded === key;
     const amount = money(applied.amountMinor);
     return (
-      <View key={key} style={{ backgroundColor: colors.surface, borderRadius: R.tile, borderWidth: on ? 2 : 1, borderColor: on ? colors.teal : colors.line, padding: 14, gap: 8 }}>
+      <View key={key} style={{ backgroundColor: colors.surface, borderRadius: R.tile, borderWidth: on ? 2 : 1, borderColor: on ? colors.accent : colors.line, padding: 14, gap: 8 }}>
         <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on, busy }} accessibilityLabel={`${shortTitle(applied, r)} ${amount}`} disabled={busy} onPress={() => f.toggle(kind, applied)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tealSoft }}>
-            <Icon name={ICON[applied.kind]} color={colors.tealDark} size={20} />
+          <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft }}>
+            <Icon name={ICON[applied.kind]} color={colors.accentInk} size={20} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <BigNumber text={amount} size={26} color={colors.ink} />
             <T style={{ fontFamily: fonts.textBold }}>{shortTitle(applied, r)}</T>
             <T style={{ color: colors.muted, fontSize: 12 }}>{deadline(applied)}</T>
           </View>
-          <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: colors.teal, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.teal : 'transparent' }}>
-            {on ? <Icon name="check" color={colors.onTeal} size={16} /> : null}
+          <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.accent : 'transparent' }}>
+            {on ? <Icon name="check" color={colors.onAccent} size={16} /> : null}
           </View>
         </Pressable>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
           <Pill tone="warn">{t(APPROVAL[approvalOf(applied)])}</Pill>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setExpanded(open ? null : key)} style={{ minHeight: 32, justifyContent: 'center', paddingHorizontal: 6, marginLeft: 'auto' }}>
-            <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 12 }}>{t('actionDetails')} {open ? '▴' : '▾'}</T>
+            <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 12 }}>{t('actionDetails')} {open ? '▴' : '▾'}</T>
           </Pressable>
         </View>
         {open ? (
@@ -431,8 +431,8 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
   function resultCard(s: FitSearch, r: FitResult) {
     const conditional = r.state === 'conditional';
     const safe = r.hard_feasible;
-    const bg = r.state === 'safe_current' ? colors.greenSoft : conditional ? colors.tealSoft : colors.redSoft;
-    const ink = r.state === 'safe_current' ? colors.green : conditional ? colors.tealDark : colors.redInk;
+    const bg = r.state === 'safe_current' ? colors.greenSoft : conditional ? colors.accentSoft : colors.redSoft;
+    const ink = r.state === 'safe_current' ? colors.green : conditional ? colors.accentInk : colors.redInk;
     const deps = [...new Set(r.actions.map((a) => t(DEPENDENCY[approvalOf(a)])))];
     const status = safe ? (conditional ? t('conditionalPill') : t('stateSafe')) : t(s.state === 'unresolved' ? 'stateNone' : 'unsafe');
     return (
@@ -545,7 +545,7 @@ function Spark({ points, tall = false, stroke }: { points: readonly SeriesPoint[
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <Line x1={0} x2={W} y1={y(reserve)} y2={y(reserve)} stroke={colors.reserve} strokeWidth={1} strokeDasharray="3 3" />
-        <Polyline points={line} fill="none" stroke={stroke ?? colors.teal} strokeWidth={1.8} strokeLinejoin="round" />
+        <Polyline points={line} fill="none" stroke={stroke ?? colors.accent} strokeWidth={1.8} strokeLinejoin="round" />
       </Svg>
     </View>
   );

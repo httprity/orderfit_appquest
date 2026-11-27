@@ -39,7 +39,7 @@ export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, 
   let minI = 0;
   cand.forEach((v, i) => { if (v < cand[minI]) minI = i; });
   const bi = breachDate ? idxOf(breachDate) : -1;
-  const stroke = unsafe ? colors.red : colors.teal;
+  const stroke = unsafe ? colors.red : colors.accent;
   const area = `M${x(0)},${H - PB} L${line(cand).replace(/ /g, ' L')} L${x(points.length - 1)},${H - PB} Z`;
 
   return (

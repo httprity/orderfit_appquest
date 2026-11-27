@@ -425,7 +425,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                 return (
                   <Card style={{ gap: 10 }}>
-                    <T style={{ color: colors.tealDark, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
+                    <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
                     <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
                     <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
@@ -493,7 +493,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
               {r.obligations.length > 0 ? (
                 <View style={{ gap: 6 }}>
-                  <T style={{ color: colors.tealDark }}>{t('obligations')}</T>
+                  <T style={{ color: colors.accentInk }}>{t('obligations')}</T>
                   {r.forecast_reference_date ? (
                     <T style={{ color: colors.muted }}>
                       {lang === 'bn' ? 'পূর্বাভাসের ভিত্তি তারিখ' : 'Forecast reference date'} · {formatDay(r.forecast_reference_date, lang, true)}
@@ -525,7 +525,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
               {r.assumptions.length > 0 ? (
                 <Card style={{ gap: 4 }}>
-                  <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>{t('assumptions')}</T>
+                  <T style={{ color: colors.accentInk, fontFamily: fonts.textSemi }}>{t('assumptions')}</T>
                   {r.assumptions.map((item, idx) => (
                     <T key={idx} style={{ color: colors.muted, fontSize: 12 }}>{item}</T>
                   ))}
@@ -580,7 +580,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   ))}
                   {orderCancellations.data.length > 1 ? (
                     <View style={{ gap: 2, marginTop: 4 }}>
-                      <T style={{ fontSize: 11, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                      <T style={{ fontSize: 11, color: colors.accentInk, fontFamily: fonts.textSemi }}>
                         {lang === 'bn' ? 'পূর্ববর্তী সংস্করণ' : 'Revision history'}
                       </T>
                       {orderCancellations.data.slice(1).map((hist) => (
@@ -732,7 +732,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       );
                     })}
                   <View style={{ gap: 6 }}>
-                    <T style={{ fontSize: 12, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                    <T style={{ fontSize: 12, color: colors.accentInk, fontFamily: fonts.textSemi }}>
                       {lang === 'bn' ? 'সম্মত বাতিল প্রবাহ (ঐচ্ছিক)' : 'Agreed cancellation cash flows (optional)'}
                     </T>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1004,7 +1004,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                             {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
                               <Card style={{ gap: 8 }}>
-                                <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.tealDark }}>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.accentInk }}>
                                   {lang === 'bn' ? 'বাতিলের প্রভাব (মূল মুনাফা থেকে পৃথক)' : 'Cancellation impact (separate from projected profit)'}
                                 </T>
                                 <SummaryRow
@@ -1034,7 +1034,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <QueryBoundary q={series}>
                               {(chart) => chart.points.length > 0 ? (
                                 <Card style={{ gap: 8 }}>
-                                  <T style={{ color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                                  <T style={{ color: colors.accentInk, fontFamily: fonts.textSemi }}>
                                     {t('cashTimeline')} · {activeOption.option_key}
                                   </T>
                                   <ResultChart
@@ -1052,7 +1052,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                             {ev.counter_terms.length > 0 ? (
                               <View style={{ gap: 6 }}>
-                                <T style={{ color: colors.tealDark }}>{t('counterTerms')}</T>
+                                <T style={{ color: colors.accentInk }}>{t('counterTerms')}</T>
                                 <List>
                                   <Row
                                     icon={ev.as_is.meets_target ? 'check' : 'alert'}
@@ -1072,7 +1072,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                         icon={opt.meets_target ? 'check' : 'alert'}
                                         title={label}
                                         sub={opt.option_key === ev.recommended_option_key ? t('recommended') : opt.option_key}
-                                        right={<T fig style={{ color: selected ? colors.tealDark : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
+                                        right={<T fig style={{ color: selected ? colors.accentInk : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
                                         onPress={() => setSelectedOption(opt.option_key)}
                                       />
                                     );
@@ -1171,7 +1171,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       onPress={() => setAcknowledged(acknowledged === hash ? null : hash)}
                       style={{ minHeight: 48, justifyContent: 'center' }}
                     >
-                      <T style={{ color: colors.tealDark }}>{acknowledged === hash ? '☑' : '☐'} {t('confirmWarnings')}</T>
+                      <T style={{ color: colors.accentInk }}>{acknowledged === hash ? '☑' : '☐'} {t('confirmWarnings')}</T>
                     </Pressable>
                   ) : null}
                   {confirm.error ? (

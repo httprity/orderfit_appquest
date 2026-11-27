@@ -25,7 +25,7 @@ function MockOrders() {
       <QueryBoundary q={q}>
         {(p) =>
           p.items.length === 0 ? (
-            <Empty title={t('emptyOrders')} sub={t('emptyOrdersSub')} />
+            <Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />
           ) : (
             <List>
               {p.items.map((d) => {

@@ -110,7 +110,7 @@ function LiveCash() {
                   <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>{ob.description}</T>
-                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : ob.status === 'cancelled' || ob.status === 'avoided' ? colors.muted : colors.tealDark }}>
+                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : ob.status === 'cancelled' || ob.status === 'avoided' ? colors.muted : colors.accentInk }}>
                         {statusLabel}
                       </T>
                     </View>
@@ -549,12 +549,14 @@ function MockCash() {
             </Card>
             <Card style={{ flex: 1, gap: 4, minWidth: 0, borderStyle: 'dashed' }}>
               <T style={{ color: colors.muted, fontSize: 12 }}>{t('netCashFlow')}</T>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.tealDark }}>{formatMoney(o.cashflow.total_net_minor, o.primary_currency)}</T>
+              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.accentInk }}>{formatMoney(o.cashflow.total_net_minor, o.primary_currency)}</T>
               <T style={{ color: colors.muted, fontSize: 11 }}>{t('events30')} · {o.primary_currency}</T>
             </Card>
           </View>
         )}
       </QueryBoundary>
+
+      {canManageCash(role) ? <Button label={t('recordPayment')} onPress={() => setOpen(true)} /> : null}
 
       <QueryBoundary q={flow}>
         {(s) => (
@@ -583,7 +585,6 @@ function MockCash() {
         }}
       </QueryBoundary>
 
-      {canManageCash(role) ? <Button variant="outline" label={t('recordPayment')} onPress={() => setOpen(true)} /> : <Banner tone="soft">{t('riskOnly')}</Banner>}
       {open && canManageCash(role) ? <RecordSheet open onClose={() => setOpen(false)} /> : null}
     </Screen>
   );
@@ -597,9 +598,9 @@ function CashEvent({ event, currency, last }: { event: CashEventView['event']; c
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
       <View style={{ width: 48, alignItems: 'center' }}>
-        <View accessibilityLabel={formatDay(event.event_date, lang, true)} style={{ width: 48, minHeight: 47, paddingVertical: 4, borderRadius: 11, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
-          <T fig style={{ color: colors.tealDark, fontFamily: fonts.figXBold, fontSize: 17 }}>{day}</T>
-          <T style={{ color: colors.tealDark, fontFamily: fonts.textBold, fontSize: 10 }}>{month}</T>
+        <View accessibilityLabel={formatDay(event.event_date, lang, true)} style={{ width: 48, minHeight: 47, paddingVertical: 4, borderRadius: 11, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <T fig style={{ color: colors.accentInk, fontFamily: fonts.figXBold, fontSize: 17 }}>{day}</T>
+          <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 10 }}>{month}</T>
         </View>
         {!last ? <View style={{ flex: 1, width: 2, backgroundColor: colors.line }} /> : null}
       </View>
@@ -625,7 +626,7 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const parsed = new Date(date + 'T00:00:00Z');
   const valid = /^\d+$/.test(amount.replace(/,/g, '')) && /[1-9]/.test(amount) && /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   return (
-    <Sheet open={open} onClose={onClose} title={t('recordPayment')} closeLabel={t('cancel')} icon="wallet">
+    <Sheet open={open} onClose={onClose} title={t('recordPayment')} closeLabel={t(rec.isSuccess ? 'done' : 'cancel')} icon="wallet">
       <Banner tone="soft">{t('ownerOnlySub')}</Banner>
       <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
       <Field label={t('paymentAmount')} value={amount} onChangeText={(value) => setAmount(asciiDigits(value))} keyboardType="number-pad" suffix="৳" />

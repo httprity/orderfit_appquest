@@ -1,3 +1,4 @@
+import '../interaction.css';
 import {
   HindSiliguri_400Regular,
   HindSiliguri_500Medium,
@@ -45,7 +46,7 @@ function Guarded() {
   if (state.status === 'loading') {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper }}>
-        <ActivityIndicator color={colors.teal} />
+        <ActivityIndicator color={colors.accent} />
       </View>
     );
   }

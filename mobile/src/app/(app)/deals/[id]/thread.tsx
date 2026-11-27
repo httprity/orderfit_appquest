@@ -106,7 +106,7 @@ function MockThread() {
         <Card tone="soft" style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <IconTile name="check" />
           <View style={{ flex: 1 }}>
-            <T style={{ fontFamily: fonts.textBold, color: colors.tealDark }}>{t('sandboxSuccess')}</T>
+            <T style={{ fontFamily: fonts.textBold, color: colors.accentInk }}>{t('sandboxSuccess')}</T>
             <T style={{ color: colors.muted, fontSize: 12 }}>{formatDay(mockSentAt, lang, true)}</T>
           </View>
         </Card>

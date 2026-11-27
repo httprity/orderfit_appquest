@@ -8,7 +8,7 @@ import { usePrefs } from '@/lib/i18n';
 export default function DesignSystem() {
   const { colors, t } = usePrefs();
   const [preview, setPreview] = useState(false);
-  const swatches = ['teal', 'paper', 'ink', 'greenSoft', 'amberSoft', 'redSoft'] as const;
+  const swatches = ['accent', 'paper', 'ink', 'greenSoft', 'amberSoft', 'redSoft'] as const;
   return (
     <Screen title={t('designSystem')} back>
       <Card style={{ gap: 12 }}>

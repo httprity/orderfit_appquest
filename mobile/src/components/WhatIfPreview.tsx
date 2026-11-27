@@ -81,7 +81,7 @@ function WhatIfResultView({
 
       {result.interpretation.length > 0 ? (
         <View style={{ gap: 4 }}>
-          <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark, fontSize: 13 }}>
+          <T style={{ fontFamily: fonts.textSemi, color: colors.accentInk, fontSize: 13 }}>
             {t('whatIfChecked')}
           </T>
           {result.interpretation.map((item, idx) => (
@@ -94,7 +94,7 @@ function WhatIfResultView({
 
       {result.applied_changes.length > 0 ? (
         <View style={{ gap: 6 }}>
-          <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark, fontSize: 13 }}>
+          <T style={{ fontFamily: fonts.textSemi, color: colors.accentInk, fontSize: 13 }}>
             {t('whatIfAppliedChanges')}
           </T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -116,7 +116,7 @@ function WhatIfResultView({
       {result.comparison ? (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line }}>
-            <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{t('whatIfComparison')}</T>
+            <T style={{ fontFamily: fonts.textSemi, color: colors.accentInk }}>{t('whatIfComparison')}</T>
           </View>
           <SummaryRow
             label={t('whatIfBefore')}
@@ -190,7 +190,7 @@ export function WhatIfPreview({
 
   return (
     <Card style={{ gap: 10 }}>
-      <T style={{ fontFamily: fonts.textBold, color: colors.tealDark, fontSize: 16 }}>
+      <T style={{ fontFamily: fonts.textBold, color: colors.accentInk, fontSize: 16 }}>
         {t('whatIfTitle')}
       </T>
       <T style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
