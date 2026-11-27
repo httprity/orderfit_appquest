@@ -55,6 +55,26 @@ class MinimumChangeView(BaseModel):
     first_breach_with_full_deposit: CalendarDate | None = None
 
 
+class CancellationEffectView(BaseModel):
+    cancellation_id: str
+    source: Literal["recorded", "what_if"]
+    target_scope: Literal["order", "baseline"]
+    applicable: bool
+    receipts_removed_minor: NonnegativeMinorUnits
+    received_minor: NonnegativeMinorUnits
+    refundable_received_minor: NonnegativeMinorUnits
+    refunded_minor: NonnegativeMinorUnits
+    retained_minor: NonnegativeMinorUnits
+    costs_paid_minor: NonnegativeMinorUnits
+    costs_committed_minor: NonnegativeMinorUnits
+    costs_avoided_minor: NonnegativeMinorUnits
+    cash_effect_minor: SignedMinorUnits
+    net_order_cash_minor: SignedMinorUnits
+    unrecovered_spend_minor: NonnegativeMinorUnits
+    confirmed_loss_minor: NonnegativeMinorUnits
+    still_unrecovered_minor: NonnegativeMinorUnits
+
+
 class ScenarioSummaryView(BaseModel):
     scenario: Literal["base", "downside", "severe"]
     lowest_balance_minor: SignedMinorUnits
@@ -71,6 +91,9 @@ class ScenarioSummaryView(BaseModel):
     final_balance_minor: SignedMinorUnits
     hard_feasible: bool
     meets_target: bool
+    cancellations: list[CancellationEffectView] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class CounterTermOptionView(BaseModel):

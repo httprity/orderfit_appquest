@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.orders import (
@@ -28,8 +28,10 @@ from orderfit_mobile.engine.models import (
     MAX_BUSINESS_DATE,
     MAX_PAYMENT_DAYS,
     MIN_BUSINESS_DATE,
+    Cancellation,
     Dishonour,
     EventInput,
+    EventStatus,
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.cheque_projection import project_cheque_cash
@@ -193,6 +195,9 @@ class _SnapshotCandidate(BaseModel):
     cash_postings: list[CashPostingView] = []
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
+    known_cancellations: list[Cancellation] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     assumptions: list[str]
 
 
@@ -252,7 +257,7 @@ def _resolve_review(
         db.execute(
             text(f"""
             SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
-                   o.description, o.source, o.recorded_by,
+                   o.description, o.source, o.recorded_by, o.accepted_order_id,
                    dates.expected_date, dates.created_at AS date_revised_at,
                    COALESCE((
                        SELECT SUM(s.delta_minor)
@@ -401,6 +406,105 @@ def _resolve_review(
                     description=r["description"],
                     source=r["source"],
                     certainty="expected" if r["recorded_by"] else "confirmed",
+                )
+            )
+
+    known_cancellations: list[Cancellation] = []
+    cancel_rows = (
+        db.execute(
+            text("""
+            SELECT DISTINCT ON (order_id)
+                   id, order_id, cancellation_date, advance_outcome,
+                   unrecovered_spend, written_off_amount_minor
+            FROM mobile.order_cancellation
+            WHERE business_id = :business
+            ORDER BY order_id, revision DESC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    if cancel_rows:
+        forecastable_ids = {
+            ob.id
+            for ob in obligations
+            if ob.forecast_date is not None and ob.forecast_amount_minor not in (None, "0")
+        }
+        status_rows = (
+            db.execute(
+                text("""
+                SELECT cs.cancellation_id, cs.obligation_id, cs.status
+                FROM mobile.order_cancellation_status AS cs
+                WHERE cs.business_id = :business
+                  AND cs.cancellation_id = ANY(:ids)
+                ORDER BY cs.obligation_id ASC
+            """),
+                {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
+            )
+            .mappings()
+            .all()
+        )
+        statuses_by_cancel: dict[UUID, list[RowMapping]] = {}
+        for sr in status_rows:
+            statuses_by_cancel.setdefault(sr["cancellation_id"], []).append(sr)
+
+        pre_cutoff_by_order: dict[UUID, dict[str, int]] = {}
+        if opening_cash is not None:
+            pre_rows = (
+                db.execute(
+                    text("""
+                    SELECT o.accepted_order_id, o.direction,
+                           COALESCE(SUM(s.delta_minor), 0) AS total_minor
+                    FROM mobile.settlement AS s
+                    JOIN mobile.obligation AS o
+                      ON o.business_id = s.business_id AND o.id = s.obligation_id
+                    WHERE s.business_id = :business
+                      AND o.accepted_order_id = ANY(:order_ids)
+                      AND s.effective_date < :as_of
+                    GROUP BY o.accepted_order_id, o.direction
+                """),
+                    {
+                        "business": business_id,
+                        "order_ids": [r["order_id"] for r in cancel_rows],
+                        "as_of": opening_cash.as_of_date,
+                    },
+                )
+                .mappings()
+                .all()
+            )
+            for pr in pre_rows:
+                pre_cutoff_by_order.setdefault(pr["accepted_order_id"], {})[pr["direction"]] = int(
+                    pr["total_minor"]
+                )
+
+        for cr in cancel_rows:
+            c_statuses = statuses_by_cancel.get(cr["id"], [])
+            baseline_event_ids = [
+                str(sr["obligation_id"])
+                for sr in c_statuses
+                if sr["obligation_id"] in forecastable_ids
+            ]
+            engine_statuses = [
+                EventStatus(event_id=str(sr["obligation_id"]), status=sr["status"])
+                for sr in c_statuses
+                if sr["obligation_id"] in forecastable_ids
+            ]
+            pre = pre_cutoff_by_order.get(cr["order_id"], {})
+            known_cancellations.append(
+                Cancellation(
+                    id=str(cr["id"]),
+                    target_scope="baseline",
+                    cancellation_date=cr["cancellation_date"],
+                    baseline_event_ids=baseline_event_ids,
+                    kept_receipt_bps=0,
+                    statuses=engine_statuses,
+                    advance_outcome=cr["advance_outcome"],
+                    flows=[],
+                    received_before_as_of=pre.get("in", 0),
+                    paid_before_as_of=pre.get("out", 0),
+                    unrecovered_spend=cr["unrecovered_spend"],
+                    written_off_amount=cr["written_off_amount_minor"],
                 )
             )
 
@@ -579,6 +683,11 @@ def _resolve_review(
             f"Cash reserve floor is sourced from {reserve_policy.source} "
             f"(effective {reserve_policy.effective_date.isoformat()})."
         )
+    if known_cancellations:
+        assumptions.append(
+            "Recorded order cancellations remove extinguished receivables and avoided costs "
+            "while preserving actual receipts and committed supplier bills."
+        )
 
     has_blocking = any(f.blocking for f in findings)
     candidate: _SnapshotCandidate | None = None
@@ -606,6 +715,7 @@ def _resolve_review(
             cash_postings=cash_postings,
             cheque_events=cheque_events,
             known_dishonours=known_dishonours,
+            known_cancellations=known_cancellations,
             assumptions=assumptions,
         )
         snapshot_hash = sha256(canonical_bytes(candidate)).hexdigest()

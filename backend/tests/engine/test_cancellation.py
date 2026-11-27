@@ -397,3 +397,31 @@ def test_cancellation_flow_dates_extend_the_horizon():
               "certainty": "expected"}]
     result = run(with_downside(cancel(flows=flows)))
     assert result.horizon_end == date(2027, 6, 30)
+
+
+def test_overdue_unpaid_receivable_does_not_infer_receipt_or_refundable_amount():
+    raw = copy.deepcopy(load("C5")["input"])
+    # Baseline event ar1 is due 2026-12-20 (150,000 BDT); cancel on 2026-12-25 with explicit unpaid status.
+    raw["baseline_events"][2]["date"] = "2026-12-28"  # ap9 due after cancellation
+    raw["known_cancellations"][0]["cancellation_date"] = "2026-12-25"
+    raw["known_cancellations"][0]["statuses"] = [
+        {"event_id": "ar1", "status": "unpaid"},
+        {"event_id": "ap9", "status": "committed"},
+    ]
+    result = run(raw)
+    assert result.decision != "blocked_data_conflict"
+    e = effect(result, scenario="base")
+    assert e.received_minor == 0
+    assert e.refundable_received_minor == 0
+    assert e.receipts_removed_minor == 150000 * T
+    assert "baseline:ar1" not in events_of(candidate(result, "accept_as_is"), "base")
+
+    # Attempting to refund against an overdue unpaid receivable must be rejected.
+    raw_refund = copy.deepcopy(raw)
+    raw_refund["known_cancellations"][0]["advance_outcome"] = "refunded"
+    raw_refund["known_cancellations"][0]["flows"] = [
+        {"kind": "advance_refund", "date": "2026-12-26", "amount": 1000 * T, "certainty": "confirmed"}
+    ]
+    refund_result = run(raw_refund)
+    assert refund_result.decision == "blocked_data_conflict"
+    assert codes(refund_result) == {"E-CANCELLATION-REFUND-EXCEEDS"}

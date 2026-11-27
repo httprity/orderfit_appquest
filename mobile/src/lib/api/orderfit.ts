@@ -88,6 +88,10 @@ export type MobileRecordUnallocatedCash = MobileSchema['RecordUnallocatedCash'];
 export type MobileCorrectSettlement = MobileSchema['CorrectSettlement'];
 export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
 export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
+export type MobileOrderAcceptanceView = MobileSchema['OrderAcceptanceView'];
+export type MobileOrderCancellationView = MobileSchema['OrderCancellationView'];
+export type MobileRecordOrderCancellation = MobileSchema['RecordOrderCancellation'];
+export type MobileCancellationCostStatus = MobileSchema['CancellationCostStatus'];
 export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
 export const orderfitApi = {
@@ -118,6 +122,14 @@ export const orderfitApi = {
     mutate<MobileOrderView>(`/businesses/${b}/orders/${id}/reopen-for-review`, 'POST', body, o),
   acceptOrder: (b: string, id: string, body: MobileSchema['AcceptOrder'], o?: WriteOptions) =>
     mutate<MobileSchema['OrderAcceptanceView']>(`/businesses/${b}/orders/${id}/accept`, 'POST', body, o),
+  orderCancellations: (b: string, id: string) =>
+    get<MobileOrderCancellationView[]>(`/businesses/${b}/orders/${id}/cancellations`),
+  recordOrderCancellation: (
+    b: string,
+    id: string,
+    body: MobileRecordOrderCancellation,
+    o?: WriteOptions,
+  ) => mutate<MobileOrderCancellationView>(`/businesses/${b}/orders/${id}/cancellations`, 'POST', body, o),
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
   confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),

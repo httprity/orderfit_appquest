@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, RowMapping, text
 
 from orderfit_mobile.contracts.evaluations import (
+    CancellationEffectView,
     CashSeriesPointView,
     CashSeriesView,
     CounterTermOptionView,
@@ -21,6 +22,7 @@ from orderfit_mobile.contracts.evaluations import (
 from orderfit_mobile.contracts.orders import ReviewFinding
 from orderfit_mobile.engine import analyse
 from orderfit_mobile.engine.models import (
+    Cancellation,
     Candidate,
     Cost,
     Dishonour,
@@ -134,9 +136,14 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         Dishonour.model_validate_json(json.dumps(dishonour))
         for dishonour in snapshot_payload.get("known_dishonours", [])
     ]
+    known_cancellations = [
+        Cancellation.model_validate_json(json.dumps(cancellation))
+        for cancellation in snapshot_payload.get("known_cancellations", [])
+    ]
 
     return EngineInput(
         known_dishonours=known_dishonours or None,
+        known_cancellations=known_cancellations or None,
         as_of=as_of_date,
         opening_balance=int(
             (snapshot_payload.get("opening_balance_reconciliation") or {})
@@ -177,6 +184,33 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
 
 def _scenario_summary(name: str, m, target_level: int, resilience: int) -> ScenarioSummaryView:
     shortfall = max(0, -m.headroom)
+    raw_cancellations = getattr(m, "cancellations", None)
+    cancellations = (
+        [
+            CancellationEffectView(
+                cancellation_id=ef.cancellation_id,
+                source=ef.source,
+                target_scope=ef.target_scope,
+                applicable=ef.applicable,
+                receipts_removed_minor=str(ef.receipts_removed_minor),
+                received_minor=str(ef.received_minor),
+                refundable_received_minor=str(ef.refundable_received_minor),
+                refunded_minor=str(ef.refunded_minor),
+                retained_minor=str(ef.retained_minor),
+                costs_paid_minor=str(ef.costs_paid_minor),
+                costs_committed_minor=str(ef.costs_committed_minor),
+                costs_avoided_minor=str(ef.costs_avoided_minor),
+                cash_effect_minor=str(ef.cash_effect_minor),
+                net_order_cash_minor=str(ef.net_order_cash_minor),
+                unrecovered_spend_minor=str(ef.unrecovered_spend_minor),
+                confirmed_loss_minor=str(ef.confirmed_loss_minor),
+                still_unrecovered_minor=str(ef.still_unrecovered_minor),
+            )
+            for ef in raw_cancellations
+        ]
+        if raw_cancellations is not None
+        else None
+    )
     return ScenarioSummaryView(
         scenario=name,
         lowest_balance_minor=str(m.lowest_balance),
@@ -193,6 +227,7 @@ def _scenario_summary(name: str, m, target_level: int, resilience: int) -> Scena
         final_balance_minor=str(m.final_balance),
         hard_feasible=m.feasible,
         meets_target=m.feasible and resilience >= target_level,
+        cancellations=cancellations,
     )
 
 

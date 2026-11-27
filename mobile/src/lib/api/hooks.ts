@@ -115,6 +115,37 @@ export const useStandaloneOrderReview = (id: string) => {
   });
 };
 
+export function useOrderCancellations(orderId: string, enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['order-cancellations', b, orderId],
+    queryFn: () => orderfitApi.orderCancellations(b, orderId),
+    enabled: !isMock && !!b && !!orderId && enabled,
+  });
+}
+
+export function useRecordOrderCancellation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileOrderCancellationView,
+    Error,
+    { body: import('./orderfit').MobileRecordOrderCancellation; key: string }
+  >({
+    mutationFn: ({ body, key }) =>
+      orderfitApi.recordOrderCancellation(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
 export function useAcceptOrder(orderId: string) {
   const businessId = useBusinessId();
   const qc = useQueryClient();

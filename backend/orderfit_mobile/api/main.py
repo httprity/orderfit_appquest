@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from orderfit_mobile.api.routes import (
     applink,
     bundles,
+    cancellations,
     cash_entries,
     cash_settings,
     cheques,
@@ -85,6 +86,7 @@ def create_app(
     app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
+    app.include_router(cancellations.router, prefix="/api/v1", responses=errors)
     app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
     app.include_router(bundles.router, prefix="/api/v1", responses=errors)
     app.include_router(settlements.router, prefix="/api/v1", responses=errors)

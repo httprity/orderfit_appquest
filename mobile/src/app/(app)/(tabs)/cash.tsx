@@ -90,16 +90,24 @@ function LiveCash() {
             <View style={{ gap: 10 }}>
               {items.map((ob) => {
                 const incoming = ob.direction === 'in';
-                const statusKey =
-                  ob.status === 'settled' ? 'settledStatus' : ob.status === 'partial' ? 'partialStatus' : 'openStatus';
+                const statusLabel =
+                  ob.status === 'settled'
+                    ? t('settledStatus')
+                    : ob.status === 'partial'
+                      ? t('partialStatus')
+                      : ob.status === 'cancelled'
+                        ? (lang === 'bn' ? 'বাতিল' : 'Cancelled')
+                        : ob.status === 'avoided'
+                          ? (lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided')
+                          : t('openStatus');
                 const standalone = historyById.get(ob.id);
                 const originals = ob.settlements.filter((s) => !s.corrects_settlement_id);
                 return (
                   <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>{ob.description}</T>
-                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : colors.tealDark }}>
-                        {t(statusKey)}
+                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : ob.status === 'cancelled' || ob.status === 'avoided' ? colors.muted : colors.tealDark }}>
+                        {statusLabel}
                       </T>
                     </View>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
@@ -113,7 +121,15 @@ function LiveCash() {
                     <T style={{ color: colors.muted, fontSize: 12 }}>
                       {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
                       {formatMoney(ob.settled_minor, 'BDT')}
+                      {ob.cancelled_minor && ob.cancelled_minor !== '0'
+                        ? ` · ${lang === 'bn' ? 'বাতিল' : 'Cancelled'} ${formatMoney(ob.cancelled_minor, 'BDT')}`
+                        : ''}
                     </T>
+                    {ob.cancellation_status === 'committed' ? (
+                      <T style={{ color: colors.amber, fontSize: 12 }}>
+                        {lang === 'bn' ? 'বাতিলের পরও পরিশোধযোগ্য বিল' : 'Payable after order cancellation'}
+                      </T>
+                    ) : null}
                     {ob.forecast_status === 'unscheduled' ? <T>{lang === 'bn' ? 'মেয়াদ পেরিয়েছে · পূর্বাভাসে নেই' : 'Overdue · excluded from forecast'}</T> : null}
                     {ob.forecast_date && ob.forecast_status !== 'original' ? (
                       <T>{ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত প্রত্যাশিত তারিখ' : 'Revised expected date')} · {formatDay(ob.forecast_date, lang, true)}</T>

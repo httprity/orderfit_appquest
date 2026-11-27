@@ -101,21 +101,65 @@ def _load_obligation_summary(
         .mappings()
         .all()
     )
-    return _build_obligation_summary(row, settlement_rows)
+    cancel_status_row = None
+    if row["accepted_order_id"] is not None:
+        cancel_status_row = (
+            db.execute(
+                text("""
+                SELECT cs.status
+                FROM mobile.order_cancellation AS c
+                JOIN mobile.order_cancellation_status AS cs
+                  ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+                WHERE c.business_id = :business
+                  AND c.order_id = :order_id
+                  AND cs.obligation_id = :obligation
+                ORDER BY c.revision DESC
+                LIMIT 1
+            """),
+                {
+                    "business": business_id,
+                    "order_id": row["accepted_order_id"],
+                    "obligation": obligation_id,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
+    return _build_obligation_summary(
+        row, settlement_rows, cancel_status_row["status"] if cancel_status_row else None
+    )
 
 
 def _build_obligation_summary(
-    row: RowMapping, settlement_rows: list[RowMapping]
+    row: RowMapping,
+    settlement_rows: list[RowMapping],
+    raw_cancel_status: str | None = None,
 ) -> ObligationSummaryView:
     original = int(row["amount_minor"])
     settled = sum(int(s["delta_minor"]) for s in settlement_rows)
-    remaining = max(0, original - settled)
-    if settled <= 0:
-        status = "open"
-    elif remaining == 0:
-        status = "settled"
+    unsettled = max(0, original - settled)
+    cancelled_minor = 0
+    cancellation_status = None
+    if raw_cancel_status == "unpaid" and unsettled > 0:
+        cancelled_minor = unsettled
+        remaining = 0
+        status = "cancelled"
+        cancellation_status = "cancelled"
+    elif raw_cancel_status == "avoided" and unsettled > 0:
+        cancelled_minor = unsettled
+        remaining = 0
+        status = "avoided"
+        cancellation_status = "avoided"
     else:
-        status = "partial"
+        remaining = unsettled
+        if raw_cancel_status == "committed":
+            cancellation_status = "committed"
+        if settled <= 0:
+            status = "open"
+        elif remaining == 0:
+            status = "settled"
+        else:
+            status = "partial"
     return ObligationSummaryView(
         id=row["id"],
         business_id=row["business_id"],
@@ -128,6 +172,8 @@ def _build_obligation_summary(
         source=row["source"],
         accepted_order_id=row["accepted_order_id"],
         status=status,
+        cancelled_minor=str(cancelled_minor),
+        cancellation_status=cancellation_status,
         settlements=[_settlement_view(s) for s in settlement_rows],
     )
 
@@ -168,16 +214,37 @@ def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummar
         .mappings()
         .all()
     )
+    cancel_rows = (
+        db.execute(
+            text("""
+            SELECT DISTINCT ON (c.order_id, cs.obligation_id)
+                   cs.obligation_id, cs.status
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+            ORDER BY c.order_id, cs.obligation_id, c.revision DESC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    cancel_by_obligation = {r["obligation_id"]: r["status"] for r in cancel_rows}
     by_obligation: dict[UUID, list[RowMapping]] = {}
     for row in settlement_rows:
         by_obligation.setdefault(row["obligation_id"], []).append(row)
     reference = cash_reference_date()
     summaries = []
     for row in obligation_rows:
-        summary = _build_obligation_summary(row, by_obligation.get(row["id"], []))
+        summary = _build_obligation_summary(
+            row,
+            by_obligation.get(row["id"], []),
+            cancel_by_obligation.get(row["id"]),
+        )
         summary.date_revision = row["date_revision"] or 0
         summary.expected_date = row["expected_date"]
-        if summary.status != "settled":
+        if summary.status not in {"settled", "cancelled", "avoided"}:
             summary.forecast_reference_date = reference
             summary.forecast_date, summary.forecast_status = obligation_forecast(
                 reference, summary.due_date, summary.expected_date, summary.direction
@@ -349,6 +416,32 @@ def record_settlement(
     )
     if ob is None:
         raise ApiError(404, "OBLIGATION_NOT_FOUND", "Obligation is unavailable in this business.")
+
+    if ob["accepted_order_id"] is not None:
+        cancel_status = db.execute(
+            text("""
+            SELECT cs.status
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+              AND c.order_id = :order_id
+              AND cs.obligation_id = :obligation
+            ORDER BY c.revision DESC
+            LIMIT 1
+        """),
+            {
+                "business": business_id,
+                "order_id": ob["accepted_order_id"],
+                "obligation": obligation_id,
+            },
+        ).scalar_one_or_none()
+        if cancel_status in ("unpaid", "avoided"):
+            raise ApiError(
+                409,
+                "OBLIGATION_CANCELLED",
+                "Cannot record a settlement against an extinguished or avoided obligation.",
+            )
 
     settled = db.execute(
         text("""

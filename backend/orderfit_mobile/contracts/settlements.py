@@ -78,7 +78,9 @@ class ObligationSummaryView(BaseModel):
     description: str
     source: str
     accepted_order_id: UUID | None = None
-    status: Literal["open", "partial", "settled"]
+    status: Literal["open", "partial", "settled", "cancelled", "avoided"]
+    cancelled_minor: NonnegativeMinorUnits = "0"
+    cancellation_status: Literal["cancelled", "committed", "avoided"] | None = None
     settlements: list[SettlementView]
     expected_date: CalendarDate | None = None
     date_revision: int = 0

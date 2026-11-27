@@ -161,7 +161,13 @@ def apply_cancellations(events: list[Ev], cancellations, dishonours=()):
         settled_in: list[Ev] = []
         for e in targets:
             st = status.get(e.id)
-            happened = e.date < cday or (e.date == cday and st == "settled")
+            if e.direction == IN:
+                happened = (
+                    (e.date < cday and st != "unpaid")
+                    or (e.date == cday and st == "settled")
+                )
+            else:
+                happened = e.date < cday or (e.date == cday and st == "settled")
             if e.date == cday and st is None:
                 raise CancellationConflict(
                     "E-CANCELLATION-STATUS-UNKNOWN",
@@ -329,9 +335,6 @@ def validate_cancellations(case: dict):
                 elif st == "settled" and later:
                     block("E-CANCELLATION-STATUS", x, f"{event_id} is due after the "
                           "cancellation, so it cannot be settled already")
-                elif st == "unpaid" and not (due_on or later):
-                    block("E-CANCELLATION-STATUS", x, f"{event_id} was due before the "
-                          "cancellation and has happened")
                 elif st is None and due_on:
                     need("E-CANCELLATION-STATUS-UNKNOWN", x, f"{event_id} is due on the "
                          "cancellation date; was it already received?")
@@ -351,7 +354,11 @@ def validate_cancellations(case: dict):
                 elif st is None and later:
                     need("E-CANCELLATION-UNCLASSIFIED-COST", x, f"{event_id} is due after the "
                          "cancellation; say whether it must still be paid or is avoided")
-        if not x["flows"] and all(
+        has_overdue_unpaid_receipt = any(
+            direction == IN and status.get(eid) == "unpaid"
+            for eid, (direction, _) in targets.items()
+        )
+        if not x["flows"] and not has_overdue_unpaid_receipt and all(
             max(dates) < cday for _, dates in targets.values()
         ):
             flags.append({"code": "W-CANCELLATION-NO-EFFECT",
