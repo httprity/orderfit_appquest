@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
 from orderfit_mobile.engine import ENGINE_VERSION
-from orderfit_mobile.services import obligation_forecast, settlements
+from orderfit_mobile.services import identity, obligation_forecast, settlements
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -2529,6 +2529,51 @@ def test_mobile_signup_creates_owner_and_rejects_duplicates(database):
         )
         assert signed_in.status_code == 200
         assert signed_in.json()["session"]["user_id"] == session["user_id"]
+
+
+def test_mobile_signup_limits_and_invalid_names(database, monkeypatch):
+    _admin, runtime_url = database
+    monkeypatch.setattr(identity, "SIGNUP_PEER_LIMIT", 2)
+    monkeypatch.setattr(identity, "SIGNUP_GLOBAL_LIMIT", 3)
+    email = f"limits-{uuid4().hex}@example.com"
+    password = token_hex(16)
+    minimal_payload = {
+        "email": email,
+        "password": password,
+        "business_name": "Minimal Knitwear",
+        "currency": "BDT",
+    }
+    with TestClient(create_app(Settings(database_url=runtime_url))) as client:
+        bad_name = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"business_name": "Bad\x00Name"},
+        )
+        assert bad_name.status_code == 422
+        assert bad_name.json()["error"]["code"] == "INVALID_INPUT"
+
+        created = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert created.status_code == 201
+
+        # Failed duplicate attempt counts toward the signup window.
+        duplicate = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "EMAIL_IN_USE"
+
+        # 3rd attempt from the same peer hits the per-source signup limit before hashing.
+        limited = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"email": f"limits-2-{uuid4().hex}@example.com"},
+        )
+        assert limited.status_code == 429
+        assert limited.json()["error"]["code"] == "SIGNUP_LIMIT"
+        assert limited.headers.get("Retry-After") == "300"
+
+        # Sign-in counter remains independent of signup exhaustion.
+        signed_in = client.post(
+            "/api/v1/auth/mobile/signin",
+            json={"email": email.lower(), "password": password},
+        )
+        assert signed_in.status_code == 200
 
 def test_cash_settings_signup_and_versioned_updates(database):
     admin, runtime_url = database
