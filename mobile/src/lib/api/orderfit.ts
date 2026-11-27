@@ -94,7 +94,13 @@ export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
-  signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  signOut: (token?: string) =>
+    mutate<void>(
+      '/auth/signout',
+      'POST',
+      undefined,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    ),
   cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
   saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
     mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
@@ -129,6 +135,8 @@ export const orderfitApi = {
     get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
   mobilePrepareBundle: (b: string, orderId: string, body: MobilePrepareBundleRequest, o?: WriteOptions) =>
     mutate<MobileBundleView>(`/businesses/${b}/orders/${orderId}/bundles`, 'POST', body, o),
+  mobileOrderBundles: (b: string, orderId: string) =>
+    get<MobileBundleView[]>(`/businesses/${b}/orders/${orderId}/bundles`),
   mobileBundle: (b: string, bundleId: string) =>
     get<MobileBundleView>(`/businesses/${b}/bundles/${bundleId}`),
   mobileStepUp: (body: MobileStepUpRequest) =>

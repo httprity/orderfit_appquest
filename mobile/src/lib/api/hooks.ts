@@ -361,9 +361,19 @@ export function usePrepareMobileBundle(orderId: string) {
       orderfitApi.mobilePrepareBundle(b, orderId, body, { idempotencyKey: key }),
     onSuccess: (bundle) => {
       qc.setQueryData(['mobile-bundle', b, bundle.id], bundle);
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
     },
   });
 }
+
+export const useMobileOrderBundles = (orderId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileBundleView[]>({
+    queryKey: ['mobile-order-bundles', b, orderId],
+    enabled: !isMock && !!orderId,
+    queryFn: () => orderfitApi.mobileOrderBundles(b, orderId as string),
+  });
+};
 
 export const useMobileBundle = (bundleId: string | null | undefined) => {
   const b = useBusinessId();
@@ -416,6 +426,7 @@ export function useApproveMobileBundle(orderId: string, bundle: MobileBundleView
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });
@@ -459,6 +470,7 @@ export function useExecuteMobileBundle(
     onSuccess: (run) => {
       qc.setQueryData(['mobile-execution-run', b, run.id], run);
       void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });

@@ -1,6 +1,6 @@
 # 06: Legacy record lookup and read recovery
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: L-02, L-05, L-06, L-07, L-08
