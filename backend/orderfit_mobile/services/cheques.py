@@ -10,6 +10,7 @@ from orderfit_mobile.contracts.cheques import (
 )
 from orderfit_mobile.contracts.settlements import RecordSettlement, ReplacementPaymentView
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services import obligation_forecast
 from orderfit_mobile.services.settlements import (
     _digest,
     _insert_cash_posting,
@@ -199,6 +200,7 @@ def record_cheque(
     existing = _recover(db, business, actor, key, digest)
     if existing is not None:
         return existing
+    obligation_forecast.validate_actual_cash_date(body.effective_date)
     receivable = _receivable(db, business, obligation_id)
     if int(body.amount_minor) > receivable["remaining_minor"]:
         raise ApiError(409, "CHEQUE_OVER_ALLOCATION", "Cheque exceeds the outstanding receivable.")
@@ -337,6 +339,9 @@ def transition_cheque(
     existing = _recover(db, business, actor, key, digest)
     if existing is not None:
         return existing
+    obligation_forecast.validate_actual_cash_date(body.effective_date)
+    if body.fee is not None:
+        obligation_forecast.validate_actual_cash_date(body.fee.effective_date)
     cheques = list_cheques(db, business, cheque_id)
     if not cheques:
         raise ApiError(404, "CHEQUE_NOT_FOUND", "Cheque is unavailable in this business.")

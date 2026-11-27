@@ -4077,3 +4077,122 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     assert acceptance.status_code == 409, acceptance.text
     assert acceptance.json()["error"]["code"] == "STALE_EVALUATION"
     assert post(f"{order_path}/confirm", confirm_body, key=confirm_key).json() == confirmed.json()
+
+
+def test_actual_cash_dates_settlement_chronology_and_future_review(
+    database, provisioned, business_calendar
+):
+    client, base, owner, _order_id, _customer_id, _setup = provisioned()
+    today = date(2026, 11, 27)
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    business_calendar(today)
+
+    def post(path: str, body: dict):
+        return client.post(path, json=body, headers=owner | {"Idempotency-Key": str(uuid4())})
+
+    # Expected cash remains forecastable into the future
+    ob = post(
+        f"{base}/cash-obligations",
+        {
+            "direction": "in",
+            "amount_minor": "100000",
+            "due_date": tomorrow,
+            "description": "Forecasted invoice",
+            "source": "INV-FUT-1",
+        },
+    )
+    assert ob.status_code == 201, ob.text
+    ob_id = ob.json()["id"]
+
+    # Future actuals rejected across settlement, unallocated, standalone cash, and cheques
+    assert (
+        post(
+            f"{base}/obligations/{ob_id}/settlements",
+            {"amount_minor": "50000", "effective_date": tomorrow},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/cash-postings/unallocated",
+            {"direction": "in", "amount_minor": "10000", "effective_date": tomorrow},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/cash-postings",
+            {
+                "direction": "in",
+                "amount_minor": "10000",
+                "effective_date": tomorrow,
+                "reference": "CASH-FUT",
+            },
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/obligations/{ob_id}/cheques",
+            {"amount_minor": "25000", "effective_date": tomorrow, "reference": "CHQ-FUT"},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+
+    # Record settlement yesterday, then verify chronology on correction
+    settled = post(
+        f"{base}/obligations/{ob_id}/settlements",
+        {"amount_minor": "50000", "effective_date": yesterday, "reference": "SET-1"},
+    )
+    assert settled.status_code == 201, settled.text
+    settlement_id = settled.json()["settlement"]["id"]
+
+    too_early = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": (today - timedelta(days=2)).isoformat(),
+            "reason": "Too early",
+        },
+    )
+    assert too_early.status_code == 422
+    assert too_early.json()["error"]["code"] == "INVALID_CORRECTION_DATE"
+
+    too_late = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": tomorrow,
+            "reason": "Too late",
+        },
+    )
+    assert too_late.status_code == 422
+    assert too_late.json()["error"]["code"] == "FUTURE_CASH_DATE"
+
+    corrected = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": today.isoformat(),
+            "reason": "Bank fee deduction",
+        },
+    )
+    assert corrected.status_code == 201, corrected.text
+    assert corrected.json()["obligation"]["settled_minor"] == "30000"
+    assert corrected.json()["obligation"]["remaining_minor"] == "70000"
+    postings = [
+        p for p in client.get(f"{base}/cash-postings", headers=owner).json()
+        if p["kind"] == "settlement"
+    ]
+    net_cash = sum(
+        int(p["amount_minor"]) * (1 if p["direction"] == "in" else -1) for p in postings
+    )
+    assert net_cash == 30000
+
+    # Existing future actual (e.g. recorded before business clock moved back) is surfaced for review
+    business_calendar(today - timedelta(days=2))
+    review = client.get(f"{base}/orders/{_order_id}/review", headers=owner)
+    assert review.status_code == 200, review.text
+    assert any(f["code"] == "FUTURE_ACTUAL_CASH_POSTING" for f in review.json()["findings"])
+    assert len(client.get(f"{base}/cash-postings", headers=owner).json()) >= 2

@@ -36,6 +36,7 @@ from orderfit_mobile.services.cheque_projection import project_cheque_cash
 from orderfit_mobile.services.cheques import list_cheques
 from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
+    cash_reference_date,
     obligation_forecast,
     review_forecast_reference,
     snapshot_forecast_is_current,
@@ -347,6 +348,20 @@ def _resolve_review(
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
     findings: list[ReviewFinding] = []
+    today = cash_reference_date()
+    if any(p.effective_date > today for p in cash_postings):
+        findings.append(
+            ReviewFinding(
+                code="FUTURE_ACTUAL_CASH_POSTING",
+                field="cash_postings",
+                message=(
+                    f"Historical actual cash postings exist after Bangladesh business today "
+                    f"({today.isoformat()}); review them before confirming."
+                ),
+                blocking=False,
+                resolution="acknowledge_coverage",
+            )
+        )
     if opening_cash is not None:
         try:
             cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(

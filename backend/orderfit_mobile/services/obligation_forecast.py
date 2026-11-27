@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from orderfit_mobile.contracts.orders import ObligationForecastStatus
+from orderfit_mobile.errors import ApiError
 
 LATEST_OBLIGATION_DATE = """
     LEFT JOIN LATERAL (
@@ -15,6 +16,17 @@ LATEST_OBLIGATION_DATE = """
 def cash_reference_date() -> date:
     # OrderFit's BDT cash ledger uses Bangladesh calendar dates (UTC+06:00).
     return datetime.now(timezone(timedelta(hours=6))).date()
+
+
+def validate_actual_cash_date(effective_date: date, today: date | None = None) -> None:
+    """Reject actual cash dates after Bangladesh business today."""
+    ref = cash_reference_date() if today is None else today
+    if effective_date > ref:
+        raise ApiError(
+            422,
+            "FUTURE_CASH_DATE",
+            f"Actual cash date cannot be after Bangladesh business today ({ref.isoformat()}).",
+        )
 
 
 def review_forecast_reference(order_date: date) -> date:
