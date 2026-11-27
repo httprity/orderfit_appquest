@@ -16,7 +16,7 @@ Spec: `.scratch/integration-audit-remediation/spec.md`
 | 06 | Legacy record lookup and read recovery | - | resolved | ticket/remediation-06 | 2f9ee9e |
 | 07 | Legacy public form and release checks | - | resolved | ticket/remediation-07 | b35f27c |
 | 08 | Mobile contract documentation | 01, 02, 03, 04 | resolved | ticket/remediation-08 | c631683 |
-| 09 | Combined verification and audit disposition | 01–08 | ready-for-agent | - | - |
+| 09 | Combined verification and audit disposition | 01–08 | resolved | feat/integration-audit-remediation | af58b04 |
 
 ## Notes
 
@@ -27,11 +27,4 @@ Spec: `.scratch/integration-audit-remediation/spec.md`
 
 - Integration branch `feat/integration-audit-remediation` created from `backend/preintegration2` (`87ee3c6`).
 
-## Resume Checkpoint
-
-- Tickets 01–08 are all implemented, merged into `feat/integration-audit-remediation`, and marked `resolved`.
-- Next steps on resume:
-  1. Fix `mobile/src/app/sign-up.tsx(37,20)` `timezone` type mismatch against regenerated `mobile/src/lib/api/mobile-generated-api.d.ts` (either pass `timezone: 'Asia/Dhaka'` or make `SignUp.timezone: ... | None = None` in `backend/orderfit_mobile/contracts/identity.py` and regenerate).
-  2. Claim and implement Ticket 09 (`09-combined-verification-and-audit-disposition`).
-  3. Run `code-review` on `feat/integration-audit-remediation` and fix any raised issues.
-  4. Clean up subagent worktrees (`ticket/remediation-01`..`08` worktrees).
+- The [combined verification ticket](issues/09-combined-verification-and-audit-disposition.md) records the final code review, checks and outstanding release gates. All 31 findings have an [audit disposition](disposition.md).

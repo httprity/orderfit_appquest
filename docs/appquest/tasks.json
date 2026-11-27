@@ -651,10 +651,12 @@
       "status": "in_progress",
       "evidence": [
         "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
-        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL."
+        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.",
+        "Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.",
+        "Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open."
       ],
       "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
-      "updated_at": "2026-11-26T22:40:16+06:00",
+      "updated_at": "2026-11-27T09:20:49+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
