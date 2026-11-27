@@ -28,6 +28,7 @@ export default function OverviewPage() {
   const [data, setData] = useState<BusinessOverviewView | null>(null);
   const [error, setError] = useState("");
   const [activeTimeframe, setActiveTimeframe] = useState<OverviewTimeframe>("30d");
+  const [reloadCount, setReloadCount] = useState(0);
   const [selectedPointIndex, setSelectedPointIndex] = useState<number>(0);
   const [secondaryGraphTab, setSecondaryGraphTab] = useState<"sensitivity" | "verdicts">("sensitivity");
   const [selectedDelayIndex, setSelectedDelayIndex] = useState<number>(0);
@@ -69,7 +70,7 @@ export default function OverviewPage() {
       active = false;
       controller.abort();
     };
-  }, [businessId, activeTimeframe]);
+  }, [businessId, activeTimeframe, reloadCount]);
 
   const query = `?businessId=${businessId}`;
   const currency = data?.primary_currency ?? "BDT";
@@ -189,7 +190,7 @@ export default function OverviewPage() {
           <p className="text-xs mt-1">{error}</p>
           <button
             type="button"
-            onClick={() => setActiveTimeframe(tf => tf)}
+            onClick={() => setReloadCount(c => c + 1)}
             className="mt-3 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
           >
             Retry
