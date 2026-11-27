@@ -1848,7 +1848,11 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "open" | "partial" | "settled";
+            status: "open" | "partial" | "settled" | "cancelled" | "avoided";
+            /** Cancelled Minor */
+            cancelled_minor?: string;
+            /** Cancellation Status */
+            cancellation_status?: "cancelled" | "committed" | "avoided" | null;
             /** Settlements */
             settlements: components["schemas"]["SettlementView"][];
             /** Expected Date */
@@ -2436,12 +2440,72 @@ export interface components {
             recorded_at: string;
         };
         /** ScenarioSummaryView */
+        CancellationCostStatus: {
+            obligation_id: string;
+            status: "committed" | "avoided";
+        };
+        RecordOrderCancellation: {
+            expected_version: number;
+            expected_financial_revision: number;
+            cancellation_date: string;
+            evidence: string;
+            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
+            unrecovered_spend?: "open" | "partly_written_off" | "written_off";
+            written_off_amount_minor?: string | null;
+        };
+        CancellationObligationStatusView: {
+            obligation_id: string;
+            direction: "in" | "out";
+            status: "settled" | "unpaid" | "committed" | "avoided";
+            original_amount_minor: string;
+            settled_minor: string;
+            cancelled_minor: string;
+            remaining_minor: string;
+        };
+        OrderCancellationView: {
+            id: string;
+            business_id: string;
+            order_id: string;
+            revision: number;
+            cancellation_date: string;
+            evidence: string;
+            correction_reason?: string | null;
+            advance_outcome: "retained" | "refunded";
+            unrecovered_spend: "open" | "partly_written_off" | "written_off";
+            written_off_amount_minor?: string | null;
+            statuses: components["schemas"]["CancellationObligationStatusView"][];
+            recorded_by: string;
+            recorded_at: string;
+            financial_revision: number;
+            order_version: number;
+        };
+        CancellationEffectView: {
+            cancellation_id: string;
+            source: "recorded" | "what_if";
+            target_scope: "order" | "baseline";
+            applicable: boolean;
+            receipts_removed_minor: string;
+            received_minor: string;
+            refundable_received_minor: string;
+            refunded_minor: string;
+            retained_minor: string;
+            costs_paid_minor: string;
+            costs_committed_minor: string;
+            costs_avoided_minor: string;
+            cash_effect_minor: string;
+            net_order_cash_minor: string;
+            unrecovered_spend_minor: string;
+            confirmed_loss_minor: string;
+            still_unrecovered_minor: string;
+        };
         ScenarioSummaryView: {
             /**
              * Scenario
              * @enum {string}
              */
             scenario: "base" | "downside" | "severe";
+            /** Cancellations */
+            cancellations?: components["schemas"]["CancellationEffectView"][] | null;
             /** Lowest Balance Minor */
             lowest_balance_minor: string;
             /** Lowest Headroom Minor */

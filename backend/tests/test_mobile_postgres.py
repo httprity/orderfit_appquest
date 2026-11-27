@@ -19,7 +19,13 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
 from orderfit_mobile.engine import ENGINE_VERSION
-from orderfit_mobile.services import identity, obligation_forecast, orders, settlements
+from orderfit_mobile.services import (
+    cancellations,
+    identity,
+    obligation_forecast,
+    orders,
+    settlements,
+)
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -49,6 +55,7 @@ def business_calendar(monkeypatch):
     monkeypatch.setattr(obligation_forecast, "cash_reference_date", today)
     monkeypatch.setattr(orders, "cash_reference_date", today)
     monkeypatch.setattr(settlements, "cash_reference_date", today)
+    monkeypatch.setattr(cancellations, "cash_reference_date", today)
     return advance_to
 
 
@@ -4855,6 +4862,341 @@ def test_order_what_if_preview_with_fake_provider_and_staleness(database, provis
     finally:
         client.app.state.agent_settings = None
         client.app.state.agent_provider = None
+
+
+def test_record_full_cancellation_updates_cash_forecast_and_blocks_settlement(
+    database, provisioned
+):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    approver_headers = data["owner_headers"]
+    lead_headers = data["viewer_headers"]
+    business = data["business"]
+    order1_id = data["order"]["id"]
+
+    # Accept order1
+    acc1 = client.post(
+        f"/api/v1/businesses/{business}/orders/{order1_id}/accept",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obs_before = client.get(
+        f"/api/v1/businesses/{business}/obligations", headers=approver_headers
+    ).json()
+    ob_in = next(
+        o for o in obs_before if o["accepted_order_id"] == order1_id and o["direction"] == "in"
+    )
+    ob_out = next(
+        o for o in obs_before if o["accepted_order_id"] == order1_id and o["direction"] == "out"
+    )
+
+    # Partial settlement of 200,000 minor on customer receivable
+    partial = client.post(
+        f"/api/v1/businesses/{business}/obligations/{ob_in['id']}/settlements",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={"amount_minor": "200000", "effective_date": "2026-11-25", "reference": "ADV-1"},
+    )
+    assert partial.status_code == 201, partial.text
+
+    # Create, confirm, and evaluate order2 BEFORE cancellation
+    order2 = post_draft(
+        client,
+        f"/api/v1/businesses/{business}/orders",
+        approver_headers,
+        draft(data["data"]) | {"public_ref": "ORD-CANCEL-2"},
+    ).json()
+    rev2 = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    conf2_resp = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/confirm",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev2["version"],
+            "expected_input_version": rev2["input_version"],
+            "expected_financial_revision": rev2["financial_revision"],
+            "snapshot_hash": rev2["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in rev2["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert conf2_resp.status_code == 200, conf2_resp.text
+    conf2 = conf2_resp.json()
+    conf2_rev = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    ev2_op = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/evaluations",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": conf2["snapshot_id"],
+            "expected_version": conf2_rev["version"],
+            "expected_input_version": conf2_rev["input_version"],
+            "expected_financial_revision": conf2_rev["financial_revision"],
+        },
+    )
+    assert ev2_op.status_code == 202, ev2_op.text
+    ev2_id = ev2_op.json()["evaluation_id"]
+
+    # Unauthorized role cannot cancel
+    o1_detail = client.get(
+        f"/api/v1/businesses/{business}/orders/{order1_id}", headers=approver_headers
+    ).json()
+    cancel_path = f"/api/v1/businesses/{business}/orders/{order1_id}/cancellations"
+    cancel_body = {
+        "expected_version": o1_detail["version"],
+        "expected_financial_revision": rev2["financial_revision"],
+        "cancellation_date": "2026-11-25",
+        "evidence": "Buyer cancelled order via signed email",
+        "cost_statuses": [{"obligation_id": ob_out["id"], "status": "committed"}],
+    }
+    forbidden = client.post(
+        cancel_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json=cancel_body,
+    )
+    assert forbidden.status_code == 403, forbidden.text
+    assert forbidden.json()["error"]["code"] == "ORDER_CANCEL_FORBIDDEN"
+
+    # Stale financial_revision rejected
+    stale = client.post(
+        cancel_path,
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json=cancel_body | {"expected_financial_revision": rev2["financial_revision"] - 1},
+    )
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "STALE_ORDER"
+
+    # Record cancellation with idempotent retry
+    cancel_key = str(uuid4())
+    cancelled = client.post(
+        cancel_path,
+        headers=approver_headers | {"Idempotency-Key": cancel_key},
+        json=cancel_body,
+    )
+    assert cancelled.status_code == 201, cancelled.text
+    c_view = cancelled.json()
+    assert c_view["revision"] == 1
+    assert c_view["evidence"] == "Buyer cancelled order via signed email"
+    assert c_view["financial_revision"] == rev2["financial_revision"] + 1
+
+    replayed = client.post(
+        cancel_path,
+        headers=approver_headers | {"Idempotency-Key": cancel_key},
+        json=cancel_body,
+    )
+    assert replayed.status_code == 201, replayed.text
+    assert replayed.json()["id"] == c_view["id"]
+
+    conflict = client.post(
+        cancel_path,
+        headers=approver_headers | {"Idempotency-Key": cancel_key},
+        json=cancel_body | {"evidence": "Different evidence"},
+    )
+    assert conflict.status_code == 409, conflict.text
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    # Affected order2 evaluation is invalidated (cannot accept old evaluation)
+    stale_accept = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/accept",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": ev2_id},
+    )
+    assert stale_accept.status_code == 409, stale_accept.text
+    assert stale_accept.json()["error"]["code"] == "STALE_EVALUATION"
+
+    # Cash reflects extinguished receivable & surviving committed supplier payable
+    obs_after = client.get(
+        f"/api/v1/businesses/{business}/obligations", headers=approver_headers
+    ).json()
+    ob_in_after = next(o for o in obs_after if o["id"] == ob_in["id"])
+    ob_out_after = next(o for o in obs_after if o["id"] == ob_out["id"])
+    assert ob_in_after["status"] == "cancelled"
+    assert ob_in_after["settled_minor"] == "200000"
+    assert ob_in_after["remaining_minor"] == "0"
+    assert ob_in_after["cancelled_minor"] == str(int(ob_in["original_amount_minor"]) - 200000)
+    assert ob_in_after["forecast_date"] is None
+
+    assert ob_out_after["status"] == "open"
+    assert ob_out_after["remaining_minor"] == ob_out["original_amount_minor"]
+    assert ob_out_after["cancellation_status"] == "committed"
+    assert ob_out_after["forecast_date"] is not None
+
+    # Normal settlement cannot allocate against extinguished receivable
+    blocked_settle = client.post(
+        f"/api/v1/businesses/{business}/obligations/{ob_in['id']}/settlements",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={"amount_minor": "10000", "effective_date": "2026-11-25"},
+    )
+    assert blocked_settle.status_code == 409, blocked_settle.text
+    assert blocked_settle.json()["error"]["code"] == "OBLIGATION_CANCELLED"
+
+    # Re-confirm and evaluate order2: known_cancellations flows into the engine
+    rev2_new = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    conf2_new_resp = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/confirm",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev2_new["version"],
+            "expected_input_version": rev2_new["input_version"],
+            "expected_financial_revision": rev2_new["financial_revision"],
+            "snapshot_hash": rev2_new["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in rev2_new["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert conf2_new_resp.status_code == 200, conf2_new_resp.text
+    conf2_new = conf2_new_resp.json()
+    conf2_new_rev = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    ev2_new_op = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/evaluations",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": conf2_new["snapshot_id"],
+            "expected_version": conf2_new_rev["version"],
+            "expected_input_version": conf2_new_rev["input_version"],
+            "expected_financial_revision": conf2_new_rev["financial_revision"],
+        },
+    )
+    assert ev2_new_op.status_code == 202, ev2_new_op.text
+    ev2_new = client.get(
+        f"/api/v1/businesses/{business}/evaluations/{ev2_new_op.json()['evaluation_id']}",
+        headers=approver_headers,
+    )
+    assert ev2_new.status_code == 200, ev2_new.text
+    base_scenario = ev2_new.json()["as_is"]["scenarios"][0]
+    assert base_scenario["cancellations"] is not None
+    ef = base_scenario["cancellations"][0]
+    assert ef["receipts_removed_minor"] == str(int(ob_in["original_amount_minor"]) - 200000)
+    assert ef["costs_committed_minor"] == ob_out["original_amount_minor"]
+    assert ef["costs_avoided_minor"] == "0"
+
+
+def test_cancellation_of_overdue_unpaid_receivable_does_not_infer_receipt(
+    database, provisioned, business_calendar
+):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    approver_headers = data["owner_headers"]
+    business = data["business"]
+    order1_id = data["order"]["id"]
+
+    acc1 = client.post(
+        f"/api/v1/businesses/{business}/orders/{order1_id}/accept",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obs = client.get(
+        f"/api/v1/businesses/{business}/obligations", headers=approver_headers
+    ).json()
+    ob_in = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "in")
+    ob_out = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "out")
+
+    # Advance calendar past the customer receivable due date without any settlement
+    overdue_day = date.fromisoformat(ob_in["due_date"]) + timedelta(days=5)
+    business_calendar(overdue_day)
+
+    o1_detail = client.get(
+        f"/api/v1/businesses/{business}/orders/{order1_id}", headers=approver_headers
+    ).json()
+    rev_now = client.get(
+        f"/api/v1/businesses/{business}/orders/{order1_id}/review", headers=approver_headers
+    ).json()["financial_revision"]
+
+    cancelled = client.post(
+        f"/api/v1/businesses/{business}/orders/{order1_id}/cancellations",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": o1_detail["version"],
+            "expected_financial_revision": rev_now,
+            "cancellation_date": overdue_day.isoformat(),
+            "evidence": "Customer defaulted after due date",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+        },
+    )
+    assert cancelled.status_code == 201, cancelled.text
+
+    # Cash shows extinguished receivable (0 settled) and avoided payable (0 remaining)
+    obs_after = client.get(
+        f"/api/v1/businesses/{business}/obligations", headers=approver_headers
+    ).json()
+    ob_in_after = next(o for o in obs_after if o["id"] == ob_in["id"])
+    ob_out_after = next(o for o in obs_after if o["id"] == ob_out["id"])
+    assert ob_in_after["status"] == "cancelled"
+    assert ob_in_after["settled_minor"] == "0"
+    assert ob_in_after["remaining_minor"] == "0"
+    assert ob_out_after["status"] == "avoided"
+    assert ob_out_after["remaining_minor"] == "0"
+
+    # Evaluate a new order after cancellation: no receipt inferred from passed due date
+    order2 = post_draft(
+        client,
+        f"/api/v1/businesses/{business}/orders",
+        approver_headers,
+        draft(data["data"])
+        | {
+            "public_ref": "ORD-POST-OVERDUE",
+            "order_date": overdue_day.isoformat(),
+            "delivery_date": (overdue_day + timedelta(days=5)).isoformat(),
+            "supplier_cost": {
+                "event_date": (overdue_day + timedelta(days=2)).isoformat(),
+                "amount_minor": "200000",
+            },
+        },
+    ).json()
+    rev2 = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    conf2_resp = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/confirm",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": rev2["version"],
+            "expected_input_version": rev2["input_version"],
+            "expected_financial_revision": rev2["financial_revision"],
+            "snapshot_hash": rev2["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in rev2["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert conf2_resp.status_code == 200, conf2_resp.text
+    conf2 = conf2_resp.json()
+    conf2_rev = client.get(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/review", headers=approver_headers
+    ).json()
+    ev2_op = client.post(
+        f"/api/v1/businesses/{business}/orders/{order2['id']}/evaluations",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": conf2["snapshot_id"],
+            "expected_version": conf2_rev["version"],
+            "expected_input_version": conf2_rev["input_version"],
+            "expected_financial_revision": conf2_rev["financial_revision"],
+        },
+    )
+    assert ev2_op.status_code == 202, ev2_op.text
+    ev2 = client.get(
+        f"/api/v1/businesses/{business}/evaluations/{ev2_op.json()['evaluation_id']}",
+        headers=approver_headers,
+    )
+    assert ev2.status_code == 200, ev2.text
+    ef = ev2.json()["as_is"]["scenarios"][0]["cancellations"][0]
+    assert ef["received_minor"] == "0"
+    assert ef["refundable_received_minor"] == "0"
+    assert ef["costs_avoided_minor"] == ob_out["original_amount_minor"]
 
 
 def _confirm_and_evaluate_order(client, headers, base, order_id):

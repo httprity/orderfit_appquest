@@ -18,8 +18,11 @@ import {
   useMobileEvaluation,
   useMobileOperation,
   useMobileOrderBundles,
+  useMobileObligations,
   useMobileSeries,
+  useOrderCancellations,
   useOrderOperations,
+  useRecordOrderCancellation,
   useReopenStandaloneOrder,
   useResumeMobileOperation,
   useRole,
@@ -105,6 +108,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
+  const recordCancellation = useRecordOrderCancellation(id);
+  const orderCancellations = useOrderCancellations(id, review.data?.order.status === 'accepted');
+  const obligations = useMobileObligations();
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
   const orderOps = useOrderOperations(id);
@@ -129,6 +135,11 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const nextStoredWrite = storedWrites?.[0];
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
+  const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cancelEvidence, setCancelEvidence] = useState('');
+  const [costChoices, setCostChoices] = useState<Record<string, 'committed' | 'avoided'>>({});
+  const cancelKey = useRef<{ businessId: string; orderId: string; digest: string; key: string } | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
@@ -502,6 +513,120 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ) : null}
 
               {accepted ? <Banner tone="good">{t('acceptedCashFlows')}</Banner> : null}
+              {accepted && orderCancellations.data && orderCancellations.data.length > 0 ? (
+                <Card style={{ gap: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>
+                      {lang === 'bn' ? 'অর্ডার বাতিল নথিভুক্ত' : 'Order cancellation recorded'}
+                    </T>
+                    <Pill tone="warn">{lang === 'bn' ? 'বাতিল' : 'Cancelled'}</Pill>
+                  </View>
+                  <T style={{ color: colors.muted, fontSize: 12 }}>
+                    {formatDay(orderCancellations.data[0].cancellation_date, lang, true)} · {orderCancellations.data[0].evidence}
+                  </T>
+                  {orderCancellations.data[0].statuses.map((st) => (
+                    <T key={st.obligation_id} style={{ color: colors.muted, fontSize: 12 }}>
+                      {st.direction === 'in'
+                        ? (lang === 'bn' ? 'গ্রাহক প্রাপ্য' : 'Customer receivable')
+                        : (lang === 'bn' ? 'সরবরাহকারী বিল' : 'Supplier payable')}
+                      : {st.status} · {lang === 'bn' ? 'বাতিল' : 'cancelled'} {formatMoney(st.cancelled_minor, 'BDT')} ·{' '}
+                      {lang === 'bn' ? 'বাকি' : 'remaining'} {formatMoney(st.remaining_minor, 'BDT')}
+                    </T>
+                  ))}
+                </Card>
+              ) : accepted && canApprove(role) && (!orderCancellations.data || orderCancellations.data.length === 0) ? (
+                <>
+                  <Button
+                    variant="outline"
+                    label={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
+                    onPress={() => {
+                      recordCancellation.reset();
+                      setCancelSheetOpen(true);
+                    }}
+                  />
+                  <Sheet
+                    open={cancelSheetOpen}
+                    onClose={() => { if (!recordCancellation.isPending) setCancelSheetOpen(false); }}
+                    title={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
+                    closeLabel={t('cancel')}
+                    icon="close"
+                  >
+                    <Field
+                      label={lang === 'bn' ? 'কার্যকর তারিখ (YYYY-MM-DD)' : 'Effective date (YYYY-MM-DD)'}
+                      value={cancelDate}
+                      onChangeText={setCancelDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <Field
+                      label={lang === 'bn' ? 'প্রমাণ / কারণ' : 'Evidence / reason'}
+                      value={cancelEvidence}
+                      onChangeText={setCancelEvidence}
+                      placeholder={lang === 'bn' ? 'যেমন: ক্রেতার ইমেইল বাতিল' : 'e.g. Buyer cancellation email'}
+                    />
+                    {(obligations.data ?? [])
+                      .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0')
+                      .map((ob) => {
+                        const chosen = costChoices[ob.id] ?? 'committed';
+                        return (
+                          <View key={ob.id} style={{ gap: 6 }}>
+                            <T style={{ fontSize: 12, color: colors.muted }}>
+                              {ob.description} ({formatMoney(ob.remaining_minor, 'BDT')})
+                            </T>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <Button
+                                variant={chosen === 'committed' ? 'primary' : 'outline'}
+                                label={lang === 'bn' ? 'পরিশোধযোগ্য' : 'Still payable'}
+                                onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'committed' }))}
+                              />
+                              <Button
+                                variant={chosen === 'avoided' ? 'primary' : 'outline'}
+                                label={lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided'}
+                                onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'avoided' }))}
+                              />
+                            </View>
+                          </View>
+                        );
+                      })}
+                    {recordCancellation.error ? (
+                      <Banner tone="bad">
+                        {t(recordCancellation.error instanceof ApiError && recordCancellation.error.status === 409 ? 'conflict' : 'errorGeneric')}
+                      </Banner>
+                    ) : null}
+                    <Button
+                      label={lang === 'bn' ? 'বাতিল সংরক্ষণ করুন' : 'Save cancellation'}
+                      busy={recordCancellation.isPending}
+                      disabled={!cancelDate.trim() || !cancelEvidence.trim()}
+                      onPress={() => {
+                        const openPayables = (obligations.data ?? []).filter(
+                          (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.remaining_minor !== '0',
+                        );
+                        const body = {
+                          expected_version: r.version,
+                          expected_financial_revision: r.financial_revision,
+                          cancellation_date: cancelDate.trim(),
+                          evidence: cancelEvidence.trim(),
+                          cost_statuses: openPayables.map((ob) => ({
+                            obligation_id: ob.id,
+                            status: costChoices[ob.id] ?? ('committed' as const),
+                          })),
+                        };
+                        const digest = JSON.stringify(body);
+                        if (
+                          cancelKey.current?.businessId !== businessId ||
+                          cancelKey.current.orderId !== id ||
+                          cancelKey.current.digest !== digest
+                        ) {
+                          cancelKey.current = { businessId, orderId: id, digest, key: newIdempotencyKey() };
+                        }
+                        recordCancellation.mutate(
+                          { body, key: cancelKey.current.key },
+                          { onSuccess: () => setCancelSheetOpen(false) },
+                        );
+                      }}
+                    />
+                  </Sheet>
+                </>
+              ) : null}
               {!accepted && r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
 
               {!accepted && r.findings.map((finding, idx) => (
