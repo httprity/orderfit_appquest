@@ -4855,3 +4855,314 @@ def test_order_what_if_preview_with_fake_provider_and_staleness(database, provis
     finally:
         client.app.state.agent_settings = None
         client.app.state.agent_provider = None
+
+
+def _confirm_and_evaluate_order(client, headers, base, order_id):
+    review = client.get(f"{base}/orders/{order_id}/review", headers=headers).json()
+    confirmed = client.post(
+        f"{base}/orders/{order_id}/confirm",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        },
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    review = client.get(f"{base}/orders/{order_id}/review", headers=headers).json()
+    evaluated = client.post(
+        f"{base}/orders/{order_id}/evaluations",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "snapshot_id": confirmed.json()["snapshot_id"],
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+        },
+    )
+    assert evaluated.status_code == 202, evaluated.text
+    return review, confirmed.json(), evaluated.json()["evaluation_id"]
+
+
+def test_accepted_order_receivable_certainty_partial_settlement_and_date_rules(
+    database, provisioned, business_calendar
+):
+    business_calendar(date(2026, 11, 25))
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    owner = setup["owner_headers"]
+    business = setup["business"]
+    base = f"/api/v1/businesses/{business}"
+
+    accepted = client.post(
+        f"{base}/orders/{setup['order']['id']}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": setup["evaluation"]["id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    obligations = client.get(f"{base}/obligations", headers=owner).json()
+    receivable = next(
+        ob
+        for ob in obligations
+        if ob["accepted_order_id"] == setup["order"]["id"] and ob["direction"] == "in"
+    )
+    partial = client.post(
+        f"{base}/obligations/{receivable['id']}/settlements",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "amount_minor": "50000000",
+            "effective_date": "2026-11-25",
+            "reference": "PART-1",
+        },
+    )
+    assert partial.status_code == 201, partial.text
+
+    order2 = client.post(
+        f"{base}/orders",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-AR-STRESS-2",
+            "customer_id": str(setup["data"]["customer"]),
+            "order_date": "2026-11-25",
+            "delivery_date": "2026-12-10",
+            "payment_days": 45,
+            "order_value_minor": "200000000",
+            "supplier_cost": None,
+        },
+    )
+    assert order2.status_code == 201, order2.text
+    order2_id = order2.json()["id"]
+
+    review, _snap, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2_id)
+    reviewed_ar = next(ob for ob in review["obligations"] if ob["id"] == receivable["id"])
+    assert reviewed_ar["certainty"] == "expected"
+    assert reviewed_ar["event_date"] == "2027-01-09"
+    assert reviewed_ar["amount_minor"] == "150000000"
+    assert reviewed_ar["forecast_date"] == "2027-01-09"
+    assert reviewed_ar["forecast_status"] == "original"
+
+    def baseline_by_scenario(eval_id, scenario):
+        resp = client.get(
+            f"{base}/evaluations/{eval_id}/series",
+            params={"option_key": "accept_as_is", "scenario": scenario},
+            headers=owner,
+        )
+        assert resp.status_code == 200, resp.text
+        return {p["date"]: p["baseline_close_minor"] for p in resp.json()["points"]}
+
+    base_series = baseline_by_scenario(eval2_id, "base")
+    downside_series = baseline_by_scenario(eval2_id, "downside")
+    severe_series = baseline_by_scenario(eval2_id, "severe")
+
+    # Actual settlement appears once on its actual date in all scenarios.
+    for series in (base_series, downside_series, severe_series):
+        assert series["2026-11-25"] == "450000000"
+        assert series["2026-12-03"] == "325000000"
+
+    # Forecastable remainder (150_000_000) moves by 0, 5, and 15 days.
+    assert base_series["2027-01-08"] == "325000000"
+    assert base_series["2027-01-09"] == "475000000"
+    assert downside_series["2027-01-09"] == "325000000"
+    assert downside_series["2027-01-13"] == "325000000"
+    assert downside_series["2027-01-14"] == "475000000"
+    assert severe_series["2027-01-14"] == "325000000"
+    assert severe_series["2027-01-23"] == "325000000"
+    assert severe_series["2027-01-24"] == "475000000"
+
+    # Revise expected date to 2027-01-12 while keeping original due date 2027-01-09.
+    revised = client.post(
+        f"{base}/obligations/{receivable['id']}/date-revisions",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_revision": 0,
+            "expected_date": "2027-01-12",
+            "reason": "Customer requested 3-day extension",
+        },
+    )
+    assert revised.status_code == 201, revised.text
+    obs_after_rev = client.get(f"{base}/obligations", headers=owner).json()
+    rev_ar = next(ob for ob in obs_after_rev if ob["id"] == receivable["id"])
+    assert rev_ar["due_date"] == "2027-01-09"
+    assert rev_ar["forecast_date"] == "2027-01-12"
+    assert rev_ar["forecast_status"] == "revised"
+
+    _rev2, _snap2, eval2_rev_id = _confirm_and_evaluate_order(client, owner, base, order2_id)
+    assert baseline_by_scenario(eval2_rev_id, "base")["2027-01-12"] == "475000000"
+    assert baseline_by_scenario(eval2_rev_id, "downside")["2027-01-16"] == "325000000"
+    assert baseline_by_scenario(eval2_rev_id, "downside")["2027-01-17"] == "475000000"
+    assert baseline_by_scenario(eval2_rev_id, "severe")["2027-01-26"] == "325000000"
+    assert baseline_by_scenario(eval2_rev_id, "severe")["2027-01-27"] == "475000000"
+
+    # Advance past both original due date and revised expected date -> overdue without revised date.
+    business_calendar(date(2027, 1, 13))
+    obs_overdue = client.get(f"{base}/obligations", headers=owner).json()
+    overdue_ar = next(ob for ob in obs_overdue if ob["id"] == receivable["id"])
+    assert overdue_ar["remaining_minor"] == "150000000"
+    assert overdue_ar["due_date"] == "2027-01-09"
+    assert overdue_ar["forecast_status"] == "unscheduled"
+    assert overdue_ar["forecast_date"] is None
+
+    order3 = client.post(
+        f"{base}/orders",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-AR-OVERDUE-3",
+            "customer_id": str(setup["data"]["customer"]),
+            "order_date": "2027-01-13",
+            "delivery_date": "2027-01-20",
+            "payment_days": 30,
+            "order_value_minor": "200000000",
+            "supplier_cost": None,
+        },
+    )
+    assert order3.status_code == 201, order3.text
+    order3_id = order3.json()["id"]
+    review3, _snap3, eval3_id = _confirm_and_evaluate_order(client, owner, base, order3_id)
+    review3_ar = next(ob for ob in review3["obligations"] if ob["id"] == receivable["id"])
+    assert review3_ar["forecast_status"] == "unscheduled"
+    assert review3_ar["forecast_date"] is None
+    assert review3_ar["forecast_amount_minor"] == "0"
+
+    for sc in ("base", "downside", "severe"):
+        pts = baseline_by_scenario(eval3_id, sc)
+        assert all(val == "325000000" for dt, val in pts.items() if dt >= "2027-01-13")
+
+
+def test_pre_rollout_affected_forecast_preserved_but_blocked_at_action_boundary(
+    database, provisioned, business_calendar
+):
+    business_calendar(date(2026, 11, 25))
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    owner = setup["owner_headers"]
+    business = setup["business"]
+    base = f"/api/v1/businesses/{business}"
+
+    accepted = client.post(
+        f"{base}/orders/{setup['order']['id']}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": setup["evaluation"]["id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    order2 = client.post(
+        f"{base}/orders",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "public_ref": "PO-PREROLLOUT-2",
+            "customer_id": str(setup["data"]["customer"]),
+            "order_date": "2026-11-25",
+            "delivery_date": "2026-12-10",
+            "payment_days": 45,
+            "order_value_minor": "200000000",
+            "supplier_cost": None,
+        },
+    )
+    assert order2.status_code == 201, order2.text
+    order2_id = order2.json()["id"]
+    _rev, snap, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2_id)
+
+    bundle_body = {
+        "evaluation_id": eval2_id,
+        "option_key": "accept_as_is",
+        "recipient": "customer@example.com",
+        "expected_version": _rev["version"],
+        "expected_input_version": _rev["input_version"],
+        "expected_financial_revision": _rev["financial_revision"],
+    }
+    bundle_resp = client.post(
+        f"{base}/orders/{order2_id}/bundles",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json=bundle_body,
+    )
+    assert bundle_resp.status_code == 201, bundle_resp.text
+    bundle = bundle_resp.json()
+
+    # Simulate pre-rollout snapshot where Accepted order receivable omitted certainty (confirmed).
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.input_snapshot
+            SET payload = jsonb_set(
+                payload,
+                '{obligations}',
+                (
+                    SELECT jsonb_agg(
+                        CASE
+                            WHEN ob->>'source' = 'Accepted order' AND ob->>'direction' = 'in'
+                            THEN ob - 'certainty'
+                            ELSE ob
+                        END
+                    )
+                    FROM jsonb_array_elements(payload->'obligations') AS ob
+                )
+            )
+            WHERE business_id = :business AND id = :snap_id
+            """),
+            {"business": business, "snap_id": snap["snapshot_id"]},
+        )
+
+    # Affected older evaluation and series remain readable as history, marked stale.
+    old_eval = client.get(f"{base}/evaluations/{eval2_id}", headers=owner)
+    assert old_eval.status_code == 200, old_eval.text
+    assert old_eval.json()["is_stale"] is True
+    old_series = client.get(
+        f"{base}/evaluations/{eval2_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner,
+    )
+    assert old_series.status_code == 200, old_series.text
+    old_review = client.get(f"{base}/orders/{order2_id}/review", headers=owner).json()
+    assert old_review["is_stale"] is True
+    assert old_review["confirmed_snapshot"] is None
+
+    # Action boundaries reject the affected forecast until refreshed.
+    accept_stale = client.post(
+        f"{base}/orders/{order2_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": eval2_id},
+    )
+    assert accept_stale.status_code == 409
+    assert accept_stale.json()["error"]["code"] == "STALE_EVALUATION"
+
+    prepare_stale = client.post(
+        f"{base}/orders/{order2_id}/bundles",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json=bundle_body,
+    )
+    assert prepare_stale.status_code == 409
+    assert prepare_stale.json()["error"]["code"] == "STALE_EVALUATION"
+
+    step_up_stale = client.post(
+        "/api/v1/auth/step-up",
+        headers=owner,
+        json={
+            "business_id": str(business),
+            "bundle_id": bundle["id"],
+            "bundle_hash": bundle["bundle_hash"],
+            "purpose": "send_message",
+            "password": setup["data"]["password"],
+        },
+    )
+    assert step_up_stale.status_code == 409
+    assert step_up_stale.json()["error"]["code"] == "STALE_BUNDLE"
+
+    # Fresh confirmation and evaluation unblock acceptance.
+    _new_rev, _new_snap, new_eval_id = _confirm_and_evaluate_order(client, owner, base, order2_id)
+    new_eval = client.get(f"{base}/evaluations/{new_eval_id}", headers=owner)
+    assert new_eval.status_code == 200
+    assert new_eval.json()["is_stale"] is False
+
+    accept_fresh = client.post(
+        f"{base}/orders/{order2_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": new_eval_id},
+    )
+    assert accept_fresh.status_code == 200, accept_fresh.text
