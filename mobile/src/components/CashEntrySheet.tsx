@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Banner, Button, Field, Segmented, Sheet } from '@/components/ui';
 import { useSaveCashEntry, type CashEntryCommand, type CashObligation, type CashPosting } from '@/lib/api/cash-entries';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
+import { asciiDigits, bangladeshToday, formatDay, formatMoney, isActualCashDate, isRealCalendarDate } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export type CashEntryTarget =
@@ -22,12 +22,6 @@ function minorUnits(value: string): string | null {
 function decimalAmount(minor: string): string {
   const digits = minor.padStart(3, '0');
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
-}
-
-function isCalendarDate(value: string): boolean {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; onClose: () => void }) {
@@ -50,7 +44,20 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
     reverse: 'reversePosting',
   } as const;
   const amountMinor = minorUnits(amount);
-  const dateValid = isCalendarDate(date) && (!isReversal || date >= target.entry.effective_date);
+  const today = bangladeshToday();
+  const dateValid = isExpected
+    ? isRealCalendarDate(date)
+    : isActualCashDate(date, today) && (!isReversal || date >= target.entry.effective_date);
+  const dateError =
+    date.length === 10
+      ? !isRealCalendarDate(date)
+        ? t('invalidCalendarDate')
+        : !isExpected && date > today
+          ? t('futureCashDateError')
+          : isReversal && date < target.entry.effective_date
+            ? t('correctionBeforeOriginal')
+            : null
+      : null;
   const valid = dateValid && !!source.trim() && (isReversal || !!amountMinor) &&
     (!isExpected || !!description.trim()) &&
     (!(original || isReversal) || !!reason.trim());
@@ -112,6 +119,7 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
       )}
       <Field label={t(isExpected ? 'dueDateLabel' : 'effectiveDate')} placeholder="YYYY-MM-DD"
         value={date} editable={!locked} onChangeText={(v) => setDate(asciiDigits(v))} />
+      {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       {isExpected ? (
         <Field label={t('cashDescription')} value={description} editable={!locked}
           onChangeText={setDescription} maxLength={240} />
@@ -123,8 +131,15 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
           onChangeText={setReason} maxLength={240} />
       ) : null}
       {save.isError ? (
-        <Banner tone="bad">{t(save.error instanceof ApiError && save.error.status === 409
-          ? 'cashCorrectionConflict' : 'errorGeneric')}</Banner>
+        <Banner tone="bad">{t(
+          save.error instanceof ApiError && save.error.code === 'FUTURE_CASH_DATE'
+            ? 'futureCashDateError'
+            : save.error instanceof ApiError && save.error.code === 'INVALID_REVERSAL_DATE'
+              ? 'correctionBeforeOriginal'
+              : save.error instanceof ApiError && save.error.status === 409
+                ? 'cashCorrectionConflict'
+                : 'errorGeneric',
+        )}</Banner>
       ) : null}
       {save.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
       <Button label={t(title[target.kind])} busy={save.isPending}

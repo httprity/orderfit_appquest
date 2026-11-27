@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
+import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -576,16 +577,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <SummaryRow
                                 label={t('fundingGap')}
                                 value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
-                                last={!(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date)}
+                                last={!asIsBase.first_reserve_shortfall_date && !asIsBase.first_order_caused_breach_date}
                               />
-                              {(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) ? (
+                              {asIsBase.first_reserve_shortfall_date ? (
                                 <SummaryRow
-                                  label={t('firstShortfall')}
-                                  value={formatDay(
-                                    (asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) as string,
-                                    lang,
-                                    true,
-                                  )}
+                                  label={t('firstReserveShortfall')}
+                                  value={formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}
+                                  last={!asIsBase.first_order_caused_breach_date}
+                                />
+                              ) : null}
+                              {asIsBase.first_order_caused_breach_date ? (
+                                <SummaryRow
+                                  label={t('firstOrderBreach')}
+                                  value={formatDay(asIsBase.first_order_caused_breach_date, lang, true)}
                                   last
                                 />
                               ) : null}
@@ -647,6 +651,24 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>
+                            <ResultSummary
+                              text={[
+                                `OrderFit · ${r.order.public_ref}`,
+                                `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
+                                `${t('currencyLabel')}: ${ev.currency}`,
+                                `${t('savedAt')}: ${ev.evaluated_at}`,
+                                `${t('minCash')}: ${formatMoney(asIsBase.lowest_balance_minor, ev.currency)}`,
+                                `${t('fundingGap')}: ${formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}`,
+                                asIsBase.first_reserve_shortfall_date
+                                  ? `${t('firstReserveShortfall')}: ${formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}`
+                                  : null,
+                                asIsBase.first_order_caused_breach_date
+                                  ? `${t('firstOrderBreach')}: ${formatDay(asIsBase.first_order_caused_breach_date, lang, true)}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join('\n')}
+                            />
                             {canAccept && activeOptionKey === 'accept_as_is' ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
