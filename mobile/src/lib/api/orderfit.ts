@@ -131,6 +131,8 @@ export const orderfitApi = {
     get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
   mobilePrepareBundle: (b: string, orderId: string, body: MobilePrepareBundleRequest, o?: WriteOptions) =>
     mutate<MobileBundleView>(`/businesses/${b}/orders/${orderId}/bundles`, 'POST', body, o),
+  mobileOrderBundles: (b: string, orderId: string) =>
+    get<MobileBundleView[]>(`/businesses/${b}/orders/${orderId}/bundles`),
   mobileBundle: (b: string, bundleId: string) =>
     get<MobileBundleView>(`/businesses/${b}/bundles/${bundleId}`),
   mobileStepUp: (body: MobileStepUpRequest) =>

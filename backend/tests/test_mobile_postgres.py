@@ -4122,3 +4122,186 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     assert acceptance.status_code == 409, acceptance.text
     assert acceptance.json()["error"]["code"] == "STALE_EVALUATION"
     assert post(f"{order_path}/confirm", confirm_body, key=confirm_key).json() == confirmed.json()
+
+
+def test_order_bundle_discovery_handoff_superseded_and_receipt_rediscovery(database, provisioned):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    approver_headers = data["owner_headers"]
+    lead_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.membership
+            SET role = 'commercial_lead'
+            WHERE business_id = :business AND user_id = :user
+        """),
+            {"business": business, "user": data["data"]["viewer_id"]},
+        )
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    list_path = f"/api/v1/businesses/{business}/orders/{order_id}/bundles"
+    assert client.get(list_path, headers=approver_headers).json() == []
+
+    # Commercial lead prepares bundle_1, then supersedes it with bundle_2
+    bundle_1 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "first@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_1.status_code == 201, bundle_1.text
+    b1 = bundle_1.json()
+
+    bundle_2 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "second@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_2.status_code == 201, bundle_2.text
+    b2 = bundle_2.json()
+
+    # Separate authorized approver discovers both bundles from the Order; b1 is stale
+    discovered = client.get(list_path, headers=approver_headers)
+    assert discovered.status_code == 200, discovered.text
+    items = discovered.json()
+    assert [item["id"] for item in items] == [b2["id"], b1["id"]]
+    assert items[0]["is_stale"] is False
+    assert items[1]["is_stale"] is True
+
+    # Other business is denied
+    assert (
+        client.get(
+            f"/api/v1/businesses/{uuid4()}/orders/{order_id}/bundles",
+            headers=approver_headers,
+        ).status_code
+        == 403
+    )
+
+    # Commercial lead cannot approve
+    lead_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=lead_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["viewer_password"],
+        },
+    )
+    assert lead_grant.status_code in (200, 403)
+    if lead_grant.status_code == 200:
+        assert (
+            client.post(
+                f"/api/v1/businesses/{business}/bundles/{b2['id']}/approvals",
+                headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+                json={
+                    "bundle_id": b2["id"],
+                    "bundle_hash": b2["bundle_hash"],
+                    "step_up_grant_id": lead_grant.json()["grant_id"],
+                    "expected_version": data["review"]["version"],
+                    "expected_input_version": data["review"]["input_version"],
+                    "expected_financial_revision": data["review"]["financial_revision"],
+                },
+            ).status_code
+            == 403
+        )
+
+    # Superseded bundle_1 cannot be approved even by an authorized approver with valid step-up
+    b1_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b1["id"],
+            "bundle_hash": b1["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    )
+    if b1_grant.status_code == 200:
+        superseded_approval = client.post(
+            f"/api/v1/businesses/{business}/bundles/{b1['id']}/approvals",
+            headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "bundle_id": b1["id"],
+                "bundle_hash": b1["bundle_hash"],
+                "step_up_grant_id": b1_grant.json()["grant_id"],
+                "expected_version": data["review"]["version"],
+                "expected_input_version": data["review"]["input_version"],
+                "expected_financial_revision": data["review"]["financial_revision"],
+            },
+        )
+        assert superseded_approval.status_code == 409
+        assert superseded_approval.json()["error"]["code"] == "BUNDLE_SUPERSEDED"
+
+    # Approver approves bundle_2 with session-bound step-up and records sandbox receipt
+    b2_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    approval = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b2['id']}/approvals",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "step_up_grant_id": b2_grant["grant_id"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert approval.status_code == 201, approval.text
+
+    run = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b2['id']}/execute",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "approval_id": approval.json()["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert run.status_code == 201, run.text
+
+    # Both approver and commercial lead can rediscover the sandbox receipt from the Order
+    for hdrs in (approver_headers, lead_headers):
+        refetched = client.get(list_path, headers=hdrs).json()
+        assert refetched[0]["id"] == b2["id"]
+        assert refetched[0]["approval"]["id"] == approval.json()["id"]
+        assert refetched[0]["execution"]["id"] == run.json()["id"]
+        assert refetched[0]["execution"]["receipt"]["mode"] == "sandbox"
+        assert refetched[0]["execution"]["receipt"]["recipient"] == "second@example.com"
