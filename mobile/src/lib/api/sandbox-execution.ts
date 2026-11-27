@@ -25,6 +25,38 @@ export function deriveSandboxLifecycleState(params: {
 }
 
 /**
+ * Resolve the target bundle for an Order: an explicit bundleId if present,
+ * otherwise the newest bundle returned for that Order.
+ */
+export function selectOrderBundle(
+  bundles: readonly SandboxBundleView[] | undefined,
+  requestedBundleId?: string | null,
+  orderId?: string,
+): SandboxBundleView | undefined {
+  if (!bundles || bundles.length === 0) return undefined;
+  const scoped = orderId ? bundles.filter((item) => item.order_id === orderId) : bundles;
+  if (scoped.length === 0) return undefined;
+  if (requestedBundleId) {
+    return scoped.find((item) => item.id === requestedBundleId);
+  }
+  return scoped[0];
+}
+
+/**
+ * True when a bundle is stale, expired, or superseded by a newer bundle on the Order.
+ */
+export function isBundleUnavailableForApproval(
+  bundle: SandboxBundleView | undefined,
+  latestBundleId?: string | null,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!bundle) return true;
+  if (bundle.is_stale) return true;
+  if (latestBundleId && bundle.id !== latestBundleId) return true;
+  return new Date(bundle.expires_at).getTime() <= nowMs;
+}
+
+/**
  * True when an execution response is missing or inconclusive (network timeout / 5xx)
  * so the caller must preserve the Idempotency-Key and read or retry the original run.
  */
