@@ -5,9 +5,12 @@ from uuid import UUID, uuid4
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.cancellations import (
+    CancellationFlowPostingReceiptView,
+    CancellationFlowView,
     CancellationObligationStatusView,
     OrderCancellationView,
     PendingCancellationChequeView,
+    RecordCancellationFlowPosting,
     RecordOrderCancellation,
 )
 from orderfit_mobile.errors import ApiError
@@ -15,6 +18,18 @@ from orderfit_mobile.services.obligation_forecast import (
     cash_reference_date,
     validate_actual_cash_date,
 )
+from orderfit_mobile.services.settlements import (
+    _insert_cash_posting,
+    _posting_view,
+    recover_cash_posting,
+)
+
+FLOW_DIRECTIONS = {
+    "advance_refund": "out",
+    "customer_compensation": "in",
+    "supplier_cancellation_charge": "out",
+    "salvage_proceeds": "in",
+}
 
 
 def _digest(payload: dict) -> bytes:
@@ -131,11 +146,106 @@ def _load_cancellation_view(
         ),
         statuses=statuses,
         pending_cheques=pending_cheques,
+        flows=_load_flows_for_cancellation(db, business_id, row["id"]),
         recorded_by=row["recorded_by"],
         recorded_at=row["recorded_at"],
         financial_revision=financial_revision,
         order_version=order_version,
     )
+
+
+def _flow_view(row: RowMapping) -> CancellationFlowView:
+    amount = int(row["amount_minor"])
+    settled = int(row["settled_minor"])
+    return CancellationFlowView(
+        id=row["id"],
+        business_id=row["business_id"],
+        cancellation_id=row["cancellation_id"],
+        order_id=row["order_id"],
+        kind=row["kind"],
+        direction=FLOW_DIRECTIONS[row["kind"]],
+        amount_minor=str(amount),
+        settled_minor=str(settled),
+        remaining_minor=str(max(0, amount - settled)),
+        effective_date=row["effective_date"],
+        certainty=row["certainty"],
+        note=row["note"],
+        created_by=row["created_by"],
+        created_at=row["created_at"],
+    )
+
+
+def _load_flows_for_cancellation(
+    db: Connection, business_id: UUID, cancellation_id: UUID
+) -> list[CancellationFlowView]:
+    rows = (
+        db.execute(
+            text("""
+            SELECT f.id, f.business_id, f.cancellation_id, c.order_id, f.kind,
+                   f.amount_minor, f.effective_date, f.certainty, f.note,
+                   f.created_by, f.created_at,
+                   COALESCE((
+                       SELECT SUM(p.amount_minor)
+                       FROM mobile.cash_posting AS p
+                       WHERE p.business_id = f.business_id
+                         AND p.cancellation_flow_id = f.id
+                         AND p.corrects_posting_id IS NULL
+                         AND NOT EXISTS (
+                             SELECT FROM mobile.cash_posting AS rev
+                             WHERE rev.business_id = p.business_id
+                               AND rev.corrects_posting_id = p.id
+                         )
+                   ), 0) AS settled_minor
+            FROM mobile.order_cancellation_flow AS f
+            JOIN mobile.order_cancellation AS c
+              ON c.business_id = f.business_id AND c.id = f.cancellation_id
+            WHERE f.business_id = :business AND f.cancellation_id = :cancellation_id
+            ORDER BY f.effective_date ASC, f.created_at ASC, f.id ASC
+        """),
+            {"business": business_id, "cancellation_id": cancellation_id},
+        )
+        .mappings()
+        .all()
+    )
+    return [_flow_view(r) for r in rows]
+
+
+def list_cancellation_flows(db: Connection, business_id: UUID) -> list[CancellationFlowView]:
+    rows = (
+        db.execute(
+            text("""
+            WITH latest AS (
+                SELECT DISTINCT ON (order_id) id, order_id
+                FROM mobile.order_cancellation
+                WHERE business_id = :business
+                ORDER BY order_id, revision DESC
+            )
+            SELECT f.id, f.business_id, f.cancellation_id, l.order_id, f.kind,
+                   f.amount_minor, f.effective_date, f.certainty, f.note,
+                   f.created_by, f.created_at,
+                   COALESCE((
+                       SELECT SUM(p.amount_minor)
+                       FROM mobile.cash_posting AS p
+                       WHERE p.business_id = f.business_id
+                         AND p.cancellation_flow_id = f.id
+                         AND p.corrects_posting_id IS NULL
+                         AND NOT EXISTS (
+                             SELECT FROM mobile.cash_posting AS rev
+                             WHERE rev.business_id = p.business_id
+                               AND rev.corrects_posting_id = p.id
+                         )
+                   ), 0) AS settled_minor
+            FROM mobile.order_cancellation_flow AS f
+            JOIN latest AS l ON l.id = f.cancellation_id
+            WHERE f.business_id = :business
+            ORDER BY f.effective_date ASC, f.created_at ASC, f.id ASC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    return [_flow_view(r) for r in rows]
 
 
 def list_order_cancellations(
@@ -284,6 +394,13 @@ def record_order_cancellation(
             "CANCELLATION_BEFORE_ORDER",
             "Cancellation date cannot precede the order date.",
         )
+    for fl in body.flows:
+        if fl.effective_date < body.cancellation_date:
+            raise ApiError(
+                422,
+                "CANCELLATION_FLOW_BEFORE_CANCELLATION",
+                "Cancellation flow date cannot precede the cancellation date.",
+            )
 
     ob_rows = (
         db.execute(
@@ -349,6 +466,9 @@ def record_order_cancellation(
                     )
                 resolved_statuses.append((ob["id"], chosen))
 
+    advance_outcome = (
+        "refunded" if any(f.kind == "advance_refund" for f in body.flows) else "retained"
+    )
     cancellation_id = uuid4()
     written_off = (
         int(body.written_off_amount_minor)
@@ -364,7 +484,7 @@ def record_order_cancellation(
                 recorded_by, command_key, request_digest
             ) VALUES (
                 :id, :business, :order, 1, :cancellation_date, :evidence,
-                'retained', :unrecovered_spend, :written_off_amount_minor,
+                :advance_outcome, :unrecovered_spend, :written_off_amount_minor,
                 :actor, :key, :digest
             )
             RETURNING id, business_id, order_id, revision, cancellation_date, evidence,
@@ -377,6 +497,7 @@ def record_order_cancellation(
                 "order": order_id,
                 "cancellation_date": body.cancellation_date,
                 "evidence": body.evidence,
+                "advance_outcome": advance_outcome,
                 "unrecovered_spend": body.unrecovered_spend,
                 "written_off_amount_minor": written_off,
                 "actor": actor_id,
@@ -387,6 +508,30 @@ def record_order_cancellation(
         .mappings()
         .one()
     )
+
+    for fl in body.flows:
+        db.execute(
+            text("""
+            INSERT INTO mobile.order_cancellation_flow (
+                id, business_id, cancellation_id, kind, amount_minor,
+                effective_date, certainty, note, created_by
+            ) VALUES (
+                :id, :business, :cancellation_id, :kind, :amount_minor,
+                :effective_date, :certainty, :note, :created_by
+            )
+        """),
+            {
+                "id": uuid4(),
+                "business": business_id,
+                "cancellation_id": cancellation_id,
+                "kind": fl.kind,
+                "amount_minor": int(fl.amount_minor),
+                "effective_date": fl.effective_date,
+                "certainty": fl.certainty,
+                "note": fl.note,
+                "created_by": actor_id,
+            },
+        )
 
     for ob_id, st in resolved_statuses:
         db.execute(
@@ -446,4 +591,211 @@ def record_order_cancellation(
         inserted,
         financial_revision=new_fin_rev,
         order_version=new_order_ver,
+    )
+
+
+def _load_single_flow_view(
+    db: Connection, business_id: UUID, flow_id: UUID
+) -> CancellationFlowView:
+    row = (
+        db.execute(
+            text("""
+            SELECT f.id, f.business_id, f.cancellation_id, c.order_id, f.kind,
+                   f.amount_minor, f.effective_date, f.certainty, f.note,
+                   f.created_by, f.created_at,
+                   COALESCE((
+                       SELECT SUM(p.amount_minor)
+                       FROM mobile.cash_posting AS p
+                       WHERE p.business_id = f.business_id
+                         AND p.cancellation_flow_id = f.id
+                         AND p.corrects_posting_id IS NULL
+                         AND NOT EXISTS (
+                             SELECT FROM mobile.cash_posting AS rev
+                             WHERE rev.business_id = p.business_id
+                               AND rev.corrects_posting_id = p.id
+                         )
+                   ), 0) AS settled_minor
+            FROM mobile.order_cancellation_flow AS f
+            JOIN mobile.order_cancellation AS c
+              ON c.business_id = f.business_id AND c.id = f.cancellation_id
+            WHERE f.business_id = :business AND f.id = :flow_id
+        """),
+            {"business": business_id, "flow_id": flow_id},
+        )
+        .mappings()
+        .one()
+    )
+    return _flow_view(row)
+
+
+def record_cancellation_flow_posting(
+    db: Connection,
+    business_id: UUID,
+    actor_id: UUID,
+    key: UUID,
+    flow_id: UUID,
+    body: RecordCancellationFlowPosting,
+) -> CancellationFlowPostingReceiptView:
+    digest = _digest(
+        {
+            "op": "record_cancellation_flow_posting",
+            "flow_id": str(flow_id),
+            **body.model_dump(mode="json"),
+        }
+    )
+    fin_rev = db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+        {"business": business_id},
+    ).scalar_one()
+
+    existing = recover_cash_posting(db, business_id, actor_id, key, digest)
+    if existing is not None:
+        return CancellationFlowPostingReceiptView(
+            flow=_load_single_flow_view(db, business_id, flow_id),
+            cash_posting=_posting_view(existing),
+            financial_revision=fin_rev,
+        )
+
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
+
+    flow_row = (
+        db.execute(
+            text("""
+            SELECT f.id, f.cancellation_id, f.kind, f.amount_minor,
+                   c.order_id, c.cancellation_date
+            FROM mobile.order_cancellation_flow AS f
+            JOIN mobile.order_cancellation AS c
+              ON c.business_id = f.business_id AND c.id = f.cancellation_id
+            WHERE f.business_id = :business AND f.id = :flow_id
+        """),
+            {"business": business_id, "flow_id": flow_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if flow_row is None:
+        raise ApiError(404, "CANCELLATION_FLOW_NOT_FOUND", "Cancellation flow is unavailable.")
+    if body.effective_date < flow_row["cancellation_date"]:
+        raise ApiError(
+            422,
+            "CANCELLATION_FLOW_BEFORE_CANCELLATION",
+            "Cash movement date cannot precede the cancellation date.",
+        )
+
+    settled_minor = int(
+        db.execute(
+            text("""
+            SELECT COALESCE(SUM(p.amount_minor), 0)
+            FROM mobile.cash_posting AS p
+            WHERE p.business_id = :business
+              AND p.cancellation_flow_id = :flow_id
+              AND p.corrects_posting_id IS NULL
+              AND NOT EXISTS (
+                  SELECT FROM mobile.cash_posting AS rev
+                  WHERE rev.business_id = p.business_id
+                    AND rev.corrects_posting_id = p.id
+              )
+        """),
+            {"business": business_id, "flow_id": flow_id},
+        ).scalar_one()
+    )
+    amount = int(body.amount_minor)
+    remaining = max(0, int(flow_row["amount_minor"]) - settled_minor)
+    if amount > remaining:
+        raise ApiError(
+            409,
+            "OVER_ALLOCATION",
+            "Cannot post more than the remaining cancellation flow amount.",
+        )
+
+    if flow_row["kind"] == "advance_refund":
+        received_evidence = int(
+            db.execute(
+                text("""
+                SELECT COALESCE(SUM(s.delta_minor), 0)
+                FROM mobile.settlement AS s
+                JOIN mobile.obligation AS o
+                  ON o.business_id = s.business_id AND o.id = s.obligation_id
+                WHERE o.business_id = :business
+                  AND o.accepted_order_id = :order_id
+                  AND o.direction = 'in'
+            """),
+                {"business": business_id, "order_id": flow_row["order_id"]},
+            ).scalar_one()
+        )
+        already_refunded = int(
+            db.execute(
+                text("""
+                SELECT COALESCE(SUM(p.amount_minor), 0)
+                FROM mobile.cash_posting AS p
+                JOIN mobile.order_cancellation_flow AS f
+                  ON f.business_id = p.business_id AND f.id = p.cancellation_flow_id
+                JOIN mobile.order_cancellation AS c
+                  ON c.business_id = f.business_id AND c.id = f.cancellation_id
+                WHERE p.business_id = :business
+                  AND c.order_id = :order_id
+                  AND f.kind = 'advance_refund'
+                  AND p.corrects_posting_id IS NULL
+                  AND NOT EXISTS (
+                      SELECT FROM mobile.cash_posting AS rev
+                      WHERE rev.business_id = p.business_id
+                        AND rev.corrects_posting_id = p.id
+                  )
+            """),
+                {"business": business_id, "order_id": flow_row["order_id"]},
+            ).scalar_one()
+        )
+        if already_refunded + amount > received_evidence:
+            raise ApiError(
+                409,
+                "REFUND_EXCEEDS_RECEIPT_EVIDENCE",
+                "Refund exceeds recorded receipt evidence for this order.",
+            )
+
+    posting = _insert_cash_posting(
+        db,
+        business_id=business_id,
+        kind="cancellation_flow",
+        direction=FLOW_DIRECTIONS[flow_row["kind"]],
+        amount_minor=amount,
+        effective_date=body.effective_date,
+        reference=body.reference,
+        note=body.note,
+        corrects_posting_id=None,
+        correction_reason=None,
+        actor_id=actor_id,
+        command_key=key,
+        request_digest=digest,
+        cancellation_flow_id=flow_id,
+    )
+    new_fin_rev = db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business"),
+        {"business": business_id},
+    ).scalar_one()
+    db.execute(
+        text("""
+        INSERT INTO mobile.audit_log (id, business_id, actor_id, action, order_id, payload)
+        VALUES (:audit_id, :business, :actor, 'record_cancellation_flow_posting', :order_id,
+                jsonb_build_object(
+                    'flow_id', CAST(:flow_id AS uuid),
+                    'cash_posting_id', CAST(:posting_id AS uuid),
+                    'amount_minor', CAST(:amount_minor AS text),
+                    'effective_date', CAST(:effective_date AS text)
+                ))
+    """),
+        {
+            "audit_id": uuid4(),
+            "business": business_id,
+            "actor": actor_id,
+            "order_id": flow_row["order_id"],
+            "flow_id": flow_id,
+            "posting_id": posting["id"],
+            "amount_minor": str(amount),
+            "effective_date": body.effective_date.isoformat(),
+        },
+    )
+    return CancellationFlowPostingReceiptView(
+        flow=_load_single_flow_view(db, business_id, flow_id),
+        cash_posting=_posting_view(posting),
+        financial_revision=new_fin_rev,
     )

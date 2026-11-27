@@ -2,8 +2,8 @@
 
 from alembic import op
 
-revision = "0024_mobile_cheque_reconcile"
-down_revision = "0023_mobile_order_cancellations"
+revision = "0025_mobile_cheque_reconcile"
+down_revision = "0024_mobile_cancellation_flows"
 branch_labels = None
 depends_on = None
 

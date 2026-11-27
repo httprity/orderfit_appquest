@@ -29,6 +29,7 @@ from orderfit_mobile.engine.models import (
     MAX_PAYMENT_DAYS,
     MIN_BUSINESS_DATE,
     Cancellation,
+    CancellationFlow,
     Dishonour,
     EventInput,
     EventStatus,
@@ -464,34 +465,59 @@ def _resolve_review(
         for sr in status_rows:
             statuses_by_cancel.setdefault(sr["cancellation_id"], []).append(sr)
 
-        pre_cutoff_by_order: dict[UUID, dict[str, int]] = {}
-        if opening_cash is not None:
-            pre_rows = (
-                db.execute(
-                    text("""
-                    SELECT o.accepted_order_id, o.direction,
-                           COALESCE(SUM(s.delta_minor), 0) AS total_minor
-                    FROM mobile.settlement AS s
-                    JOIN mobile.obligation AS o
-                      ON o.business_id = s.business_id AND o.id = s.obligation_id
-                    WHERE s.business_id = :business
-                      AND o.accepted_order_id = ANY(:order_ids)
-                      AND s.effective_date < :as_of
-                    GROUP BY o.accepted_order_id, o.direction
-                """),
-                    {
-                        "business": business_id,
-                        "order_ids": [r["order_id"] for r in cancel_rows],
-                        "as_of": opening_cash.as_of_date,
-                    },
-                )
-                .mappings()
-                .all()
+        flow_rows = (
+            db.execute(
+                text("""
+                SELECT f.id, f.cancellation_id, f.kind, f.amount_minor,
+                       f.effective_date, f.certainty,
+                       COALESCE((
+                           SELECT SUM(p.amount_minor)
+                           FROM mobile.cash_posting AS p
+                           WHERE p.business_id = f.business_id
+                             AND p.cancellation_flow_id = f.id
+                             AND p.corrects_posting_id IS NULL
+                             AND NOT EXISTS (
+                                 SELECT FROM mobile.cash_posting AS rev
+                                 WHERE rev.business_id = p.business_id
+                                   AND rev.corrects_posting_id = p.id
+                             )
+                       ), 0) AS settled_minor
+                FROM mobile.order_cancellation_flow AS f
+                WHERE f.business_id = :business
+                  AND f.cancellation_id = ANY(:ids)
+                ORDER BY f.effective_date ASC, f.created_at ASC, f.id ASC
+            """),
+                {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
             )
-            for pr in pre_rows:
-                pre_cutoff_by_order.setdefault(pr["accepted_order_id"], {})[pr["direction"]] = int(
-                    pr["total_minor"]
-                )
+            .mappings()
+            .all()
+        )
+        flows_by_cancel: dict[UUID, list[RowMapping]] = {}
+        for fr in flow_rows:
+            flows_by_cancel.setdefault(fr["cancellation_id"], []).append(fr)
+
+        settled_by_order: dict[UUID, dict[str, int]] = {}
+        settled_rows = (
+            db.execute(
+                text("""
+                SELECT o.accepted_order_id, o.direction,
+                       COALESCE(SUM(s.delta_minor), 0) AS total_minor
+                FROM mobile.settlement AS s
+                JOIN mobile.obligation AS o
+                  ON o.business_id = s.business_id AND o.id = s.obligation_id
+                WHERE s.business_id = :business
+                  AND o.accepted_order_id = ANY(:order_ids)
+                GROUP BY o.accepted_order_id, o.direction
+            """),
+                {"business": business_id, "order_ids": [r["order_id"] for r in cancel_rows]},
+            )
+            .mappings()
+            .all()
+        )
+        for sr in settled_rows:
+            settled_by_order.setdefault(sr["accepted_order_id"], {})[sr["direction"]] = int(
+                sr["total_minor"]
+            )
 
         for cr in cancel_rows:
             c_statuses = statuses_by_cancel.get(cr["id"], [])
@@ -505,7 +531,45 @@ def _resolve_review(
                 for sr in c_statuses
                 if sr["obligation_id"] in forecastable_ids
             ]
-            pre = pre_cutoff_by_order.get(cr["order_id"], {})
+            settled = settled_by_order.get(cr["order_id"], {})
+            received_evidence = max(0, settled.get("in", 0))
+            paid_evidence = max(0, settled.get("out", 0))
+
+            c_flows = flows_by_cancel.get(cr["id"], [])
+            total_agreed_refund = sum(
+                int(fr["amount_minor"]) for fr in c_flows if fr["kind"] == "advance_refund"
+            )
+            if total_agreed_refund > received_evidence:
+                findings.append(
+                    ReviewFinding(
+                        code="CANCELLATION_REFUND_EXCEEDS_RECEIPTS",
+                        field="cancellations",
+                        message=(
+                            f"Agreed cancellation refund ({total_agreed_refund}) exceeds "
+                            f"recorded receipt evidence ({received_evidence}); review or "
+                            "record receipt evidence before confirming."
+                        ),
+                        blocking=True,
+                        resolution="provide_evidence",
+                    )
+                )
+
+            engine_flows: list[CancellationFlow] = []
+            for fr in c_flows:
+                remaining = max(0, int(fr["amount_minor"]) - int(fr["settled_minor"]))
+                if remaining > 0:
+                    engine_flows.append(
+                        CancellationFlow(
+                            kind=fr["kind"],
+                            date=fr["effective_date"],
+                            amount=remaining,
+                            certainty=fr["certainty"],
+                            ref=f"cf:{fr['id']}",
+                        )
+                    )
+            advance_outcome = (
+                "refunded" if any(f.kind == "advance_refund" for f in engine_flows) else "retained"
+            )
             known_cancellations.append(
                 Cancellation(
                     id=str(cr["id"]),
@@ -514,10 +578,10 @@ def _resolve_review(
                     baseline_event_ids=baseline_event_ids,
                     kept_receipt_bps=0,
                     statuses=engine_statuses,
-                    advance_outcome=cr["advance_outcome"],
-                    flows=[],
-                    received_before_as_of=pre.get("in", 0),
-                    paid_before_as_of=pre.get("out", 0),
+                    advance_outcome=advance_outcome,
+                    flows=engine_flows,
+                    received_before_as_of=received_evidence,
+                    paid_before_as_of=paid_evidence,
                     unrecovered_spend=cr["unrecovered_spend"],
                     written_off_amount=cr["written_off_amount_minor"],
                 )

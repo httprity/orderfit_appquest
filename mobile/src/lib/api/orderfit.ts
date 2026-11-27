@@ -91,6 +91,10 @@ export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
 export type MobileOrderAcceptanceView = MobileSchema['OrderAcceptanceView'];
 export type MobileOrderCancellationView = MobileSchema['OrderCancellationView'];
 export type MobileRecordOrderCancellation = MobileSchema['RecordOrderCancellation'];
+export type MobileCancellationFlowView = MobileSchema['CancellationFlowView'];
+export type MobileRecordCancellationFlow = MobileSchema['RecordCancellationFlow'];
+export type MobileRecordCancellationFlowPosting = MobileSchema['RecordCancellationFlowPosting'];
+export type MobileCancellationFlowPostingReceiptView = MobileSchema['CancellationFlowPostingReceiptView'];
 export type MobileCancellationCostStatus = MobileSchema['CancellationCostStatus'];
 export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
@@ -229,6 +233,14 @@ export const orderfitApi = {
     body: MobileSchema['ReconcileCheque'],
     o?: WriteOptions,
   ) => mutate<MobileSchema['ChequeView']>(`/businesses/${b}/cheques/${chequeId}/reconcile`, 'POST', body, o),
+  cancellationFlows: (b: string) =>
+    get<MobileCancellationFlowView[]>(`/businesses/${b}/cancellation-flows`),
+  recordCancellationFlowPosting: (
+    b: string,
+    flowId: string,
+    body: MobileRecordCancellationFlowPosting,
+    o?: WriteOptions,
+  ) => mutate<MobileCancellationFlowPostingReceiptView>(`/businesses/${b}/cancellation-flows/${flowId}/postings`, 'POST', body, o),
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
   confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
