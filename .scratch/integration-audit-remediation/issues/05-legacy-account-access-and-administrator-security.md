@@ -1,6 +1,6 @@
 # 05: Legacy account access and administrator security
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: L-01, L-03, L-10

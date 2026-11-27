@@ -11,8 +11,8 @@ Spec: `.scratch/integration-audit-remediation/spec.md`
 | 01 | Mobile cash and verdict accuracy | - | claimed | ticket/remediation-01 | - |
 | 02 | Mobile signup and session lifecycle | - | claimed | ticket/remediation-02 | - |
 | 03 | Order write and evaluation recovery | - | claimed | ticket/remediation-03 | - |
-| 04 | Approver handoff and receipt discovery | - | claimed | ticket/remediation-04 | - |
-| 05 | Legacy account access and administrator security | - | ready-for-agent | - | - |
+| 04 | Approver handoff and receipt discovery | - | resolved | ticket/remediation-04 | 275efc2 |
+| 05 | Legacy account access and administrator security | - | claimed | ticket/remediation-05 | - |
 | 06 | Legacy record lookup and read recovery | - | ready-for-agent | - | - |
 | 07 | Legacy public form and release checks | - | ready-for-agent | - | - |
 | 08 | Mobile contract documentation | 01, 02, 03, 04 | ready-for-agent | - | - |
