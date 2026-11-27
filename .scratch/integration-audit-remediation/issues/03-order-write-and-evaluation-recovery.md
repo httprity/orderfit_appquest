@@ -1,6 +1,6 @@
 # 03: Order write and evaluation recovery
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: M-05, B-05, R-01

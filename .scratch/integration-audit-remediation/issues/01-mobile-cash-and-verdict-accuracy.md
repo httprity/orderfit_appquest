@@ -1,6 +1,6 @@
 # 01: Mobile cash and verdict accuracy
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: B-08, B-09, M-10, R-02, M-06

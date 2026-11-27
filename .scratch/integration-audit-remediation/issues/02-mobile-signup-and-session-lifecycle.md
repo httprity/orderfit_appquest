@@ -1,6 +1,6 @@
 # 02: Mobile signup and session lifecycle
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: B-01, B-03, B-06, M-03, M-04

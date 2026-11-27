@@ -1,6 +1,6 @@
 # 04: Approver handoff and receipt discovery
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: M-08
