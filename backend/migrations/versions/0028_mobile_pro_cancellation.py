@@ -18,14 +18,14 @@ def _subscription_constraint(states: str) -> None:
     """)
 
 
-def _schedule_reconciliation(cancellation: str) -> None:
+def _schedule_reconciliation(cancellation: str, unclaimed: str = "") -> None:
     op.execute(f"""
         CREATE OR REPLACE FUNCTION mobile.applink_schedule_reconciliation(p_subscriber text)
         RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
             UPDATE mobile.applink_subscription AS s SET reconcile_after = clock_timestamp()
              WHERE s.subscriber_id = p_subscriber
                AND s.state IN ('INITIAL', 'REG_PENDING', 'REGISTERED', 'TRIAL',
-                               'TEMPORARY_BLOCKED'{cancellation})
+                               'TEMPORARY_BLOCKED'{cancellation}) {unclaimed}
                AND NOT EXISTS (SELECT FROM mobile.applink_otp_attempt AS a
                    WHERE a.attempt_id = s.activation_id AND a.phase = 'VERIFYING');
         $$;
@@ -36,7 +36,8 @@ def upgrade() -> None:
     _subscription_constraint(_STATES + ", 'CANCEL_PENDING'")
     op.execute("""
         ALTER TABLE mobile.applink_subscription
-            ADD COLUMN cancel_dispatched boolean NOT NULL DEFAULT false,
+            ADD COLUMN cancel_attempted boolean NOT NULL DEFAULT false,
+            ADD COLUMN cancel_claim uuid,
             ADD COLUMN cancel_sms_address text;
 
         CREATE TABLE mobile.applink_cancel_command (
@@ -58,7 +59,7 @@ def upgrade() -> None:
             );
         GRANT SELECT, INSERT, UPDATE ON mobile.applink_cancel_command TO mobile_runtime;
 
-        CREATE FUNCTION mobile.applink_request_opt_out(p_source text, p_billing text)
+        CREATE FUNCTION mobile.applink_request_opt_out(p_source text)
         RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
             WITH candidates AS (
                 SELECT s.business_id, s.activation_id
@@ -66,7 +67,9 @@ def upgrade() -> None:
                  WHERE s.state IN ('REG_PENDING', 'REGISTERED', 'TRIAL',
                                    'TEMPORARY_BLOCKED', 'CANCEL_PENDING')
                    AND s.subscriber_id IS NOT NULL
-                   AND (s.subscriber_id = p_source OR s.billing_address = p_billing)
+                   AND (s.subscriber_id = p_source OR s.billing_address = CASE
+                       WHEN p_source ~ '^tel:[+]?(8801[0-9]{9})$' THEN replace(p_source, '+', '')
+                   END)
                  LIMIT 2
             )
             UPDATE mobile.applink_subscription AS s
@@ -84,40 +87,63 @@ def upgrade() -> None:
                                'TEMPORARY_BLOCKED', 'CANCEL_PENDING');
         $$;
 
-        CREATE FUNCTION mobile.applink_next_cancellation(p_send boolean, p_lookup boolean)
-        RETURNS TABLE (business_id uuid, subscriber_id text, cancel_dispatched boolean,
-                       cancel_sms_address text)
+        CREATE FUNCTION mobile.applink_claim_cancellation(
+            p_send boolean, p_lookup boolean, p_claim uuid
+        )
+        RETURNS TABLE (business_id uuid, subscriber_id text, cancel_attempted boolean)
         LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
-            SELECT s.business_id, s.subscriber_id, s.cancel_dispatched, s.cancel_sms_address
-              FROM mobile.applink_subscription AS s
-             WHERE s.state = 'CANCEL_PENDING' AND s.reconcile_after <= clock_timestamp()
-               AND CASE WHEN s.cancel_dispatched THEN p_lookup ELSE p_send END
-             ORDER BY s.reconcile_after, s.business_id
-             LIMIT 1 FOR UPDATE SKIP LOCKED;
+            WITH due AS (
+                SELECT s.business_id, s.cancel_attempted
+                  FROM mobile.applink_subscription AS s
+                 WHERE s.state = 'CANCEL_PENDING' AND s.reconcile_after <= clock_timestamp()
+                   AND CASE WHEN s.cancel_attempted THEN p_lookup ELSE p_send END
+                 ORDER BY s.reconcile_after, s.business_id
+                 LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE mobile.applink_subscription AS s
+               SET cancel_claim = p_claim, cancel_attempted = true,
+                   reconcile_after = clock_timestamp() + interval '2 minutes'
+              FROM due WHERE s.business_id = due.business_id
+            RETURNING s.business_id, s.subscriber_id, due.cancel_attempted;
         $$;
 
-        CREATE FUNCTION mobile.applink_record_cancellation(p_business uuid, p_confirmed boolean)
-        RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
+        CREATE FUNCTION mobile.applink_lock_cancellation(
+            p_business uuid, p_subscriber text, p_claim uuid
+        ) RETURNS TABLE (cancel_sms_address text)
+        LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
+            SELECT s.cancel_sms_address FROM mobile.applink_subscription AS s
+             WHERE s.business_id = p_business AND s.subscriber_id = p_subscriber
+               AND s.cancel_claim = p_claim AND s.state = 'CANCEL_PENDING'
+             FOR UPDATE;
+        $$;
+
+        CREATE FUNCTION mobile.applink_record_cancellation(
+            p_business uuid, p_subscriber text, p_claim uuid, p_confirmed boolean, p_retry boolean
+        ) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, mobile AS $$
             UPDATE mobile.applink_subscription AS s
                SET state = CASE WHEN p_confirmed THEN 'UNREGISTERED' ELSE s.state END,
-                   cancel_dispatched = NOT p_confirmed,
+                   cancel_attempted = NOT (p_confirmed OR p_retry), cancel_claim = NULL,
                    cancel_sms_address = CASE WHEN p_confirmed THEN NULL
                                              ELSE s.cancel_sms_address END,
                    reconcile_after = CASE WHEN p_confirmed THEN NULL
                                           ELSE clock_timestamp() + interval '2 minutes' END,
                    updated_at = clock_timestamp()
-             WHERE s.business_id = p_business AND s.state = 'CANCEL_PENDING';
+             WHERE s.business_id = p_business AND s.subscriber_id = p_subscriber
+               AND s.cancel_claim = p_claim AND s.state = 'CANCEL_PENDING';
         $$;
 
         REVOKE EXECUTE ON FUNCTION mobile.applink_confirm_opt_out(text) FROM mobile_runtime;
-        REVOKE ALL ON FUNCTION mobile.applink_request_opt_out(text, text),
-            mobile.applink_next_cancellation(boolean, boolean),
-            mobile.applink_record_cancellation(uuid, boolean) FROM PUBLIC;
-        GRANT EXECUTE ON FUNCTION mobile.applink_request_opt_out(text, text),
-            mobile.applink_next_cancellation(boolean, boolean),
-            mobile.applink_record_cancellation(uuid, boolean) TO mobile_runtime;
+        REVOKE ALL ON FUNCTION mobile.applink_request_opt_out(text),
+            mobile.applink_claim_cancellation(boolean, boolean, uuid),
+            mobile.applink_lock_cancellation(uuid, text, uuid),
+            mobile.applink_record_cancellation(uuid, text, uuid, boolean, boolean) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION mobile.applink_request_opt_out(text),
+            mobile.applink_claim_cancellation(boolean, boolean, uuid),
+            mobile.applink_lock_cancellation(uuid, text, uuid),
+            mobile.applink_record_cancellation(uuid, text, uuid, boolean, boolean)
+            TO mobile_runtime;
     """)
-    _schedule_reconciliation(", 'CANCEL_PENDING'")
+    _schedule_reconciliation(", 'CANCEL_PENDING'", "AND s.cancel_claim IS NULL")
 
 
 def downgrade() -> None:
@@ -132,12 +158,13 @@ def downgrade() -> None:
         END
         $$;
         DROP TABLE mobile.applink_cancel_command;
-        DROP FUNCTION mobile.applink_request_opt_out(text, text);
-        DROP FUNCTION mobile.applink_next_cancellation(boolean, boolean);
-        DROP FUNCTION mobile.applink_record_cancellation(uuid, boolean);
+        DROP FUNCTION mobile.applink_request_opt_out(text);
+        DROP FUNCTION mobile.applink_claim_cancellation(boolean, boolean, uuid);
+        DROP FUNCTION mobile.applink_lock_cancellation(uuid, text, uuid);
+        DROP FUNCTION mobile.applink_record_cancellation(uuid, text, uuid, boolean, boolean);
         GRANT EXECUTE ON FUNCTION mobile.applink_confirm_opt_out(text) TO mobile_runtime;
-        ALTER TABLE mobile.applink_subscription DROP COLUMN cancel_dispatched,
-            DROP COLUMN cancel_sms_address;
+        ALTER TABLE mobile.applink_subscription DROP COLUMN cancel_attempted,
+            DROP COLUMN cancel_claim, DROP COLUMN cancel_sms_address;
     """)
     _schedule_reconciliation("")
     _subscription_constraint(_STATES)

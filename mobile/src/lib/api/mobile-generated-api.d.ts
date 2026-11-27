@@ -1261,6 +1261,8 @@ export interface components {
             opening_cash: components["schemas"]["OpeningCash"] | null;
             reserve_policy: components["schemas"]["CashReserve"] | null;
         };
+        /** CancelSubscriptionRequest */
+        CancelSubscriptionRequest: Record<string, never>;
         /** ChargeOtpRequest */
         ChargeOtpRequest: {
             /** Otp */
@@ -7241,7 +7243,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelSubscriptionRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

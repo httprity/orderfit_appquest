@@ -8,7 +8,7 @@ import os
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
@@ -22,6 +22,7 @@ from test_mobile_postgres import signin
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
+from orderfit_mobile.applink.status import ApplinkTransportError
 from orderfit_mobile.config import Settings
 
 pytestmark = pytest.mark.skipif(
@@ -370,7 +371,7 @@ def test_unknown_verify_survives_restart_and_never_resubmits(
             },
         )
         assert stop.status_code == 200
-        assert _view(restarted, owner)["state"] == "UNREGISTERED"
+        _eventually(restarted, owner, "UNREGISTERED")
 
 
 def test_signup_fails_closed_without_price_or_provider(database, provisioned, mock_applink_server):
@@ -491,25 +492,42 @@ def test_carrier_support_can_close_a_previously_bound_pending_activation(
         assert _view(client, owner)["state"] == "NOT_LINKED"
 
 
-@pytest.mark.parametrize("keyword", [None, "STOP", "UNSUB"])
+@pytest.mark.parametrize("entry", ["app", "app-refused", "app-rejected", "STOP", "UNSUB"])
 def test_cancel_keeps_number_reserved_until_carrier_confirms(
-    database, provisioned, mock_applink_server, monkeypatch, keyword
+    database, provisioned, mock_applink_server, monkeypatch, entry
 ):
     admin, runtime = database
     _, data = provisioned
     carrier = _carrier(mock_applink_server, allowed_source_ips=["127.0.0.1"])
-    digit = {None: 1, "STOP": 2, "UNSUB": 3}[keyword]
+    keyword = entry if entry in {"STOP", "UNSUB"} else None
+    digit = {"app": 1, "STOP": 2, "UNSUB": 3, "app-refused": 4, "app-rejected": 5}[entry]
     number = f"0199333300{digit}"
     subscriber = f"tel:masked-ticket03-{digit}"
     replacement_subscriber = f"tel:masked-replacement-ticket03-{digit}"
     carrier_state = "REGISTERED"
     verified_subscriber = subscriber
+    failed_dispatch = Event()
+    recoverable_failure = entry in {"app-refused", "app-rejected"}
     unregister_calls = []
     confirmation_texts = []
     upstream = ApplinkClient._http_post
 
     def exchange(self, service, url, payload):
+        if (
+            service == "subscription_send"
+            and entry == "app-refused"
+            and not failed_dispatch.is_set()
+        ):
+            failed_dispatch.set()
+            raise ApplinkTransportError(service, "synthetic refusal") from ConnectionRefusedError()
         result = upstream(self, service, url, payload)
+        if (
+            service == "subscription_send"
+            and entry == "app-rejected"
+            and not failed_dispatch.is_set()
+        ):
+            failed_dispatch.set()
+            return {"statusCode": "E1309", "statusDetail": "Service not provisioned"}
         request = json.loads(payload)
         if service == "otp_verify":
             result["subscriberId"] = verified_subscriber
@@ -579,7 +597,10 @@ def test_cancel_keeps_number_reserved_until_carrier_confirms(
             assert client.post(mo, json=sms).status_code == 200
             assert client.post(mo, json=sms).status_code == 200
         else:
-            admitted = client.post(SUB + "/cancel", headers=cancel)
+            invalid = client.post(SUB + "/cancel", headers=cancel, json={"number": number})
+            assert invalid.status_code == 422
+            assert _view(client, owner)["state"] == "REGISTERED"
+            admitted = client.post(SUB + "/cancel", headers=cancel, json={})
             assert admitted.status_code == 200
             assert client.post(SUB + "/cancel", headers=cancel).json() == admitted.json()
         pending = _view(client, owner)
@@ -594,9 +615,18 @@ def test_cancel_keeps_number_reserved_until_carrier_confirms(
         )
         assert blocked.status_code == 409
         assert not confirmation_texts
+        if recoverable_failure:
+            assert failed_dispatch.wait(timeout=8)
 
     with TestClient(create_app(config, carrier), client=("127.0.0.1", 50000)) as restarted:
         assert _view(restarted, owner)["state"] == "CANCEL_PENDING"
+        if recoverable_failure:
+            assert (
+                restarted.post(
+                    CALLBACK, json={**callback, "timeStamp": "20261127115000"}
+                ).status_code
+                == 200
+            )
         until = time.monotonic() + 8
         while not unregister_calls and time.monotonic() < until:
             time.sleep(0.1)
@@ -605,12 +635,15 @@ def test_cancel_keeps_number_reserved_until_carrier_confirms(
         assert _view(restarted, owner)["state"] == "CANCEL_PENDING"
         assert not confirmation_texts
         carrier_state = "UNREGISTERED"
-        assert (
-            restarted.post(
-                CALLBACK, json={**callback, "status": carrier_state, "timeStamp": "20261127120001"}
-            ).status_code
-            == 200
-        )
+        # Notifications may coalesce while dispatch holds its claim.
+        for second in range(1, 5):
+            notified = {
+                **callback,
+                "status": carrier_state,
+                "timeStamp": f"202611271200{second:02}",
+            }
+            assert restarted.post(CALLBACK, json=notified).status_code == 200
+            time.sleep(0.1)
         cancelled = _eventually(restarted, owner, "UNREGISTERED")
         assert cancelled["signup_available"]
         assert restarted.post(CALLBACK, json=callback).status_code == 200

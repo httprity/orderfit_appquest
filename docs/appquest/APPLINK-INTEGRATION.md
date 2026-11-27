@@ -79,10 +79,12 @@ All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. 
 - On `UNREGISTERED`, owners can link a replacement through the same consent and OTP flow.
   Pending cancellation blocks replacement signup.
 
-- The background worker sends unregister once in ordinary processing. An ambiguous result
-  moves the job to charging-info lookups. If the worker exits before recording the result,
-  it can repeat unregister against the still-reserved subscriber. If carrier evidence remains
-  inconclusive, the plan stays pending for carrier investigation.
+- The worker records dispatch intent before contacting Applink. Connection refusal, DNS
+  failure, and explicit application, network-allowlist, or provisioning rejections can retry.
+  An ambiguous response or worker exit after claiming dispatch recovers through charging-info
+  lookups. If the carrier still reports service active after an uncertain dispatch, support
+  must resolve cancellation with the carrier. The number stays reserved until a lookup observes
+  confirmed cancellation.
 
 ### 2. Consent text, `SD-01` pricing gate, and OTP expiry
 

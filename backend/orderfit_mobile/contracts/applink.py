@@ -55,6 +55,10 @@ class SubscriptionView(BaseModel):
     otp_attempt: OtpAttemptView | None = None
 
 
+class CancelSubscriptionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 class SubscriptionOtpRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -18,5 +18,7 @@
 The restricted-runtime API tests in `backend/tests/test_pro_activation.py` pass against the
 validating Applink mock and disposable PostgreSQL for app cancellation, SMS `STOP` and `UNSUB`,
 duplicate commands and notifications, ambiguous carrier results, restart recovery, alert
-suppression, reservation release, and replacement with fresh consent and OTP. Limited Production
+suppression, reservation release, and replacement with fresh consent and OTP. The Expo web smoke
+test also exercised cancellation from Plan, sign-in after a pending reload, confirmation, and
+replacement through the Plan UI at a 390px viewport. Limited Production
 verification remains ticket 05.

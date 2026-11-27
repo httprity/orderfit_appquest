@@ -580,10 +580,11 @@
         "Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.",
         "Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.",
         "Expo web verified synthetic monthly disclosure, OTP request, reopened attempt recovery and Plan transition from Registration pending to Active against the standalone API, validating Applink mock and disposable PostgreSQL. App cancellation and one-off payment acceptance remain open.",
-        "Plan cancellation, pending and replacement views are wired to the selected business API. Mobile lint and typecheck pass. Ticket 03 cancellation and replacement were exercised through the app API with disposable PostgreSQL and the Applink mock."
+        "Plan cancellation, pending and replacement views are wired to the selected business API. Mobile lint and typecheck pass. Ticket 03 cancellation and replacement were exercised through the app API with disposable PostgreSQL and the Applink mock.",
+        "Expo web at 390px verified Plan cancellation, sign-in after a pending reload, confirmed cancellation, and fresh consent plus OTP for a replacement using the validating mock and disposable PostgreSQL."
       ],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
-      "updated_at": "2026-11-27T23:12:32+06:00",
+      "updated_at": "2026-11-27T23:20:04+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [

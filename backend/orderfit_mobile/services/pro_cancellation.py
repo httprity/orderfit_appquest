@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import logging
 import re
-from uuid import UUID
+from socket import gaierror
+from urllib.error import URLError
+from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine, text
 
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.applink.models import SmsSendRequest
+from orderfit_mobile.applink.status import (
+    ApplinkNotProvisioned,
+    ApplinkPlatformError,
+    ApplinkTransportError,
+)
 from orderfit_mobile.contracts.applink import SubscriptionView
 from orderfit_mobile.services.pro_activation import PROVIDER_ERRORS, get_subscription
 
@@ -67,38 +74,59 @@ def cancel_subscription(
 def request_opt_out(db: Connection, source: str) -> None:
     if not re.fullmatch(r"tel:[^\s]{1,200}", source):
         return
-    phone = re.fullmatch(r"tel:\+?(8801[0-9]{9})", source)
-    db.execute(
-        text("SELECT mobile.applink_request_opt_out(:source, :billing)"),
-        {"source": source, "billing": f"tel:{phone[1]}" if phone else None},
-    )
+    db.execute(text("SELECT mobile.applink_request_opt_out(:source)"), {"source": source})
 
 
 def _is_unregistered(status: str | None) -> bool:
     return (status or "").strip().rstrip(".").upper() == "UNREGISTERED"
 
 
+def _safe_to_retry_unregister(error: Exception) -> bool:
+    if isinstance(error, ApplinkNotProvisioned):
+        return True
+    if isinstance(error, ApplinkPlatformError):
+        # Applink rejected the application, egress IP, or service before handling unregister.
+        return error.status_code in {"E1301", "E1303", "E1309"}
+    if not isinstance(error, ApplinkTransportError):
+        return False
+    cause = error.__cause__
+    reason = cause.reason if isinstance(cause, URLError) else cause
+    return isinstance(reason, (ConnectionRefusedError, gaierror))
+
+
 def reconcile_cancellation(engine: Engine, client: ApplinkClient) -> None:
-    # Hold the row lock across one bounded call. A second worker cannot unregister
-    # after this worker has confirmed cancellation and released the reservation.
+    claim = uuid4()
     enabled = {
         "send": client.settings.has_secure_endpoint(ApplinkService.SUBSCRIPTION_SEND),
         "lookup": client.settings.has_secure_endpoint(ApplinkService.SUBSCRIPTION_CHARGING_INFO),
     }
+    # Commit the attempt before contacting Applink. A crash after this point recovers
+    # through a read-only lookup, since delivery to the carrier may have occurred.
     with engine.begin() as db:
         row = (
             db.execute(
-                text("SELECT * FROM mobile.applink_next_cancellation(:send, :lookup)"), enabled
+                text("SELECT * FROM mobile.applink_claim_cancellation(:send, :lookup, :claim)"),
+                {**enabled, "claim": claim},
             )
             .mappings()
             .one_or_none()
         )
-        if row is None:
+    if row is None:
+        return
+
+    subscriber = row["subscriber_id"]
+    params = {"business": row["business_id"], "subscriber": subscriber, "claim": claim}
+    with engine.begin() as db:
+        # Prevent reservation release or a competing call while this worker owns the claim.
+        locked = db.execute(
+            text("SELECT * FROM mobile.applink_lock_cancellation(:business, :subscriber, :claim)"),
+            params,
+        ).one_or_none()
+        if locked is None:
             return
-        subscriber = row["subscriber_id"]
-        confirmed = False
+        confirmed = retry = False
         try:
-            if not row["cancel_dispatched"]:
+            if not row["cancel_attempted"]:
                 confirmed = _is_unregistered(client.unregister(subscriber).subscriptionStatus)
             else:
                 result = client.charging_info([subscriber])
@@ -108,14 +136,19 @@ def reconcile_cancellation(engine: Engine, client: ApplinkClient) -> None:
                     and matches[0].statusCode == "S1000"
                     and _is_unregistered(matches[0].subscriptionStatus)
                 )
-        except PROVIDER_ERRORS:
+        except PROVIDER_ERRORS as error:
+            retry = not row["cancel_attempted"] and _safe_to_retry_unregister(error)
             logger.warning("Applink cancellation outcome unavailable")
         db.execute(
-            text("SELECT mobile.applink_record_cancellation(:business_id, :confirmed)"),
-            {"business_id": row["business_id"], "confirmed": confirmed},
+            text("""
+                SELECT mobile.applink_record_cancellation(
+                    :business, :subscriber, :claim, :confirmed, :retry
+                )
+            """),
+            {**params, "confirmed": confirmed, "retry": retry},
         )
 
-    destination = row["cancel_sms_address"]
+    destination = locked.cancel_sms_address
     if confirmed and destination and client.settings.has_secure_endpoint(ApplinkService.SMS_SEND):
         try:
             client.send_sms(

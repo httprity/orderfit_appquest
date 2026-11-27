@@ -383,15 +383,12 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 
     if node == "plan" and choice == "1":
         _end_ussd_node(engine, sid)
-        if engine is not None:
-            with engine.begin() as db:
-                request_opt_out(db, source)
         client.send_ussd(
             UssdSendRequest(
                 sessionId=sid,
                 destinationAddress=source,
                 ussdOperation="mt-fin",
-                message="Check OrderFit for your cancellation status.",
+                message="Open OrderFit to manage your plan.",
             )
         )
         return

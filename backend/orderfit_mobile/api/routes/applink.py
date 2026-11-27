@@ -14,6 +14,7 @@ from orderfit_mobile.api.deps import Actor, BearerDigest, Database, SignedIn
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkSettings
 from orderfit_mobile.contracts.applink import (
+    CancelSubscriptionRequest,
     ChargeOtpRequest,
     ChargeStartRequest,
     ChargeView,
@@ -198,6 +199,7 @@ def cancel_subscription_route(
     key: CommandKey,
     ctx: ApplinkActor,
     request: Request,
+    body: CancelSubscriptionRequest | None = None,
 ) -> SubscriptionView:
     if ctx.role != "owner":
         raise ApiError(403, "APPLINK_FORBIDDEN", "Only a business owner may cancel Pro.")
