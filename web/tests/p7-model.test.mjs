@@ -349,3 +349,34 @@ test("document upload rejections have plain-language messages, not raw codes", (
     assert.ok(message.length > 20, code);
   }
 });
+
+test("account access capabilities gate availability and payload builders normalize inputs", () => {
+  const caps = {
+    contract_version: "account-access.v1",
+    email_verification: "available",
+    password_recovery: "disabled",
+    invitation_email: "unavailable",
+    invitation_registration: "available",
+  };
+  assert.equal(m.isCapabilityAvailable(caps, "email_verification"), true);
+  assert.equal(m.isCapabilityAvailable(caps, "password_recovery"), false);
+  assert.equal(m.isCapabilityAvailable(caps, "invitation_email"), false);
+  assert.equal(m.isCapabilityAvailable(caps, "invitation_registration"), true);
+  assert.equal(m.isCapabilityAvailable(null, "email_verification"), false);
+
+  assert.deepEqual({ ...m.buildPasswordResetRequest("  User@Example.COM ") }, { email: "user@example.com" });
+  assert.deepEqual({ ...m.buildPasswordResetConfirm("tok-1", "Correct-Horse-Battery-9") }, { token: "tok-1", new_password: "Correct-Horse-Battery-9" });
+  assert.deepEqual({ ...m.buildVerificationRequest("secret-pass-123") }, { current_password: "secret-pass-123" });
+  assert.deepEqual({ ...m.buildTokenConfirm("tok-2") }, { token: "tok-2" });
+  assert.deepEqual({ ...m.buildInvitationRegister("tok-3", "  Ada Lovelace  ", "Correct-Horse-Battery-9") }, { token: "tok-3", full_name: "Ada Lovelace", password: "Correct-Horse-Battery-9" });
+
+  assert.deepEqual({ ...m.passwordResetErrors("short", "short") }, { next: "Use at least 12 characters." });
+  assert.deepEqual({ ...m.passwordResetErrors("Correct-Horse-Battery-9", "mismatch") }, { confirm: "The two passwords do not match." });
+  assert.deepEqual({ ...m.passwordResetErrors("Correct-Horse-Battery-9", "Correct-Horse-Battery-9") }, {});
+
+  assert.doesNotMatch(m.describeP7Error(apiError("INVITATION_PENDING", 409)).message, /no invitation listing/);
+  assert.match(m.describeP7Error(apiError("ACCOUNT_EMAIL_UNAVAILABLE", 503)).message, /not enabled/);
+  assert.match(m.describeP7Error(apiError("RECOVERY_LINK_INVALID", 400)).message, /reset link/);
+  assert.match(m.describeP7Error(apiError("VERIFICATION_LINK_INVALID", 400)).message, /verification link/);
+  assert.match(m.describeP7Error(apiError("AUTH_RATE_LIMIT", 429)).message, /Too many attempts/);
+});
