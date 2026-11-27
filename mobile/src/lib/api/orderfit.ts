@@ -226,6 +226,13 @@ export const orderfitApi = {
     body: MobileRecordOrderCancellation,
     o?: WriteOptions,
   ) => mutate<MobileOrderCancellationView>(`/businesses/${b}/orders/${id}/cancellations`, 'POST', body, o),
+  cheques: (b: string) => get<MobileSchema['ChequeView'][]>(`/businesses/${b}/cheques`),
+  reconcileCheque: (
+    b: string,
+    chequeId: string,
+    body: MobileSchema['ReconcileCheque'],
+    o?: WriteOptions,
+  ) => mutate<MobileSchema['ChequeView']>(`/businesses/${b}/cheques/${chequeId}/reconcile`, 'POST', body, o),
   cancellationFlows: (b: string) =>
     get<MobileCancellationFlowView[]>(`/businesses/${b}/cancellation-flows`),
   recordCancellationFlowPosting: (

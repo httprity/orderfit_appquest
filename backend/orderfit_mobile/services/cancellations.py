@@ -9,6 +9,7 @@ from orderfit_mobile.contracts.cancellations import (
     CancellationFlowView,
     CancellationObligationStatusView,
     OrderCancellationView,
+    PendingCancellationChequeView,
     RecordCancellationFlowPosting,
     RecordOrderCancellation,
 )
@@ -86,6 +87,48 @@ def _load_cancellation_view(
                 remaining_minor=str(remaining),
             )
         )
+    pending_cheque_rows = (
+        db.execute(
+            text("""
+            SELECT c.id AS cheque_id, c.obligation_id, c.reference, c.amount_minor,
+                   latest.status, latest.effective_date
+            FROM mobile.cheque AS c
+            JOIN mobile.obligation AS o
+              ON o.business_id = c.business_id AND o.id = c.obligation_id
+            JOIN LATERAL (
+                SELECT t.status, t.effective_date
+                FROM mobile.cheque_transition AS t
+                WHERE t.business_id = c.business_id AND t.cheque_id = c.id
+                ORDER BY CASE t.status
+                    WHEN 'received' THEN 1
+                    WHEN 'deposited' THEN 2
+                    WHEN 'cleared' THEN 3
+                    ELSE 4
+                END DESC
+                LIMIT 1
+            ) AS latest ON TRUE
+            WHERE c.business_id = :business
+              AND o.accepted_order_id = :order_id
+              AND o.voided_at IS NULL
+              AND latest.status IN ('received', 'deposited')
+            ORDER BY latest.effective_date ASC, c.id ASC
+        """),
+            {"business": business_id, "order_id": row["order_id"]},
+        )
+        .mappings()
+        .all()
+    )
+    pending_cheques = [
+        PendingCancellationChequeView(
+            cheque_id=cr["cheque_id"],
+            obligation_id=cr["obligation_id"],
+            reference=cr["reference"],
+            amount_minor=str(cr["amount_minor"]),
+            status=cr["status"],
+            effective_date=cr["effective_date"],
+        )
+        for cr in pending_cheque_rows
+    ]
     return OrderCancellationView(
         id=row["id"],
         business_id=row["business_id"],
@@ -102,6 +145,7 @@ def _load_cancellation_view(
             else None
         ),
         statuses=statuses,
+        pending_cheques=pending_cheques,
         flows=_load_flows_for_cancellation(db, business_id, row["id"]),
         recorded_by=row["recorded_by"],
         recorded_at=row["recorded_at"],

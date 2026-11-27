@@ -5,6 +5,7 @@ from sqlalchemy import Connection, text
 from orderfit_mobile.contracts.cheques import (
     ChequeTransitionView,
     ChequeView,
+    ReconcileCheque,
     RecordCheque,
     TransitionCheque,
 )
@@ -38,10 +39,16 @@ def list_cheques(
                    c.reference AS cheque_reference,
                    t.id, t.status, t.effective_date, t.reference, t.cash_posting_id,
                    t.fee_posting_id, t.allocated_minor, t.reconciliation_minor,
+                   t.post_cancellation_reconciliation_required,
+                   r.reconciled_at, r.reconciled_by, r.note AS reconciliation_note,
                    t.created_by, t.created_at
             FROM mobile.cheque AS c
             JOIN mobile.cheque_transition AS t
                 ON t.business_id = c.business_id AND t.cheque_id = c.id
+            LEFT JOIN mobile.cheque_reconciliation AS r
+                ON r.business_id = t.business_id
+               AND r.cheque_id = t.cheque_id
+               AND r.transition_id = t.id
             WHERE c.business_id = :business {condition}
             ORDER BY c.id, CASE t.status
                 WHEN 'received' THEN 1 WHEN 'deposited' THEN 2 WHEN 'cleared' THEN 3 ELSE 4 END
@@ -62,15 +69,22 @@ def list_cheques(
             )
         cheque = cheques[current_id]
         cheque.status = row["status"]
-        cheque.history.append(
-            ChequeTransitionView.model_validate(
-                dict(row)
-                | {
-                    "allocated_minor": str(row["allocated_minor"]),
-                    "reconciliation_minor": str(row["reconciliation_minor"]),
-                }
-            )
+        entry = ChequeTransitionView.model_validate(
+            dict(row)
+            | {
+                "allocated_minor": str(row["allocated_minor"]),
+                "reconciliation_minor": str(row["reconciliation_minor"]),
+            }
         )
+        cheque.history.append(entry)
+        if entry.post_cancellation_reconciliation_required:
+            if entry.reconciled_at is not None:
+                cheque.reconciliation_required = False
+                cheque.reconciled_at = entry.reconciled_at
+                cheque.reconciled_by = entry.reconciled_by
+                cheque.reconciliation_note = entry.reconciliation_note
+            else:
+                cheque.reconciliation_required = True
         if row["id"] == through_id:
             break
     return list(cheques.values())
@@ -129,6 +143,27 @@ def _receivable(db: Connection, business: UUID, obligation: UUID):
     return row
 
 
+def _obligation_cancellation_status(
+    db: Connection, business: UUID, accepted_order_id: UUID | None, obligation_id: UUID
+) -> str | None:
+    if accepted_order_id is None:
+        return None
+    return db.execute(
+        text("""
+            SELECT cs.status
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+              AND c.order_id = :order_id
+              AND cs.obligation_id = :obligation
+            ORDER BY c.revision DESC
+            LIMIT 1
+        """),
+        {"business": business, "order_id": accepted_order_id, "obligation": obligation_id},
+    ).scalar_one_or_none()
+
+
 def _append_transition(
     db: Connection,
     command: dict,
@@ -142,17 +177,19 @@ def _append_transition(
     fee: UUID | None = None,
     allocated: int = 0,
     excess: int = 0,
+    post_cancellation_reconciliation_required: bool = False,
 ) -> ChequeView:
     transition_id = uuid4()
     db.execute(
         text("""
             INSERT INTO mobile.cheque_transition (
                 id, business_id, cheque_id, status, effective_date, reference, cash_posting_id,
-                fee_posting_id, allocated_minor, reconciliation_minor, created_by,
+                fee_posting_id, allocated_minor, reconciliation_minor,
+                post_cancellation_reconciliation_required, created_by,
                 command_key, request_digest
             ) VALUES (
                 :id, :business, :cheque, :status, :date, :reference, :posting, :fee, :allocated,
-                :excess, :actor, :key, :digest
+                :excess, :reconcile_req, :actor, :key, :digest
             )
         """),
         command
@@ -166,6 +203,7 @@ def _append_transition(
             "fee": fee,
             "allocated": allocated,
             "excess": excess,
+            "reconcile_req": post_cancellation_reconciliation_required,
         },
     )
     db.execute(
@@ -174,7 +212,9 @@ def _append_transition(
             VALUES (:id, :business, :actor, 'record_cheque_transition', :order_id,
                 jsonb_build_object('cheque_id', CAST(:cheque AS uuid),
                                    'transition_id', CAST(:transition AS uuid),
-                                   'status', CAST(:status AS text)))
+                                   'status', CAST(:status AS text),
+                                   'post_cancellation_reconciliation_required',
+                                   CAST(:reconcile_req AS boolean)))
         """),
         command
         | {
@@ -183,6 +223,7 @@ def _append_transition(
             "cheque": cheque_id,
             "transition": transition_id,
             "status": status,
+            "reconcile_req": post_cancellation_reconciliation_required,
         },
     )
     return list_cheques(db, command["business"], cheque_id)[0]
@@ -202,6 +243,14 @@ def record_cheque(
         return existing
     obligation_forecast.validate_actual_cash_date(body.effective_date)
     receivable = _receivable(db, business, obligation_id)
+    if _obligation_cancellation_status(
+        db, business, receivable["accepted_order_id"], obligation_id
+    ) in ("unpaid", "avoided"):
+        raise ApiError(
+            409,
+            "OBLIGATION_CANCELLED",
+            "Cannot record a cheque against an extinguished obligation.",
+        )
     if int(body.amount_minor) > receivable["remaining_minor"]:
         raise ApiError(409, "CHEQUE_OVER_ALLOCATION", "Cheque exceeds the outstanding receivable.")
     if db.execute(
@@ -358,10 +407,19 @@ def transition_cheque(
     command = {"business": business, "actor": actor, "key": key, "digest": digest}
     posting = fee = None
     allocated = excess = 0
+    post_cancel_reconcile = False
     amount = int(cheque.amount_minor)
     if body.status == "cleared":
-        allocated = min(amount, int(receivable["remaining_minor"]))
-        excess = amount - allocated
+        cancel_status = _obligation_cancellation_status(
+            db, business, receivable["accepted_order_id"], cheque.obligation_id
+        )
+        if cancel_status in ("unpaid", "avoided"):
+            allocated = 0
+            excess = amount
+            post_cancel_reconcile = True
+        else:
+            allocated = min(amount, int(receivable["remaining_minor"]))
+            excess = amount - allocated
         posting = _post_cheque_cash(
             db,
             command,
@@ -416,6 +474,7 @@ def transition_cheque(
         fee=fee,
         allocated=allocated,
         excess=excess,
+        post_cancellation_reconciliation_required=post_cancel_reconcile,
     )
 
 
@@ -462,7 +521,14 @@ def record_replacement_payment(
     amount = int(body.amount_minor)
     if posting is None:
         receivable = _receivable(db, business, cheque["obligation_id"])
-        allocated = min(amount, int(receivable["remaining_minor"]))
+        cancel_status = _obligation_cancellation_status(
+            db, business, receivable["accepted_order_id"], cheque["obligation_id"]
+        )
+        allocated = (
+            0
+            if cancel_status in ("unpaid", "avoided")
+            else min(amount, int(receivable["remaining_minor"]))
+        )
         posting = _insert_cash_posting(
             db,
             business_id=business,
@@ -520,3 +586,106 @@ def record_replacement_payment(
         ),
         reconciliation_minor=str(amount - int(settlement["delta_minor"]) if settlement else amount),
     )
+
+
+def reconcile_cheque(
+    db: Connection,
+    business: UUID,
+    actor: UUID,
+    key: UUID,
+    cheque_id: UUID,
+    body: ReconcileCheque,
+) -> ChequeView:
+    digest = _digest(
+        {"op": "reconcile_cheque", "cheque": cheque_id, **body.model_dump(mode="json")}
+    )
+    db.execute(
+        text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+        {"business": business},
+    ).scalar_one()
+    existing = (
+        db.execute(
+            text("""
+            SELECT cheque_id, request_digest
+            FROM mobile.cheque_reconciliation
+            WHERE business_id = :business AND reconciled_by = :actor AND command_key = :key
+        """),
+            {"business": business, "actor": actor, "key": key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is not None:
+        if bytes(existing["request_digest"]) != digest:
+            raise ApiError(
+                409, "IDEMPOTENCY_CONFLICT", "This key was used for another cheque reconciliation."
+            )
+        return list_cheques(db, business, existing["cheque_id"])[0]
+
+    cheques = list_cheques(db, business, cheque_id)
+    if not cheques:
+        raise ApiError(404, "CHEQUE_NOT_FOUND", "Cheque is unavailable in this business.")
+    cheque = cheques[0]
+    flagged = next(
+        (t for t in cheque.history if t.post_cancellation_reconciliation_required),
+        None,
+    )
+    if flagged is None:
+        raise ApiError(
+            409,
+            "CHEQUE_RECONCILIATION_NOT_REQUIRED",
+            "This cheque does not have a post-cancellation clearance requiring reconciliation.",
+        )
+    if flagged.reconciled_at is not None:
+        raise ApiError(
+            409,
+            "CHEQUE_ALREADY_RECONCILED",
+            "This post-cancellation cheque movement has already been reconciled.",
+        )
+
+    receivable = _receivable(db, business, cheque.obligation_id)
+    reconciliation_id = uuid4()
+    db.execute(
+        text("""
+            INSERT INTO mobile.cheque_reconciliation (
+                id, business_id, cheque_id, transition_id, note,
+                reconciled_by, command_key, request_digest
+            ) VALUES (
+                :id, :business, :cheque, :transition, :note,
+                :actor, :key, :digest
+            )
+        """),
+        {
+            "id": reconciliation_id,
+            "business": business,
+            "cheque": cheque_id,
+            "transition": flagged.id,
+            "note": body.note,
+            "actor": actor,
+            "key": key,
+            "digest": digest,
+        },
+    )
+    db.execute(
+        text("""
+            INSERT INTO mobile.audit_log (id, business_id, actor_id, action, order_id, payload)
+            VALUES (:audit_id, :business, :actor, 'reconcile_cheque', :order_id,
+                jsonb_build_object(
+                    'cheque_id', CAST(:cheque AS uuid),
+                    'transition_id', CAST(:transition AS uuid),
+                    'reconciliation_id', CAST(:reconciliation AS uuid),
+                    'note', CAST(:note AS text)
+                ))
+        """),
+        {
+            "audit_id": uuid4(),
+            "business": business,
+            "actor": actor,
+            "order_id": receivable["accepted_order_id"],
+            "cheque": cheque_id,
+            "transition": flagged.id,
+            "reconciliation": reconciliation_id,
+            "note": body.note,
+        },
+    )
+    return list_cheques(db, business, cheque_id)[0]

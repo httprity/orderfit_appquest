@@ -126,6 +126,15 @@ export function useOrderCancellations(orderId: string, enabled = true) {
   });
 }
 
+export function useMobileCheques(enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['mobile-cheques', b],
+    queryFn: () => orderfitApi.cheques(b),
+    enabled: !isMock && !!b && enabled,
+  });
+}
+
 export function useRecordOrderCancellation(orderId: string) {
   const b = useBusinessId();
   const qc = useQueryClient();
@@ -143,6 +152,7 @@ export function useRecordOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-cheques', b] });
       void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },

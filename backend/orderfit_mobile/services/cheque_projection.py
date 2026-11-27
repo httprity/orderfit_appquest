@@ -13,6 +13,7 @@ def project_cheque_cash(
     as_of: date,
     *,
     revised_at: dict[UUID, datetime],
+    cancelled_obligation_ids: set[UUID] | None = None,
 ) -> tuple[list[EventInput], list[Dishonour], set[UUID], dict[UUID, tuple[int, date | None]]]:
     """Carve named cheque receipts out of the shared receivable balance."""
     events: list[EventInput] = []
@@ -20,6 +21,7 @@ def project_cheque_cash(
     consumed_postings = set()
     postings = {posting.id: posting for posting in cash_postings}
     remaining_by_obligation = outstanding.copy()
+    cancelled = cancelled_obligation_ids or set()
     # Assign available principal to live forecasts first, then unscheduled returns.
     ordered = sorted(
         cheques,
@@ -35,6 +37,9 @@ def project_cheque_cash(
             continue
         remaining, due = remaining_by_obligation[cheque.obligation_id]
         credited = next((item for item in cheque.history if item.status == "cleared"), None)
+        is_cancelled = cheque.obligation_id in cancelled
+        if is_cancelled and credited is None:
+            continue
         amount = min(int(cheque.amount_minor), remaining)
         if credited is not None:
             amount = min(amount, int(credited.allocated_minor))
@@ -43,7 +48,7 @@ def project_cheque_cash(
         recovery_scheduled = not pending and revision is not None and revision > latest.created_at
         if recovery_scheduled and credited is None:
             continue
-        if not recovery_scheduled:
+        if not recovery_scheduled and not is_cancelled:
             remaining_by_obligation[cheque.obligation_id] = (remaining - amount, due)
 
         target = f"cheque:{cheque.id}"

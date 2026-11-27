@@ -5847,3 +5847,358 @@ def test_partial_actual_refund_counts_once_and_forecasts_remainder(
     ev3 = client.get(f"{base}/evaluations/{eval3_id}", headers=owner).json()
     ef3 = ev3["as_is"]["scenarios"][0]["cancellations"][0]
     assert ef3["refunded_minor"] == "0"
+
+
+def test_cancellation_pending_cheque_late_clearance_dishonour_and_reconciliation(
+    database, provisioned, business_calendar
+):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    owner = data["owner_headers"]
+    viewer = data["viewer_headers"]
+    business = data["business"]
+    base = f"/api/v1/businesses/{business}"
+    order1_id = data["order"]["id"]
+    today = date.fromisoformat(data["order"]["order_date"])
+
+    acc1 = client.post(
+        f"{base}/orders/{order1_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obs = client.get(f"{base}/obligations", headers=owner).json()
+    ob_in = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "in")
+    ob_out = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "out")
+
+    # Record a pending cheque and deposit it before cancellation.
+    cheque_resp = client.post(
+        f"{base}/obligations/{ob_in['id']}/cheques",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "amount_minor": "500000",
+            "effective_date": today.isoformat(),
+            "reference": "CHQ-POST-CANCEL-1",
+        },
+    )
+    assert cheque_resp.status_code == 201, cheque_resp.text
+    cheque = cheque_resp.json()
+
+    dep_date = today + timedelta(days=1)
+    business_calendar(dep_date)
+    dep_resp = client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"status": "deposited", "effective_date": dep_date.isoformat()},
+    )
+    assert dep_resp.status_code == 201, dep_resp.text
+
+    # Record full cancellation while cheque is pending (deposited).
+    cancel_date = today + timedelta(days=2)
+    business_calendar(cancel_date)
+    o1_detail = client.get(f"{base}/orders/{order1_id}", headers=owner).json()
+    rev_before_cancel = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()[
+        "financial_revision"
+    ]
+    cancelled = client.post(
+        f"{base}/orders/{order1_id}/cancellations",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": o1_detail["version"],
+            "expected_financial_revision": rev_before_cancel,
+            "cancellation_date": cancel_date.isoformat(),
+            "evidence": "Buyer cancelled after handing over cheque",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+        },
+    )
+    assert cancelled.status_code == 201, cancelled.text
+    cancel_body = cancelled.json()
+    assert len(cancel_body["pending_cheques"]) == 1
+    assert cancel_body["pending_cheques"][0]["cheque_id"] == cheque["id"]
+    assert cancel_body["pending_cheques"][0]["status"] == "deposited"
+    assert cancel_body["pending_cheques"][0]["amount_minor"] == "500000"
+
+    listed_cancels = client.get(f"{base}/orders/{order1_id}/cancellations", headers=owner).json()
+    assert len(listed_cancels[0]["pending_cheques"]) == 1
+
+    # Extinguished receivable remains non-collectible.
+    assert (
+        client.post(
+            f"{base}/obligations/{ob_in['id']}/settlements",
+            headers=owner | {"Idempotency-Key": str(uuid4())},
+            json={"amount_minor": "100000", "effective_date": cancel_date.isoformat()},
+        ).status_code
+        == 409
+    )
+    new_chq_blocked = client.post(
+        f"{base}/obligations/{ob_in['id']}/cheques",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "amount_minor": "100000",
+            "effective_date": cancel_date.isoformat(),
+            "reference": "CHQ-AFTER-CANCEL",
+        },
+    )
+    assert new_chq_blocked.status_code == 409
+    assert new_chq_blocked.json()["error"]["code"] == "OBLIGATION_CANCELLED"
+
+    # Evaluate a second order while cheque is still pending: pending cheque must not forecast cash.
+    order2 = post_draft(
+        client,
+        f"{base}/orders",
+        owner,
+        draft(data["data"])
+        | {
+            "public_ref": "ORD-CHQ-CANCEL-2",
+            "order_date": cancel_date.isoformat(),
+            "delivery_date": (cancel_date + timedelta(days=10)).isoformat(),
+            "supplier_cost": {
+                "event_date": (cancel_date + timedelta(days=3)).isoformat(),
+                "amount_minor": "200000",
+            },
+        },
+    ).json()
+    _r2, _s2, eval_pending_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+    series_pending = client.get(
+        f"{base}/evaluations/{eval_pending_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner,
+    ).json()
+    baseline_pending = {
+        pt["date"]: int(pt["baseline_close_minor"]) for pt in series_pending["points"]
+    }
+
+    # Cheque clears AFTER cancellation: recorded once as actual cash, unallocated, flagged.
+    clear_date = today + timedelta(days=4)
+    business_calendar(clear_date)
+    clear_key = str(uuid4())
+    clear_payload = {
+        "status": "cleared",
+        "effective_date": clear_date.isoformat(),
+        "reference": "CLR-POST-CANCEL",
+    }
+    cleared = client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": clear_key},
+        json=clear_payload,
+    )
+    assert cleared.status_code == 201, cleared.text
+    cleared_body = cleared.json()
+    assert cleared_body["status"] == "cleared"
+    assert cleared_body["reconciliation_required"] is True
+    cleared_entry = next(h for h in cleared_body["history"] if h["status"] == "cleared")
+    assert cleared_entry["allocated_minor"] == "0"
+    assert cleared_entry["reconciliation_minor"] == "500000"
+    assert cleared_entry["post_cancellation_reconciliation_required"] is True
+
+    # Exact idempotent retry returns the same ChequeView without duplicating cash_posting.
+    cleared_retry = client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": clear_key},
+        json=clear_payload,
+    )
+    assert cleared_retry.status_code == 201
+    assert cleared_retry.json() == cleared_body
+
+    postings = client.get(f"{base}/cash-postings", headers=owner).json()
+    clearance_postings = [
+        p
+        for p in postings
+        if p["kind"] == "cheque_clearance" and p["reference"] == "CLR-POST-CANCEL"
+    ]
+    assert len(clearance_postings) == 1
+    assert clearance_postings[0]["direction"] == "in"
+    assert clearance_postings[0]["amount_minor"] == "500000"
+    assert clearance_postings[0]["effective_date"] == clear_date.isoformat()
+
+    # Cancelled receivable stays extinguished and unsettled.
+    obs_after_clear = client.get(f"{base}/obligations", headers=owner).json()
+    ob_in_after = next(o for o in obs_after_clear if o["id"] == ob_in["id"])
+    assert ob_in_after["status"] == "cancelled"
+    assert ob_in_after["settled_minor"] == "0"
+    assert ob_in_after["remaining_minor"] == "0"
+
+    # Later evaluation reflects the actual bank credit once without reopening ob_in.
+    _r2c, _s2c, eval_cleared_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+    series_cleared = client.get(
+        f"{base}/evaluations/{eval_cleared_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner,
+    ).json()
+    baseline_cleared = {
+        pt["date"]: int(pt["baseline_close_minor"]) for pt in series_cleared["points"]
+    }
+    assert (
+        baseline_cleared[clear_date.isoformat()] - baseline_pending[clear_date.isoformat()]
+        == 500000
+    )
+
+    # Reconcile action: viewer forbidden, owner reconciles idempotently, duplicate rejected.
+    reconcile_key = str(uuid4())
+    reconcile_body = {"note": "Confirmed bank credit held pending customer refund decision"}
+    assert (
+        client.post(
+            f"{base}/cheques/{cheque['id']}/reconcile",
+            headers=viewer | {"Idempotency-Key": str(uuid4())},
+            json=reconcile_body,
+        ).status_code
+        == 403
+    )
+    reconciled = client.post(
+        f"{base}/cheques/{cheque['id']}/reconcile",
+        headers=owner | {"Idempotency-Key": reconcile_key},
+        json=reconcile_body,
+    )
+    assert reconciled.status_code == 201, reconciled.text
+    rec_body = reconciled.json()
+    assert rec_body["reconciliation_required"] is False
+    assert rec_body["reconciled_at"] is not None
+    assert rec_body["reconciliation_note"] == reconcile_body["note"]
+
+    rec_retry = client.post(
+        f"{base}/cheques/{cheque['id']}/reconcile",
+        headers=owner | {"Idempotency-Key": reconcile_key},
+        json=reconcile_body,
+    )
+    assert rec_retry.status_code == 201
+    assert rec_retry.json() == rec_body
+
+    rec_dup = client.post(
+        f"{base}/cheques/{cheque['id']}/reconcile",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json=reconcile_body,
+    )
+    assert rec_dup.status_code == 409
+    assert rec_dup.json()["error"]["code"] == "CHEQUE_ALREADY_RECONCILED"
+
+    # Subsequent dishonour return preserves dated actual debit (+ fee) without reopening ob_in.
+    return_date = today + timedelta(days=6)
+    business_calendar(return_date)
+    dishonoured = client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "status": "dishonoured",
+            "effective_date": return_date.isoformat(),
+            "reference": "RET-POST-CANCEL",
+            "fee": {
+                "amount_minor": "2500",
+                "effective_date": return_date.isoformat(),
+                "reference": "FEE-POST-CANCEL",
+            },
+        },
+    )
+    assert dishonoured.status_code == 201, dishonoured.text
+
+    _r2d, _s2d, eval_ret_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
+    series_ret = client.get(
+        f"{base}/evaluations/{eval_ret_id}/series",
+        params={"option_key": "accept_as_is", "scenario": "base"},
+        headers=owner,
+    ).json()
+    baseline_ret = {pt["date"]: int(pt["baseline_close_minor"]) for pt in series_ret["points"]}
+    assert baseline_ret[clear_date.isoformat()] == baseline_cleared[clear_date.isoformat()]
+    assert (
+        baseline_ret[return_date.isoformat()] - baseline_cleared[return_date.isoformat()]
+        == -502500
+    )
+
+
+def test_competing_cheque_clearance_and_cancellation(database, provisioned, business_calendar):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client: TestClient = data["client"]
+    owner = data["owner_headers"]
+    business = data["business"]
+    base = f"/api/v1/businesses/{business}"
+    order1_id = data["order"]["id"]
+    today = date.fromisoformat(data["order"]["order_date"])
+
+    acc1 = client.post(
+        f"{base}/orders/{order1_id}/accept",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": data["evaluation"]["id"]},
+    )
+    assert acc1.status_code == 200, acc1.text
+
+    obs = client.get(f"{base}/obligations", headers=owner).json()
+    ob_in = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "in")
+    ob_out = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "out")
+
+    cheque = client.post(
+        f"{base}/obligations/{ob_in['id']}/cheques",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "amount_minor": "300000",
+            "effective_date": today.isoformat(),
+            "reference": "CHQ-COMPETE-1",
+        },
+    ).json()
+
+    o1_detail = client.get(f"{base}/orders/{order1_id}", headers=owner).json()
+    stale_fin_rev = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()[
+        "financial_revision"
+    ]
+
+    # Competing cheque clearance wins first.
+    clear_date = today + timedelta(days=1)
+    business_calendar(clear_date)
+    client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={"status": "deposited", "effective_date": clear_date.isoformat()},
+    )
+    cleared = client.post(
+        f"{base}/cheques/{cheque['id']}/transitions",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "status": "cleared",
+            "effective_date": clear_date.isoformat(),
+            "reference": "CLR-COMPETE",
+        },
+    )
+    assert cleared.status_code == 201, cleared.text
+    assert cleared.json()["reconciliation_required"] is False
+    assert (
+        next(h for h in cleared.json()["history"] if h["status"] == "cleared")["allocated_minor"]
+        == "300000"
+    )
+
+    # Stale cancellation attempt is rejected.
+    stale_cancel = client.post(
+        f"{base}/orders/{order1_id}/cancellations",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": o1_detail["version"],
+            "expected_financial_revision": stale_fin_rev,
+            "cancellation_date": clear_date.isoformat(),
+            "evidence": "Stale cancel attempt",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+        },
+    )
+    assert stale_cancel.status_code == 409
+    assert stale_cancel.json()["error"]["code"] == "STALE_ORDER"
+
+    # Refreshed cancellation sees the 300_000 settled and extinguishes only the remainder.
+    fresh_fin_rev = client.get(f"{base}/orders/{order1_id}/review", headers=owner).json()[
+        "financial_revision"
+    ]
+    fresh_cancel = client.post(
+        f"{base}/orders/{order1_id}/cancellations",
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json={
+            "expected_version": o1_detail["version"],
+            "expected_financial_revision": fresh_fin_rev,
+            "cancellation_date": clear_date.isoformat(),
+            "evidence": "Refreshed cancel after cheque clearance",
+            "cost_statuses": [{"obligation_id": ob_out["id"], "status": "avoided"}],
+        },
+    )
+    assert fresh_cancel.status_code == 201, fresh_cancel.text
+    body = fresh_cancel.json()
+    assert body["pending_cheques"] == []
+    in_st = next(s for s in body["statuses"] if s["obligation_id"] == ob_in["id"])
+    assert in_st["settled_minor"] == "300000"
+    assert in_st["cancelled_minor"] == str(int(ob_in["original_amount_minor"]) - 300000)
