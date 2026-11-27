@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -378,6 +379,41 @@ def _insert_cash_posting(
     )
 
 
+def _ensure_settlement_allowed(
+    db: Connection, business_id: UUID, order_id: UUID | None, obligation_id: UUID,
+    *, historical_date: date | None = None,
+) -> None:
+    if order_id is not None:
+        cancel_status = db.execute(
+            text("""
+            SELECT cs.status, c.cancellation_date
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+              AND c.order_id = :order_id
+              AND cs.obligation_id = :obligation
+            ORDER BY c.revision DESC
+            LIMIT 1
+        """),
+            {
+                "business": business_id,
+                "order_id": order_id,
+                "obligation": obligation_id,
+            },
+        ).mappings().one_or_none()
+        if (
+            cancel_status is not None
+            and cancel_status["status"] in ("unpaid", "avoided")
+            and (historical_date is None or historical_date >= cancel_status["cancellation_date"])
+        ):
+            raise ApiError(
+                409,
+                "OBLIGATION_CANCELLED",
+                "Cannot record a settlement against an extinguished or avoided obligation.",
+            )
+
+
 def record_settlement(
     db: Connection,
     business_id: UUID,
@@ -423,31 +459,7 @@ def record_settlement(
     if ob is None:
         raise ApiError(404, "OBLIGATION_NOT_FOUND", "Obligation is unavailable in this business.")
 
-    if ob["accepted_order_id"] is not None:
-        cancel_status = db.execute(
-            text("""
-            SELECT cs.status
-            FROM mobile.order_cancellation AS c
-            JOIN mobile.order_cancellation_status AS cs
-              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
-            WHERE c.business_id = :business
-              AND c.order_id = :order_id
-              AND cs.obligation_id = :obligation
-            ORDER BY c.revision DESC
-            LIMIT 1
-        """),
-            {
-                "business": business_id,
-                "order_id": ob["accepted_order_id"],
-                "obligation": obligation_id,
-            },
-        ).scalar_one_or_none()
-        if cancel_status in ("unpaid", "avoided"):
-            raise ApiError(
-                409,
-                "OBLIGATION_CANCELLED",
-                "Cannot record a settlement against an extinguished or avoided obligation.",
-            )
+    _ensure_settlement_allowed(db, business_id, ob["accepted_order_id"], obligation_id)
 
     settled = db.execute(
         text("""
@@ -740,6 +752,10 @@ def correct_settlement(
         )
 
     if delta_minor > 0:
+        _ensure_settlement_allowed(
+            db, business_id, ob["accepted_order_id"], target["obligation_id"],
+            historical_date=body.effective_date,
+        )
         posting_direction = ob["direction"]
         posting_amount = delta_minor
     else:

@@ -299,10 +299,9 @@ class Cancellation(Frozen):
         if order == (self.baseline_event_ids is not None):
             raise ValueError("baseline_event_ids go with baseline scope only")
         if self.baseline_event_ids is not None and (
-            not self.baseline_event_ids
-            or len(set(self.baseline_event_ids)) != len(self.baseline_event_ids)
+            len(set(self.baseline_event_ids)) != len(self.baseline_event_ids)
         ):
-            raise ValueError("baseline_event_ids must be non-empty and distinct")
+            raise ValueError("baseline_event_ids must be distinct")
         if order and (self.received_before_as_of or self.paid_before_as_of):
             raise ValueError("an order under evaluation has no money before as_of")
         refunds = [f for f in self.flows if f.kind == "advance_refund"]

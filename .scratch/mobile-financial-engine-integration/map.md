@@ -38,3 +38,5 @@ No open product decisions from this interview.
 - [04: Record a full cancellation and update Cash](issues/04-record-full-cancellation.md) — **resolved** (`94219bd`, merged in `2cbc5c3`).
 - [05: Forecast and settle cancellation cash flows](issues/05-settle-cancellation-cash-flows.md) — **resolved** (`2c5afe9`, merged in `de03e84`).
 - [07: Reconcile cheques that clear after cancellation](issues/07-reconcile-cheques-after-cancellation.md) — **resolved** (`a285cb4`, merged in `bc34144`).
+- [06: Record late cancellations and preserve corrections](issues/06-record-late-cancellations-and-corrections.md) — integrated and PostgreSQL-verified. Mobile screen acceptance remains open.
+- [03: Verify genuine AI live in the app](issues/03-verify-ai-live-in-app.md) — pending provider configuration and in-app acceptance. BE-09 stays open.

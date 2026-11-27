@@ -18,6 +18,12 @@ CancellationEvidence = Annotated[
         strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00-\x1f\x7f]+$"
     ),
 ]
+CancellationCorrectionReason = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=240, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
 
 CancellationFlowKind = Literal[
     "advance_refund",
@@ -55,6 +61,10 @@ class RecordOrderCancellation(BaseModel):
     flows: list[RecordCancellationFlow] = Field(default_factory=list, max_length=20)
     unrecovered_spend: Literal["open", "partly_written_off", "written_off"] = "open"
     written_off_amount_minor: NonnegativeMinorUnits | None = None
+
+
+class CorrectOrderCancellation(RecordOrderCancellation):
+    reason: CancellationCorrectionReason
 
 
 class CancellationFlowView(BaseModel):
@@ -113,6 +123,7 @@ class OrderCancellationView(BaseModel):
     business_id: UUID
     order_id: UUID
     revision: int
+    corrects_cancellation_id: UUID | None = None
     cancellation_date: CalendarDate
     evidence: str
     correction_reason: str | None = None

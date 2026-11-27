@@ -148,7 +148,7 @@ def apply_cancellations(events: list[Ev], cancellations, dishonours=()):
         else:
             wanted = set(x["baseline_event_ids"])
             targets = [e for e in current if e.scope == "baseline" and e.id in wanted]
-        if not targets:
+        if not targets and (scope == "order" or x["baseline_event_ids"]):
             effects.append(_effect(source, x, applicable=False, refund_applicable=False))
             continue
         cday = d(x["cancellation_date"])

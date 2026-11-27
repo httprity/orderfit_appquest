@@ -91,6 +91,7 @@ export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
 export type MobileOrderAcceptanceView = MobileSchema['OrderAcceptanceView'];
 export type MobileOrderCancellationView = MobileSchema['OrderCancellationView'];
 export type MobileRecordOrderCancellation = MobileSchema['RecordOrderCancellation'];
+export type MobileCorrectOrderCancellation = MobileSchema['CorrectOrderCancellation'];
 export type MobileCancellationFlowView = MobileSchema['CancellationFlowView'];
 export type MobileRecordCancellationFlow = MobileSchema['RecordCancellationFlow'];
 export type MobileRecordCancellationFlowPosting = MobileSchema['RecordCancellationFlowPosting'];
@@ -233,6 +234,19 @@ export const orderfitApi = {
     body: MobileSchema['ReconcileCheque'],
     o?: WriteOptions,
   ) => mutate<MobileSchema['ChequeView']>(`/businesses/${b}/cheques/${chequeId}/reconcile`, 'POST', body, o),
+  correctOrderCancellation: (
+    b: string,
+    id: string,
+    cancellationId: string,
+    body: MobileCorrectOrderCancellation,
+    o?: WriteOptions,
+  ) =>
+    mutate<MobileOrderCancellationView>(
+      `/businesses/${b}/orders/${id}/cancellations/${cancellationId}/corrections`,
+      'POST',
+      body,
+      o,
+    ),
   cancellationFlows: (b: string) =>
     get<MobileCancellationFlowView[]>(`/businesses/${b}/cancellation-flows`),
   recordCancellationFlowPosting: (

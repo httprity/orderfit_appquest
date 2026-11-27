@@ -34,6 +34,10 @@ services:
     environment:
       ORDERFIT_MOBILE_DATABASE_URL: postgresql+psycopg://mobile_runtime:${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}@db:5432/orderfit_mobile
       ORDERFIT_MOBILE_CORS_ORIGINS: '${ORDERFIT_MOBILE_CORS_ORIGINS:-["http://127.0.0.1:8081","http://localhost:8081"]}'
+      ORDERFIT_MOBILE_AI_MODE: ${ORDERFIT_MOBILE_AI_MODE:-template}
+      ORDERFIT_MOBILE_AI_API_KEY: ${ORDERFIT_MOBILE_AI_API_KEY:-}
+      ORDERFIT_MOBILE_AI_BASE_URL: ${ORDERFIT_MOBILE_AI_BASE_URL:-https://api.openai.com/v1}
+      ORDERFIT_MOBILE_AI_MODEL: ${ORDERFIT_MOBILE_AI_MODEL:-}
     ports:
       - "${ORDERFIT_MOBILE_BIND_ADDRESS:-127.0.0.1}:${ORDERFIT_MOBILE_API_PORT:-8001}:8000"
     depends_on:

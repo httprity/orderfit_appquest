@@ -35,6 +35,9 @@ from orderfit_mobile.engine.models import (
     EventStatus,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.cancellations import (
+    allocate_flow_settled,
+)
 from orderfit_mobile.services.cheque_projection import project_cheque_cash
 from orderfit_mobile.services.cheques import list_cheques
 from orderfit_mobile.services.obligation_forecast import (
@@ -468,21 +471,11 @@ def _resolve_review(
         flow_rows = (
             db.execute(
                 text("""
-                SELECT f.id, f.cancellation_id, f.kind, f.amount_minor,
-                       f.effective_date, f.certainty,
-                       COALESCE((
-                           SELECT SUM(p.amount_minor)
-                           FROM mobile.cash_posting AS p
-                           WHERE p.business_id = f.business_id
-                             AND p.cancellation_flow_id = f.id
-                             AND p.corrects_posting_id IS NULL
-                             AND NOT EXISTS (
-                                 SELECT FROM mobile.cash_posting AS rev
-                                 WHERE rev.business_id = p.business_id
-                                   AND rev.corrects_posting_id = p.id
-                             )
-                       ), 0) AS settled_minor
+                SELECT f.id, f.cancellation_id, c.order_id, c.revision, f.kind, f.amount_minor,
+                       f.effective_date, f.certainty
                 FROM mobile.order_cancellation_flow AS f
+                JOIN mobile.order_cancellation AS c
+                  ON c.business_id = f.business_id AND c.id = f.cancellation_id
                 WHERE f.business_id = :business
                   AND f.cancellation_id = ANY(:ids)
                 ORDER BY f.effective_date ASC, f.created_at ASC, f.id ASC
@@ -492,6 +485,7 @@ def _resolve_review(
             .mappings()
             .all()
         )
+        allocated_flows = allocate_flow_settled(db, business_id, flow_rows)
         flows_by_cancel: dict[UUID, list[RowMapping]] = {}
         for fr in flow_rows:
             flows_by_cancel.setdefault(fr["cancellation_id"], []).append(fr)
@@ -556,7 +550,7 @@ def _resolve_review(
 
             engine_flows: list[CancellationFlow] = []
             for fr in c_flows:
-                remaining = max(0, int(fr["amount_minor"]) - int(fr["settled_minor"]))
+                remaining = max(0, int(fr["amount_minor"]) - allocated_flows.get(fr["id"], 0))
                 if remaining > 0:
                     engine_flows.append(
                         CancellationFlow(
@@ -706,6 +700,11 @@ def _resolve_review(
             for ob in obligations if ob.forecast_date is not None
         ),
         *((f"cheques.{event.id}.event_date", event.date) for event in cheque_events),
+        *(
+            (f"cancellations.{c.id}.flows.{f.ref}", f.date)
+            for c in known_cancellations
+            for f in c.flows
+        ),
     ]
     if opening_cash is not None:
         evaluation_dates.append(("opening_cash", opening_cash.as_of_date))

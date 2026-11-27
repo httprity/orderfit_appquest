@@ -425,3 +425,18 @@ def test_overdue_unpaid_receivable_does_not_infer_receipt_or_refundable_amount()
     refund_result = run(raw_refund)
     assert refund_result.decision == "blocked_data_conflict"
     assert codes(refund_result) == {"E-CANCELLATION-REFUND-EXCEEDS"}
+
+
+
+def test_recorded_cancellation_flows_apply_without_forecastable_baseline_events():
+    result = run(with_downside(cancel(
+        target_scope="baseline",
+        baseline_event_ids=[],
+        statuses=[],
+        flows=[{"kind": "salvage_proceeds", "date": "2026-12-11", "amount": 500,
+                "certainty": "confirmed"}],
+    )))
+
+    cancellation = effect(result)
+    assert cancellation.applicable
+    assert cancellation.cash_effect_minor == 500
