@@ -130,9 +130,11 @@
       "due": "2026-11-20",
       "depends_on": [],
       "status": "in_progress",
-      "evidence": [],
+      "evidence": [
+        "2026-11-27: Local mobile API image base-size request reached Applink and returned E1303. Target-runtime egress allowance, hosted secret injection, and callback routing remain unverified."
+      ],
       "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-26T23:30:11+06:00",
+      "updated_at": "2026-11-27T20:59:19+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [

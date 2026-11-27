@@ -11,6 +11,18 @@ each role, such as a value from `python -c "import secrets; print(secrets.token_
 Copy [`mobile/.env.example`](../mobile/.env.example) to `mobile/.env.local` for live mode.
 Keep existing passwords when reusing a local database volume.
 
+For the read-only Applink connectivity check, set `APPLINK_APP_ID`, `APPLINK_PASSWORD`
+and `APPLINK_SUBSCRIPTION_QUERY_BASE_URL` in `backend/.env`. Run from the repository root:
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml run --build --rm --no-deps -T api python -m orderfit_mobile.applink.smoke --expected-app-id YOUR_PORTAL_APP_ID
+```
+
+Use the intended application ID from the Applink portal as `YOUR_PORTAL_APP_ID`.
+The command prints a sanitized result and exits successfully only on `S1000`.
+For hosted acceptance, run the module inside the intended mobile backend runtime with its
+server-side secrets. `E1303` indicates that the runtime egress needs to be allow-listed.
+
 ```sh
 docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --wait
 docker compose --env-file backend/.env -f backend/compose.yaml down
