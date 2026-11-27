@@ -90,6 +90,98 @@ export type MobileExecuteBundleRequest = MobileSchema['ExecuteBundleRequest'];
 export type MobileExecutionRunView = MobileSchema['ExecutionRunView'];
 export type MobileSandboxReceiptView = MobileSchema['SandboxReceiptView'];
 
+export type MobileWhatIfStatus = 'completed' | 'needs_clarification' | 'unsupported' | 'rejected' | 'failed';
+export type MobileWhatIfProvenance = 'live' | 'recorded' | 'template' | 'mock';
+export type MobileWhatIfScenarioName = 'base' | 'downside' | 'severe';
+
+export interface MobileWhatIfRequest {
+  question: string;
+  snapshot_id: string;
+  expected_input_version: number;
+  expected_financial_revision: number;
+}
+
+export interface MobileWhatIfNotice {
+  code: string;
+  message: string;
+}
+
+export interface MobileWhatIfLanguageInfo {
+  prompt_version: string;
+  model?: string | null;
+  response_id?: string | null;
+  fallback_code?: string | null;
+}
+
+export interface MobileWhatIfChange {
+  kind: string;
+  value: number;
+  description: string;
+}
+
+export interface MobileWhatIfAssessmentView {
+  decision: 'accept_as_is' | 'accept_with_changes' | 'decline_or_renegotiate';
+  risk_level: 'safe' | 'conditional' | 'unsafe';
+  target_resilience_level: number;
+  reason_codes: string[];
+  recommended_option_key?: string | null;
+  minimum_change?: MobileSchema['MinimumChangeView'] | null;
+  baseline: MobileSchema['ScenarioSummaryView'][];
+  as_is: MobileCounterTermOptionView;
+  counter_terms: MobileCounterTermOptionView[];
+  focus_option_key: string;
+  focus_series: Partial<Record<MobileWhatIfScenarioName, MobileSchema['CashSeriesPointView'][]>>;
+  alerts: MobileSchema['ReviewFinding'][];
+  assumptions: string[];
+}
+
+export interface MobileWhatIfScenarioComparison {
+  scenario: MobileWhatIfScenarioName;
+  original_lowest_balance_minor: string;
+  updated_lowest_balance_minor: string;
+  lowest_balance_change_minor: string;
+  original_max_funding_gap_minor: string;
+  updated_max_funding_gap_minor: string;
+  original_shortage_days: number;
+  updated_shortage_days: number;
+  original_hard_feasible: boolean;
+  updated_hard_feasible: boolean;
+}
+
+export interface MobileWhatIfComparisonView {
+  original_option_key: string;
+  updated_option_key: string;
+  original_risk_level: string;
+  updated_risk_level: string;
+  original_decision: string;
+  updated_decision: string;
+  original_profit_minor: string;
+  updated_profit_minor: string;
+  scenarios: MobileWhatIfScenarioComparison[];
+}
+
+export interface MobileWhatIfResponse {
+  schema_version: 'agent.whatif.v1';
+  status: MobileWhatIfStatus;
+  provenance: MobileWhatIfProvenance;
+  language: MobileWhatIfLanguageInfo;
+  interpretation: string[];
+  applied_changes: MobileWhatIfChange[];
+  clarification?: string | null;
+  unsupported_reason?: string | null;
+  error?: MobileWhatIfNotice | null;
+  engine_version?: string | null;
+  original_snapshot_sha256?: string | null;
+  scenario_snapshot_sha256?: string | null;
+  original?: MobileWhatIfAssessmentView | null;
+  updated?: MobileWhatIfAssessmentView | null;
+  comparison?: MobileWhatIfComparisonView | null;
+  explanation: string[];
+  explanation_provenance: 'template';
+  short_summary?: string | null;
+  warnings: MobileWhatIfNotice[];
+}
+
 export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
@@ -123,6 +215,8 @@ export const orderfitApi = {
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
   evaluateOrder: (b: string, id: string, body: MobileEvaluateOrderRequest, o?: WriteOptions) =>
     mutate<MobileOperationView>(`/businesses/${b}/orders/${id}/evaluations`, 'POST', body, o),
+  previewOrderWhatIf: (b: string, id: string, body: MobileWhatIfRequest) =>
+    mutate<MobileWhatIfResponse>(`/businesses/${b}/orders/${id}/whatifs`, 'POST', body),
   orderOperations: (b: string, id: string) =>
     get<MobileOperationView[]>(`/businesses/${b}/orders/${id}/operations`),
   mobileOperation: (b: string, operationId: string) =>

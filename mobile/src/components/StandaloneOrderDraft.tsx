@@ -748,6 +748,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                   })
                                 }
                               />
+                            ) : writable && !ev.is_stale ? (
+                              <Button
+                                label={t('whatIfTitle')}
+                                variant="outline"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/negotiate',
+                                    params: { id, optionKey: activeOption.option_key },
+                                  })
+                                }
+                              />
                             ) : null}
                           </View>
                         );

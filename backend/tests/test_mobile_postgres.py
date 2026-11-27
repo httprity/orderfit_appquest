@@ -4564,3 +4564,294 @@ def test_order_bundle_discovery_handoff_superseded_and_receipt_rediscovery(datab
         assert refetched[0]["execution"]["id"] == run.json()["id"]
         assert refetched[0]["execution"]["receipt"]["mode"] == "sandbox"
         assert refetched[0]["execution"]["receipt"]["recipient"] == "second@example.com"
+
+
+def test_order_what_if_preview_with_fake_provider_and_staleness(database, provisioned, caplog):
+    from orderfit_mobile.agent.provider import ProviderFailure, ProviderReply
+    from orderfit_mobile.agent.settings import AgentSettings
+
+    class FakeProvider:
+        provenance = "live"
+
+        def __init__(self):
+            self.calls = []
+            self.handler = None
+
+        def complete_json(self, system: str, user: str):
+            self.calls.append((system, user))
+            assert self.handler is not None
+            return self.handler(system, user)
+
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned)
+    client = setup["client"]
+    data = setup["data"]
+    business = data["business"]
+    order_id = setup["order"]["id"]
+    owner_headers = setup["owner_headers"]
+    viewer_headers = setup["viewer_headers"]
+    review = setup["review"]
+    snapshot_id = setup["snapshot"]["snapshot_id"]
+    input_version = review["input_version"]
+    fin_rev = review["financial_revision"]
+    whatif_path = f"/api/v1/businesses/{business}/orders/{order_id}/whatifs"
+
+    fake = FakeProvider()
+    client.app.state.agent_settings = AgentSettings(mode="live")
+    client.app.state.agent_provider = fake
+
+    try:
+        # 1. Unauthenticated -> 401
+        assert (
+            client.post(
+                whatif_path,
+                json={
+                    "question": "What if customer pays 30% advance?",
+                    "snapshot_id": snapshot_id,
+                    "expected_input_version": input_version,
+                    "expected_financial_revision": fin_rev,
+                },
+            ).status_code
+            == 401
+        )
+
+        # 2. Unauthorized role (viewer) -> 403
+        denied = client.post(
+            whatif_path,
+            headers=viewer_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "ORDER_WRITE_FORBIDDEN"
+
+        # 3. Cross-tenant -> 403
+        cross = client.post(
+            f"/api/v1/businesses/{uuid4()}/orders/{order_id}/whatifs",
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert cross.status_code == 403
+
+        # 4. Unknown order -> 404
+        missing_order = client.post(
+            f"/api/v1/businesses/{business}/orders/{uuid4()}/whatifs",
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert missing_order.status_code == 404
+
+        # 5. Unconfirmed order -> 409 ORDER_NOT_CONFIRMED
+        draft = client.post(
+            f"/api/v1/businesses/{business}/orders",
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "public_ref": "PO-UNCONFIRMED-WIF",
+                "customer_id": str(data["customer"]),
+                "order_date": "2026-11-25",
+                "delivery_date": "2026-12-10",
+                "payment_days": 30,
+                "order_value_minor": "100000000",
+            },
+        ).json()
+        unconfirmed = client.post(
+            f"/api/v1/businesses/{business}/orders/{draft['id']}/whatifs",
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": 1,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert unconfirmed.status_code == 409
+        assert unconfirmed.json()["error"]["code"] == "ORDER_NOT_CONFIRMED"
+
+        # 6. Stale inputs at admission -> 409 STALE_EVALUATION
+        for bad_body in (
+            {
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": str(uuid4()),
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+            {
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version + 1,
+                "expected_financial_revision": fin_rev,
+            },
+            {
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev + 1,
+            },
+        ):
+            stale_res = client.post(whatif_path, headers=owner_headers, json=bad_body)
+            assert stale_res.status_code == 409
+            assert stale_res.json()["error"]["code"] == "STALE_EVALUATION"
+        assert fake.calls == []
+
+        # 7. Valid live preview with fake provider
+        secret_question = "What if customer pays 30% advance? SECRET_PHRASE_XYZ"
+        fake.handler = lambda _sys, _usr: ProviderReply(
+            data={
+                "status": "changes",
+                "changes": [{"kind": "deposit_pct", "percent": "30"}],
+            },
+            raw_text="{}",
+            model="fake-gpt",
+            response_id="resp-live-1",
+        )
+        with caplog.at_level("INFO"):
+            live_res = client.post(
+                whatif_path,
+                headers=owner_headers,
+                json={
+                    "question": secret_question,
+                    "snapshot_id": snapshot_id,
+                    "expected_input_version": input_version,
+                    "expected_financial_revision": fin_rev,
+                },
+            )
+        assert live_res.status_code == 200, live_res.text
+        body = live_res.json()
+        assert body["status"] == "completed"
+        assert body["provenance"] == "live"
+        assert body["language"]["model"] == "fake-gpt"
+        assert body["language"]["response_id"] == "resp-live-1"
+        assert len(body["applied_changes"]) == 1
+        assert body["comparison"] is not None
+        assert len(body["updated"]["focus_series"]["base"]) > 0
+        # Provider received ONLY the question and interpretation instructions
+        assert len(fake.calls) == 1
+        sent_system, sent_user = fake.calls[0]
+        assert json.loads(sent_user) == {"question": secret_question}
+        assert "PO-BUNDLE-01" not in sent_system
+        assert "Synthetic payroll" not in sent_system
+        assert "200000000" not in sent_system
+        # Routine logs omit raw question
+        assert "SECRET_PHRASE_XYZ" not in caplog.text
+
+        # Order, confirmed snapshot, and live evaluation remain unchanged
+        after_review = client.get(
+            f"/api/v1/businesses/{business}/orders/{order_id}/review",
+            headers=owner_headers,
+        ).json()
+        assert after_review["version"] == review["version"]
+        assert after_review["input_version"] == input_version
+        assert after_review["financial_revision"] == fin_rev
+        assert after_review["confirmed_snapshot"]["snapshot_id"] == snapshot_id
+        assert after_review["latest_evaluation_id"] == setup["evaluation"]["id"]
+
+        # 8. Template fallback on provider timeout -> HTTP 200 (provenance=template)
+        fake.handler = lambda _sys, _usr: ProviderFailure("TIMEOUT", "Timed out")
+        fallback_res = client.post(
+            whatif_path,
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert fallback_res.status_code == 200, fallback_res.text
+        fb = fallback_res.json()
+        assert fb["status"] == "completed"
+        assert fb["provenance"] == "template"
+        assert fb["language"]["fallback_code"] == "TIMEOUT"
+        assert any(w["code"] == "AI_FALLBACK" for w in fb["warnings"])
+
+        # 9. Clarification & unsupported -> HTTP 200
+        fake.handler = lambda _sys, _usr: ProviderReply(
+            data={"status": "clarify", "clarification": "How many days later would they pay?"},
+            raw_text="{}",
+            model="fake-gpt",
+            response_id="resp-clarify",
+        )
+        clarify_res = client.post(
+            whatif_path,
+            headers=owner_headers,
+            json={
+                "question": "What if they pay later?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert clarify_res.status_code == 200
+        assert clarify_res.json()["status"] == "needs_clarification"
+        assert clarify_res.json()["clarification"] == "How many days later would they pay?"
+
+        fake.handler = lambda _sys, _usr: ProviderReply(
+            data={"status": "unsupported", "unsupported_reason": "installments"},
+            raw_text="{}",
+            model="fake-gpt",
+            response_id="resp-unsupported",
+        )
+        unsupported_res = client.post(
+            whatif_path,
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays in 3 installments?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert unsupported_res.status_code == 200
+        assert unsupported_res.json()["status"] == "unsupported"
+        assert unsupported_res.json()["unsupported_reason"] == "installments"
+
+        # 10. Financial revision changes WHILE provider is running -> 409 STALE_EVALUATION
+        def bump_fin_rev_during_provider(_sys, _usr):
+            with admin.begin() as db:
+                db.execute(
+                    text(
+                        "UPDATE mobile.business SET financial_revision = financial_revision + 1 "
+                        "WHERE id = :business"
+                    ),
+                    {"business": business},
+                )
+            return ProviderReply(
+                data={
+                    "status": "changes",
+                    "changes": [{"kind": "deposit_pct", "percent": "30"}],
+                },
+                raw_text="{}",
+                model="fake-gpt",
+                response_id="resp-race",
+            )
+
+        fake.handler = bump_fin_rev_during_provider
+        race_res = client.post(
+            whatif_path,
+            headers=owner_headers,
+            json={
+                "question": "What if customer pays 30% advance?",
+                "snapshot_id": snapshot_id,
+                "expected_input_version": input_version,
+                "expected_financial_revision": fin_rev,
+            },
+        )
+        assert race_res.status_code == 409, race_res.text
+        assert race_res.json()["error"]["code"] == "STALE_EVALUATION"
+    finally:
+        client.app.state.agent_settings = None
+        client.app.state.agent_provider = None

@@ -21,6 +21,7 @@ from orderfit_mobile.api.routes import (
     identity,
     orders,
     settlements,
+    whatifs,
 )
 from orderfit_mobile.applink.callbacks import router as applink_callbacks_router
 from orderfit_mobile.applink.client import ApplinkClient
@@ -86,6 +87,7 @@ def create_app(
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
     app.include_router(evaluations.router, prefix="/api/v1", responses=errors)
+    app.include_router(whatifs.router, prefix="/api/v1", responses=errors)
     app.include_router(bundles.router, prefix="/api/v1", responses=errors)
     app.include_router(settlements.router, prefix="/api/v1", responses=errors)
     app.include_router(cheques.router, prefix="/api/v1", responses=errors)

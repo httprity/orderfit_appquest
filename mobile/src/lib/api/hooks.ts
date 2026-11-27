@@ -28,6 +28,8 @@ import {
   type MobileSettlementReceiptView,
   type MobileReopenOrder,
   type MobileUpdateOrder,
+  type MobileWhatIfRequest,
+  type MobileWhatIfResponse,
 } from '@/lib/api/orderfit';
 import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
@@ -209,6 +211,21 @@ export function useEvaluateOrder(orderId: string) {
       if (error instanceof ApiError && error.status === 409) {
         void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
         void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      }
+    },
+  });
+}
+
+export function useOrderWhatIf(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileWhatIfResponse, Error, MobileWhatIfRequest>({
+    mutationFn: (body) => orderfitApi.previewOrderWhatIf(b, orderId, body),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
       }
     },
   });
