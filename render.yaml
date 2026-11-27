@@ -1,146 +1,67 @@
-# Render Blueprint — Legacy OrderFit Web Backend
+# Render Blueprint — OrderFit Mobile Backend (AppQuest 2.0)
 # https://docs.render.com/blueprint-spec
 #
-# Only the FastAPI backend is deployed here (not mobile/ or web/).
-# The database is Neon PostgreSQL (see docs/deployment/neon.md).
+# Deploys the standalone FastAPI mobile API from ./backend/Dockerfile.
+# Database: Neon PostgreSQL (database `orderfit_mobile`, never legacy `orderfit`).
 #
-# Current AppQuest deployment: one Free web service, no worker, no S3.
-#   - Free web services have no pre-deploy step: run `alembic upgrade head` and
-#     `python -m orderfit.store.provision` from an operator shell with
-#     DATABASE_URL_DIRECT before deploying a new schema (docs/deployment/render.md).
-#   - DATABASE_URL_DIRECT is never set on the Render service.
-#   - Without the worker /ready returns 503 (worker=false) and background jobs
-#     (order evaluation, document extraction) do not run. /health is liveness.
-#   - Filesystem document storage under /tmp is lost on restart.
-# To restore the full setup: plan starter, preDeployCommand `alembic upgrade head`,
-# S3 storage, and re-enable the worker block below.
+# Free-plan deployment rules:
+#   - Free web services have no pre-deploy hook: run `alembic upgrade head` from
+#     an operator shell using ORDERFIT_MOBILE_MIGRATION_URL (`mobile_migrator`)
+#     before deploying schema changes (docs/appquest/DEPLOYMENT-RUNBOOK.md).
+#   - ORDERFIT_MOBILE_MIGRATION_URL is NEVER injected into the Render web service.
+#   - Runtime uses the restricted `mobile_runtime` login in ORDERFIT_MOBILE_DATABASE_URL.
+#   - Outbound IPs on Free Singapore: shared CIDRs 74.220.52.0/24 and 74.220.60.0/24
+#     (or configure a Render Dedicated Outbound IP for static Banglalink allowlisting).
 
 services:
-  # ── API (Web Service) ──────────────────────────────────────────────────
   - type: web
     name: orderfit-api
     runtime: docker
     repo: https://github.com/md-sazid9089/orderfit_appquest
     branch: main
-    dockerfilePath: ./backend_legacy/Dockerfile
-    dockerContext: ./backend_legacy
-    plan: free               # $0; sleeps after 15 min idle, ~1 min cold start
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free               # $0; sleeps after 15 min idle, ~50 s cold start
     region: singapore        # same AWS region as the Neon project (ap-southeast-1)
     healthCheckPath: /health
 
-    # Never pass the migration credential into the long-running API process.
-    dockerCommand: /bin/sh -ec 'unset DATABASE_URL_DIRECT; exec python -m orderfit.api.serve'
-
     envVars:
-      # Account mail remains off until schema/frontend/provider staging gates pass.
-      - key: ACCOUNT_EMAIL_MODE
-        value: "off"
-      - key: ACCOUNT_EMAIL_ENVIRONMENT
-        value: "production"
-      - key: EMAIL_VERIFICATION_ENABLED
-        value: "false"
-      - key: PASSWORD_RECOVERY_ENABLED
-        value: "false"
-      - key: INVITATION_EMAIL_ENABLED
-        value: "false"
-      # Set PUBLIC_APP_ORIGIN, ACCOUNT_EMAIL_FROM, ACCOUNT_EMAIL_ACTIVE_KEY_ID,
-      # ACCOUNT_EMAIL_ENCRYPTION_KEYS and RESEND_WEBHOOK_SECRET as dashboard secrets
-      # before enabling; never inject RESEND_API_KEY into the API service.
-      # ── Neon database (runtime restricted login) ──
-      - key: DATABASE_URL
-        sync: false          # set manually in dashboard — secret
-      # ── Application secrets ──
-      - key: SESSION_SECRET
-        sync: false          # ≥32 chars, generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
-      - key: ACCOUNT_FINGERPRINT_KEY
-        sync: false          # ≥32 chars, must differ from SESSION_SECRET
-      - key: ACCOUNT_FINGERPRINT_KEY_VERSION
-        value: "1"
-      # ── Document storage: ephemeral filesystem until an S3 bucket exists ──
-      - key: DOCUMENT_DIR
-        value: /tmp/orderfit/documents
-      - key: DOCUMENT_STORAGE_BACKEND
-        value: "filesystem"
-      # ── OpenAI / LLM ──
-      - key: LLM_MODE
-        value: "off"         # change to "live" after model evaluation
-      # ── Cookie and CORS ──
-      - key: COOKIE_SECURE
-        value: "true"
-      - key: ALLOWED_ORIGINS
-        sync: false          # JSON list, e.g. ["https://orderfit.vercel.app"]
-      # psycopg's bundled libpq needs the system CA bundle for sslrootcert=system.
+      # ── Neon PostgreSQL (restricted mobile_runtime pooled URL; never migrator) ──
+      - key: ORDERFIT_MOBILE_DATABASE_URL
+        sync: false          # set manually in Render dashboard — secret
+      - key: ORDERFIT_MOBILE_CORS_ORIGINS
+        sync: false          # JSON list, e.g. ["http://localhost:8081","http://127.0.0.1:8081"]
+
+      # ── Banglalink Applink (server-side only; never expose to Expo bundle) ──
+      - key: APPLINK_APP_ID
+        sync: false          # e.g. APP_019222
+      - key: APPLINK_PASSWORD
+        sync: false          # set manually in Render dashboard — secret
+      - key: APPLINK_SMS_SEND_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_SEND_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_QUERY_BASE_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_CHARGING_INFO_URL
+        sync: false
+      - key: APPLINK_OTP_REQUEST_URL
+        sync: false
+      - key: APPLINK_OTP_VERIFY_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_PLAN_NAME
+        value: "OrderFit Pro"
+      - key: APPLINK_SUBSCRIPTION_AMOUNT_BDT
+        value: "TBD"         # keep TBD until SD-01 confirms price
+      - key: APPLINK_SUBSCRIPTION_FREQUENCY
+        value: "monthly"
+      - key: APPLINK_CAAS_REPORT_AMOUNT_BDT
+        value: "TBD"         # keep TBD until SD-01 confirms price
+
+      # psycopg's bundled libpq needs the system CA bundle for Neon sslmode=verify-full.
       - key: SSL_CERT_FILE
         value: /etc/ssl/certs/ca-certificates.crt
-      # ── Python performance ──
       - key: PYTHONDONTWRITEBYTECODE
         value: "1"
       - key: PYTHONUNBUFFERED
         value: "1"
-
-  # ── Background Worker (disabled: Render has no free worker plan)
-  # - type: worker
-  #   name: orderfit-worker
-  #   runtime: docker
-  #   repo: https://github.com/md-sazid9089/orderfit_appquest
-  #   branch: main
-  #   dockerfilePath: ./backend_legacy/Dockerfile
-  #   dockerContext: ./backend_legacy
-  #   plan: starter
-  #   region: oregon
-
-  #   # Override the Dockerfile CMD to run the worker instead of uvicorn.
-  #   dockerCommand: python -m orderfit.workflow.worker
-
-  #   envVars:
-  #     - key: ACCOUNT_EMAIL_MODE
-  #       value: "off"
-  #     - key: ACCOUNT_EMAIL_ENVIRONMENT
-  #       value: "production"
-  #     - key: EMAIL_VERIFICATION_ENABLED
-  #       value: "false"
-  #     - key: PASSWORD_RECOVERY_ENABLED
-  #       value: "false"
-  #     - key: INVITATION_EMAIL_ENABLED
-  #       value: "false"
-  #     - key: ACCOUNT_EMAIL_WORKER_ENABLED
-  #       value: "false"
-  #     # Same origin/sender/versioned keyring as API; RESEND_API_KEY is worker-only.
-  #     # See docs/deployment/account-access.md for the complete settings and gates.
-  #     # Worker uses its own restricted database login.
-  #     - key: DATABASE_URL
-  #       sync: false          # set to the WORKER_DATABASE_URL value (worker login)
-  #     - key: DOCUMENT_DIR
-  #       value: /tmp/orderfit/documents
-  #     - key: DOCUMENT_STORAGE_BACKEND
-  #       value: "s3"
-  #     - key: DOCUMENT_S3_BUCKET
-  #       sync: false
-  #     - key: DOCUMENT_S3_REGION
-  #       sync: false
-  #     - key: DOCUMENT_S3_ENDPOINT_URL
-  #       sync: false
-  #     - key: DOCUMENT_S3_ACCESS_KEY_ID
-  #       sync: false
-  #     - key: DOCUMENT_S3_SECRET_ACCESS_KEY
-  #       sync: false
-  #     - key: LLM_MODE
-  #       value: "off"
-  #     - key: OPENAI_API_KEY
-  #       sync: false
-  #     - key: OPENAI_MODEL
-  #       value: ""
-  #     - key: SESSION_SECRET
-  #       sync: false
-  #     - key: ACCOUNT_FINGERPRINT_KEY
-  #       sync: false
-  #     - key: ACCOUNT_FINGERPRINT_KEY_VERSION
-  #       value: "1"
-  #     - key: COOKIE_SECURE
-  #       value: "true"
-  #     - key: ALLOWED_ORIGINS
-  #       sync: false
-  #     - key: PYTHONDONTWRITEBYTECODE
-  #       value: "1"
-  #     - key: PYTHONUNBUFFERED
-  #       value: "1"

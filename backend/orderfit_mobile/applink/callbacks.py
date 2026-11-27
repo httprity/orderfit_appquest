@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import threading
 import time
+from collections import deque
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -65,7 +67,39 @@ class _MemoryDedupe:
             return True
 
 
+class _CallbackRateLimiter:
+    """In-process per-IP sliding-window rate limiter for inbound Applink webhooks."""
+
+    def __init__(self) -> None:
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+    def check(self, key: str, limit: int, window_seconds: int) -> int | None:
+        """Return Retry-After seconds if rate-limited, else None."""
+        if limit <= 0 or window_seconds <= 0:
+            return None
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with self._lock:
+            bucket = self._hits.get(key)
+            if bucket is None:
+                bucket = deque()
+                self._hits[key] = bucket
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                retry = max(1, math.ceil(window_seconds - (now - bucket[0])))
+                return retry
+            bucket.append(now)
+            return None
+
+
 _memory_dedupe = _MemoryDedupe()
+_callback_rate_limiter = _CallbackRateLimiter()
 _memory_ussd_sessions: dict[str, str] = {}
 
 
@@ -87,12 +121,38 @@ def _engine(request: Request) -> Engine | None:
     return getattr(request.app.state, "engine", None)
 
 
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+
+
 def _is_allowed_source(request: Request, settings: ApplinkSettings) -> bool:
     if not settings.allowed_source_ips:
         return True
-    forwarded = request.headers.get("x-forwarded-for", "")
-    peer = forwarded.split(",")[0].strip() or (request.client.host if request.client else "")
-    return peer in settings.allowed_source_ips
+    return _client_ip(request) in settings.allowed_source_ips
+
+
+def _preflight_callback(request: Request, settings: ApplinkSettings) -> JSONResponse | None:
+    """Enforce source-IP allowlist and per-IP rate limit before reading callback bodies."""
+    if not _is_allowed_source(request, settings):
+        return _ack()
+    retry_after = _callback_rate_limiter.check(
+        _client_ip(request),
+        settings.callback_rate_limit_per_minute,
+        settings.callback_rate_limit_window_seconds,
+    )
+    if retry_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "Too many callback requests.",
+                }
+            },
+            headers={"Retry-After": str(retry_after)},
+        )
+    return None
 
 
 def _is_our_app(app_id: Any, settings: ApplinkSettings) -> bool:
@@ -467,8 +527,8 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 @router.post("/sms/mo")
 async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
-        return _ack()
+    if (blocked := _preflight_callback(request, settings)) is not None:
+        return blocked
     raw = await _read_json_dict(request)
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
         return _ack()
@@ -489,8 +549,8 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
 @router.post("/sms/delivery-report")
 async def sms_delivery_report(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
-        return _ack()
+    if (blocked := _preflight_callback(request, settings)) is not None:
+        return blocked
     raw = await _read_json_dict(request)
     if not raw:
         return _ack()
@@ -512,8 +572,8 @@ async def sms_delivery_report(request: Request, background: BackgroundTasks) -> 
 @router.post("/ussd")
 async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
-        return _ack()
+    if (blocked := _preflight_callback(request, settings)) is not None:
+        return blocked
     raw = await _read_json_dict(request)
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
         return _ack()
@@ -540,8 +600,8 @@ async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse
 @router.post("/subscription/notification")
 async def subscriber_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
-        return _ack()
+    if (blocked := _preflight_callback(request, settings)) is not None:
+        return blocked
     raw = await _read_json_dict(request)
     if not raw:
         return _ack()
@@ -574,8 +634,8 @@ async def subscriber_notification(request: Request, background: BackgroundTasks)
 @router.post("/caas/notification")
 async def charging_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
-        return _ack()
+    if (blocked := _preflight_callback(request, settings)) is not None:
+        return blocked
     raw = await _read_json_dict(request)
     if not raw:
         return _ack()

@@ -120,7 +120,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <span class="person-head"><strong>Sazid</strong><span class="muted">DevOps, Testing &amp; Applink</span></span>
         <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="32"><span style="width:32%"></span></span>
         <span class="small">32% weighted · 7 of 21 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> SD-04 (in progress), BE-05 (in progress), BE-06 (in progress), BE-07 (in progress), BE-08 (blocked), QA-03 (in progress), OPS-01 (in progress), OPS-02 (in progress)</span>
+        <span class="small"><span class="muted">Now:</span> SD-04 (in progress), BE-05 (in progress), BE-06 (in progress), BE-07 (in progress), BE-08 (blocked), QA-03 (in progress), QA-05 (in progress), OPS-01 (in progress), OPS-02 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> SD-01 — Confirm the Applink API-to-feature mapping and prices</span>
       </button></div>
 
@@ -564,6 +564,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Application approved, credentials received, callback URLs registered, server egress IP allow-listed</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>Verified Render orderfit-api outbound CIDRs 74.220.52.0/24 and 74.220.60.0/24; documented E1303 root cause and Banglalink allowlist options in docs/appquest/APPLINK-INTEGRATION.md.</li></ul></details>
       </article>
       <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms both installed release runs are deferred. the standalone device checklist is recorded in engineering ticket 17.">
         <header>
@@ -575,9 +576,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> npm run lint and npm run typecheck pass; checklist passes on both platforms</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
         <p class="note">Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.</p>
-        <details><summary>Evidence (2)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li></ul></details>
+        <details><summary>Evidence (3)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li><li>Expo Web live-mode export (EXPO_PUBLIC_DATA_MODE=live, EXPO_PUBLIC_API_URL=https://orderfit-api.onrender.com) succeeded (24 JS bundles, 0 secret hits) and live HTTP+CORS+Neon contract smoke passed.</li></ul></details>
       </article>
-      <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render.yaml still points at md-sazid9089/order_fit branch deployment; update it for this repo.">
+      <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render live service srv-dc2uqhd9fdbs73fd7b0g serves /health 200 but /ready returns 503 until orderfit_mobile_database_url, orderfit_mobile_cors_origins, and applink_* vars are saved in render dashboard.">
         <header>
           <span class="id">OPS-01</span>
           <span class="pill s-in_progress">In progress</span>
@@ -586,8 +587,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Deploy backend and PostgreSQL behind public HTTPS with a static egress IP</h3>
         <p><span class="muted">Done when:</span> Deployed /health over HTTPS, migrations applied with a separate migrator login, runtime uses the restricted login; URL recorded</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <p class="note">render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.</p>
-        <details><summary>Evidence (1)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li></ul></details>
+        <p class="note">Render live service srv-dc2uqhd9fdbs73fd7b0g serves /health 200 but /ready returns 503 until ORDERFIT_MOBILE_DATABASE_URL, ORDERFIT_MOBILE_CORS_ORIGINS, and APPLINK_* vars are saved in Render Dashboard.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li><li>Rotated Neon mobile_migrator credential cleanly; verified alembic current 0021_mobile_applink (head), 11-step Neon E2E, and live HTTP+CORS smoke via mobile_runtime; updated render.yaml for ./backend/Dockerfile.</li></ul></details>
       </article>
       <article class="task" id="OPS-02" data-owner="Sazid" data-status="in_progress" data-due="2026-11-23" data-text="ops-02 environment and secret management (applink credentials server-side only) sazid all secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in expo_public_* or git ">
         <header>
@@ -660,16 +661,18 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
         <p class="note">Test data only: no real subscriber data.</p>
       </article>
-      <article class="task" id="QA-05" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
+      <article class="task" id="QA-05" data-owner="Sazid" data-status="in_progress" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present awaiting be-05/be-06 limited production verification before marking done.">
         <header>
           <span class="id">QA-05</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-in_progress">In progress</span>
           <span class="due" data-due="2026-11-28">due 2026-11-28</span>
         </header>
         <h3>Security review of the Applink and mobile paths</h3>
         <p><span class="muted">Done when:</span> No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#BE-06" title="In progress">BE-06</a> <span class="waiting">waiting on BE-05, BE-06</span></div>
+        <p class="note">Awaiting BE-05/BE-06 Limited Production verification before marking done.</p>
+        <details><summary>Evidence (1)</summary><ul><li>Added per-IP sliding-window callback rate limiter in backend/orderfit_mobile/applink/callbacks.py (tested in test_callback_rate_limit_blocks_excessive_requests); verified OTP rate limits, secret stripping, and 0 secrets across 24 exported Expo Web JS bundles.</li></ul></details>
       </article>
       <article class="task" id="QA-06" data-owner="Sazid" data-status="todo" data-due="2026-11-29" data-text="qa-06 record the 2-minute english demo video showing applink working sazid video under 2 minutes, english, shows at least one applink api end to end ">
         <header>
@@ -789,7 +792,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-27T02:33:08+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-27T15:40:00+06:00.</footer>
 </main>
 <script>
 (() => {

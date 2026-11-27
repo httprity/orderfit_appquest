@@ -183,11 +183,10 @@ Executed on branch `ticket/15-prepare-standalone-deployment-runbook`:
 
 ---
 
-## 9. Hosted Checks Remaining for the Deployment Phase
+## 9. Hosted Checks Status & Remaining Actions
 
-The following checks remain open until hosted infrastructure is provisioned (`OPS-01`, `OPS-02`, `SD-04`, `QA-04`, `FE-12`):
-1. **Managed PostgreSQL provisioning & TLS (`OPS-01`):** Create dedicated `orderfit_mobile` database, `mobile_migrator`, and restricted `mobile_runtime` roles; run `alembic upgrade head` with verified TLS (`sslmode=verify-full`).
-2. **Public HTTPS API with static egress IP (`OPS-01`, `SD-04`):** Deploy `backend/Dockerfile` behind HTTPS with a dedicated static egress IP allow-listed for Banglalink/Applink.
-3. **Host secret store (`OPS-02`):** Configure `ORDERFIT_MOBILE_DATABASE_URL`, `ORDERFIT_MOBILE_CORS_ORIGINS`, and (when `BE-03`..`BE-08` land) server-side Applink credentials without exposing `ORDERFIT_MOBILE_MIGRATION_URL` to the API runtime.
-4. **Hosted readiness & live Expo verification (`FE-12`):** Verify `GET /health` (`200`), `GET /ready` (`200`), and end-to-end Expo client flows with `EXPO_PUBLIC_DATA_MODE=live` and `EXPO_PUBLIC_API_URL=https://<api-host>`.
-5. **Hosted backup/restore & Limited Production Applink test (`QA-04`):** Perform a hosted `pg_dump`/`pg_restore` drill and exercise Applink callbacks/whitelisted MSISDNs once `BE-03`..`BE-08` and `SD-04` are ready.
+Hosted infrastructure progress verified on `orderfit-api` (`https://orderfit-api.onrender.com`) and Neon (`ep-holy-bird-biv6jga8` / `orderfit_mobile`):
+1. **Managed PostgreSQL provisioning, rotation & TLS (`OPS-01` — Complete on Neon):** Dedicated `orderfit_mobile` database created with `mobile_migrator` (owner) and restricted `mobile_runtime` (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB`), migrated cleanly to `0021_mobile_applink (head)` with `sslmode=verify-full`, `mobile_migrator` password rotated via `ALTER ROLE`, and verified with an 11-step live E2E API run as `mobile_runtime` (`GET /health` `200`, `GET /ready` `200`, signup -> order -> confirm -> evaluate -> Applink mirror & `409 APPLINK_PRICE_TBD`).
+2. **Render Blueprint & Service (`OPS-01`, `OPS-02`, `SD-04` — Env Save Pending):** `render.yaml` updated to build `./backend/Dockerfile` (`context: ./backend`). Live Render `orderfit-api` (`srv-dc2uqhd9fdbs73fd7b0g`) serves `GET /health` (`200`), `POST /applink/callbacks/subscription/notification` (`200 S1000`), and auth-protected `/api/v1/*` (`401`), while `GET /ready` returns `503` until `ORDERFIT_MOBILE_DATABASE_URL`, `ORDERFIT_MOBILE_CORS_ORIGINS`, and `APPLINK_*` server variables are saved in Render Dashboard Environment (never inject `ORDERFIT_MOBILE_MIGRATION_URL`).
+3. **Outbound IP allowlist (`SD-04`, `E1303`):** Render Singapore Free tier uses shared outbound CIDRs `74.220.52.0/24` and `74.220.60.0/24` (or upgrade to a paid Render instance for a single Dedicated Outbound IP). Register these CIDRs/IP in Banglalink Applink (`APP_019222`) to resolve `E1303`.
+4. **Hosted readiness, live Expo & Limited Production (`FE-12`, `QA-03`, `QA-04`):** Once Render `/ready` returns `200` and Banglalink activates the allowlist, verify `EXPO_PUBLIC_DATA_MODE=live` against `https://orderfit-api.onrender.com`, execute `pg_dump`/`pg_restore` backup drill, and run non-chargeable live SMS/OTP tests on whitelisted numbers.

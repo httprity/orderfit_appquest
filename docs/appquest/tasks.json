@@ -130,9 +130,11 @@
       "due": "2026-11-20",
       "depends_on": [],
       "status": "in_progress",
-      "evidence": [],
+      "evidence": [
+        "Verified Render orderfit-api outbound CIDRs 74.220.52.0/24 and 74.220.60.0/24; documented E1303 root cause and Banglalink allowlist options in docs/appquest/APPLINK-INTEGRATION.md."
+      ],
       "notes": "Each email needs 2+ days before integration. Subjects: 'AppQuest 2.0 | SP account approval | [Team]' and 'AppQuest 2.0 | App approval | [Team]'. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-26T23:30:11+06:00",
+      "updated_at": "2026-11-27T15:39:57+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
@@ -651,10 +653,11 @@
       "status": "in_progress",
       "evidence": [
         "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
-        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL."
+        "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.",
+        "Expo Web live-mode export (EXPO_PUBLIC_DATA_MODE=live, EXPO_PUBLIC_API_URL=https://orderfit-api.onrender.com) succeeded (24 JS bundles, 0 secret hits) and live HTTP+CORS+Neon contract smoke passed."
       ],
       "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
-      "updated_at": "2026-11-26T22:40:16+06:00",
+      "updated_at": "2026-11-27T15:39:59+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
@@ -691,10 +694,12 @@
         "BE-05",
         "BE-06"
       ],
-      "status": "todo",
-      "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-13T18:00:00+06:00",
+      "status": "in_progress",
+      "evidence": [
+        "Added per-IP sliding-window callback rate limiter in backend/orderfit_mobile/applink/callbacks.py (tested in test_callback_rate_limit_blocks_excessive_requests); verified OTP rate limits, secret stripping, and 0 secrets across 24 exported Expo Web JS bundles."
+      ],
+      "notes": "Awaiting BE-05/BE-06 Limited Production verification before marking done.",
+      "updated_at": "2026-11-27T15:40:00+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -1114,10 +1119,11 @@
       "depends_on": [],
       "status": "in_progress",
       "evidence": [
-        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24)."
+        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).",
+        "Rotated Neon mobile_migrator credential cleanly; verified alembic current 0021_mobile_applink (head), 11-step Neon E2E, and live HTTP+CORS smoke via mobile_runtime; updated render.yaml for ./backend/Dockerfile."
       ],
-      "notes": "render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.",
-      "updated_at": "2026-11-24T20:05:12+00:00",
+      "notes": "Render live service srv-dc2uqhd9fdbs73fd7b0g serves /health 200 but /ready returns 503 until ORDERFIT_MOBILE_DATABASE_URL, ORDERFIT_MOBILE_CORS_ORIGINS, and APPLINK_* vars are saved in Render Dashboard.",
+      "updated_at": "2026-11-27T15:39:56+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [

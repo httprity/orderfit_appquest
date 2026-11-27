@@ -271,3 +271,16 @@ See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI 
 | USSD Status (**Blocked**) | Shared Banglalink shortcode `213` returned `This keyword is not available for the shortcode` across all tested 3-digit codes (`000`–`999`). USSD backend menu logic (`BE-08`) is implemented and tested against `mock-applink.mjs`, but live USSD requires Banglalink NOC support to allocate an unused subcode. |
 
 First smoke test once `APPLINK_PASSWORD` is configured in server secrets: `ApplinkClient.base_size()` (`subscription/query-base`). It needs no subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.
+
+### Outbound IP Allowlist & `E1303` Diagnosis (verified 27 Nov 2026)
+
+- **Observed live test (`APP_019222` -> `https://api.applink.com.bd/subscription/query-base`):**
+  - TLS handshake, JSON payload schema, and `APP_019222` credential authentication **all succeeded**.
+  - Applink returned `E1303: IP address, which the request originates from, is not listed withing the allowed-host-address list`.
+- **Hosted Render outbound IP ranges (`orderfit-api` / `srv-dc2uqhd9fdbs73fd7b0g`, Singapore, Free tier):**
+  - Shared region outbound CIDRs verified from Render Dashboard **Connect -> Outbound IP Addresses**: **`74.220.52.0/24`** and **`74.220.60.0/24`**.
+  - No Dedicated/Static Outbound IP is attached on the Free plan (`Create a Dedicated IP` is gated to paid Render instances).
+- **Required Banglalink allowlist actions (no bypasses):**
+  1. Register both **`74.220.52.0/24`** and **`74.220.60.0/24`** in Banglalink Applink Portal `Allowed Host Address(es)` (or request Banglalink NOC to allowlist both Singapore CIDRs on `APP_019222`), **or**
+  2. Provision a Render Dedicated Outbound IP (`Create a Dedicated IP` on a paid Render instance) and register that single static IPv4 in Applink Portal `Allowed Host Address(es)`.
+  3. Confirm SP Account + Application approval emails for `APP_019222` before re-running `ApplinkClient.base_size()`, non-chargeable SMS, and whitelisted OTP smoke tests.

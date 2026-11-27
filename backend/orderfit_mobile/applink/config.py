@@ -60,6 +60,10 @@ class ApplinkSettings(BaseSettings):
     # Outbound HTTP timeout. A timeout on charging is UNKNOWN, never retried blindly.
     timeout_seconds: float = 15.0
 
+    # Per-IP sliding-window rate limit for inbound webhooks (/applink/callbacks/*).
+    callback_rate_limit_per_minute: int = 120
+    callback_rate_limit_window_seconds: int = 60
+
     def url_for(self, service: ApplinkService) -> str | None:
         raw = getattr(self, f"{service.value}_url")
         if raw is None:

@@ -120,7 +120,7 @@ Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](
 | Tayeb | Mobile Frontend | 4 | 1 | 6 | 0 | 1 | **29%** `███░░░░░░░` |
 | Pantha | Backend & Database | 6 | 1 | 2 | 0 | 0 | **63%** `██████░░░░` |
 | Samprity | Financial Engine & AI | 10 | 2 | 0 | 0 | 1 | **80%** `████████░░` |
-| Sazid | DevOps, Testing & Applink | 7 | 7 | 0 | 1 | 6 | **32%** `███░░░░░░░` |
+| Sazid | DevOps, Testing & Applink | 7 | 8 | 0 | 1 | 5 | **32%** `███░░░░░░░` |
 
 Completion is weighted: done weight ÷ total weight of the member's tasks. Only `done` counts, and every done task cites evidence in [`tasks.json`](docs/appquest/tasks.json). Open [TASKS.html](TASKS.html) for done-when criteria, dependencies and evidence.
 
@@ -130,7 +130,7 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 |---|---|---|---:|---|---|
 | [BE-08](TASKS.html#BE-08) | Sazid | P2 | 3 | USSD menu (session store, mt-cont / mt-fin) | Shared Banglalink USSD shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend USSD menu implemented behind APPLINK_USSD_SEND_URL pending Banglalink NOC manual subcode assignment |
 
-#### In progress and in review (19)
+#### In progress and in review (20)
 
 | Task | Owner | Status | Priority | Title | Waiting on |
 |---|---|---|---|---|---|
@@ -144,6 +144,7 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 | [BE-06](TASKS.html#BE-06) | Sazid | In progress | P1 | CaaS charge ledger and /applink/charges routes | SD-02 |
 | [BE-07](TASKS.html#BE-07) | Sazid | In progress | P1 | SMS alerts and MO keywords (STATUS, STOP/UNSUB) | BE-05 |
 | [BE-09](TASKS.html#BE-09) | Samprity | In progress | P1 | AI live mode for the demo (what-if from the app) | BE-01 |
+| [QA-05](TASKS.html#QA-05) | Sazid | In progress | P1 | Security review of the Applink and mobile paths | BE-05, BE-06 |
 | [FE-11](TASKS.html#FE-11) | Tayeb | In progress | P2 | Payment and cheque tracking screens (receivables, cheque status, dishonour flag) | - |
 | [FE-02](TASKS.html#FE-02) | Tayeb | In review | P0 | Sign-in and sign-up screens with real error states | - |
 | [BE-02](TASKS.html#BE-02) | Pantha | In review | P0 | Password step-up and bundle approval with Bearer sessions | BE-01 |
@@ -155,7 +156,7 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 | [FE-10](TASKS.html#FE-10) | Tayeb | In review | P2 | Bengali strings for core screens | - |
 
 <details>
-<summary><strong>Pending (8)</strong></summary>
+<summary><strong>Pending (7)</strong></summary>
 
 | Task | Owner | Priority | Weight | Title | Waiting on |
 |---|---|---|---:|---|---|
@@ -165,7 +166,6 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 | [QA-04](TASKS.html#QA-04) | Sazid | P0 | 3 | Limited Production run with whitelisted test numbers | BE-05, SD-04 |
 | [QA-06](TASKS.html#QA-06) | Sazid | P0 | 3 | Record the 2-minute English demo video showing Applink working | QA-04, FE-08, FE-09 |
 | [SD-06](TASKS.html#SD-06) | Sazid | P0 | 3 | Prior-work, open-source and AI-tool disclosure; assemble and submit the proposal PDF | SD-03, SD-05, QA-06 |
-| [QA-05](TASKS.html#QA-05) | Sazid | P1 | 3 | Security review of the Applink and mobile paths | BE-05, BE-06 |
 | [SD-05](TASKS.html#SD-05) | Samprity | P1 | 3 | Revenue model, 6-month plan, promotion (P7) and Blank Page (P8) | SD-01 |
 
 </details>

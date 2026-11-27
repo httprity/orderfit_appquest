@@ -21,7 +21,11 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from orderfit_mobile.api.main import create_app
-from orderfit_mobile.applink.callbacks import _memory_ussd_sessions, redact_payload
+from orderfit_mobile.applink.callbacks import (
+    _callback_rate_limiter,
+    _memory_ussd_sessions,
+    redact_payload,
+)
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.applink.models import (
@@ -282,6 +286,7 @@ def test_mock_applink_all_services_success_variant_fail_and_timeout(mock_applink
 
 def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, caplog):
     _memory_ussd_sessions.clear()
+    _callback_rate_limiter.reset()
     settings = _settings_for_prefix(mock_applink_server)
     app = create_app(applink_settings=settings)
     client = TestClient(app)
@@ -498,3 +503,29 @@ def test_engine_never_imports_applink_and_mobile_bundle_has_no_applink_secrets()
             if forbidden in text_content:
                 secret_hits.append(f"{ts_file.name}: {forbidden}")
     assert secret_hits == []
+
+
+def test_callback_rate_limit_blocks_excessive_requests():
+    _callback_rate_limiter.reset()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("secret"),
+        callback_rate_limit_per_minute=2,
+        callback_rate_limit_window_seconds=60,
+    )
+    app = create_app(applink_settings=settings)
+    client = TestClient(app)
+
+    headers = {"X-Forwarded-For": "203.0.113.50"}
+    assert client.post("/applink/callbacks/sms/mo", json={}, headers=headers).status_code == 200
+    assert (
+        client.post("/applink/callbacks/sms/delivery-report", json={}, headers=headers).status_code
+        == 200
+    )
+    blocked = client.post(
+        "/applink/callbacks/subscription/notification", json={}, headers=headers
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) >= 1
+    assert blocked.json()["error"]["code"] == "RATE_LIMITED"
+    _callback_rate_limiter.reset()
