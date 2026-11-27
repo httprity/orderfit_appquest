@@ -16,12 +16,14 @@ import {
   useEvaluateOrder,
   useMobileEvaluation,
   useMobileOperation,
+  useMobileOrderBundles,
   useMobileSeries,
   useReopenStandaloneOrder,
   useRole,
   useStandaloneOrderReview,
   useUpdateOrder,
 } from '@/lib/api/hooks';
+import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
 import { useCustomerNames } from '@/lib/api/names';
 import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
@@ -76,6 +78,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const router = useRouter();
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
+  const orderBundles = useMobileOrderBundles(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
@@ -672,6 +675,92 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   ) : null}
                 </>
               )}
+              {orderBundles.data && orderBundles.data.length > 0 ? (() => {
+                const bundles = orderBundles.data;
+                const latest = bundles[0];
+                const earlier = bundles.slice(1);
+                const latestUnavailable = isBundleUnavailableForApproval(latest, latest.id);
+                const latestRecorded = latest.execution?.status === 'recorded';
+                const latestApproved = !!latest.approval;
+                const latestPillTone = latestRecorded ? 'good' : latestUnavailable ? 'warn' : latestApproved ? 'good' : 'neutral';
+                const latestPillLabel = latestRecorded
+                  ? t('sandboxRecorded')
+                  : latestUnavailable
+                    ? t('supersededBundle')
+                    : latestApproved
+                      ? t('bundleApproved')
+                      : t('awaitingApprovalStatus');
+                return (
+                  <Card style={{ gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <T style={{ fontFamily: fonts.textSemi, color: colors.ink }}>{t('preparedBundles')}</T>
+                      <Pill tone={latestPillTone}>{latestPillLabel}</Pill>
+                    </View>
+                    <SummaryRow label={t('tabNew')} value={latest.option_key} />
+                    <SummaryRow label={t('recipientEmail')} value={latest.recipient} />
+                    <SummaryRow label="Subject" value={latest.subject} last={!latest.execution} />
+                    {latest.execution ? (
+                      <SummaryRow label="Recorded" value={latest.execution.receipt.recorded_at} last />
+                    ) : null}
+                    {latestRecorded ? (
+                      <Button
+                        label={t('viewSandboxReceipt')}
+                        variant="outline"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/deals/[id]/approve',
+                            params: { id, bundleId: latest.id },
+                          })
+                        }
+                      />
+                    ) : !latestUnavailable ? (
+                      canApprove(role) ? (
+                        <Button
+                          label={latestApproved ? t('dispatchSandbox') : t('reviewAndApprove')}
+                          trailingIcon="chevron"
+                          onPress={() =>
+                            router.push({
+                              pathname: '/deals/[id]/approve',
+                              params: { id, bundleId: latest.id },
+                            })
+                          }
+                        />
+                      ) : (
+                        <Banner tone="soft">{t('awaitingApproverHandoff')}</Banner>
+                      )
+                    ) : null}
+                    {earlier.length > 0 ? (
+                      <View style={{ gap: 6, paddingTop: 4 }}>
+                        <T style={{ color: colors.muted, fontSize: 12 }}>{t('previousBundles')}</T>
+                        {earlier.map((item) => (
+                          <View
+                            key={item.id}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                          >
+                            <T style={{ color: colors.muted, fontSize: 13, flex: 1 }}>
+                              {item.option_key} · {item.recipient}
+                            </T>
+                            {item.execution?.status === 'recorded' ? (
+                              <Button
+                                label={t('viewSandboxReceipt')}
+                                variant="outline"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/approve',
+                                    params: { id, bundleId: item.id },
+                                  })
+                                }
+                              />
+                            ) : (
+                              <Pill tone="warn">{t('supersededBundle')}</Pill>
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </Card>
+                );
+              })() : null}
             </>
           );
         }}
