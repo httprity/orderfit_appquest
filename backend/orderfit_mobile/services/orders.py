@@ -252,7 +252,7 @@ def _resolve_review(
         db.execute(
             text(f"""
             SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
-                   o.description, o.source, o.recorded_by,
+                   o.description, o.source, o.recorded_by, o.accepted_order_id,
                    dates.expected_date, dates.created_at AS date_revised_at,
                    COALESCE((
                        SELECT SUM(s.delta_minor)
@@ -400,7 +400,12 @@ def _resolve_review(
                     expected_date=r["expected_date"],
                     description=r["description"],
                     source=r["source"],
-                    certainty="expected" if r["recorded_by"] else "confirmed",
+                    certainty=(
+                        "expected"
+                        if r["recorded_by"]
+                        or (r["accepted_order_id"] is not None and r["direction"] == "in")
+                        else "confirmed"
+                    ),
                 )
             )
 
