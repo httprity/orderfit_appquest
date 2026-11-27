@@ -8,14 +8,14 @@ Spec: `.scratch/integration-audit-remediation/spec.md`
 
 | Ticket | Title | Blocked by | Status | Branch | Commit |
 | --- | --- | --- | --- | --- | --- |
-| 01 | Mobile cash and verdict accuracy | - | claimed | ticket/remediation-01 | - |
+| 01 | Mobile cash and verdict accuracy | - | resolved | ticket/remediation-01 | bffa9f6 |
 | 02 | Mobile signup and session lifecycle | - | resolved | ticket/remediation-02 | dbd0954 |
-| 03 | Order write and evaluation recovery | - | claimed | ticket/remediation-03 | - |
+| 03 | Order write and evaluation recovery | - | resolved | ticket/remediation-03 | e7551da |
 | 04 | Approver handoff and receipt discovery | - | resolved | ticket/remediation-04 | 275efc2 |
 | 05 | Legacy account access and administrator security | - | claimed | ticket/remediation-05 | - |
 | 06 | Legacy record lookup and read recovery | - | claimed | ticket/remediation-06 | - |
-| 07 | Legacy public form and release checks | - | ready-for-agent | - | - |
-| 08 | Mobile contract documentation | 01, 02, 03, 04 | ready-for-agent | - | - |
+| 07 | Legacy public form and release checks | - | claimed | ticket/remediation-07 | - |
+| 08 | Mobile contract documentation | 01, 02, 03, 04 | claimed | ticket/remediation-08 | - |
 | 09 | Combined verification and audit disposition | 01–08 | ready-for-agent | - | - |
 
 ## Notes

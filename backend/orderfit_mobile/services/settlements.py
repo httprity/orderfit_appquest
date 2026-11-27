@@ -18,6 +18,7 @@ from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
     cash_reference_date,
     obligation_forecast,
+    validate_actual_cash_date,
 )
 
 
@@ -327,6 +328,7 @@ def record_settlement(
     recovered = _recover_settlement_receipt(db, business_id, actor_id, key, digest)
     if recovered is not None:
         return recovered
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
 
     ob = (
         db.execute(
@@ -477,6 +479,7 @@ def record_unallocated_cash(
     existing = recover_cash_posting(db, business_id, actor_id, key, digest)
     if existing is not None:
         return _posting_view(existing)
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
 
     posting = _insert_cash_posting(
         db,
@@ -542,7 +545,8 @@ def correct_settlement(
     target = (
         db.execute(
             text("""
-            SELECT id, obligation_id, cash_posting_id, delta_minor, corrects_settlement_id
+            SELECT id, obligation_id, cash_posting_id, delta_minor, effective_date,
+                   corrects_settlement_id
             FROM mobile.settlement
             WHERE business_id = :business AND id = :settlement
         """),
@@ -570,6 +574,13 @@ def correct_settlement(
             409,
             "CANNOT_CORRECT_CORRECTION",
             "Correct the original settlement instead of a correction entry.",
+        )
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
+    if body.effective_date < target["effective_date"]:
+        raise ApiError(
+            422,
+            "INVALID_CORRECTION_DATE",
+            "Settlement adjustment cannot predate the original settlement.",
         )
 
     ob = (

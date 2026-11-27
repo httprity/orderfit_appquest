@@ -7,7 +7,7 @@ import { get, mutate, newIdempotencyKey } from '@/lib/api/client';
 import { canManageCash, takaToMinor, useBusinessId, useRole } from '@/lib/api/hooks';
 import type { components } from '@/lib/api/mobile-generated-api';
 import type { MobileObligationSummaryView } from '@/lib/api/orderfit';
-import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
+import { asciiDigits, bangladeshToday, formatDay, formatMoney, isActualCashDate, isRealCalendarDate } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 type Cheque = components['schemas']['ChequeView'];
@@ -128,20 +128,46 @@ function ChequeSheet({ target, onClose }: { target: FormTarget; onClose: () => v
   });
   const enteredAmount = amount.trim() ? takaToMinor(amount) : '';
   const enteredFee = fee.trim() ? takaToMinor(fee) : '';
-  const canSubmit = /^\d{4}-\d{2}-\d{2}$/.test(date)
+  const today = bangladeshToday();
+  const prevDate = !recording && !replacing
+    ? target.cheque.history[target.cheque.history.length - 1]?.effective_date
+    : undefined;
+  const dateValid = isActualCashDate(date, today) && (!prevDate || date >= prevDate);
+  const feeDateValid = !fee.trim() || (isActualCashDate(feeDate, today) && (!isRealCalendarDate(date) || feeDate >= date));
+  const dateError = date.length === 10
+    ? !isRealCalendarDate(date)
+      ? t('invalidCalendarDate')
+      : date > today
+        ? t('futureCashDateError')
+        : prevDate && date < prevDate
+          ? t('correctionBeforeOriginal')
+          : null
+    : null;
+  const feeDateError = fee.trim() && feeDate.length === 10
+    ? !isRealCalendarDate(feeDate)
+      ? t('invalidCalendarDate')
+      : feeDate > today
+        ? t('futureCashDateError')
+        : isRealCalendarDate(date) && feeDate < date
+          ? t('feeBeforeReturn')
+          : null
+    : null;
+  const canSubmit = dateValid
     && (!(recording || replacing) || /^[1-9][0-9]{0,15}$/.test(amount.trim()))
     && (!(recording || reverse) || reference.trim())
-    && (!fee.trim() || (/^[1-9][0-9]{0,15}$/.test(fee.trim()) && feeDate && feeRef.trim()));
+    && (!fee.trim() || (/^[1-9][0-9]{0,15}$/.test(fee.trim()) && feeDateValid && feeRef.trim()));
 
   return (
     <Sheet open closeLabel={t('cancel')} title={recording ? labels.record : labels[target.status]} onClose={onClose}>
       {recording || replacing ? <Field label={replacing ? labels.paymentAmount : labels.amount} value={amount} onChangeText={(text) => setAmount(asciiDigits(text))} keyboardType="numeric" /> : null}
       <Field label={labels.date} value={date} onChangeText={(text) => setDate(asciiDigits(text))} />
+      {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       <Field label={recording ? labels.reference : labels.evidence} value={reference} onChangeText={setReference} maxLength={120} />
       {returning ? <Field label={labels.fee} value={fee} onChangeText={(text) => setFee(asciiDigits(text))} keyboardType="numeric" /> : null}
       {returning && fee.trim() ? (
         <>
           <Field label={labels.feeDate} value={feeDate} onChangeText={(text) => setFeeDate(asciiDigits(text))} />
+          {feeDateError ? <Banner tone="warn">{feeDateError}</Banner> : null}
           <Field label={labels.feeRef} value={feeRef} onChangeText={setFeeRef} maxLength={120} />
         </>
       ) : null}

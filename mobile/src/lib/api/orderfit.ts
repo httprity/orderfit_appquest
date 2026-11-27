@@ -123,8 +123,12 @@ export const orderfitApi = {
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
   evaluateOrder: (b: string, id: string, body: MobileEvaluateOrderRequest, o?: WriteOptions) =>
     mutate<MobileOperationView>(`/businesses/${b}/orders/${id}/evaluations`, 'POST', body, o),
+  orderOperations: (b: string, id: string) =>
+    get<MobileOperationView[]>(`/businesses/${b}/orders/${id}/operations`),
   mobileOperation: (b: string, operationId: string) =>
     get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`),
+  resumeOperation: (b: string, operationId: string) =>
+    mutate<MobileOperationView>(`/businesses/${b}/operations/${operationId}/resume`, 'POST', undefined),
   mobileEvaluation: (b: string, evaluationId: string) =>
     get<MobileEvaluationView>(`/businesses/${b}/evaluations/${evaluationId}`),
   mobileSeries: (b: string, evaluationId: string, optionKey: string, scenario: 'base' | 'downside' | 'severe' = 'base') =>

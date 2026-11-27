@@ -1,6 +1,6 @@
 # 08: Mobile contract documentation
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: 01, 02, 03, 04
 Audit findings: M-09

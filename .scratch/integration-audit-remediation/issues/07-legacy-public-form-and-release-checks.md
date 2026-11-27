@@ -1,6 +1,6 @@
 # 07: Legacy public form and release checks
 
-Status: ready-for-agent
+Status: claimed
 Category: bug
 Blocked by: None (can start immediately)
 Audit findings: L-04, R-03, R-05
