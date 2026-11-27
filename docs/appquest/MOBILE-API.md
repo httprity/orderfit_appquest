@@ -229,6 +229,8 @@ its backend slice.
 
 ### Review and verdict
 
+On installed mobile clients, an interrupted edit or reopen leaves its exact command in SecureStore under the signed-in account, business and Order. Reopen the Order and retry the saved command to recover its receipt. A stale command with no committed receipt requires refreshing the review before creating another command. Expo Web keeps pending commands in memory for the current page, so a browser reload clears pending edit and reopen commands. Evaluation operations remain discoverable from the Order on both clients and can resume once the server lease expires.
+
 Review resolves a dated opening balance with its recorded source, existing
 obligations, and a reserve policy revision from the business. Confirmation binds
 the order revision and those exact inputs. Changes to terms, opening cash,

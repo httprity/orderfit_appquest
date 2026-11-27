@@ -3343,7 +3343,6 @@ def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
 def test_cheque_pending_clear_reversal_and_retries(database, provisioned, business_calendar):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
-    business_calendar(date(2026, 12, 3))
     client = setup["client"]
     headers = setup["owner_headers"]
     root = f"/api/v1/businesses/{setup['business']}"
@@ -3358,6 +3357,7 @@ def test_cheque_pending_clear_reversal_and_retries(database, provisioned, busine
         post(f"/orders/{order_id}/accept", {"evaluation_id": setup["evaluation"]["id"]}).status_code
         == 200
     )
+    business_calendar(date(2026, 12, 3))
     obligations = client.get(root + "/obligations", headers=headers).json()
     receivable = next(
         o for o in obligations if o["accepted_order_id"] == order_id and o["direction"] == "in"
@@ -3755,9 +3755,12 @@ def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
     )
     assert series.status_code == 200, series.text
     baseline = {p["date"]: p["baseline_close_minor"] for p in series.json()["points"]}
-    assert baseline["2026-12-01"] == "355000000"
-    assert baseline["2026-12-02"] == "354675000"
+    # The overdue 45M expected obligation is forecast at business today, Dec 5.
+    # The 325K actual posting still belongs to Dec 2 and its reversal to Dec 5.
+    assert baseline["2026-12-01"] == "400000000"
+    assert baseline["2026-12-02"] == "399675000"
     assert baseline["2026-12-05"] == "355000000"
+
 
 def test_pending_cheque_and_obligation_correction_share_the_same_receivable(
     provisioned, business_calendar
