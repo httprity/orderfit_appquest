@@ -139,6 +139,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cancelEvidence, setCancelEvidence] = useState('');
   const [costChoices, setCostChoices] = useState<Record<string, 'committed' | 'avoided'>>({});
+  const [cancelFlowKind, setCancelFlowKind] = useState<
+    'advance_refund' | 'customer_compensation' | 'supplier_cancellation_charge' | 'salvage_proceeds'
+  >('advance_refund');
+  const [cancelFlowAmount, setCancelFlowAmount] = useState('');
+  const [cancelFlowDate, setCancelFlowDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cancelFlows, setCancelFlows] = useState<
+    {
+      kind: 'advance_refund' | 'customer_compensation' | 'supplier_cancellation_charge' | 'salvage_proceeds';
+      amount_minor: string;
+      effective_date: string;
+      certainty: 'confirmed' | 'expected';
+    }[]
+  >([]);
   const cancelKey = useRef<{ businessId: string; orderId: string; digest: string; key: string } | null>(null);
   const names = useCustomerNames();
   const role = useRole();
@@ -533,6 +546,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       {lang === 'bn' ? 'বাকি' : 'remaining'} {formatMoney(st.remaining_minor, 'BDT')}
                     </T>
                   ))}
+                  {(orderCancellations.data[0].flows ?? []).map((fl) => (
+                    <T key={fl.id} style={{ color: colors.muted, fontSize: 12 }}>
+                      {fl.kind.replace(/_/g, ' ')} · {formatDay(fl.effective_date, lang, true)} ·{' '}
+                      {formatMoney(fl.amount_minor, 'BDT')} ({lang === 'bn' ? 'বাকি' : 'remaining'}{' '}
+                      {formatMoney(fl.remaining_minor, 'BDT')})
+                    </T>
+                  ))}
                 </Card>
               ) : accepted && canApprove(role) && (!orderCancellations.data || orderCancellations.data.length === 0) ? (
                 <>
@@ -587,6 +607,62 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           </View>
                         );
                       })}
+                    <View style={{ gap: 6 }}>
+                      <T style={{ fontSize: 12, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                        {lang === 'bn' ? 'সম্মত বাতিল প্রবাহ (ঐচ্ছিক)' : 'Agreed cancellation cash flows (optional)'}
+                      </T>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {(
+                          [
+                            ['advance_refund', lang === 'bn' ? 'অগ্রিম ফেরত' : 'Advance refund'],
+                            ['supplier_cancellation_charge', lang === 'bn' ? 'সরবরাহকারী চার্জ' : 'Supplier charge'],
+                            ['customer_compensation', lang === 'bn' ? 'ক্ষতিপূরণ' : 'Compensation'],
+                            ['salvage_proceeds', lang === 'bn' ? 'পুনর্বিক্রয় আয়' : 'Resale proceeds'],
+                          ] as const
+                        ).map(([k, lbl]) => (
+                          <Button
+                            key={k}
+                            variant={cancelFlowKind === k ? 'primary' : 'outline'}
+                            label={lbl}
+                            onPress={() => setCancelFlowKind(k)}
+                          />
+                        ))}
+                      </View>
+                      <Field
+                        label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
+                        value={cancelFlowAmount}
+                        onChangeText={setCancelFlowAmount}
+                        placeholder="e.g. 200000"
+                      />
+                      <Field
+                        label={lang === 'bn' ? 'প্রবাহের তারিখ (YYYY-MM-DD)' : 'Flow date (YYYY-MM-DD)'}
+                        value={cancelFlowDate}
+                        onChangeText={setCancelFlowDate}
+                        placeholder="YYYY-MM-DD"
+                      />
+                      <Button
+                        variant="outline"
+                        label={lang === 'bn' ? 'প্রবাহ যোগ করুন' : 'Add flow'}
+                        disabled={!/^\d+$/.test(cancelFlowAmount.trim()) || cancelFlowAmount.trim() === '0' || !cancelFlowDate.trim()}
+                        onPress={() => {
+                          setCancelFlows((prev) => [
+                            ...prev,
+                            {
+                              kind: cancelFlowKind,
+                              amount_minor: cancelFlowAmount.trim(),
+                              effective_date: cancelFlowDate.trim(),
+                              certainty: 'confirmed',
+                            },
+                          ]);
+                          setCancelFlowAmount('');
+                        }}
+                      />
+                      {cancelFlows.map((fl, idx) => (
+                        <T key={`${fl.kind}-${idx}`} style={{ fontSize: 12, color: colors.muted }}>
+                          {fl.kind.replace(/_/g, ' ')} · {fl.effective_date} · {formatMoney(fl.amount_minor, 'BDT')}
+                        </T>
+                      ))}
+                    </View>
                     {recordCancellation.error ? (
                       <Banner tone="bad">
                         {t(recordCancellation.error instanceof ApiError && recordCancellation.error.status === 409 ? 'conflict' : 'errorGeneric')}
@@ -609,6 +685,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             obligation_id: ob.id,
                             status: costChoices[ob.id] ?? ('committed' as const),
                           })),
+                          flows: cancelFlows,
                         };
                         const digest = JSON.stringify(body);
                         if (
@@ -760,6 +837,35 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 />
                               ) : null}
                             </Card>
+
+                            {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
+                              <Card style={{ gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.tealDark }}>
+                                  {lang === 'bn' ? 'বাতিলের প্রভাব (মূল মুনাফা থেকে পৃথক)' : 'Cancellation impact (separate from projected profit)'}
+                                </T>
+                                <SummaryRow
+                                  label={lang === 'bn' ? 'মূল অনুমিত মুনাফা' : 'Original projected profit'}
+                                  value={formatMoney(activeOption.base_incremental_profit_minor, ev.currency)}
+                                />
+                                {activeBase.cancellations.map((ef) => (
+                                  <View key={ef.cancellation_id} style={{ gap: 4 }}>
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'বাতিলের নগদ প্রভাব' : 'Cancellation cash effect'}
+                                      value={formatMoney(ef.cash_effect_minor, ev.currency)}
+                                    />
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'অপুনরুদ্ধারকৃত ব্যয়' : 'Unrecovered spending'}
+                                      value={formatMoney(ef.unrecovered_spend_minor, ev.currency)}
+                                    />
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'নিশ্চিত ক্ষতি (অবলোপন)' : 'Confirmed loss'}
+                                      value={formatMoney(ef.confirmed_loss_minor, ev.currency)}
+                                      last
+                                    />
+                                  </View>
+                                ))}
+                              </Card>
+                            ) : null}
 
                             <QueryBoundary q={series}>
                               {(chart) => chart.points.length > 0 ? (

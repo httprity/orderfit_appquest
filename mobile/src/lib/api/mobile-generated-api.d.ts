@@ -2444,14 +2444,49 @@ export interface components {
             obligation_id: string;
             status: "committed" | "avoided";
         };
+        RecordCancellationFlow: {
+            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
+            amount_minor: string;
+            effective_date: string;
+            certainty?: "confirmed" | "expected";
+            note?: string | null;
+        };
         RecordOrderCancellation: {
             expected_version: number;
             expected_financial_revision: number;
             cancellation_date: string;
             evidence: string;
             cost_statuses?: components["schemas"]["CancellationCostStatus"][];
+            flows?: components["schemas"]["RecordCancellationFlow"][];
             unrecovered_spend?: "open" | "partly_written_off" | "written_off";
             written_off_amount_minor?: string | null;
+        };
+        CancellationFlowView: {
+            id: string;
+            business_id: string;
+            cancellation_id: string;
+            order_id: string;
+            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
+            direction: "in" | "out";
+            amount_minor: string;
+            settled_minor: string;
+            remaining_minor: string;
+            effective_date: string;
+            certainty: "confirmed" | "expected";
+            note?: string | null;
+            created_by: string;
+            created_at: string;
+        };
+        RecordCancellationFlowPosting: {
+            amount_minor: string;
+            effective_date: string;
+            reference?: string | null;
+            note?: string | null;
+        };
+        CancellationFlowPostingReceiptView: {
+            flow: components["schemas"]["CancellationFlowView"];
+            cash_posting: components["schemas"]["CashPostingView"];
+            financial_revision: number;
         };
         CancellationObligationStatusView: {
             obligation_id: string;
@@ -2474,6 +2509,7 @@ export interface components {
             unrecovered_spend: "open" | "partly_written_off" | "written_off";
             written_off_amount_minor?: string | null;
             statuses: components["schemas"]["CancellationObligationStatusView"][];
+            flows?: components["schemas"]["CancellationFlowView"][];
             recorded_by: string;
             recorded_at: string;
             financial_revision: number;
@@ -2492,6 +2528,9 @@ export interface components {
             costs_paid_minor: string;
             costs_committed_minor: string;
             costs_avoided_minor: string;
+            supplier_charges_minor?: string;
+            compensation_received_minor?: string;
+            salvage_proceeds_minor?: string;
             cash_effect_minor: string;
             net_order_cash_minor: string;
             unrecovered_spend_minor: string;

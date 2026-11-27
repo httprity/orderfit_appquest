@@ -5,13 +5,25 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from orderfit_mobile.contracts.orders import CalendarDate, MinorUnits, NonnegativeMinorUnits
-from orderfit_mobile.contracts.settlements import CashDate
+from orderfit_mobile.contracts.settlements import (
+    CashDate,
+    CashPostingView,
+    OptionalNote,
+    OptionalRef,
+)
 
 CancellationEvidence = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\x00-\x1f\x7f]+$"
     ),
+]
+
+CancellationFlowKind = Literal[
+    "advance_refund",
+    "customer_compensation",
+    "supplier_cancellation_charge",
+    "salvage_proceeds",
 ]
 
 
@@ -22,6 +34,16 @@ class CancellationCostStatus(BaseModel):
     status: Literal["committed", "avoided"]
 
 
+class RecordCancellationFlow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: CancellationFlowKind
+    amount_minor: MinorUnits
+    effective_date: CashDate
+    certainty: Literal["confirmed", "expected"] = "confirmed"
+    note: OptionalNote | None = None
+
+
 class RecordOrderCancellation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -30,8 +52,41 @@ class RecordOrderCancellation(BaseModel):
     cancellation_date: CashDate
     evidence: CancellationEvidence
     cost_statuses: list[CancellationCostStatus] = Field(default_factory=list, max_length=20)
+    flows: list[RecordCancellationFlow] = Field(default_factory=list, max_length=20)
     unrecovered_spend: Literal["open", "partly_written_off", "written_off"] = "open"
     written_off_amount_minor: NonnegativeMinorUnits | None = None
+
+
+class CancellationFlowView(BaseModel):
+    id: UUID
+    business_id: UUID
+    cancellation_id: UUID
+    order_id: UUID
+    kind: CancellationFlowKind
+    direction: Literal["in", "out"]
+    amount_minor: MinorUnits
+    settled_minor: NonnegativeMinorUnits
+    remaining_minor: NonnegativeMinorUnits
+    effective_date: CalendarDate
+    certainty: Literal["confirmed", "expected"]
+    note: str | None = None
+    created_by: UUID
+    created_at: datetime
+
+
+class RecordCancellationFlowPosting(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_minor: MinorUnits
+    effective_date: CashDate
+    reference: OptionalRef | None = None
+    note: OptionalNote | None = None
+
+
+class CancellationFlowPostingReceiptView(BaseModel):
+    flow: CancellationFlowView
+    cash_posting: CashPostingView
+    financial_revision: int
 
 
 class CancellationObligationStatusView(BaseModel):
@@ -56,6 +111,7 @@ class OrderCancellationView(BaseModel):
     unrecovered_spend: Literal["open", "partly_written_off", "written_off"]
     written_off_amount_minor: NonnegativeMinorUnits | None = None
     statuses: list[CancellationObligationStatusView]
+    flows: list[CancellationFlowView] = Field(default_factory=list)
     recorded_by: UUID
     recorded_at: datetime
     financial_revision: int

@@ -40,6 +40,7 @@ def _posting_view(row: RowMapping) -> CashPostingView:
         corrects_posting_id=row["corrects_posting_id"],
         correction_reason=row["correction_reason"],
         replacement_cheque_id=row.get("replacement_cheque_id"),
+        cancellation_flow_id=row.get("cancellation_flow_id"),
         reconciliation_minor=(
             str(row["reconciliation_minor"])
             if row.get("reconciliation_minor") is not None else None
@@ -333,6 +334,7 @@ def _insert_cash_posting(
     command_key: UUID,
     request_digest: bytes,
     replacement_cheque_id: UUID | None = None,
+    cancellation_flow_id: UUID | None = None,
 ) -> RowMapping:
     return (
         db.execute(
@@ -340,14 +342,17 @@ def _insert_cash_posting(
             INSERT INTO mobile.cash_posting (
                 id, business_id, kind, direction, amount_minor, effective_date,
                 reference, note, corrects_posting_id, correction_reason,
-                created_by, command_key, request_digest, replacement_cheque_id
+                created_by, command_key, request_digest, replacement_cheque_id,
+                cancellation_flow_id
             ) VALUES (
                 :id, :business, :kind, :direction, :amount, :effective_date,
                 :reference, :note, :corrects_posting_id, :correction_reason,
-                :actor, :key, :digest, :replacement_cheque_id
+                :actor, :key, :digest, :replacement_cheque_id,
+                :cancellation_flow_id
             )
             RETURNING id, business_id, kind, direction, amount_minor, effective_date,
                       reference, note, corrects_posting_id, correction_reason,
+                      replacement_cheque_id, cancellation_flow_id,
                       created_by, created_at
         """),
             {
@@ -365,6 +370,7 @@ def _insert_cash_posting(
                 "key": command_key,
                 "digest": request_digest,
                 "replacement_cheque_id": replacement_cheque_id,
+                "cancellation_flow_id": cancellation_flow_id,
             },
         )
         .mappings()
