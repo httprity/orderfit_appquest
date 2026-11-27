@@ -1,0 +1,28 @@
+# Integration Audit Remediation Map
+
+Integration branch: `feat/integration-audit-remediation`
+Base commit: `87ee3c6` (`backend/preintegration2`)
+Spec: `.scratch/integration-audit-remediation/spec.md`
+
+## Ticket Status
+
+| Ticket | Title | Blocked by | Status | Branch | Commit |
+| --- | --- | --- | --- | --- | --- |
+| 01 | Mobile cash and verdict accuracy | - | ready-for-agent | - | - |
+| 02 | Mobile signup and session lifecycle | - | ready-for-agent | - | - |
+| 03 | Order write and evaluation recovery | - | ready-for-agent | - | - |
+| 04 | Approver handoff and receipt discovery | - | ready-for-agent | - | - |
+| 05 | Legacy account access and administrator security | - | ready-for-agent | - | - |
+| 06 | Legacy record lookup and read recovery | - | ready-for-agent | - | - |
+| 07 | Legacy public form and release checks | - | ready-for-agent | - | - |
+| 08 | Mobile contract documentation | 01, 02, 03, 04 | ready-for-agent | - | - |
+| 09 | Combined verification and audit disposition | 01–08 | ready-for-agent | - | - |
+
+## Notes
+
+- Exploration notes saved outside repo in `<appDataDir>/brain/5c7cdbdb-1e88-4561-b0e5-8db8bf8b5910/scratch/exploration/`.
+- Commits are applied on `feat/integration-audit-remediation` after every checkpoint.
+
+## Decisions so far
+
+- Integration branch `feat/integration-audit-remediation` created from `backend/preintegration2` (`87ee3c6`).
