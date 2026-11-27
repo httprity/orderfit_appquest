@@ -18,7 +18,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 
 | Method and path under `/api/v1` | Request | Response | Permissions | Write retry behavior |
 |---|---|---|---|---|
-| `POST /auth/mobile/signup` | `SignUp` (`email`, `password`, `business_name`, optional `cash_settings`; `extra="forbid"`) | `201 SessionView` (`user_id`, `email`, `memberships`) | Public | Not idempotent; duplicate email returns `409`. |
+| `POST /auth/mobile/signup` | `SignUp` (`email`, `password`, `business_name`, optional `cash_settings`, retained optional compatibility fields `full_name` and `timezone` not persisted; `extra="forbid"`) | `201 SessionView` (`user_id`, `email`, `memberships`) | Public (persisted signup admission rate-limited before Argon2id hashing) | Not idempotent; duplicate email returns generic `409`; invalid `business_name` returns `422`; rate-limit exceeded returns `429`. |
 | `POST /auth/mobile/signin` | `SignIn` (`email`, `password`; `extra="forbid"`) | `200 MobileSession` (`token`, `session: SessionView`) | Public (rate-limited) | Not idempotent; each valid call creates a new session. |
 | `GET /auth/me` | — | `200 SessionView` (`user_id`, `email`, `memberships`) | Valid Bearer session | Safe read. |
 | `POST /auth/signout` | — | `204` (empty body) | Bearer token | Idempotent revocation; repeated calls with the same token return `204`. |
@@ -37,15 +37,18 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/orders` | `CreateOrder` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry by same actor and business returns original `201 OrderView`. Same key with different payload returns `409`. |
 | `GET /businesses/{business_id}/orders` | Optional UUID query parameter `cursor` | `200 OrderPage` (`items: list[OrderView]`, `next_cursor: UUID \| null`) | Current member of `business_id` | Safe read. Up to 25 drafts, newest `order_date` first, tie-broken by descending `id`. |
 | `GET /businesses/{business_id}/orders/{order_id}` | — | `200 OrderView` | Current member of `business_id` | Safe read. |
-| `PATCH /businesses/{business_id}/orders/{order_id}` | `UpdateOrder` (`expected_version` + `CreateOrder` fields; `extra="forbid"`) | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Optimistic concurrency via `expected_version`; stale version or accepted order returns `409`. Returns confirmed orders to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
-| `POST /businesses/{business_id}/orders/{order_id}/reopen-for-review` | `ReopenOrder` (`expected_version`; `extra="forbid"`) | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Optimistic concurrency via `expected_version`; returns an unaccepted `confirmed` order to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
+| `PATCH /businesses/{business_id}/orders/{order_id}` | `UpdateOrder` (`expected_version` + `CreateOrder` fields; `extra="forbid"`) + `Idempotency-Key` UUID header | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Atomic command-receipt persistence; exact replay returns original `OrderView` before current-version checks. Key reuse with changed payload returns `409 IDEMPOTENCY_CONFLICT`; stale version or accepted order returns `409`. Returns confirmed orders to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
+| `POST /businesses/{business_id}/orders/{order_id}/reopen-for-review` | `ReopenOrder` (`expected_version`; `extra="forbid"`) + `Idempotency-Key` UUID header | `200 OrderView` | `owner`, `risk_officer`, or `commercial_lead` | Atomic command-receipt persistence; exact replay returns original `OrderView` before current-version checks. Key reuse with changed payload returns `409 IDEMPOTENCY_CONFLICT`; stale version returns `409`. Returns an unaccepted `confirmed` order to `draft`, increments `version`/`input_version`, and preserves prior evidence. |
 | `GET /businesses/{business_id}/orders/{order_id}/review` | — | `200 OrderReviewView` | Current member of `business_id` | Safe read. Resolves dated opening cash, reserve policy, obligations, provenance, findings, and `snapshot_hash`. |
-| `POST /businesses/{business_id}/orders/{order_id}/confirm` | `ConfirmOrderInputs` (`extra="forbid"`) + `Idempotency-Key` UUID header | `200 ConfirmedSnapshotView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `ConfirmedSnapshotView`. Stale version/revision or hash mismatch returns `409`. |
+| `POST /businesses/{business_id}/orders/{order_id}/confirm` | `ConfirmOrderInputs` (`extra="forbid"`) + `Idempotency-Key` UUID header | `200 ConfirmedSnapshotView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `ConfirmedSnapshotView` with UTC-normalized confirmation timestamp. Stale version/revision or hash mismatch returns `409`. |
 | `POST /businesses/{business_id}/orders/{order_id}/accept` | `AcceptOrder` (`evaluation_id`; `extra="forbid"`) + `Idempotency-Key` UUID header | `200 OrderAcceptanceView` | `owner` or `risk_officer` | Exact retry or same order+evaluation recovers original `OrderAcceptanceView`. Ineligible or stale evaluation returns `409`. |
 | `POST /businesses/{business_id}/orders/{order_id}/evaluations` | `EvaluateOrderRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `202 OperationView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry recovers original `OperationView`. Stale or unconfirmed inputs return `409`. |
-| `GET /businesses/{business_id}/operations/{operation_id}` | — | `200 OperationView` | Current member of `business_id` | Safe read. Recovers durable operation status and `evaluation_id`. |
-| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Safe read. Returns persisted verdict, risk level, as-is summary, and counter-terms. |
+| `GET /businesses/{business_id}/orders/{order_id}/operations` | — | `200 list[OperationView]` | Current member of `business_id` | Safe read. Lists durable evaluation operations for the order so interrupted evaluations can be discovered after restart. |
+| `GET /businesses/{business_id}/operations/{operation_id}` | — | `200 OperationView` | Current member of `business_id` | Safe read. Recovers durable operation status, lease/retry state, and `evaluation_id`. |
+| `POST /businesses/{business_id}/operations/{operation_id}/resume` | — | `202 OperationView` | `owner`, `risk_officer`, or `commercial_lead` | Claims/resumes an interrupted evaluation operation via expiring leases and guarded finalization without overwriting `live_evaluation_id` with stale results. |
+| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Safe read. Returns persisted verdict, risk level, as-is summary (`first_reserve_shortfall_date` separate from `first_order_caused_breach_date`), and counter-terms. |
 | `GET /businesses/{business_id}/evaluations/{evaluation_id}/series` | Optional `option_key`, `scenario` | `200 CashSeriesView` | Current member of `business_id` | Safe read. Returns dated cash timeline points for the requested option and scenario. |
+| `GET /businesses/{business_id}/orders/{order_id}/bundles` | — | `200 list[BundleView]` | Current member of `business_id` | Safe read. Lists active and historical/superseded bundles and execution receipts for order-scoped approver handoff and receipt discovery. |
 | `POST /businesses/{business_id}/orders/{order_id}/bundles` | `PrepareBundleRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 BundleView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry returns original `201 BundleView`. Same key with different payload returns `409`. |
 | `GET /businesses/{business_id}/bundles/{bundle_id}` | — | `200 BundleView` | Current member of `business_id` | Safe read. Returns saved preview, freshness, approval, and execution receipt if recorded. |
 | `POST /businesses/{business_id}/bundles/{bundle_id}/approvals` | `ApproveBundleRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 ApprovalView` | `owner` or `risk_officer` (with valid step-up grant) | Exact retry recovers original `ApprovalView` without consuming another grant. Stale, expired, or mismatched grant returns `409` or `403`. |
@@ -56,7 +59,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 
 - **IDs & roles:** `user_id`, `business_id`, `customer_id`, `order_id`, and `cursor` are UUIDs. `Role` is `"owner" | "risk_officer" | "commercial_lead" | "auditor" | "viewer"`.
 - **Money units:** `currency` is `"BDT"`. Amounts (`order_value_minor`, `supplier_cost.amount_minor`) are positive BDT minor units encoded as decimal strings matching `^[1-9][0-9]{0,17}$`. Client-supplied cash/reserve fields or JSON numbers are rejected with `422`.
-- **Dates & terms:** `order_date`, `delivery_date`, and `supplier_cost.event_date` are ISO calendar dates (`YYYY-MM-DD`). `delivery_date >= order_date` and `supplier_cost.event_date >= order_date`. `payment_days` is a strict integer `0..999` counted from `order_date`, and `order_date + payment_days` must not exceed `9999-12-31`.
+- **Dates & terms:** `order_date`, `delivery_date`, and `supplier_cost.event_date` are ISO calendar dates (`YYYY-MM-DD`). `delivery_date >= order_date` and `supplier_cost.event_date >= order_date`. `payment_days` is a strict integer `0..999` counted from `order_date`, and `order_date + payment_days` must not exceed `9999-12-31`. Actual cash postings (settlements, unallocated cash, standalone cash postings, cheque clearance/return/fee, and settlement corrections) enforce `effective_date <= cash_reference_date()` (Bangladesh calendar `UTC+06:00`); settlement corrections also enforce `effective_date >= original_effective_date`. Expected-date forecasting remains forecastable, and pre-existing future actuals are surfaced for review. `ScenarioSummaryView` separates `first_reserve_shortfall_date` from `first_order_caused_breach_date`.
 - **Nullability:** `CreateOrder.supplier_cost` and `OrderView.supplier_cost` are `SupplierCost | null` (optional, default `null`). `OrderPage.next_cursor` is `UUID | null` (`null` when no further page exists). Omit `cursor` for the first page. An empty value or the literal string `null` returns `422`.
 - **Auth & caching:** Passwords use Argon2id. Session tokens expire after 8 hours absolute or 30 minutes of inactivity. All `/api/v1/*` responses set `Cache-Control: no-store`.
 - **Errors:** Application, request validation, and database errors use `ErrorEnvelope` (`{"error": {"code": "...", "message": "..."}}`). Routing failures such as an unmounted path or unsupported method use FastAPI's `detail` response.
@@ -116,6 +119,8 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Review & verdict | `catalogue` | `GET /businesses/{b}/evaluations/{e}/catalogue` | Missing | Governed by EN-08. |
 | Review & verdict | `mobileSeries` | `GET /businesses/{b}/evaluations/{e}/series` | **Available** | Returns dated points for an option and scenario. |
 | Review & verdict | `mobileOperation` | `GET /businesses/{b}/operations/{id}` | **Available** | Reads the durable operation status. |
+| Review & verdict | `orderOperations` | `GET /businesses/{b}/orders/{o}/operations` | **Available** | Lists durable evaluation operations for the order for recovery after restart. |
+| Review & verdict | `resumeOperation` | `POST /businesses/{b}/operations/{id}/resume` | **Available** | Resumes an interrupted evaluation operation via expiring leases. |
 | Review & verdict (legacy) | `review` | `GET /businesses/{b}/deals/{d}/review` | Legacy binding | Superseded by `orderReview` (`GET /businesses/{b}/orders/{o}/review`). |
 | Review & verdict (legacy) | `confirm` | `POST /businesses/{b}/deals/{d}/confirm` | Legacy binding | Superseded by `confirmOrder` (`POST /businesses/{b}/orders/{o}/confirm`). |
 | Review & verdict (legacy) | `evaluate` | `POST /businesses/{b}/deals/{d}/evaluations` | Legacy binding | Superseded by `evaluateOrder` (`POST /businesses/{b}/orders/{o}/evaluations`). |
@@ -129,12 +134,15 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Message draft & review | `preparation` | `GET /businesses/{b}/deals/{d}/preparation` | Missing | — |
 | Message draft & review | `messages` | `GET /businesses/{b}/deals/{d}/messages` | Missing | — |
 | Message draft & review | `reviewMessage` | `POST /businesses/{b}/messages/{m}/review` | Missing | — |
+| Approval & dispatch | `mobileOrderBundles` | `GET /businesses/{b}/orders/{o}/bundles` | **Available** | Lists active and historical/superseded bundles and execution receipts for the order. |
 | Approval & dispatch | `mobilePrepareBundle` | `POST /businesses/{b}/orders/{o}/bundles` | **Available** | Returns the exact sandbox email and bundle hash. Requires an `Idempotency-Key`. |
 | Approval & dispatch | `mobileBundle` | `GET /businesses/{b}/bundles/{bun}` | **Available** | Reads the saved preview, freshness, approval and execution receipt, if recorded. |
 | Approval & dispatch | `mobileStepUp` | `POST /auth/step-up` | **Available** | Verifies the password and issues a short-lived grant for the exact bundle and Bearer session. |
 | Approval & dispatch | `mobileApproveBundle` | `POST /businesses/{b}/bundles/{bun}/approvals` | **Available** | Requires an `Idempotency-Key` and consumes a valid grant to record approval. Exact retries return the saved approval. |
-| Approval & dispatch | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | **Available** (FE-08 wiring pending) | Standalone route mounted (`ExecuteBundleRequest` / `ExecutionRunView`); client call still uses legacy `ExecuteRequest` / `OperationAccepted`. |
-| Approval & dispatch | `execution` | `GET /businesses/{b}/execution-runs/{id}` | **Available** (FE-08 wiring pending) | Standalone route mounted (`ExecutionRunView`); client call still uses legacy `ExecutionRun`. |
+| Approval & dispatch | `mobileExecuteBundle` | `POST /businesses/{b}/bundles/{bun}/execute` | **Available** | Uses `ExecuteBundleRequest` / `ExecutionRunView` from `mobile-generated-api.d.ts` in `approve.tsx`. |
+| Approval & dispatch | `mobileExecutionRun` | `GET /businesses/{b}/execution-runs/{id}` | **Available** | Uses `ExecutionRunView` from `mobile-generated-api.d.ts` in `approve.tsx`. |
+| Approval & dispatch (legacy) | `execute` | `POST /businesses/{b}/bundles/{bun}/execute` | Legacy binding | Superseded by `mobileExecuteBundle`. |
+| Approval & dispatch (legacy) | `execution` | `GET /businesses/{b}/execution-runs/{id}` | Legacy binding | Superseded by `mobileExecutionRun`. |
 | Approval & dispatch (legacy) | `prepareBundle` | `POST /businesses/{b}/deals/{d}/bundles` | Legacy binding | Superseded by `mobilePrepareBundle`. Used by legacy `useApproveAndExecute`. |
 | Approval & dispatch (legacy) | `stepUp` | `POST /auth/step-up` | Legacy binding | Superseded by `mobileStepUp`. Used by legacy `useApproveAndExecute`. |
 | Approval & dispatch (legacy) | `approve` | `POST /businesses/{b}/bundles/{bun}/approvals` | Legacy binding | Superseded by `mobileApproveBundle`. Used by legacy `useApproveAndExecute`. |
@@ -160,7 +168,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 
 ### Applink client inventory (`mobile/src/lib/api/applink.ts`)
 
-Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05`..`BE-07`). None of these routes are mounted in `backend/orderfit_mobile/` yet:
+Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](../../backend/orderfit_mobile/api/routes/applink.py) (`/api/v1/applink/*`) and [`backend/orderfit_mobile/applink/callbacks.py`](../../backend/orderfit_mobile/applink/callbacks.py) (`/applink/callbacks/*`) under [`APPLINK-INTEGRATION.md`](APPLINK-INTEGRATION.md) (`SD-02`), gated by `SD-01` pricing (`409 APPLINK_PRICE_TBD` while `"TBD"`) and provider configuration (`409 APPLINK_UNAVAILABLE`):
 
 - `subscription`: `GET /applink/subscription`
 - `requestSubscriptionOtp`: `POST /applink/subscription/otp`
@@ -169,25 +177,26 @@ Applink has its own [proposed contract](APPLINK-INTEGRATION.md) (`SD-02`, `BE-05
 - `startCharge`: `POST /applink/charges`
 - `confirmCharge`: `POST /applink/charges/{chargeId}/otp`
 - `charge`: `GET /applink/charges/{chargeId}`
+- Backend-only alert & callback routes: `POST /api/v1/applink/alerts/sms`, `POST /applink/callbacks/sms/mo`, `POST /applink/callbacks/sms/delivery-report`, `POST /applink/callbacks/ussd`, `POST /applink/callbacks/subscription/notification`, `POST /applink/callbacks/caas/notification`.
 
 ## Screen binding status and mock-only capabilities
 
 ### Screens using standalone bindings (`mobile-generated-api.d.ts`)
 
-- `mobile/src/lib/auth/session.tsx` & `mobile/src/app/sign-in.tsx`: `signIn`, `me`, `signOut` (`MobileSession`, `MobileSessionView`).
-- `mobile/src/app/sign-up.tsx`: `signUp` (`POST /auth/mobile/signup`) creates the account, business, optional `cash_settings`, and initial owner membership in one transaction. It returns HTTP 201 with `SessionView`. The user signs in separately.
+- `mobile/src/lib/auth/session.tsx`, `mobile/src/app/sign-in.tsx`, & `mobile/src/app/select-business.tsx`: `signIn`, `me`, `signOut` (`MobileSession`, `MobileSessionView`); supports multi-business membership selection/switching (clearing React Query cache and navigation state at business boundaries) and offline-first local sign-out with generation guard.
+- `mobile/src/app/sign-up.tsx`: `signUp` (`POST /auth/mobile/signup`) creates the account, business, optional `cash_settings`, and initial owner membership in one transaction, enforces `business_name` validation (`422`) and signup rate limits (`429`), and omits the unused `full_name` input. It returns HTTP 201 with `SessionView`. The user signs in separately.
 - `mobile/src/app/(app)/(tabs)/orders.tsx` -> `mobile/src/components/StandaloneOrders.tsx`: `orders` (`OrderPage`) in live mode.
 - `mobile/src/app/(app)/deals/new.tsx`: `createOrder` (`CreateOrder`, `OrderView`), `mobileCustomers` (`CustomerView[]`), and `createCustomer` (`CreateCustomer`, `CustomerView`) in live mode.
-- `mobile/src/app/(app)/deals/[id]/index.tsx` -> `mobile/src/components/StandaloneOrderDraft.tsx`: `order`, `orderReview`, `confirmOrder`, `evaluateOrder`, `mobileOperation`, `mobileEvaluation`, `mobileSeries`, `acceptOrder`, and `mobilePrepareBundle` in live mode.
+- `mobile/src/app/(app)/deals/[id]/index.tsx` -> `mobile/src/components/StandaloneOrderDraft.tsx`: `order`, `updateOrder`, `reopenOrder` (with persisted `order-command-store.ts` idempotency keys), `orderReview`, `confirmOrder`, `evaluateOrder`, `orderOperations`, `mobileOperation`, `resumeOperation`, `mobileEvaluation`, `mobileSeries`, `acceptOrder`, `mobileOrderBundles`, and `mobilePrepareBundle` in live mode; separates `first_reserve_shortfall_date` from `first_order_caused_breach_date` and builds bookkeeper share text from the persisted evaluation with currency and timestamp.
+- `mobile/src/app/(app)/deals/[id]/approve.tsx`: `LiveApprove` uses standalone `mobileOrderBundles`, `mobileBundle`, `mobileStepUp`, `mobileApproveBundle`, `mobileExecuteBundle`, and `mobileExecutionRun` to discover prepared bundles and sandbox receipts from the Order (without requiring `bundleId` in URL params) and blocks approval on superseded bundles.
 - `mobile/src/app/(app)/more/settings.tsx`: `cashSettings` and `saveCashSettings` (`CashSettingsView`, `CashSettingsUpdate`) in live mode (still also calls legacy `constraints` and mock-only advance policy).
 - `mobile/src/app/(app)/more/[kind].tsx`: `customers` uses standalone `mobileCustomers` and `createCustomer`.
 - `mobile/src/app/(app)/(tabs)/index.tsx`: In live mode, links directly to `/orders` without calling `overview` or `deals`.
 
 ### Screens & components still using legacy bindings (`generated-api.d.ts`)
 
-- `mobile/src/app/(app)/(tabs)/cash.tsx`: Live mode uses standalone obligations, cash postings, and standalone cash-entry commands. The mock Cash view retains `cashFlow`, `cashEvents`, `createCashEvent` and `overview`.
+- `mobile/src/app/(app)/(tabs)/cash.tsx`: Live mode uses standalone obligations, cash postings, settlements, and standalone cash-entry/cheque commands. The mock Cash view retains `cashFlow`, `cashEvents`, `createCashEvent` and `overview`.
 - `mobile/src/app/(app)/deals/[id]/negotiate.tsx`: `deal`, `evaluation`, `series`, `messages`, `draft` (plus mock-only `OrderFitting`).
-- `mobile/src/app/(app)/deals/[id]/approve.tsx`: `deal`, `evaluation`, `messages`, `reviewMessage`, `prepareBundle`, `stepUp`, `approve`, `execute`, `execution`, `operation`.
 - `mobile/src/app/(app)/deals/[id]/thread.tsx`: `PreparedMessage`, `ReplyView`, `deal`, `preparation`, `intakeReply`, `reviewReply`, `operation`.
 - `mobile/src/app/(app)/more/[kind].tsx`: `payees`, `offers`, `members`, `audit`, `notifications` (`customers` uses standalone `mobileCustomers`).
 - `mobile/src/app/(app)/more/messages.tsx`: `deals`.

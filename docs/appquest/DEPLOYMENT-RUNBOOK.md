@@ -146,7 +146,7 @@ docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --w
    ORDERFIT_MOBILE_TEST_DOCKER=1 uv run --locked pytest -q tests/test_mobile_postgres.py
    ```
    (On Windows PowerShell: `$env:ORDERFIT_MOBILE_TEST_DOCKER="1"; uv run --locked pytest -q tests/test_mobile_postgres.py`.)
-   This spins up a fresh `postgres:17-alpine` container on loopback, runs migrations `0001..0014` as `mobile_migrator`, exercises sign-in/sign-up, customer creation, order draft persistence, input review/confirmation, deterministic evaluation, bundle approval with password step-up, sandbox execution recovery, and order acceptance as `mobile_runtime`, and removes the container afterward.
+   This spins up a fresh `postgres:17-alpine` container on loopback, runs migrations `0001..0022` (`0022_mobile_order_recovery`) as `mobile_migrator`, exercises sign-in/sign-up, customer creation, order draft persistence, idempotent edit/reopen recovery, input review/confirmation, deterministic evaluation and operation resume, order-scoped bundle discovery, bundle approval with password step-up, sandbox execution recovery, cash/cheque/settlement rules, and order acceptance as `mobile_runtime`, and removes the container afterward.
 
 4. **Provision a demo user on a local Compose DB (optional):**
    ```sh
@@ -169,25 +169,26 @@ docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --w
 
 ## 8. Local Validation Evidence (Observed)
 
-Executed on branch `ticket/15-prepare-standalone-deployment-runbook`:
+Executed on branch `ticket/remediation-08` (remediation baseline at Alembic head `0022_mobile_order_recovery`):
 - `cd backend; uv run --locked ruff check .` → `All checks passed!`
-- `cd backend; uv run --locked alembic heads` → `0014_mobile_order_acceptance (head)`
-- `cd backend; uv run --locked pytest -q` → `168 passed, 17 skipped` (non-Docker suite; `test_mobile_postgres.py` skipped without `ORDERFIT_MOBILE_TEST_DOCKER=1`)
-- `cd backend; $env:ORDERFIT_MOBILE_TEST_DOCKER="1"; uv run --locked pytest -q tests/test_mobile_postgres.py` → `17 passed` (disposable `postgres:17-alpine`, `mobile_migrator` migrations, `mobile_runtime` API & persisted Order workflow)
-- Disposable Compose stack (`docker compose -f backend/compose.yaml -p orderfit-runbook-val up -d --build --wait api`):
-  - `db` healthy → `migrate` exited 0 → `api` healthy
-  - `migrate alembic current` → `0014_mobile_order_acceptance (head)`
-  - `GET /health` → `{"status":"ok"}`
-  - `GET /ready` → `{"status":"ready"}`
-  - Torn down cleanly with `down -v`.
+- `cd backend; uv run --locked alembic heads` → `0022_mobile_order_recovery (head)`
+- `cd backend; uv run --locked pytest -q tests/test_openapi_contract.py` → `1 passed` (all mounted `/api/v1/*` and `/applink/callbacks/*` routes and `ErrorEnvelope` contracts verified)
+- `cd backend; uv run --locked pytest -q` → non-Docker unit, engine, and API suites pass (`tests/test_mobile_postgres.py` skipped without `ORDERFIT_MOBILE_TEST_DOCKER=1`)
+- `cd mobile; npx tsc --noEmit` → `0` errors
+- `cd mobile; node scripts/check-availability.mjs` → `Release feature availability and mock/live gating checks passed.`
+
+**Not run in this environment (open local gate):**
+- `ORDERFIT_MOBILE_TEST_DOCKER=1` (`tests/test_mobile_postgres.py`) and the local `backend/compose.yaml` stack were **not** re-run at `0022_mobile_order_recovery` because the Docker Desktop daemon is not running in this environment. (Historical baseline evidence on `ticket/15-prepare-standalone-deployment-runbook` at `0014_mobile_order_acceptance` passed `17` disposable PostgreSQL tests and Compose `/health` + `/ready` checks.)
 
 ---
 
-## 9. Hosted Checks Remaining for the Deployment Phase
+## 9. Release & Hosted Checks Remaining
 
-The following checks remain open until hosted infrastructure is provisioned (`OPS-01`, `OPS-02`, `SD-04`, `QA-04`, `FE-12`):
-1. **Managed PostgreSQL provisioning & TLS (`OPS-01`):** Create dedicated `orderfit_mobile` database, `mobile_migrator`, and restricted `mobile_runtime` roles; run `alembic upgrade head` with verified TLS (`sslmode=verify-full`).
-2. **Public HTTPS API with static egress IP (`OPS-01`, `SD-04`):** Deploy `backend/Dockerfile` behind HTTPS with a dedicated static egress IP allow-listed for Banglalink/Applink.
-3. **Host secret store (`OPS-02`):** Configure `ORDERFIT_MOBILE_DATABASE_URL`, `ORDERFIT_MOBILE_CORS_ORIGINS`, and (when `BE-03`..`BE-08` land) server-side Applink credentials without exposing `ORDERFIT_MOBILE_MIGRATION_URL` to the API runtime.
-4. **Hosted readiness & live Expo verification (`FE-12`):** Verify `GET /health` (`200`), `GET /ready` (`200`), and end-to-end Expo client flows with `EXPO_PUBLIC_DATA_MODE=live` and `EXPO_PUBLIC_API_URL=https://<api-host>`.
-5. **Hosted backup/restore & Limited Production Applink test (`QA-04`):** Perform a hosted `pg_dump`/`pg_restore` drill and exercise Applink callbacks/whitelisted MSISDNs once `BE-03`..`BE-08` and `SD-04` are ready.
+The following checks remain open until Docker/native/hosted environments are exercised (`OPS-01`, `OPS-02`, `SD-04`, `QA-04`, `FE-12`):
+1. **Disposable PostgreSQL & Compose re-verification (`0022_mobile_order_recovery`):** Re-run `ORDERFIT_MOBILE_TEST_DOCKER=1 pytest -q tests/test_mobile_postgres.py` and `docker compose -f backend/compose.yaml` against a running Docker daemon.
+2. **Native device / EAS build verification (`FE-12`):** Exercise native iOS/Android builds (via EAS or local native runner) against a live API; no physical device or EAS build has been run yet.
+3. **Managed PostgreSQL provisioning & TLS (`OPS-01`):** Create dedicated `orderfit_mobile` database, `mobile_migrator`, and restricted `mobile_runtime` roles; run `alembic upgrade head` with verified TLS (`sslmode=verify-full`).
+4. **Public HTTPS API with static egress IP (`OPS-01`, `SD-04`):** Deploy `backend/Dockerfile` behind HTTPS with a dedicated static egress IP allow-listed for Banglalink/Applink.
+5. **Host secret store (`OPS-02`):** Configure `ORDERFIT_MOBILE_DATABASE_URL`, `ORDERFIT_MOBILE_CORS_ORIGINS`, and server-side Applink credentials without exposing `ORDERFIT_MOBILE_MIGRATION_URL` to the API runtime.
+6. **Hosted readiness & live Expo verification (`FE-12`):** Verify `GET /health` (`200`), `GET /ready` (`200`), and end-to-end Expo client flows with `EXPO_PUBLIC_DATA_MODE=live` and `EXPO_PUBLIC_API_URL=https://<api-host>`.
+7. **Hosted backup/restore & Limited Production Applink test (`QA-04`):** Perform a hosted `pg_dump`/`pg_restore` drill and exercise Applink callbacks/whitelisted MSISDNs once `SD-01` pricing, `SD-04` static egress IP, and Banglalink SP approval are ready.
