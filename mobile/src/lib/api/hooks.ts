@@ -198,6 +198,7 @@ export function useEvaluateOrder(orderId: string) {
     mutationFn: ({ body, key }) => orderfitApi.evaluateOrder(b, orderId, body, { idempotencyKey: key }),
     onSuccess: async (op) => {
       void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
       if (op.evaluation_id) {
         void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
       }
@@ -208,6 +209,32 @@ export function useEvaluateOrder(orderId: string) {
         void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
         void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
       }
+    },
+  });
+}
+
+export const useOrderOperations = (orderId: string) => {
+  const b = useBusinessId();
+  return useQuery<MobileOperationView[]>({
+    queryKey: ['order-operations', b, orderId],
+    enabled: !isMock && !!orderId,
+    queryFn: () => orderfitApi.orderOperations(b, orderId),
+  });
+};
+
+export function useResumeMobileOperation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOperationView, Error, string>({
+    mutationFn: (operationId) => orderfitApi.resumeOperation(b, operationId),
+    onSuccess: async (op) => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['mobile-operation', b, op.operation_id] });
+      if (op.evaluation_id) {
+        void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
+      }
+      await qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });
 }

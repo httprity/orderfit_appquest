@@ -33,6 +33,9 @@ class OperationView(BaseModel):
     error_message: str | None = None
     created_at: datetime
     completed_at: datetime | None = None
+    attempt_count: int = 0
+    max_attempts: int = 3
+    lease_expires_at: datetime | None = None
 
 
 class DatedEventView(BaseModel):

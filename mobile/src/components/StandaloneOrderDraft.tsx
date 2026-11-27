@@ -18,16 +18,30 @@ import {
   useMobileOperation,
   useMobileOrderBundles,
   useMobileSeries,
+  useOrderOperations,
   useReopenStandaloneOrder,
+  useResumeMobileOperation,
   useRole,
   useStandaloneOrderReview,
   useUpdateOrder,
 } from '@/lib/api/hooks';
 import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
 import { useCustomerNames } from '@/lib/api/names';
+import { clearOrderCommand, prepareOrderCommand } from '@/lib/api/order-command-store';
 import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { useSession } from '@/lib/auth/session';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+
+function isTerminalClientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
 
 function minorToTakaInput(minor: string): string {
   const padded = minor.padStart(3, '0');
@@ -76,6 +90,8 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
+  const { state: sessionState } = useSession();
+  const userScope = sessionState.status === 'signed-in' ? sessionState.email : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
   const orderBundles = useMobileOrderBundles(id);
@@ -84,17 +100,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const accept = useAcceptOrder(id);
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
+  const orderOps = useOrderOperations(id);
+  const resumeOp = useResumeMobileOperation(id);
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
+  const resumedOpRef = useRef<string | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
   const [pendingOpId, setPendingOpId] = useState<string | null>(null);
-  const pendingOp = useMobileOperation(pendingOpId);
+  const discoveredActiveOp = orderOps.data?.find(
+    (op) =>
+      (op.status === 'pending' || op.status === 'running') &&
+      (!review.data?.confirmed_snapshot?.snapshot_id ||
+        op.snapshot_id === review.data.confirmed_snapshot.snapshot_id),
+  );
+  const effectivePendingOpId = pendingOpId ?? discoveredActiveOp?.operation_id ?? null;
+  const pendingOp = useMobileOperation(effectivePendingOpId);
   const commandRef = useRef<{ hash: string; key: string } | null>(null);
   const evalCommandRef = useRef<{
     businessId: string;
@@ -107,18 +133,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
   const isPollingOp =
-    !!pendingOpId &&
+    !!effectivePendingOpId &&
     pendingOp.data?.status !== 'succeeded' &&
     pendingOp.data?.status !== 'failed';
+
+  useEffect(() => {
+    if (!discoveredActiveOp) return;
+    if (writable && resumedOpRef.current !== discoveredActiveOp.operation_id && !resumeOp.isPending) {
+      resumedOpRef.current = discoveredActiveOp.operation_id;
+      resumeOp.mutate(discoveredActiveOp.operation_id);
+    }
+  }, [discoveredActiveOp, resumeOp, writable]);
 
   useEffect(() => {
     const op = pendingOp.data;
     if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
     evalCommandRef.current = null;
+    void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
     if (op.status === 'succeeded') {
       void review.refetch();
     }
-  }, [pendingOp.data, review]);
+  }, [businessId, id, pendingOp.data, review, userScope]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -187,18 +222,34 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       busy={reopenOrder.isPending}
                       onPress={() => {
                         updateOrder.reset();
-                        reopenOrder.mutate(
-                          { body: { expected_version: r.version }, key: newIdempotencyKey() },
-                          {
-                            onSuccess: () => {
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
+                        void (async () => {
+                          const cmd = await prepareOrderCommand({
+                            userScope,
+                            businessId,
+                            orderId: id,
+                            operation: 'reopen_order',
+                            expectedVersion: r.version,
+                            body: { expected_version: r.version },
+                          });
+                          reopenOrder.mutate(
+                            { body: cmd.body, key: cmd.key },
+                            {
+                              onSuccess: () => {
+                                void clearOrderCommand(userScope, businessId, id, 'reopen_order');
+                                setAcknowledged(null);
+                                commandRef.current = null;
+                                evalCommandRef.current = null;
+                                setPendingOpId(null);
+                                setAcceptEvaluationId(null);
+                              },
+                              onError: (err) => {
+                                if (isTerminalClientError(err)) {
+                                  void clearOrderCommand(userScope, businessId, id, 'reopen_order');
+                                }
+                              },
                             },
-                          },
-                        );
+                          );
+                        })();
                       }}
                     />
                   ) : null}
@@ -295,34 +346,48 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       disabled={!canSubmitEdit}
                       onPress={() => {
                         if (!orderMinor) return;
-                        updateOrder.mutate(
-                          {
-                            key: newIdempotencyKey(),
-                            body: {
-                              public_ref: ref,
-                              customer_id: editDraft.customerId,
-                              order_date: editDraft.orderDate,
-                              delivery_date: editDraft.deliveryDate,
-                              payment_days: paymentDays,
-                              order_value_minor: orderMinor,
-                              supplier_cost: costMinor
-                                ? { amount_minor: costMinor, event_date: editDraft.costDate }
-                                : null,
-                              expected_version: r.version,
+                        const body = {
+                          public_ref: ref,
+                          customer_id: editDraft.customerId,
+                          order_date: editDraft.orderDate,
+                          delivery_date: editDraft.deliveryDate,
+                          payment_days: paymentDays,
+                          order_value_minor: orderMinor,
+                          supplier_cost: costMinor
+                            ? { amount_minor: costMinor, event_date: editDraft.costDate }
+                            : null,
+                          expected_version: r.version,
+                        };
+                        void (async () => {
+                          const cmd = await prepareOrderCommand({
+                            userScope,
+                            businessId,
+                            orderId: id,
+                            operation: 'update_order',
+                            expectedVersion: r.version,
+                            body,
+                          });
+                          updateOrder.mutate(
+                            { key: cmd.key, body: cmd.body },
+                            {
+                              onSuccess: () => {
+                                void clearOrderCommand(userScope, businessId, id, 'update_order');
+                                setEditing(false);
+                                setEditDraft(null);
+                                setAcknowledged(null);
+                                commandRef.current = null;
+                                evalCommandRef.current = null;
+                                setPendingOpId(null);
+                                setAcceptEvaluationId(null);
+                              },
+                              onError: (err) => {
+                                if (isTerminalClientError(err)) {
+                                  void clearOrderCommand(userScope, businessId, id, 'update_order');
+                                }
+                              },
                             },
-                          },
-                          {
-                            onSuccess: () => {
-                              setEditing(false);
-                              setEditDraft(null);
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
-                            },
-                          },
-                        );
+                          );
+                        })();
                       }}
                     />
                   </Card>
@@ -420,52 +485,50 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
-                        let command = evalCommandRef.current;
-                        if (
-                          !command ||
-                          command.businessId !== businessId ||
-                          command.orderId !== id ||
-                          command.body.snapshot_id !== snap.snapshot_id ||
-                          command.body.expected_version !== r.version ||
-                          command.body.expected_input_version !== r.input_version ||
-                          command.body.expected_financial_revision !== r.financial_revision
-                        ) {
-                          command = {
+                        const evalBody: MobileEvaluateOrderRequest = {
+                          snapshot_id: snap.snapshot_id,
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                        };
+                        void (async () => {
+                          const persisted = await prepareOrderCommand({
+                            userScope,
                             businessId,
                             orderId: id,
-                            key: newIdempotencyKey(),
-                            body: {
-                              snapshot_id: snap.snapshot_id,
-                              expected_version: r.version,
-                              expected_input_version: r.input_version,
-                              expected_financial_revision: r.financial_revision,
-                            },
+                            operation: 'evaluate_order',
+                            expectedVersion: r.version,
+                            body: evalBody,
+                          });
+                          const sent = {
+                            businessId,
+                            orderId: id,
+                            key: persisted.key,
+                            body: persisted.body,
                           };
-                          evalCommandRef.current = command;
-                        }
-                        const sent = command;
-                        evaluate.mutate(sent, {
-                          onSuccess: (op) => {
-                            if (op.status === 'pending' || op.status === 'running') {
-                              setPendingOpId(op.operation_id);
-                              return;
-                            }
-                            setPendingOpId(null);
-                            if (evalCommandRef.current === sent) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                          onError: (error) => {
-                            if (
-                              evalCommandRef.current === sent &&
-                              error instanceof ApiError &&
-                              error.status >= 400 && error.status < 500 &&
-                              error.status !== 408 && error.status !== 429
-                            ) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                        });
+                          evalCommandRef.current = sent;
+                          evaluate.mutate(sent, {
+                            onSuccess: (op) => {
+                              if (op.status === 'pending' || op.status === 'running') {
+                                setPendingOpId(op.operation_id);
+                                return;
+                              }
+                              setPendingOpId(null);
+                              void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
+                              if (evalCommandRef.current === sent) {
+                                evalCommandRef.current = null;
+                              }
+                            },
+                            onError: (error) => {
+                              if (isTerminalClientError(error)) {
+                                void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
+                                if (evalCommandRef.current === sent) {
+                                  evalCommandRef.current = null;
+                                }
+                              }
+                            },
+                          });
+                        })();
                       }}
                     />
                   ) : null}
@@ -657,19 +720,37 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       disabled={!hash || blocked || (warnings.length > 0 && acknowledged !== hash)}
                       onPress={() => {
                         if (!hash) return;
-                        if (commandRef.current?.hash !== hash) {
-                          commandRef.current = { hash, key: newIdempotencyKey() };
-                        }
-                        confirm.mutate({
-                          key: commandRef.current.key,
-                          body: {
-                            expected_version: r.version,
-                            expected_input_version: r.input_version,
-                            expected_financial_revision: r.financial_revision,
-                            snapshot_hash: hash,
-                            acknowledged_warning_codes: warnings.map((w) => w.code),
-                          },
-                        });
+                        const confirmBody = {
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                          snapshot_hash: hash,
+                          acknowledged_warning_codes: warnings.map((w) => w.code),
+                        };
+                        void (async () => {
+                          const cmd = await prepareOrderCommand({
+                            userScope,
+                            businessId,
+                            orderId: id,
+                            operation: 'confirm_order',
+                            expectedVersion: r.version,
+                            body: confirmBody,
+                          });
+                          commandRef.current = { hash, key: cmd.key };
+                          confirm.mutate(
+                            { key: cmd.key, body: cmd.body },
+                            {
+                              onSuccess: () => {
+                                void clearOrderCommand(userScope, businessId, id, 'confirm_order');
+                              },
+                              onError: (err) => {
+                                if (isTerminalClientError(err)) {
+                                  void clearOrderCommand(userScope, businessId, id, 'confirm_order');
+                                }
+                              },
+                            },
+                          );
+                        })();
                       }}
                     />
                   ) : null}
