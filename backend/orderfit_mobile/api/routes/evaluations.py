@@ -15,6 +15,8 @@ from orderfit_mobile.services.evaluations import (
     get_evaluation,
     get_evaluation_series,
     get_operation,
+    list_order_operations,
+    resume_evaluation_operation,
     start_and_run_evaluation,
 )
 from orderfit_mobile.services.identity import authenticate
@@ -46,9 +48,33 @@ def evaluate_order(
     return start_and_run_evaluation(engine, business_id, user_id, key, order_id, body)
 
 
+@router.get("/orders/{order_id}/operations", response_model=list[OperationView])
+def read_order_operations(order_id: UUID, scope: Business) -> list[OperationView]:
+    return list_order_operations(scope.db, scope.business_id, order_id)
+
+
 @router.get("/operations/{operation_id}", response_model=OperationView)
 def read_operation(operation_id: UUID, scope: Business) -> OperationView:
     return get_operation(scope.db, scope.business_id, operation_id)
+
+
+@router.post(
+    "/operations/{operation_id}/resume",
+    response_model=OperationView,
+    status_code=202,
+)
+def resume_operation(
+    business_id: UUID,
+    operation_id: UUID,
+    digest: BearerDigest,
+    engine: Database,
+) -> OperationView:
+    with engine.begin() as db:
+        user_id = authenticate(db, digest)
+        scope = access(business_id, Actor(db=db, user_id=user_id))
+        if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
+            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
+    return resume_evaluation_operation(engine, business_id, user_id, operation_id)
 
 
 @router.get("/evaluations/{evaluation_id}", response_model=EvaluationView)

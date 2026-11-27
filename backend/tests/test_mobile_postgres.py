@@ -981,31 +981,41 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
         ).one()
         assert admitted.status == "running"
 
-    # Concurrent exact retries both resume, but only one publishes a verdict.
-    ready = Barrier(2, timeout=10)
-    original_compute = eval_svc.compute_order_evaluation
+    # Interrupted operation is discoverable from the Order.
+    order_ops = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/operations",
+        headers=owner_headers,
+    )
+    assert order_ops.status_code == 200
+    assert any(
+        item["operation_id"] == str(admitted.id) and item["status"] == "running"
+        for item in order_ops.json()
+    )
 
-    def concurrent_compute(payload):
-        ready.wait()
-        return original_compute(payload)
+    # Active lease prevents duplicate computation; expiring the lease allows resume.
+    active_resume = client.post(
+        f"/api/v1/businesses/{data['business']}/operations/{admitted.id}/resume",
+        headers=owner_headers,
+    )
+    assert active_resume.status_code == 202
+    assert active_resume.json()["status"] == "running"
 
-    def resume():
-        return client.post(
-            eval_path,
-            headers=owner_headers | {"Idempotency-Key": eval_key},
-            json=eval_body,
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.evaluation_operation
+            SET lease_expires_at = now() - interval '1 second'
+            WHERE id = :op_id
+        """),
+            {"op_id": admitted.id},
         )
 
-    with monkeypatch.context() as concurrent:
-        concurrent.setattr(eval_svc, "compute_order_evaluation", concurrent_compute)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            first, second = pool.submit(resume), pool.submit(resume)
-            op_resp, concurrent_retry = first.result(), second.result()
-
+    op_resp = client.post(
+        f"/api/v1/businesses/{data['business']}/operations/{admitted.id}/resume",
+        headers=owner_headers,
+    )
     assert op_resp.status_code == 202
     op = op_resp.json()
-    assert concurrent_retry.status_code == 202
-    assert concurrent_retry.json() == op
     assert op["operation_id"] == str(admitted.id)
     assert op["status"] == "succeeded"
     eval_id = op["evaluation_id"]
@@ -4077,3 +4087,121 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     assert acceptance.status_code == 409, acceptance.text
     assert acceptance.json()["error"]["code"] == "STALE_EVALUATION"
     assert post(f"{order_path}/confirm", confirm_body, key=confirm_key).json() == confirmed.json()
+
+
+def test_order_command_recovery_and_non_utc_confirmation_receipt(database, provisioned):
+    admin, _ = database
+    client, data = provisioned
+    owner_headers = signin(client, data)
+    orders_path = f"/api/v1/businesses/{data['business']}/orders"
+    created = post_draft(client, orders_path, owner_headers, draft(data)).json()
+    order_id = created["id"]
+    order_path = f"{orders_path}/{order_id}"
+
+    # 1. Versioned edit idempotency: exact replay returns original receipt before version checks
+    edit_key = str(uuid4())
+    edit_body = {
+        "public_ref": "PO-RECOVER-1",
+        "customer_id": str(data["customer"]),
+        "order_date": "2026-11-25",
+        "delivery_date": "2026-12-05",
+        "payment_days": 30,
+        "order_value_minor": "250000",
+        "supplier_cost": None,
+        "expected_version": created["version"],
+    }
+    first_edit = client.patch(
+        order_path, headers=owner_headers | {"Idempotency-Key": edit_key}, json=edit_body
+    )
+    assert first_edit.status_code == 200, first_edit.text
+    assert first_edit.json()["version"] == created["version"] + 1
+
+    # Advance version with another edit
+    second_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            **edit_body,
+            "public_ref": "PO-RECOVER-2",
+            "expected_version": first_edit.json()["version"],
+        },
+    )
+    assert second_edit.status_code == 200
+
+    # Exact replay with edit_key still returns first_edit receipt
+    replay_edit = client.patch(
+        order_path, headers=owner_headers | {"Idempotency-Key": edit_key}, json=edit_body
+    )
+    assert replay_edit.status_code == 200
+    assert replay_edit.json() == first_edit.json()
+
+    # Changed payload with edit_key -> 409 IDEMPOTENCY_CONFLICT
+    changed_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": edit_key},
+        json={**edit_body, "order_value_minor": "300000"},
+    )
+    assert changed_edit.status_code == 409
+    assert changed_edit.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    # New key with stale expected_version -> 409 STALE_ORDER_VERSION
+    stale_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json=edit_body,
+    )
+    assert stale_edit.status_code == 409
+    assert stale_edit.json()["error"]["code"] == "STALE_ORDER_VERSION"
+
+    # 2. Non-UTC database session timezone produces identical UTC confirmation receipts
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 450000000,
+                opening_cash_date = DATE '2026-11-24',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            ) VALUES (
+                :id, :business, 1, 100000000, DATE '2026-11-24', 'Synthetic reserve'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+        db.execute(text("ALTER ROLE mobile_runtime SET TimeZone TO 'Asia/Dhaka'"))
+    try:
+        review = client.get(f"{order_path}/review", headers=owner_headers).json()
+        confirm_key = str(uuid4())
+        confirm_body = {
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        }
+        confirmed = client.post(
+            f"{order_path}/confirm",
+            headers=owner_headers | {"Idempotency-Key": confirm_key},
+            json=confirm_body,
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        replayed_confirm = client.post(
+            f"{order_path}/confirm",
+            headers=owner_headers | {"Idempotency-Key": confirm_key},
+            json=confirm_body,
+        )
+        assert replayed_confirm.status_code == 200, replayed_confirm.text
+        assert replayed_confirm.json() == confirmed.json()
+        assert confirmed.json()["confirmed_at"].endswith("Z")
+    finally:
+        with admin.begin() as db:
+            db.execute(text("ALTER ROLE mobile_runtime RESET TimeZone"))
