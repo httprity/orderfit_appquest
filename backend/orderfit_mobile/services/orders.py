@@ -405,7 +405,12 @@ def _resolve_review(
                     expected_date=r["expected_date"],
                     description=r["description"],
                     source=r["source"],
-                    certainty="expected" if r["recorded_by"] else "confirmed",
+                    certainty=(
+                        "expected"
+                        if r["recorded_by"]
+                        or (r["accepted_order_id"] is not None and r["direction"] == "in")
+                        else "confirmed"
+                    ),
                 )
             )
 

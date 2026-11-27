@@ -33,7 +33,19 @@ def review_forecast_reference(order_date: date) -> date:
     return max(cash_reference_date(), order_date)
 
 
+def _has_legacy_accepted_receivable_certainty(ob: dict) -> bool:
+    if ob.get("direction") != "in" or ob.get("source") != "Accepted order":
+        return False
+    if ob.get("certainty", "confirmed") == "expected":
+        return False
+    forecast_date = ob.get("forecast_date", ob.get("event_date"))
+    forecast_amount = int(ob.get("forecast_amount_minor") or ob["amount_minor"])
+    return forecast_date is not None and forecast_amount > 0
+
+
 def snapshot_forecast_is_current(payload: dict, reference: date | None = None) -> bool:
+    if any(_has_legacy_accepted_receivable_certainty(ob) for ob in payload.get("obligations", [])):
+        return False
     if reference is None:
         reference = review_forecast_reference(date.fromisoformat(payload["order"]["order_date"]))
     recorded = payload.get("forecast_reference_date")

@@ -400,3 +400,183 @@ def test_scenario_summary_preserves_distinct_shortfall_and_order_breach_dates():
     summary = evaluations._scenario_summary("base", metrics, target_level=2, resilience=1)
     assert summary.first_reserve_shortfall_date == date(2026, 12, 1)
     assert summary.first_order_caused_breach_date == date(2026, 12, 8)
+
+
+def test_review_order_derives_expected_certainty_for_accepted_order_receivable_only(monkeypatch):
+    monkeypatch.setattr(obligation_forecast, "cash_reference_date", lambda: date(2026, 11, 27))
+    monkeypatch.setattr(orders, "cash_reference_date", lambda: date(2026, 11, 27), raising=False)
+    business_id = uuid4()
+    order_id = uuid4()
+    accepted_id = uuid4()
+    ar_id = uuid4()
+    ap_id = uuid4()
+    opening_id = uuid4()
+    monkeypatch.setattr(
+        orders,
+        "get_order",
+        lambda _db, _b, _o: OrderView(
+            id=order_id,
+            business_id=business_id,
+            public_ref="ORD-0002",
+            customer_id=uuid4(),
+            order_date=date(2026, 11, 27),
+            delivery_date=date(2026, 12, 5),
+            payment_days=30,
+            order_value_minor="100000",
+            supplier_cost=None,
+            version=1,
+            input_version=1,
+            status="draft",
+            confirmed_snapshot_id=None,
+            live_evaluation_id=None,
+        ),
+    )
+    monkeypatch.setattr(orders, "list_cheques", lambda _db, _b: [])
+    monkeypatch.setattr(
+        orders,
+        "read_opening_reconciliation",
+        lambda _db, _b, _c: SimpleNamespace(postings=[], balance_version=None),
+    )
+    obligation_rows = [
+        {
+            "id": ar_id,
+            "revision": 0,
+            "direction": "in",
+            "amount_minor": 200000,
+            "event_date": date(2026, 12, 10),
+            "description": "ORD-0001 customer receivable",
+            "source": "Accepted order",
+            "recorded_by": None,
+            "accepted_order_id": accepted_id,
+            "expected_date": None,
+            "date_revised_at": None,
+            "settled_minor": 50000,
+        },
+        {
+            "id": ap_id,
+            "revision": 0,
+            "direction": "out",
+            "amount_minor": 80000,
+            "event_date": date(2026, 12, 6),
+            "description": "ORD-0001 supplier payable",
+            "source": "Accepted order",
+            "recorded_by": None,
+            "accepted_order_id": accepted_id,
+            "expected_date": None,
+            "date_revised_at": None,
+            "settled_minor": 0,
+        },
+        {
+            "id": opening_id,
+            "revision": 0,
+            "direction": "in",
+            "amount_minor": 30000,
+            "event_date": date(2026, 12, 8),
+            "description": "Opening confirmed receivable",
+            "source": "Opening ledger",
+            "recorded_by": None,
+            "accepted_order_id": None,
+            "expected_date": None,
+            "date_revised_at": None,
+            "settled_minor": 0,
+        },
+    ]
+    db = _FakeDb(
+        [
+            {
+                "financial_revision": 1,
+                "currency": "BDT",
+                "opening_cash_minor": 500000,
+                "opening_cash_date": date(2026, 11, 1),
+                "opening_cash_source": "Bank statement",
+            },
+            [
+                {
+                    "id": uuid4(),
+                    "revision": 1,
+                    "min_reserve_minor": 100000,
+                    "effective_date": date(2026, 11, 1),
+                    "source": "Board policy",
+                }
+            ],
+            obligation_rows,
+            [],  # posting_rows
+        ]
+    )
+    review, candidate = orders._resolve_review(db, business_id, order_id)  # type: ignore[arg-type]
+    assert candidate is not None
+    by_id = {ob.id: ob for ob in review.obligations}
+    assert by_id[ar_id].certainty == "expected"
+    assert by_id[ar_id].amount_minor == "150000"
+    assert by_id[ap_id].certainty == "confirmed"
+    assert by_id[opening_id].certainty == "confirmed"
+
+    payload = candidate.model_dump(mode="json")
+    engine_input = evaluations._to_engine_input(payload)
+    events_by_id = {ev.id: ev for ev in engine_input.baseline_events}
+    assert events_by_id[str(ar_id)].certainty == "expected"
+    assert events_by_id[str(ar_id)].amount == 150000
+    assert events_by_id[str(ap_id)].certainty == "confirmed"
+    assert events_by_id[str(opening_id)].certainty == "confirmed"
+
+
+def test_snapshot_forecast_is_current_rejects_pre_rollout_accepted_order_receivable():
+    ref = date(2026, 11, 27)
+    base_payload = {
+        "order": {"order_date": "2026-11-27"},
+        "forecast_reference_date": "2026-11-27",
+        "obligations": [],
+    }
+    pre_rollout_ar = {
+        "id": str(uuid4()),
+        "direction": "in",
+        "amount_minor": "200000",
+        "event_date": "2026-12-10",
+        "forecast_date": "2026-12-10",
+        "forecast_amount_minor": "150000",
+        "forecast_status": "original",
+        "source": "Accepted order",
+    }
+    assert (
+        obligation_forecast.snapshot_forecast_is_current(
+            base_payload | {"obligations": [pre_rollout_ar]}, ref
+        )
+        is False
+    )
+    assert (
+        obligation_forecast.snapshot_forecast_is_current(
+            base_payload | {"obligations": [pre_rollout_ar | {"certainty": "confirmed"}]}, ref
+        )
+        is False
+    )
+    assert (
+        obligation_forecast.snapshot_forecast_is_current(
+            base_payload | {"obligations": [pre_rollout_ar | {"certainty": "expected"}]}, ref
+        )
+        is True
+    )
+    # Accepted-order payables, unscheduled overdue receivables, and zero-forecast-amount
+    # receivables were not shifted by the former certainty rule.
+    assert (
+        obligation_forecast.snapshot_forecast_is_current(
+            base_payload | {"obligations": [pre_rollout_ar | {"direction": "out"}]}, ref
+        )
+        is True
+    )
+    assert (
+        obligation_forecast.snapshot_forecast_is_current(
+            base_payload
+            | {
+                "obligations": [
+                    pre_rollout_ar
+                    | {
+                        "forecast_date": None,
+                        "forecast_amount_minor": "0",
+                        "forecast_status": "unscheduled",
+                    }
+                ]
+            },
+            ref,
+        )
+        is True
+    )
