@@ -34,6 +34,7 @@ function Log() {
         </dl></details>
     </li>)}</ul>
     {log.hasNextPage && <button type="button" className={button} disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>{log.isFetchingNextPage ? "Loading…" : "Load more"}</button>}
+    {log.isSuccess && rows.length > 0 && !log.hasNextPage && <p className="text-xs text-neutral-500">End of operation log ({rows.length} entries loaded).</p>}
   </section>;
 }
 

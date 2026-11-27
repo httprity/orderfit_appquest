@@ -30,10 +30,13 @@ def list_deals(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     cursor: str | None = Query(None, max_length=2048),
+    public_ref: str | None = Query(None, max_length=200),
 ):
     service = identity_service(request)
     with service.database.tenant(session_token(request), business_id, "read") as (c, scope):
-        return DealRepository.list_deals(c, business_id, limit, offset, cursor=cursor, cursors=service.cursors, scope=scope)
+        return DealRepository.list_deals(
+            c, business_id, limit, offset, cursor=cursor, cursors=service.cursors, scope=scope, public_ref=public_ref
+        )
 
 
 @router.post("", response_model=DealView, operation_id="deal_create", status_code=200)

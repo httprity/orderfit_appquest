@@ -199,8 +199,17 @@ def run_view(c, scope, run_id) -> ExecutionRun:
     )
 
 
-def actions_page(c, scope, deal_id, offset, limit) -> Page[ActionView]:
+def actions_page(c, scope, deal_id, offset, limit, *, cursor: str | None = None) -> Page[ActionView]:
     repo._one(c, "SELECT id FROM deal WHERE business_id=:b AND id=:d", b=scope.business_id, d=deal_id)
+    if cursor is not None:
+        if offset:
+            raise ApplicationError(422, "INVALID_CURSOR", "Use cursor without offset.")
+        try:
+            offset = int(cursor)
+        except ValueError as exc:
+            raise ApplicationError(422, "INVALID_CURSOR") from exc
+        if offset < 0:
+            raise ApplicationError(422, "INVALID_CURSOR")
     rows = repo.run_actions(c, scope.business_id, deal_id=deal_id, limit=limit + 1, offset=offset)
     return Page[ActionView](
         items=[_action_view(r) for r in rows[:limit]],

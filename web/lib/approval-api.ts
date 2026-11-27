@@ -16,13 +16,22 @@ export const decide = (b: string, bundleId: string, body: ApprovalRequest) => mu
 export const revokeApproval = (b: string, approvalId: string, body: ReasonCommand) => mutate<ApprovalView>(`${scope(b)}/approvals/${approvalId}/revoke`, "POST", body);
 export const executeBundle = (b: string, bundleId: string, body: ExecuteRequest) => mutate<OperationAccepted>(`${scope(b)}/bundles/${bundleId}/execute`, "POST", body);
 
+/** One page of recorded actions for the order, supporting explicit cursor continuation. */
+export const listActionsPage = (b: string, dealId: string, cursor?: string | null, limit = 50) =>
+  get<Page_ActionView_>(`${scope(b)}/deals/${dealId}/actions?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+
 /** Every recorded action for the order, following cursors so nothing is silently truncated. */
 export async function listActions(b: string, dealId: string): Promise<ActionView[]> {
-  const items: ActionView[] = []; let cursor: string | null = null;
-  for (let page = 0; page < 20; page++) {
-    const result: Page_ActionView_ = await get<Page_ActionView_>(`${scope(b)}/deals/${dealId}/actions?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-    items.push(...result.items); cursor = result.next_cursor;
-    if (!cursor) break;
+  const items: ActionView[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  while (true) {
+    const result: Page_ActionView_ = await listActionsPage(b, dealId, cursor, 100);
+    items.push(...result.items);
+    const next = result.next_cursor ?? null;
+    if (!next || seen.has(next)) break;
+    seen.add(next);
+    cursor = next;
   }
   return items;
 }

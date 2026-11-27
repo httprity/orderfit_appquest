@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ActionView, ExecutionRun, OptionResult, PreparedMessage } from "@/lib/generated-api";
 import type { Deal, Evaluation } from "@/lib/orderfit-api";
-import { listActions, getRun, prepareBundle, prepareCompensation } from "@/lib/approval-api";
+import { listActionsPage, getRun, prepareBundle, prepareCompensation } from "@/lib/approval-api";
 import { buildCompensation, buildPrepareBundle } from "@/lib/approval-model";
 import { BundleFlowPanel } from "./bundle-flow-panel";
 import { CompensationForm } from "./compensation-form";
@@ -18,18 +18,51 @@ export function ApprovalWorkflow({ businessId, deal, evaluation, option, message
   const commit = useBundleFlow({ businessId, kind: "commit_plan", deal, onChanged });
   const comp = useBundleFlow({ businessId, kind: "compensate", deal, onChanged });
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [actions, setActions] = useState<ActionView[]>([]); const [runs, setRuns] = useState<ExecutionRun[]>([]); const [historyError, setHistoryError] = useState("");
+  const [actions, setActions] = useState<ActionView[]>([]);
+  const [runs, setRuns] = useState<ExecutionRun[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const eligible = option && evaluation ? messages.filter(m => m.reviewed && !m.is_stale && !m.blockers.length && m.identity.evaluation_id === evaluation.id && m.identity.option.option_key === option.option_key) : [];
   const chosen = eligible.filter(m => !excluded.includes(m.identity.message_id));
   const optionReady = !!evaluation && !evaluation.is_stale && !!option && option.hard_feasible && option.parameters.kind === "accept" && canPrepare;
 
   const loadHistory = useCallback(async () => {
     try {
-      const all = await listActions(businessId, deal.id);
-      const ids = [...new Set(all.map(a => a.run_id).filter((id): id is string => !!id))];
-      setRuns(await Promise.all(ids.map(id => getRun(businessId, id)))); setActions(all); setHistoryError("");
-    } catch (e) { setHistoryError(e instanceof Error ? e.message : "Could not load execution history."); }
+      const page = await listActionsPage(businessId, deal.id, null);
+      const ids = [...new Set(page.items.map(a => a.run_id).filter((id): id is string => !!id))];
+      setRuns(await Promise.all(ids.map(id => getRun(businessId, id))));
+      setActions([...page.items]);
+      setNextCursor(page.next_cursor ?? null);
+      setHistoryLoaded(true);
+      setHistoryError("");
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : "Could not load execution history.");
+    }
   }, [businessId, deal.id]);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await listActionsPage(businessId, deal.id, nextCursor);
+      const existingRunIds = new Set(runs.map(r => r.id));
+      const newRunIds = [...new Set(page.items.map(a => a.run_id).filter((id): id is string => !!id && !existingRunIds.has(id)))];
+      const fetchedRuns = await Promise.all(newRunIds.map(id => getRun(businessId, id)));
+      setActions(prev => {
+        const seen = new Set(prev.map(a => a.id));
+        return [...prev, ...page.items.filter(a => !seen.has(a.id))];
+      });
+      if (fetchedRuns.length) setRuns(prev => [...prev, ...fetchedRuns]);
+      setNextCursor(page.next_cursor ?? null);
+      setHistoryError("");
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : "Could not load more execution history.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [businessId, deal.id, nextCursor, loadingMore, runs]);
   useEffect(() => { queueMicrotask(() => { void loadHistory(); }); }, [loadHistory, deal.version, send.run?.status, commit.run?.status, comp.run?.status]);
 
   const currency = deal.currency;
@@ -51,8 +84,13 @@ export function ApprovalWorkflow({ businessId, deal, evaluation, option, message
     <BundleFlowPanel title="3. Compensation" intro="Reverse completed sandbox actions through a separate approved bundle. Audit history is kept and original actions stay visible." flow={comp} currency={currency}>
       <CompensationForm runs={runs} actions={actions} busy={comp.busy || !canPrepare} prepare={(runId, ids, reason) => void comp.prepare(() => prepareCompensation(businessId, deal.id, buildCompensation(deal, runId, ids, reason)))} />
     </BundleFlowPanel>
-    <section className={panel}><h2 className="text-lg font-semibold">Execution history</h2>{historyError && <p role="alert" className="text-sm">{historyError}</p>}{!runs.length && !historyError && <p className="text-sm">No execution runs yet.</p>}
+    <section className={panel}><h2 className="text-lg font-semibold">Execution history</h2>{historyError && <p role="alert" className="text-sm">{historyError}</p>}{historyLoaded && !runs.length && !historyError && <p className="text-sm">No execution runs yet.</p>}
       {runs.map(r => <p key={r.id} className="text-sm">{r.run_kind} · {r.status}{r.reconciliation_required ? " · reconciliation required" : ""} · {r.actions.length} actions{r.settlement ? ` · settled ${r.settlement.projected_events} events` : ""} <button className={button} onClick={() => flowFor(r.run_kind).attach(r.bundle_id)}>Open bundle</button></p>)}
-      <button className={button} onClick={() => void loadHistory()}>Refresh history</button></section>
+      <div className="flex flex-wrap items-center gap-2">
+        {nextCursor && <button type="button" className={button} disabled={loadingMore} onClick={() => void loadMoreHistory()}>{loadingMore ? "Loading…" : "Load more history"}</button>}
+        <button type="button" className={button} onClick={() => void loadHistory()}>Refresh history</button>
+      </div>
+      {historyLoaded && actions.length > 0 && !nextCursor && !historyError && <p className="text-xs text-neutral-500">End of action history ({actions.length} actions loaded).</p>}
+    </section>
   </div>;
 }
