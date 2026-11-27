@@ -18,6 +18,8 @@ AppQuest progress is tracked only in `docs/appquest/tasks.json` / `TASKS.html`.
 
 ## Agent skills
 
+For Applink integration work, read [the Applink skill](.agents/skills/applink/SKILL.md). Agents without automatic skill discovery can open it directly. Apply the OrderFit contracts and sandbox-only execution rules when using the upstream examples.
+
 ### Issue tracker
 
 Engineering specs and tickets live in `.scratch/`. See [Issue tracker](docs/agents/issue-tracker.md).
