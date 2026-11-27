@@ -72,6 +72,7 @@ def create_app(
                 for service in (
                     ApplinkService.SUBSCRIPTION_CHARGING_INFO,
                     ApplinkService.SUBSCRIPTION_SEND,
+                    ApplinkService.SMS_SEND,
                 )
             ):
                 async with subscription_reconciler(engine, app.state.applink_client):

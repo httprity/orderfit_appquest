@@ -336,6 +336,9 @@ def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, ca
     }
     assert client.post("/applink/callbacks/sms/mo", json=mo_stop).status_code == 503
 
+    mo_status = {**mo_stop, "message": "STATUS", "requestId": f"req-status-{uuid4().hex}"}
+    assert client.post("/applink/callbacks/sms/mo", json=mo_status).status_code == 503
+
     # USSD mo-init -> mt-cont -> choice 1 -> mt-fin
     sid = f"ussd-{uuid4().hex}"
     assert (

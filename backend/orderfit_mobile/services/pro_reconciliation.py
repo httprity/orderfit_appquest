@@ -13,6 +13,7 @@ from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService
 from orderfit_mobile.services.pro_activation import PROVIDER_ERRORS
 from orderfit_mobile.services.pro_cancellation import reconcile_cancellation
+from orderfit_mobile.services.pro_sms import dispatch_alert
 
 logger = logging.getLogger(__name__)
 STATES = {"REGISTERED", "TRIAL", "REG_PENDING", "TEMPORARY_BLOCKED", "UNREGISTERED"}
@@ -64,6 +65,7 @@ async def subscription_reconciler(engine: Engine, client: ApplinkClient):
                 await asyncio.to_thread(reconcile_cancellation, engine, client)
                 if client.settings.has_secure_endpoint(ApplinkService.SUBSCRIPTION_CHARGING_INFO):
                     await asyncio.to_thread(reconcile_subscriptions, engine, client)
+                await asyncio.to_thread(dispatch_alert, engine, client)
             except SQLAlchemyError:
                 logger.warning("Applink subscription reconciliation storage unavailable")
             try:

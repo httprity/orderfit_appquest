@@ -7,6 +7,7 @@ import logging
 import re
 import threading
 import time
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from hmac import compare_digest
@@ -33,6 +34,7 @@ from orderfit_mobile.applink.models import (
 )
 from orderfit_mobile.applink.status import ACK_BODY, SUCCESS
 from orderfit_mobile.services.pro_cancellation import request_opt_out
+from orderfit_mobile.services.pro_sms import STATUS_REPLY, is_reply_address
 
 logger = logging.getLogger("orderfit_mobile.applink.callbacks")
 
@@ -46,7 +48,7 @@ DELIVERY_STATUS = {
 }
 
 _STOP_PATTERN = re.compile(r"\s*(?:orderfit\s+)?(?:stop|unsub)\s*", re.IGNORECASE)
-_STATUS_PATTERN = re.compile(r"^\s*(?:orderfit\s+)?status\b", re.IGNORECASE)
+_STATUS_PATTERN = re.compile(r"\s*(?:orderfit\s+)?status\s*", re.IGNORECASE)
 
 
 class _MemoryDedupe:
@@ -123,8 +125,12 @@ async def _read_json_dict(request: Request) -> dict[str, Any] | None:
     return body if isinstance(body, dict) else None
 
 
-def _claim_webhook(engine: Engine | None, kind: str, key: str, payload: dict[str, Any]) -> bool:
+def _claim_webhook(
+    engine: Engine | None, kind: str, key: str, payload: dict[str, Any], *, durable: bool = False
+) -> bool:
     if engine is None:
+        if durable:
+            raise SQLAlchemyError("Webhook storage is unavailable")
         return _memory_dedupe.try_claim(f"{kind}:{key}")
     try:
         with engine.begin() as db:
@@ -141,7 +147,9 @@ def _claim_webhook(engine: Engine | None, kind: str, key: str, payload: dict[str
                 },
             ).scalar_one()
         return bool(claimed)
-    except Exception:
+    except SQLAlchemyError:
+        if durable:
+            raise
         logger.exception("applink_webhook_claim_error kind=%s", kind)
         return False
 
@@ -171,8 +179,6 @@ def _dispatch_job(
     try:
         if kind == "sms_mo":
             _handle_sms_mo(engine, client, SmsMoCallback.model_validate(payload))
-        elif kind == "sms_delivery_report":
-            _handle_sms_dlr(engine, SmsDeliveryReportCallback.model_validate(payload))
         elif kind == "caas_notification":
             _handle_caas_notification(engine, ChargingNotificationCallback.model_validate(payload))
         elif kind == "ussd":
@@ -193,34 +199,40 @@ def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallba
                 text("SELECT mobile.record_applink_sms_event(:id, 'MO', :req_id, :masked, NULL)"),
                 {"id": uuid4(), "req_id": cb.requestId, "masked": masked},
             )
-    if not source:
-        return
-    if _STATUS_PATTERN.match(msg):
-        if client.settings.is_enabled(ApplinkService.SMS_SEND):
+    if is_reply_address(source) and _STATUS_PATTERN.fullmatch(msg):
+        if client.settings.has_secure_endpoint(ApplinkService.SMS_SEND):
             client.send_sms(
-                SmsSendRequest(
-                    message="OrderFit: Open the mobile app to review cash headroom & orders.",
-                    destinationAddresses=[source],
-                )
+                SmsSendRequest(message=STATUS_REPLY, destinationAddresses=[source]),
+                preserve_addresses=True,
             )
 
 
-def _handle_sms_dlr(engine: Engine | None, cb: SmsDeliveryReportCallback) -> None:
-    norm_status = DELIVERY_STATUS.get(cb.deliveryStatus or "", cb.deliveryStatus or "UNKNOWN")
-    masked = mask_address(cb.destinationAddress)
-    if engine is not None:
-        with engine.begin() as db:
-            db.execute(
-                text(
-                    "SELECT mobile.record_applink_sms_event(:id, 'MT', :req_id, :masked, :status)"
-                ),
-                {
-                    "id": uuid4(),
-                    "req_id": cb.requestId,
-                    "masked": masked,
-                    "status": norm_status,
-                },
-            )
+def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
+    status = (cb.deliveryStatus or "").strip().upper()
+    status = DELIVERY_STATUS.get(status, status)
+    if status not in {
+        "DELIVERED",
+        "EXPIRED",
+        "DELETED",
+        "UNDELIVERABLE",
+        "ACCEPTED",
+        "UNKNOWN",
+        "REJECTED",
+    }:
+        return
+    stamp = cb.timeStamp or ""
+    formats = {10: "%y%m%d%H%M", 12: "%y%m%d%H%M%S", 14: "%Y%m%d%H%M%S"}
+    if not stamp.isascii() or not stamp.isdigit() or len(stamp) not in formats:
+        return
+    try:
+        reported_at = datetime.strptime(stamp, formats[len(stamp)])
+    except ValueError:
+        return
+    with engine.begin() as db:
+        db.execute(
+            text("SELECT mobile.applink_record_delivery(:request, :status, :reported_at)"),
+            {"request": cb.requestId, "status": status, "reported_at": reported_at},
+        )
 
 
 def _is_zero_decimal(raw: str | None) -> bool:
@@ -453,7 +465,21 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
                 {"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503
             )
         return _ack()
-    if not _claim_webhook(engine, "sms_mo", key, body):
+    source = body.get("sourceAddress")
+    if (
+        not settings.app_id
+        or not _STATUS_PATTERN.fullmatch(message)
+        or not isinstance(source, str)
+        or not is_reply_address(source)
+    ):
+        return _ack()
+    try:
+        claimed = await run_in_threadpool(
+            _claim_webhook, engine, "sms_mo", key, {"command": "STATUS"}, durable=True
+        )
+    except SQLAlchemyError:
+        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
+    if not claimed:
         return _ack()
     logger.info(
         "applink_sms_mo request_id=%s from=%s", key, mask_address(body.get("sourceAddress"))
@@ -463,25 +489,25 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
 
 
 @router.post("/sms/delivery-report")
-async def sms_delivery_report(request: Request, background: BackgroundTasks) -> JSONResponse:
+async def sms_delivery_report(request: Request) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
+    if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
-    if not raw:
+    if not raw or ("applicationId" in raw and not _is_our_app(raw["applicationId"], settings)):
         return _ack()
-    body = redact_payload(raw)
-    if not body.get("requestId") or not body.get("deliveryStatus"):
-        return _ack()
-    norm = DELIVERY_STATUS.get(str(body["deliveryStatus"]), str(body["deliveryStatus"]))
-    key = f"{body['requestId']}:{norm}"
-    engine = _engine(request)
-    if not _claim_webhook(engine, "sms_delivery_report", key, body):
-        return _ack()
-    logger.info("applink_sms_dlr request_id=%s status=%s", body["requestId"], norm)
-    background.add_task(
-        _dispatch_job, engine, _client(request, settings), "sms_delivery_report", key, body
+    report = SmsDeliveryReportCallback.model_validate(
+        {key: value for key, value in raw.items() if isinstance(value, str)}
     )
+    if not report.requestId or not 0 < len(report.requestId.strip()) <= 200:
+        return _ack()
+    engine = _engine(request)
+    try:
+        if engine is None:
+            raise SQLAlchemyError("Delivery report storage is unavailable")
+        await run_in_threadpool(_handle_sms_dlr, engine, report)
+    except SQLAlchemyError:
+        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
     return _ack()
 
 

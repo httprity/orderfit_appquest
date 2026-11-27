@@ -327,10 +327,12 @@
       "status": "in_progress",
       "evidence": [
         "Ticket 03 started with owner and SMS opt-out scope.",
-        "Ticket 03 PostgreSQL and Applink mock checks passed for both SMS opt-out commands, duplicate and unmatched callbacks, immediate alert suppression and carrier-confirmed cancellation. Event-driven alerts and whitelisted handset evidence remain open."
+        "Ticket 03 PostgreSQL and Applink mock checks passed for both SMS opt-out commands, duplicate and unmatched callbacks, immediate alert suppression and carrier-confirmed cancellation. Event-driven alerts and whitelisted handset evidence remain open.",
+        "Ticket 04 started for persisted event alerts, STATUS, and delivery reports.",
+        "Ticket 04 passed disposable PostgreSQL and validating Applink mock checks for event-driven alerts, breach precedence, STATUS, recipient rejection, ambiguous submission, delivery reports and STOP suppression. Whitelisted handset delivery and carrier callback retry remain open in ticket 05."
       ],
       "notes": "Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-27T23:12:31+06:00",
+      "updated_at": "2026-11-27T23:37:40+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [

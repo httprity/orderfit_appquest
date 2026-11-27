@@ -145,11 +145,15 @@ class ApplinkClient:
 
     # ---- SMS -----------------------------------------------------------------------------
 
-    def send_sms(self, request: SmsSendRequest) -> SmsSendResponse:
-        normalised = [to_tel_address(addr) for addr in request.destinationAddresses]
-        if "tel:all" in normalised:
+    def send_sms(
+        self, request: SmsSendRequest, *, preserve_addresses: bool = False
+    ) -> SmsSendResponse:
+        destinations = request.destinationAddresses
+        if not preserve_addresses:
+            destinations = [to_tel_address(addr) for addr in destinations]
+        if any(addr.strip().lower() == "tel:all" for addr in destinations):
             raise ValueError("Use broadcast_sms() for tel:all broadcasts.")
-        payload = request.model_copy(update={"destinationAddresses": normalised}).model_dump(
+        payload = request.model_copy(update={"destinationAddresses": destinations}).model_dump(
             exclude_none=True, by_alias=True
         )
         return self._post(ApplinkService.SMS_SEND, payload, SmsSendResponse)

@@ -344,3 +344,33 @@ discard consent or replay evidence and return control to the older verification 
 | USSD Status (**Blocked**) | Shared Banglalink shortcode `213` returned `This keyword is not available for the shortcode` across all tested 3-digit codes (`000`–`999`). USSD backend menu logic (`BE-08`) is implemented and tested against `mock-applink.mjs`, but live USSD requires Banglalink NOC support to allocate an unused subcode. |
 
 First smoke test once `APPLINK_PASSWORD` is configured in server secrets: `ApplinkClient.base_size()` (`subscription/query-base`). It needs no subscriber and charges nothing. `E1313` = bad credentials, `E1303` = server IP not allowed.
+
+### SMS event dispatch and reconciliation
+
+A confirmed evaluation or a newly reviewable bundle queues a generic SMS in the same database
+transaction as the event. The first base-case reserve breach in a sequence of evaluations for an
+order takes precedence over the evaluation-ready text. Queued work is bound to the consenting Pro
+activation. At dispatch, the worker checks carrier-confirmed entitlement and cancellation again
+before contacting Applink. Cancellation can persist while an already authorized SMS is in flight.
+The app's existing direct-send endpoint is a loopback mock aid.
+
+Set the SMS MO and delivery-report callback URLs in the carrier portal and configure the trusted
+callback source IPs. `STATUS` replies with a sign-in prompt. Applink acceptance and handset delivery
+are separate observations. An early report can be correlated once the submission request ID is
+saved. Unmatched reports are kept for at least one day to allow correlation. A delayed nonterminal
+report does not replace a terminal report. The callback acknowledges durable storage and returns
+HTTP 503 if storage is unavailable. Carrier redelivery after a 503 is a Limited Production check.
+
+Use an authorized database inspection session for reconciliation. The following query shows queued,
+suppressed, failed and uncertain attempts as well as carrier-accepted attempts and their delivery
+evidence. A carrier timeout, missing request ID or interrupted worker can leave an `uncertain`
+attempt. Review carrier evidence before any operator action. The worker never requeues it.
+
+```sql
+SELECT a.event_id, a.kind, a.created_at, a.submission, a.request_id,
+       r.status AS delivery_status, r.reported_at
+FROM mobile.applink_alert AS a
+LEFT JOIN mobile.applink_delivery_report AS r ON r.request_id = a.request_id
+WHERE a.business_id = '<business UUID>'
+ORDER BY a.created_at DESC;
+```
