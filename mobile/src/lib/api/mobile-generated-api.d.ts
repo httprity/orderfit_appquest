@@ -2811,7 +2811,12 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "NOT_LINKED" | "INITIAL" | "REG_PENDING" | "REGISTERED" | "TRIAL" | "TEMPORARY_BLOCKED" | "UNREGISTERED";
+            state: "NOT_LINKED" | "INITIAL" | "REG_PENDING" | "REGISTERED" | "TRIAL" | "TEMPORARY_BLOCKED" | "UNREGISTERED" | "CANCEL_PENDING";
+            /**
+             * Cancel Available
+             * @default false
+             */
+            cancel_available: boolean;
             /** Msisdn Display */
             msisdn_display?: string | null;
             plan: components["schemas"]["PlanView"];

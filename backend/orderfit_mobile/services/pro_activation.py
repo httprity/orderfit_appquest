@@ -69,6 +69,7 @@ REQUIRED_SERVICES = (
     ApplinkService.OTP_REQUEST,
     ApplinkService.OTP_VERIFY,
     ApplinkService.SUBSCRIPTION_CHARGING_INFO,
+    ApplinkService.SUBSCRIPTION_SEND,
 )
 
 
@@ -137,7 +138,7 @@ def get_subscription(
         db.execute(
             text("""
         SELECT state, msisdn_display, plan_name, amount_bdt, frequency, confirmed_at,
-               activation_id, consented_by
+               activation_id, consented_by, subscriber_id IS NOT NULL AS carrier_linked
           FROM mobile.applink_subscription WHERE business_id = :business
     """),
             {"business": business_id},
@@ -147,7 +148,11 @@ def get_subscription(
     )
     terms = _terms(settings)
     state = row["state"] if row else "NOT_LINKED"
-    signup_available = terms is not None and _services_enabled(settings)
+    signup_available = (
+        state in {"NOT_LINKED", "UNREGISTERED", "INITIAL"}
+        and terms is not None
+        and _services_enabled(settings)
+    )
     plan = (
         terms.plan
         if terms
@@ -182,6 +187,12 @@ def get_subscription(
                 )
     return SubscriptionView(
         state=state,
+        cancel_available=bool(
+            owner_id
+            and row
+            and row["carrier_linked"]
+            and state in {"REG_PENDING", "REGISTERED", "TRIAL", "TEMPORARY_BLOCKED"}
+        ),
         plan=plan,
         signup_terms=terms,
         signup_available=signup_available,

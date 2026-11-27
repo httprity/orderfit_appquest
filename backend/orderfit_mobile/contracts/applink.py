@@ -16,6 +16,7 @@ SubscriptionState = Literal[
     "TRIAL",
     "TEMPORARY_BLOCKED",
     "UNREGISTERED",
+    "CANCEL_PENDING",
 ]
 
 ChargeState = Literal["PENDING_OTP", "SUBMITTED", "PAID", "FAILED", "UNKNOWN"]
@@ -48,6 +49,7 @@ class SubscriptionView(BaseModel):
     msisdn_display: str | None = None
     plan: PlanView
     confirmed_at: datetime | None = None
+    cancel_available: bool = False
     signup_available: bool = False
     signup_terms: SignupTerms | None = None
     otp_attempt: OtpAttemptView | None = None

@@ -176,7 +176,9 @@ Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](
   accepted terms version and billing number.
 - `verifySubscriptionOtp`: `POST /applink/subscription/otp/verify`. The app returns to Plan
   and refreshes until the mirror shows the carrier outcome.
-- `unsubscribe`: `POST /applink/subscription/cancel`
+- `unsubscribe`: Owner-only `POST /applink/subscription/cancel` with the selected business
+  and UUID idempotency key. Plan uses `cancel_available` to show the action and polls the local
+  mirror through `CANCEL_PENDING`. A replacement requires `UNREGISTERED` and fresh consent and OTP.
 - `startCharge`: `POST /applink/charges`
 - `confirmCharge`: `POST /applink/charges/{chargeId}/otp`
 - `charge`: `GET /applink/charges/{chargeId}`

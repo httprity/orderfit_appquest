@@ -67,8 +67,12 @@ def create_app(
         app.state.applink_settings = telco_config
         app.state.applink_client = ApplinkClient(telco_config)
         try:
-            if engine is not None and telco_config.has_secure_endpoint(
-                ApplinkService.SUBSCRIPTION_CHARGING_INFO
+            if engine is not None and any(
+                telco_config.has_secure_endpoint(service)
+                for service in (
+                    ApplinkService.SUBSCRIPTION_CHARGING_INFO,
+                    ApplinkService.SUBSCRIPTION_SEND,
+                )
             ):
                 async with subscription_reconciler(engine, app.state.applink_client):
                     yield

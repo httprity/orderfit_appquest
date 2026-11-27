@@ -4,11 +4,19 @@
 
 **Blocked by:** 02.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** task
 
-- [ ] App cancellation and a valid opt-out SMS suppress alerts immediately, persist cancellation pending, and request cancellation from the carrier. `STOP` and `UNSUB` resolve only to the linked subscription for that number.
-- [ ] Confirm cancellation in the app or by text only after subscriber-specific evidence. An ambiguous carrier response stays pending and survives restart. Duplicate commands converge and delayed activation evidence cannot re-enable the old plan.
-- [ ] Preserve the old number reservation while cancellation is pending. Release it after confirmation and require new consent and OTP to activate a replacement. Restrict in-app cancellation and number change to the business owner.
-- [ ] Verify app and SMS cancellation, unmatched numbers, duplicate callbacks, ambiguous responses, restart recovery, and replacement with the mock and disposable PostgreSQL.
+- [x] App cancellation and a valid opt-out SMS suppress alerts immediately, persist cancellation pending, and request cancellation from the carrier. `STOP` and `UNSUB` resolve only to the linked subscription for that number.
+- [x] Confirm cancellation in the app or by text only after subscriber-specific evidence. An ambiguous carrier response stays pending and survives restart. Duplicate commands converge and delayed activation evidence cannot re-enable the old plan.
+- [x] Preserve the old number reservation while cancellation is pending. Release it after confirmation and require new consent and OTP to activate a replacement. Restrict in-app cancellation and number change to the business owner.
+- [x] Verify app and SMS cancellation, unmatched numbers, duplicate callbacks, ambiguous responses, restart recovery, and replacement with the mock and disposable PostgreSQL.
+
+## Evidence
+
+The restricted-runtime API tests in `backend/tests/test_pro_activation.py` pass against the
+validating Applink mock and disposable PostgreSQL for app cancellation, SMS `STOP` and `UNSUB`,
+duplicate commands and notifications, ambiguous carrier results, restart recovery, alert
+suppression, reservation release, and replacement with fresh consent and OTP. Limited Production
+verification remains ticket 05.

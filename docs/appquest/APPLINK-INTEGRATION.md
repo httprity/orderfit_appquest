@@ -56,18 +56,40 @@ Defined in [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) 
 | `GET` | `/api/v1/applink/subscription` | Any business member (`owner`, `risk_officer`, `commercial_lead`, `auditor`, `viewer`) | No | Reads OrderFit's local PostgreSQL mirror only; never calls Applink |
 | `POST` | `/api/v1/applink/subscription/otp` | `owner` | **Required (UUID)** | Reserves the number, records consent and requests an OTP |
 | `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the six-digit PIN against `attempt_id`; returns the pending plan |
-| `POST` | `/api/v1/applink/subscription/cancel` | `owner` | **Required (UUID)** | Existing unregister route; the app cancellation workflow is ticket 03 |
+| `POST` | `/api/v1/applink/subscription/cancel` | `owner` | **Required (UUID)** | Records cancellation and returns the Plan snapshot at admission |
 | `POST` | `/api/v1/applink/charges` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 1 (`/caas/direct/debit`); `amount_bdt` resolved server-side from `SD-01` catalogue; blocked while `TBD` |
 | `POST` | `/api/v1/applink/charges/{charge_id}/otp` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 2 (`/caas/otp/verify`); transitions `PENDING_OTP` → `SUBMITTED` (or `UNKNOWN` on timeout) |
 | `GET` | `/api/v1/applink/charges/{charge_id}` | Any business member | No | Reads persisted `ChargeView`; app polls while state is `PENDING_OTP`, `SUBMITTED`, or `UNKNOWN` |
 
 All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. Unauthorized roles receive `403 APPLINK_FORBIDDEN`. Missing or invalid Bearer tokens receive `401 UNAUTHENTICATED` / `401 SESSION_EXPIRED`.
 
+### Cancellation and billing number replacement
+
+- Plan shows cancellation when `cancel_available` is true for the owner. The owner sends an empty request to the cancel route with the selected business and a UUID
+  key. A successful request returns the Plan snapshot at admission. Replaying the key returns
+  that snapshot, including after a replacement. GET returns the current state. Already inactive
+  plans are a no-op.
+- `CANCEL_PENDING` suppresses alerts and keeps the old number reserved. Only an explicit
+  unregister result for the requested subscriber or an exact subscriber match in a successful
+  charging-info lookup confirms cancellation. A notification wakes reconciliation.
+- The authenticated SMS callback accepts exact `STOP` or `UNSUB` commands (optionally prefixed
+  with `ORDERFIT`). The callback and cancellation are saved together before acknowledgment.
+  Unmatched sources have no carrier side effects. Confirmation texts are best effort and
+  are sent only after durable confirmation.
+- On `UNREGISTERED`, owners can link a replacement through the same consent and OTP flow.
+  Pending cancellation blocks replacement signup.
+
+- The background worker sends unregister once in ordinary processing. An ambiguous result
+  moves the job to charging-info lookups. If the worker exits before recording the result,
+  it can repeat unregister against the still-reserved subscriber. If carrier evidence remains
+  inconclusive, the plan stays pending for carrier investigation.
+
 ### 2. Consent text, `SD-01` pricing gate, and OTP expiry
 
 - **Signup price and availability:** GET returns `signup_available` and optional `signup_terms`
   containing the exact BDT monthly price, consent text and version. Signup requires an approved
-  positive monthly price, both OTP endpoints, subscriber charging info, and server-side credentials.
+  positive monthly price, both OTP endpoints, subscriber charging info, the unregister endpoint,
+  and server-side credentials.
   Set `APPLINK_OTP_REPLAY_KEY` to a stable server-side secret of at least 32 random bytes that
   differs from the carrier password. The developer mock uses loopback HTTP. Other signup
   and reconciliation endpoints require HTTPS.

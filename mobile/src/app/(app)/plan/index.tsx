@@ -28,7 +28,9 @@ export default function Plan() {
       <QueryBoundary q={q}>
         {(s) => {
           const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
-          const canLink = s.signup_available && ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(s.state);
+          const canCancel = s.cancel_available;
+          const canLink = (s.signup_available || config.dataMode === 'mock') &&
+            ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(s.state);
           return (
             <>
               <Card style={{ gap: 10 }}>
@@ -48,15 +50,17 @@ export default function Plan() {
               </Card>
               {!authorized ? <Banner tone="soft">{t('readOnly')}</Banner> : null}
               {s.state === 'REG_PENDING' ? <Banner tone="soft">{t('activationPending')}</Banner> : null}
+              {s.state === 'CANCEL_PENDING' ? <Banner tone="soft">{t('cancellationPending')}</Banner> : null}
               {authorized && linked && config.dataMode === 'mock' ? (
-                <>
-                  <Button variant="outline" label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
-                  <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
-                </>
-              ) : authorized && (canLink || config.dataMode === 'mock') ? (
-                <Button label={t('linkNumber')} trailingIcon="phone" onPress={() => router.push('/plan/link-number')} />
+                <Button variant="outline" label={t('payTitle')} onPress={() => router.push('/plan/pay')} />
               ) : null}
-              {authorized && !linked && !s.signup_available && s.state !== 'REG_PENDING' ? (
+              {authorized && canCancel ? (
+                <Button variant="outline" tone="danger" label={t('unsubscribe')} busy={unsub.isPending} onPress={() => unsub.mutate()} />
+              ) : null}
+              {authorized && canLink ? (
+                <Button label={t(s.state === 'UNREGISTERED' ? 'replaceBillingNumber' : 'linkNumber')} trailingIcon="phone" onPress={() => router.push('/plan/link-number')} />
+              ) : null}
+              {authorized && !canCancel && !canLink && ['INITIAL', 'NOT_LINKED', 'UNREGISTERED'].includes(s.state) ? (
                 <Banner tone="soft">{t(s.state === 'INITIAL' ? 'signupInProgress' : 'paymentUnavailable')}</Banner>
               ) : null}
               {unsub.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}

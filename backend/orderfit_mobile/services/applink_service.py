@@ -15,7 +15,6 @@ from orderfit_mobile.applink.models import (
     CaasDebitRequest,
     CaasOtpVerifyRequest,
     SmsSendRequest,
-    has_subscription_status,
     mask_address,
 )
 from orderfit_mobile.applink.status import (
@@ -29,10 +28,8 @@ from orderfit_mobile.contracts.applink import (
     ChargeStartRequest,
     ChargeView,
     SmsAlertResultView,
-    SubscriptionView,
 )
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.pro_activation import get_subscription
 
 logger = logging.getLogger("orderfit_mobile.applink")
 
@@ -57,60 +54,6 @@ def _resolve_caas_amount(settings: ApplinkSettings, purpose: str) -> str:
     if purpose == "decision_report_export":
         return _require_disclosed_price(settings.caas_report_amount_bdt, "One-off report export")
     raise ApiError(422, "UNKNOWN_CHARGE_PURPOSE", "Unsupported charge purpose.")
-
-
-def cancel_subscription(
-    db: Connection,
-    *,
-    business_id: UUID,
-    settings: ApplinkSettings,
-    client: ApplinkClient,
-) -> SubscriptionView:
-    row = (
-        db.execute(
-            text("""
-                SELECT subscriber_id, state
-                  FROM mobile.applink_subscription
-                 WHERE business_id = :business
-                 FOR UPDATE
-            """),
-            {"business": business_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if (
-        row is None
-        or not row["subscriber_id"]
-        or row["state"] in {"INITIAL", "REG_PENDING", "UNREGISTERED"}
-    ):
-        return get_subscription(db, business_id, settings)
-
-    try:
-        res = client.unregister(row["subscriber_id"])
-    except ApplinkNotProvisioned as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier subscription service is not configured."
-        ) from exc
-    except (ApplinkTimeoutError, ApplinkTransportError) as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier subscription service is temporarily unavailable."
-        ) from exc
-    except ApplinkPlatformError as exc:
-        raise ApiError(502, f"APPLINK_{exc.status_code}", "Carrier failed to unsubscribe.") from exc
-
-    new_state = "UNREGISTERED" if has_subscription_status(res, "UNREGISTERED") else row["state"]
-    db.execute(
-        text("""
-            UPDATE mobile.applink_subscription
-               SET state = :state, updated_at = clock_timestamp(),
-                   reconcile_after = CASE
-                       WHEN :state = 'UNREGISTERED' THEN NULL ELSE reconcile_after END
-             WHERE business_id = :business
-        """),
-        {"state": new_state, "business": business_id},
-    )
-    return get_subscription(db, business_id, settings)
 
 
 def _charge_view(row) -> ChargeView:
@@ -400,7 +343,7 @@ def send_reserve_breach_alert(
             text("""
                 SELECT subscriber_id, state
                   FROM mobile.applink_subscription
-                 WHERE business_id = :business
+                 WHERE business_id = :business FOR SHARE
             """),
             {"business": business_id},
         )

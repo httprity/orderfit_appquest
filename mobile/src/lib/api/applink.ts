@@ -17,7 +17,8 @@ export type SubscriptionState =
   | 'REGISTERED'
   | 'TRIAL'
   | 'TEMPORARY_BLOCKED'
-  | 'UNREGISTERED';
+  | 'UNREGISTERED'
+  | 'CANCEL_PENDING';
 
 export type Plan = { readonly name: string; readonly amount_bdt: string; readonly frequency: string };
 export type SubscriptionView = {
@@ -26,6 +27,7 @@ export type SubscriptionView = {
   readonly msisdn_display: string | null;
   readonly plan: Plan;
   readonly confirmed_at: string | null;
+  readonly cancel_available: boolean;
   readonly signup_available: boolean;
   readonly signup_terms: { readonly version: string; readonly consent_text: string; readonly plan: Plan } | null;
   readonly otp_attempt: OtpAttempt | null;
@@ -59,7 +61,10 @@ export const applinkApi = {
     mutate<SubscriptionView>('/applink/subscription/otp/verify', 'POST', { attempt_id: attemptId, otp }, {
       idempotencyKey: key, headers: { 'X-Business-Id': businessId },
     }),
-  unsubscribe: (opts?: WriteOptions) => mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, opts),
+  unsubscribe: (businessId: string, key: string) =>
+    mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, {
+      idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
 
   /** CaaS step 1. Nothing is charged until the user enters the OTP and step 2 succeeds. */
   startCharge: (purpose: string, opts?: WriteOptions) =>

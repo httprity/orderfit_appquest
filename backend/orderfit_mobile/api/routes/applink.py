@@ -26,7 +26,6 @@ from orderfit_mobile.contracts.applink import (
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.applink_service import (
-    cancel_subscription,
     confirm_caas_charge,
     get_caas_charge,
     send_reserve_breach_alert,
@@ -38,6 +37,7 @@ from orderfit_mobile.services.pro_activation import (
     request_subscription_otp,
     verify_subscription_otp,
 )
+from orderfit_mobile.services.pro_cancellation import cancel_subscription
 
 router = APIRouter(prefix="/applink", tags=["applink"])
 
@@ -199,14 +199,14 @@ def cancel_subscription_route(
     ctx: ApplinkActor,
     request: Request,
 ) -> SubscriptionView:
-    _ = key
     if ctx.role != "owner":
         raise ApiError(403, "APPLINK_FORBIDDEN", "Only a business owner may cancel Pro.")
     return cancel_subscription(
         ctx.db,
         business_id=ctx.business_id,
+        owner_id=ctx.user_id,
+        command_key=key,
         settings=_applink_settings(request),
-        client=_applink_client(request),
     )
 
 

@@ -327,16 +327,14 @@ def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, ca
     assert res.json() == ACK_BODY
     assert "DO-NOT-LOG-THIS-SECRET" not in caplog.text
 
-    # SMS MO STOP triggers unregister + confirmation SMS via mock server
+    # An opt-out needs durable storage before it may be acknowledged.
     mo_stop = {
         "applicationId": "APP_019222",
         "sourceAddress": "tel:8801912345678",
         "message": "orderfit STOP",
         "requestId": f"req-stop-{uuid4().hex}",
     }
-    assert client.post("/applink/callbacks/sms/mo", json=mo_stop).json() == ACK_BODY
-    # Duplicate replay is ACKed silently without error
-    assert client.post("/applink/callbacks/sms/mo", json=mo_stop).json() == ACK_BODY
+    assert client.post("/applink/callbacks/sms/mo", json=mo_stop).status_code == 503
 
     # USSD mo-init -> mt-cont -> choice 1 -> mt-fin
     sid = f"ussd-{uuid4().hex}"

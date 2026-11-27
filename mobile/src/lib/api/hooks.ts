@@ -1150,8 +1150,11 @@ export function useSubscription() {
   return useQuery({
     queryKey: ['subscription', b],
     queryFn: ({ signal }) => isMock ? wait(mockSub) : applinkApi.subscription(b, signal),
-    refetchInterval: ({ state }) =>
-      !isMock && state.data && ['INITIAL', 'REG_PENDING'].includes(state.data.state) ? 3000 : false,
+    refetchInterval: ({ state }) => {
+      if (isMock || !state.data) return false;
+      if (['INITIAL', 'REG_PENDING', 'CANCEL_PENDING'].includes(state.data.state)) return 3000;
+      return ['REGISTERED', 'TRIAL', 'TEMPORARY_BLOCKED'].includes(state.data.state) ? 15000 : false;
+    },
   });
 }
 
@@ -1183,14 +1186,24 @@ export function useVerifyLinkOtp() {
   });
 }
 export function useUnsubscribe() {
+  const b = useBusinessId();
   const qc = useQueryClient();
+  const command = useRef<{ business: string; key: string } | null>(null);
   return useMutation({
     mutationFn: async () => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockSub = mock.mockSubscription;
+      if (!isMock) {
+        if (command.current?.business !== b) {
+          command.current = { business: b, key: newIdempotencyKey() };
+        }
+        return applinkApi.unsubscribe(b, command.current.key);
+      }
+      mockSub = { ...mock.mockSubscription, state: 'UNREGISTERED' };
       return wait(mockSub);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+    onSuccess: () => {
+      command.current = null;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
 export function useCharge(id: string | undefined, poll: boolean) {

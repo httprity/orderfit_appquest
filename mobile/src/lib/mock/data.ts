@@ -381,12 +381,14 @@ export const mockSubscription: SubscriptionView = {
   msisdn_display: null,
   plan: { name: 'Starter', amount_bdt: 'TBD', frequency: 'monthly' },
   confirmed_at: null,
+  cancel_available: false,
   signup_available: false,
   signup_terms: null,
   otp_attempt: null,
 };
 export const mockLinkedSubscription: SubscriptionView = {
   ...mockSubscription,
+  cancel_available: true,
   state: 'REGISTERED',
   msisdn_display: '88017•••••678',
   plan: { name: 'Starter', amount_bdt: 'TBD', frequency: 'monthly' },

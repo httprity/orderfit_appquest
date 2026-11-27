@@ -489,3 +489,155 @@ def test_carrier_support_can_close_a_previously_bound_pending_activation(
             ).scalar_one()
             assert [item["case_id"] for item in evidence] == ["test-verified", "test-closed"]
         assert _view(client, owner)["state"] == "NOT_LINKED"
+
+
+@pytest.mark.parametrize("keyword", [None, "STOP", "UNSUB"])
+def test_cancel_keeps_number_reserved_until_carrier_confirms(
+    database, provisioned, mock_applink_server, monkeypatch, keyword
+):
+    admin, runtime = database
+    _, data = provisioned
+    carrier = _carrier(mock_applink_server, allowed_source_ips=["127.0.0.1"])
+    digit = {None: 1, "STOP": 2, "UNSUB": 3}[keyword]
+    number = f"0199333300{digit}"
+    subscriber = f"tel:masked-ticket03-{digit}"
+    replacement_subscriber = f"tel:masked-replacement-ticket03-{digit}"
+    carrier_state = "REGISTERED"
+    verified_subscriber = subscriber
+    unregister_calls = []
+    confirmation_texts = []
+    upstream = ApplinkClient._http_post
+
+    def exchange(self, service, url, payload):
+        result = upstream(self, service, url, payload)
+        request = json.loads(payload)
+        if service == "otp_verify":
+            result["subscriberId"] = verified_subscriber
+        elif service == "subscription_charging_info":
+            template = result["destinationResponses"][0]
+            result["destinationResponses"] = [
+                {
+                    **template,
+                    "subscriberId": identity,
+                    "subscriptionStatus": carrier_state if identity == subscriber else "REGISTERED",
+                }
+                for identity in request["subscriberIds"]
+                if identity in {subscriber, replacement_subscriber}
+            ]
+        elif service == "subscription_send":
+            unregister_calls.append(request["subscriberId"])
+            assert request["action"] == "0"
+            result.pop("subscriptionStatus", None)
+        elif service == "sms_send":
+            confirmation_texts.append(request["message"])
+        return result
+
+    monkeypatch.setattr(ApplinkClient, "_http_post", exchange)
+    config = Settings(database_url=runtime)
+    callback = {
+        "applicationId": carrier.app_id,
+        "subscriberId": subscriber,
+        "status": "REGISTERED",
+        "timeStamp": "20261127120000",
+        "password": carrier.password.get_secret_value(),
+    }
+    mo = "/applink/callbacks/sms/mo"
+    sms = {
+        "applicationId": carrier.app_id,
+        "sourceAddress": f"tel:+88{number}",
+        "message": keyword or "STOP",
+        "requestId": str(uuid4()),
+    }
+    with TestClient(create_app(config, carrier), client=("127.0.0.1", 50000)) as client:
+        owner = {**signin(client, data), "X-Business-Id": str(data["business"])}
+        with admin.begin() as db:
+            db.execute(
+                text("INSERT INTO mobile.membership VALUES (:user, :business, 'owner')"),
+                {"user": data["owner"], "business": data["other"]},
+            )
+        other_owner = {**owner, "X-Business-Id": str(data["other"])}
+        viewer = signin(client, data, viewer=True)
+        cancel = _key(owner)
+        version = _term(client, owner)
+        signup = _otp(client, _key(owner), version, number)
+        assert signup.status_code == 201, signup.text
+        assert _verify(client, _key(owner), signup.json()["attempt_id"]).status_code == 200
+        _eventually(client, owner, "REGISTERED")
+        assert client.post(SUB + "/cancel", headers=_key(viewer)).status_code == 403
+        assert client.post(mo, json={**sms, "sourceAddress": "tel:unmatched"}).status_code == 200
+        assert (
+            client.post(
+                mo, json={**sms, "requestId": str(uuid4()), "message": "STOP now"}
+            ).status_code
+            == 200
+        )
+        assert _view(client, owner)["state"] == "REGISTERED"
+        assert not unregister_calls
+
+        if keyword:
+            sms["requestId"] = str(uuid4())
+            assert client.post(mo, json=sms).status_code == 200
+            assert client.post(mo, json=sms).status_code == 200
+        else:
+            admitted = client.post(SUB + "/cancel", headers=cancel)
+            assert admitted.status_code == 200
+            assert client.post(SUB + "/cancel", headers=cancel).json() == admitted.json()
+        pending = _view(client, owner)
+        assert pending["state"] == "CANCEL_PENDING"
+        assert pending["signup_available"] is False
+        assert pending["cancel_available"] is False
+        reserved = _otp(client, _key(other_owner), version, number)
+        assert reserved.json()["error"]["code"] == "APPLINK_NUMBER_RESERVED"
+        assert _otp(client, _key(owner), version, "01987654321").status_code == 409
+        blocked = client.post(
+            "/api/v1/applink/alerts/sms", headers=_key(owner), json={"message": "Test alert"}
+        )
+        assert blocked.status_code == 409
+        assert not confirmation_texts
+
+    with TestClient(create_app(config, carrier), client=("127.0.0.1", 50000)) as restarted:
+        assert _view(restarted, owner)["state"] == "CANCEL_PENDING"
+        until = time.monotonic() + 8
+        while not unregister_calls and time.monotonic() < until:
+            time.sleep(0.1)
+        assert unregister_calls == [subscriber]
+        assert restarted.post(CALLBACK, json=callback).status_code == 200
+        assert _view(restarted, owner)["state"] == "CANCEL_PENDING"
+        assert not confirmation_texts
+        carrier_state = "UNREGISTERED"
+        assert (
+            restarted.post(
+                CALLBACK, json={**callback, "status": carrier_state, "timeStamp": "20261127120001"}
+            ).status_code
+            == 200
+        )
+        cancelled = _eventually(restarted, owner, "UNREGISTERED")
+        assert cancelled["signup_available"]
+        assert restarted.post(CALLBACK, json=callback).status_code == 200
+        if keyword:
+            assert restarted.post(mo, json=sms).status_code == 200
+        else:
+            assert restarted.post(SUB + "/cancel", headers=cancel).json() == admitted.json()
+        assert unregister_calls == [subscriber]
+        assert _otp(restarted, _key(viewer), version, "01987654321").status_code == 403
+        # Travel past the pre-existing one-minute OTP cooldown without sleeping.
+        with admin.begin() as db:
+            db.execute(text("UPDATE mobile.applink_otp_cooldown SET available_after = now()"))
+        released = _otp(restarted, _key(other_owner), version, number)
+        assert released.status_code == 201, released.text
+        replacement = _otp(restarted, _key(owner), version, f"0199333310{digit}")
+        assert replacement.status_code == 201, replacement.text
+        assert replacement.json()["attempt_id"] != signup.json()["attempt_id"]
+        if not keyword:
+            assert restarted.post(SUB + "/cancel", headers=cancel).json() == admitted.json()
+        assert _view(restarted, owner)["state"] == "INITIAL"
+        verified_subscriber = replacement_subscriber
+        verified = _verify(restarted, _key(owner), replacement.json()["attempt_id"])
+        assert verified.status_code == 200, verified.text
+        assert verified.json()["state"] == "REG_PENDING"
+        delayed = {**callback, "timeStamp": "20261127110000"}
+        assert restarted.post(CALLBACK, json=delayed).status_code == 200
+        active = _eventually(restarted, owner, "REGISTERED")
+        assert active["msisdn_display"] != cancelled["msisdn_display"]
+        assert unregister_calls == [subscriber]
+    assert confirmation_texts == (["OrderFit Pro: You have been unsubscribed."] if keyword else [])

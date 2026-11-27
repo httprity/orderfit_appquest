@@ -32,6 +32,7 @@ from orderfit_mobile.applink.models import (
     mask_address,
 )
 from orderfit_mobile.applink.status import ACK_BODY, SUCCESS
+from orderfit_mobile.services.pro_cancellation import request_opt_out
 
 logger = logging.getLogger("orderfit_mobile.applink.callbacks")
 
@@ -44,7 +45,7 @@ DELIVERY_STATUS = {
     "REJECTD": "REJECTED",
 }
 
-_STOP_PATTERN = re.compile(r"^\s*(?:orderfit\s+)?(stop|unsub|unsubscribe|off)\b", re.IGNORECASE)
+_STOP_PATTERN = re.compile(r"\s*(?:orderfit\s+)?(?:stop|unsub)\s*", re.IGNORECASE)
 _STATUS_PATTERN = re.compile(r"^\s*(?:orderfit\s+)?status\b", re.IGNORECASE)
 
 
@@ -182,22 +183,6 @@ def _dispatch_job(
         _finish_webhook(engine, kind, key, "FAILED", type(exc).__name__)
 
 
-def _unregister_from_carrier(engine: Engine | None, client: ApplinkClient, source: str) -> bool:
-    if not re.fullmatch(r"tel:[^\s]{1,200}", source) or not client.settings.has_secure_endpoint(
-        ApplinkService.SUBSCRIPTION_SEND
-    ):
-        return False
-    result = client.unregister(source)
-    if (result.subscriptionStatus or "").strip().rstrip(".").upper() != "UNREGISTERED":
-        return False
-    if engine is not None:
-        with engine.begin() as db:
-            db.execute(
-                text("SELECT mobile.applink_confirm_opt_out(:subscriber)"), {"subscriber": source}
-            )
-    return True
-
-
 def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallback) -> None:
     msg = cb.message or ""
     source = cb.sourceAddress or ""
@@ -209,16 +194,6 @@ def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallba
                 {"id": uuid4(), "req_id": cb.requestId, "masked": masked},
             )
     if not source:
-        return
-    if _STOP_PATTERN.match(msg):
-        confirmed = _unregister_from_carrier(engine, client, source)
-        if confirmed and client.settings.is_enabled(ApplinkService.SMS_SEND):
-            client.send_sms(
-                SmsSendRequest(
-                    message="OrderFit Pro: You have been unsubscribed.",
-                    destinationAddresses=[source],
-                )
-            )
         return
     if _STATUS_PATTERN.match(msg):
         if client.settings.is_enabled(ApplinkService.SMS_SEND):
@@ -408,15 +383,15 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 
     if node == "plan" and choice == "1":
         _end_ussd_node(engine, sid)
-        confirmed = _unregister_from_carrier(engine, client, source)
+        if engine is not None:
+            with engine.begin() as db:
+                request_opt_out(db, source)
         client.send_ussd(
             UssdSendRequest(
                 sessionId=sid,
                 destinationAddress=source,
                 ussdOperation="mt-fin",
-                message="You have unsubscribed from OrderFit Pro."
-                if confirmed
-                else "Cancellation could not be confirmed. Check OrderFit for status.",
+                message="Check OrderFit for your cancellation status.",
             )
         )
         return
@@ -434,6 +409,27 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 # ---- HTTP Webhook Endpoints --------------------------------------------------------------
 
 
+def _record_sms_opt_out(engine: Engine, key: str, source: str) -> None:
+    with engine.begin() as db:
+        values = {"id": uuid4(), "kind": "sms_mo", "key": key, "masked": mask_address(source)}
+        claimed = db.execute(
+            text("""
+                SELECT mobile.record_applink_webhook(:id, :kind, :key, '{}'::jsonb)
+            """),
+            values,
+        ).scalar_one()
+        if claimed:
+            request_opt_out(db, source)
+            db.execute(
+                text("SELECT mobile.record_applink_sms_event(:id, 'MO', :key, :masked, NULL)"),
+                {**values, "id": uuid4()},
+            )
+            db.execute(
+                text("SELECT mobile.mark_applink_webhook(:kind, :key, 'PROCESSED', NULL)"),
+                values,
+            )
+
+
 @router.post("/sms/mo")
 async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
@@ -443,10 +439,23 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
         return _ack()
     body = redact_payload(raw)
-    if not body.get("requestId") or not isinstance(body.get("message"), str):
+    key, message = body.get("requestId"), body.get("message")
+    if not isinstance(key, str) or not 0 < len(key) <= 200 or not isinstance(message, str):
         return _ack()
-    key = str(body["requestId"])
     engine = _engine(request)
+    if _STOP_PATTERN.fullmatch(message):
+        source = body.get("sourceAddress")
+        if not settings.app_id or not isinstance(source, str):
+            return _ack()
+        try:
+            if engine is None:
+                raise SQLAlchemyError("Opt-out storage is unavailable")
+            await run_in_threadpool(_record_sms_opt_out, engine, key, source)
+        except SQLAlchemyError:
+            return JSONResponse(
+                {"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503
+            )
+        return _ack()
     if not _claim_webhook(engine, "sms_mo", key, body):
         return _ack()
     logger.info(
