@@ -73,17 +73,21 @@ def read_draft(order_id: UUID, scope: Business) -> OrderView:
 
 
 @router.patch("/orders/{order_id}", response_model=OrderView)
-def correct_draft(order_id: UUID, body: UpdateOrder, scope: Business) -> OrderView:
+def correct_draft(
+    order_id: UUID, body: UpdateOrder, key: OrderKey, scope: Business
+) -> OrderView:
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
         raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot edit orders.")
-    return update_order(scope.db, scope.business_id, scope.user_id, order_id, body)
+    return update_order(scope.db, scope.business_id, scope.user_id, key, order_id, body)
 
 
 @router.post("/orders/{order_id}/reopen-for-review", response_model=OrderView)
-def reopen_draft(order_id: UUID, body: ReopenOrder, scope: Business) -> OrderView:
+def reopen_draft(
+    order_id: UUID, body: ReopenOrder, key: OrderKey, scope: Business
+) -> OrderView:
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
         raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot reopen orders.")
-    return reopen_order(scope.db, scope.business_id, scope.user_id, order_id, body)
+    return reopen_order(scope.db, scope.business_id, scope.user_id, key, order_id, body)
 
 
 @router.get("/orders/{order_id}/review", response_model=OrderReviewView)

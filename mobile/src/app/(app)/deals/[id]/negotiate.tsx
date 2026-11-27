@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { CalculationDetails, CashResult, OrderRef, ResultChart } from '@/components/CashResult';
 import { Disclosure, FittingCta, OrderFitting, useOrderFitting } from '@/components/OrderFitting';
+import { WhatIfPreview } from '@/components/WhatIfPreview';
 import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -96,10 +97,27 @@ function LiveNegotiate() {
       {!isFeatureAvailable('orderFitting', config.dataMode) ? <Banner tone="soft">{t('fitUnavailable')}</Banner> : null}
       <QueryBoundary q={review}>
         {(r) =>
-          !r.confirmed_snapshot || !r.latest_evaluation_id ? (
-            <Banner tone="warn">{t('noPreparedMessage')}</Banner>
+          !r.confirmed_snapshot ? (
+            <Banner tone="warn">{t('whatIfConfirmFirst')}</Banner>
           ) : (
-            <QueryBoundary q={ev}>
+            <>
+              <WhatIfPreview
+                orderId={id}
+                snapshotId={r.confirmed_snapshot.snapshot_id}
+                inputVersion={r.input_version}
+                financialRevision={r.financial_revision}
+                currency={r.order.currency}
+                writable={writable}
+                stale={stale}
+                onRefresh={() => {
+                  void review.refetch();
+                  void ev.refetch();
+                }}
+              />
+              {!r.latest_evaluation_id ? (
+                <Banner tone="warn">{t('noPreparedMessage')}</Banner>
+              ) : (
+                <QueryBoundary q={ev}>
               {() => (
                 <>
                   {selected ? (
@@ -190,6 +208,8 @@ function LiveNegotiate() {
                 </>
               )}
             </QueryBoundary>
+              )}
+            </>
           )
         }
       </QueryBoundary>

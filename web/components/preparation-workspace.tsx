@@ -1,6 +1,7 @@
 "use client";
 
 import { useCollection, CollectionPages } from "@/components/collection-pages";
+import { resolveDealId, UUID_REGEX } from "@/lib/record-recovery";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -167,8 +168,6 @@ export function PreparationWorkspace({
     };
   }, [requestedBusiness, dealId]);
 
-  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   const refresh = useCallback(async () => {
     if (!businessId) return;
     const stamp = ++generation.current;
@@ -177,20 +176,10 @@ export function PreparationWorkspace({
     let ev: Evaluation | null = null;
     let cat: OptionCatalogue | null = null;
 
-    // Check if dealId is a UUID or a human public reference (e.g. PO-3950, PO-8841)
-    let targetDealId = dealId;
-    if (!UUID_REGEX.test(dealId)) {
-      try {
-        const page = await get<{ items: Deal[] }>(`${prefix}/deals?limit=50`);
-        const found = page.items?.find(
-          item => item.public_ref?.toLowerCase() === dealId.toLowerCase() || item.id === dealId
-        );
-        if (found) {
-          targetDealId = found.id;
-        }
-      } catch {
-        // Fallback to dealId lookup
-      }
+    // Resolve UUID or human public reference (e.g. PO-3950, PO-8841) via scoped lookup
+    const targetDealId = await resolveDealId(businessId, dealId);
+    if (!targetDealId) {
+      throw new Error(`No saved order "${dealId}" exists for this business.`);
     }
 
     d = await get<Deal>(`${prefix}/deals/${targetDealId}`);

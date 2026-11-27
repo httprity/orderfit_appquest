@@ -3,11 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { changePassword, getBusiness, getSession, updateBusinessProfile, updateOwnProfile } from "@/lib/p7-api";
+import { changePassword, getAccountAccessCapabilities, getBusiness, getSession, requestEmailVerification, updateBusinessProfile, updateOwnProfile } from "@/lib/p7-api";
 import { resetSessionState } from "@/lib/session-reset";
 import { ApiError } from "@/lib/orderfit-api";
 import { isNetworkFailure } from "@/lib/approval-model";
-import { buildBusinessProfileWrite, buildPasswordChange, buildProfileWrite, can, describeP7Error, passwordChangeErrors, PASSWORD_MIN, companyDraftOf, companyDraftValid, roleLabel, timezoneOptions, timezoneValid, type CompanyDraft, type ProfileDraft } from "@/lib/p7-model";
+import { buildBusinessProfileWrite, buildPasswordChange, buildProfileWrite, buildVerificationRequest, can, describeP7Error, isCapabilityAvailable, passwordChangeErrors, PASSWORD_MIN, companyDraftOf, companyDraftValid, roleLabel, timezoneOptions, timezoneValid, type CompanyDraft, type ProfileDraft } from "@/lib/p7-model";
 import type { BusinessView, SessionView } from "@/lib/generated-api";
 import { useScope } from "@/components/layout/scope";
 import { PasskeyPanel } from "@/components/settings/passkey-panel";
@@ -35,11 +35,20 @@ export function SettingsScreen() {
 function UserProfile() {
   const { session, replaceSession } = useScope();
   const queryClient = useQueryClient();
+  const capabilities = useQuery({ queryKey: ["account-access-capabilities"], queryFn: getAccountAccessCapabilities, retry: false });
+  const verificationAvailable = isCapabilityAvailable(capabilities.data, "email_verification");
+  const verificationStatus = session.email_verified
+    ? "verified"
+    : capabilities.isPending
+      ? "checking availability…"
+      : verificationAvailable
+        ? "not verified yet"
+        : "not available in this environment";
   // The form is keyed by the saved profile version, so a successful save re-initializes it from the server's answer.
-  return <div className="space-y-5"><ProfileForm key={session.profile_version} initial={{ full_name: session.profile.full_name, timezone: session.profile.preferences.timezone, language: session.profile.preferences.language, in_app_notifications: session.profile.preferences.in_app_notifications }} onSaved={next => { replaceSession(next); void queryClient.invalidateQueries(); }} /><PasswordPanel /><PasskeyPanel /><OnboardingSettingsPanel /></div>;
+  return <div className="space-y-5"><ProfileForm key={session.profile_version} initial={{ full_name: session.profile.full_name, timezone: session.profile.preferences.timezone, language: session.profile.preferences.language, in_app_notifications: session.profile.preferences.in_app_notifications }} verificationStatus={verificationStatus} onSaved={next => { replaceSession(next); void queryClient.invalidateQueries(); }} /><EmailVerificationPanel verified={session.email_verified} available={verificationAvailable} checking={capabilities.isPending} /><PasswordPanel /><PasskeyPanel /><OnboardingSettingsPanel /></div>;
 }
 
-function ProfileForm({ initial, onSaved }: { initial: ProfileDraft; onSaved: (session: SessionView) => void }) {
+function ProfileForm({ initial, verificationStatus, onSaved }: { initial: ProfileDraft; verificationStatus: string; onSaved: (session: SessionView) => void }) {
   const { session, replaceSession } = useScope();
   const { busy, error, notice, run } = useCommand({ onConflict: () => void getSession().then(replaceSession).catch(() => undefined) });
   const [draft, setDraft] = useState<ProfileDraft>(initial);
@@ -61,8 +70,49 @@ function ProfileForm({ initial, onSaved }: { initial: ProfileDraft; onSaved: (se
     <button className={`${primary} w-full sm:w-auto`} disabled={busy || !changed || !valid}>{busy ? "Saving…" : "Save profile"}</button>
     <div className="space-y-1 border-t pt-3 text-sm text-neutral-700"><h3 className="font-semibold">Security status</h3>
       <p>Multi-factor authentication: {session.mfa_supported ? "available" : "not supported yet"}.</p>
-      <p>Email verification: {session.email_verified ? "verified" : "not supported yet"}.</p>
+      <p>Email verification: {verificationStatus}.</p>
       <p>This session expires {when(session.expires_at)}.</p></div>
+  </form>;
+}
+
+function EmailVerificationPanel({ verified, available, checking }: { verified: boolean; available: boolean; checking: boolean }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+
+  if (verified || checking || !available) return null;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSent(false);
+    if (!password) {
+      setError("Enter your current password to request a verification email.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestEmailVerification(buildVerificationRequest(password));
+      setSent(true);
+      toast.success("Verification email requested.");
+    } catch (cause) {
+      const msg = describeP7Error(cause).message;
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setPassword("");
+      setBusy(false);
+    }
+  }
+
+  return <form onSubmit={submit} className={panel} noValidate>
+    <h2 className="text-lg font-semibold">Verify email address</h2>
+    <p className="text-sm text-neutral-700">Confirm your current password to send a one-time verification link to your email address.</p>
+    <label className="block text-sm">Current password<input type="password" autoComplete="current-password" className={field} value={password} onChange={e => setPassword(e.target.value)} /></label>
+    {error && <Alert>{error}</Alert>}
+    {sent && <Alert tone="ok">If your account can receive verification mail, a verification link has been sent. Open the link from your email to finish.</Alert>}
+    <button className={`${primary} w-full sm:w-auto`} disabled={busy}>{busy ? "Sending…" : "Send verification link"}</button>
   </form>;
 }
 

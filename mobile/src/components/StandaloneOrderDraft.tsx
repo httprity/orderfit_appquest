@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
+import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -15,17 +16,38 @@ import {
   useCustomers,
   useEvaluateOrder,
   useMobileEvaluation,
+  useMobileCheques,
   useMobileOperation,
+  useMobileOrderBundles,
+  useMobileObligations,
   useMobileSeries,
+  useOrderCancellations,
+  useOrderOperations,
+  useRecordOrderCancellation,
+  useCorrectOrderCancellation,
   useReopenStandaloneOrder,
+  useResumeMobileOperation,
   useRole,
   useStandaloneOrderReview,
   useUpdateOrder,
 } from '@/lib/api/hooks';
+import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
 import { useCustomerNames } from '@/lib/api/names';
-import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { clearOrderCommand, getPendingOrderCommand, prepareOrderCommand, type PendingOrderCommand } from '@/lib/api/order-command-store';
+import type { MobileEvaluateOrderRequest, MobileOrderView, MobileReopenOrder, MobileUpdateOrder } from '@/lib/api/orderfit';
+import { useSession } from '@/lib/auth/session';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+
+function isTerminalClientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
 
 function minorToTakaInput(minor: string): string {
   const padded = minor.padStart(3, '0');
@@ -58,6 +80,12 @@ type EditDraft = {
   costDate: string;
 };
 
+type RecoverableWrite =
+  | { operation: 'update_order'; body: MobileUpdateOrder }
+  | { operation: 'reopen_order'; body: MobileReopenOrder };
+
+type PendingWrite = RecoverableWrite & PendingOrderCommand;
+
 function draftFromOrder(o: MobileOrderView): EditDraft {
   return {
     ref: o.public_ref,
@@ -74,48 +102,118 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
+  const { state: sessionState } = useSession();
+  const userScope = sessionState.status === 'signed-in' ? sessionState.userId : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
+  const orderBundles = useMobileOrderBundles(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
+  const recordCancellation = useRecordOrderCancellation(id);
+  const correctCancellation = useCorrectOrderCancellation(id);
+  const orderCancellations = useOrderCancellations(id, review.data?.order.status === 'accepted');
+  const cheques = useMobileCheques(review.data?.order.status === 'accepted');
+  const obligations = useMobileObligations();
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
+  const orderOps = useOrderOperations(id);
+  const {
+    mutate: resumeOperation,
+    isPending: isResuming,
+    error: resumeError,
+    variables: resumeId,
+    submittedAt: resumeSubmittedAt,
+  } = useResumeMobileOperation(id);
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [writeRecovery, setWriteRecovery] = useState<{ scope: string; commands: PendingWrite[] }>();
+  const [writeError, setWriteError] = useState<'storage' | 'retry' | 'conflict' | null>(null);
+  const [recoveredWrite, setRecoveredWrite] = useState(false);
+  const [sendingWrite, setSendingWrite] = useState(false);
+  const writeInFlight = useRef(false);
+  const commandScope = `${userScope}:${businessId}:${id}`;
+  const mountedCommandScope = useRef<string | null>(null);
+  const storedWrites = writeRecovery?.scope === commandScope ? writeRecovery.commands : undefined;
+  const nextStoredWrite = storedWrites?.[0];
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
+  const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [correctingCancellationId, setCorrectingCancellationId] = useState<string | null>(null);
+  const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cancelEvidence, setCancelEvidence] = useState('');
+  const [cancelReason, setCancelReason] = useState('');
+  const [costChoices, setCostChoices] = useState<Record<string, 'committed' | 'avoided'>>({});
+  const [cancelFlowKind, setCancelFlowKind] = useState<
+    'advance_refund' | 'customer_compensation' | 'supplier_cancellation_charge' | 'salvage_proceeds'
+  >('advance_refund');
+  const [cancelFlowAmount, setCancelFlowAmount] = useState('');
+  const [cancelFlowDate, setCancelFlowDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cancelFlows, setCancelFlows] = useState<
+    {
+      kind: 'advance_refund' | 'customer_compensation' | 'supplier_cancellation_charge' | 'salvage_proceeds';
+      amount_minor: string;
+      effective_date: string;
+      certainty: 'confirmed' | 'expected';
+      note?: string | null;
+    }[]
+  >([]);
+  const cancelKey = useRef<{ businessId: string; orderId: string; digest: string; key: string } | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
   const [pendingOpId, setPendingOpId] = useState<string | null>(null);
-  const pendingOp = useMobileOperation(pendingOpId);
-  const commandRef = useRef<{ hash: string; key: string } | null>(null);
-  const evalCommandRef = useRef<{
-    businessId: string;
-    orderId: string;
-    body: MobileEvaluateOrderRequest;
-    key: string;
-  } | null>(null);
+  const discoveredActiveOp = orderOps.data?.find(
+    (op) =>
+      (op.status === 'pending' || op.status === 'running') &&
+      op.snapshot_id === review.data?.confirmed_snapshot?.snapshot_id,
+  );
+  const effectivePendingOpId = pendingOpId ?? discoveredActiveOp?.operation_id ?? null;
+  const pendingOp = useMobileOperation(effectivePendingOpId);
+  const activeOperation = pendingOp.data ??
+    (discoveredActiveOp?.operation_id === effectivePendingOpId ? discoveredActiveOp : undefined);
+  const resumeOperationId = activeOperation?.operation_id;
+  const operationStatus = activeOperation?.status;
+  const operationLease = activeOperation?.lease_expires_at;
   const writable = canWrite(role);
 
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
   const isPollingOp =
-    !!pendingOpId &&
+    !!effectivePendingOpId &&
     pendingOp.data?.status !== 'succeeded' &&
     pendingOp.data?.status !== 'failed';
 
   useEffect(() => {
-    const op = pendingOp.data;
-    if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
-    evalCommandRef.current = null;
-    if (op.status === 'succeeded') {
-      void review.refetch();
-    }
-  }, [pendingOp.data, review]);
+    if (
+      !writable ||
+      !resumeOperationId ||
+      isResuming ||
+      (operationStatus !== 'pending' && operationStatus !== 'running') ||
+      (resumeId === resumeOperationId && isTerminalClientError(resumeError))
+    ) return;
+
+    // A running operation may still belong to another request. Use the latest
+    // server lease and pace retries when a response is lost or the clock differs.
+    const leaseEnd = operationStatus === 'running' && operationLease ? Date.parse(operationLease) : 0;
+    const retryDelay = resumeError && resumeId === resumeOperationId ? 5000 : 1000;
+    const timer = setTimeout(
+      () => resumeOperation(resumeOperationId),
+      Math.min(30_000, Math.max(retryDelay, (leaseEnd || 0) - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [
+    isResuming, operationLease, operationStatus, resumeError, resumeId,
+    resumeOperation, resumeOperationId, resumeSubmittedAt, writable,
+  ]);
+
+  const { refetch: refetchReview } = review;
+  const completedEvaluationOperation = pendingOp.data?.status === 'succeeded' ? pendingOp.data.operation_id : null;
+  useEffect(() => {
+    if (completedEvaluationOperation) void refetchReview();
+  }, [completedEvaluationOperation, refetchReview]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -123,6 +221,91 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
       ? selectedOption
       : 'accept_as_is';
   const series = useMobileSeries(evalId, activeOptionKey, 'base');
+
+  useEffect(() => {
+    mountedCommandScope.current = commandScope;
+    let active = true;
+    void Promise.all([
+      getPendingOrderCommand<MobileUpdateOrder>(userScope, businessId, id, 'update_order'),
+      getPendingOrderCommand<MobileReopenOrder>(userScope, businessId, id, 'reopen_order'),
+    ]).then(([update, reopen]) => {
+      if (!active) return;
+      const commands: PendingWrite[] = [];
+      if (update) commands.push({ ...update, operation: 'update_order' });
+      if (reopen) commands.push({ ...reopen, operation: 'reopen_order' });
+      setWriteRecovery({ scope: commandScope, commands: commands.sort((a, b) => a.createdAt.localeCompare(b.createdAt)) });
+    }).catch(() => {
+      if (active) setWriteError('storage');
+    });
+    return () => {
+      active = false;
+      mountedCommandScope.current = null;
+    };
+  }, [businessId, commandScope, id, userScope]);
+
+  function handleCommandStorageError() {
+    if (mountedCommandScope.current === commandScope) setWriteError('storage');
+  }
+
+  async function sendWrite(write: RecoverableWrite, previous?: PendingWrite) {
+    if (!storedWrites || (!previous && nextStoredWrite) || writeInFlight.current || !writable || !userScope) return;
+    writeInFlight.current = true;
+    setSendingWrite(true);
+    setWriteError(null);
+    setRecoveredWrite(false);
+    try {
+      const prepared = previous ?? await prepareOrderCommand({
+        userScope,
+        businessId,
+        orderId: id,
+        operation: write.operation,
+        expectedVersion: write.body.expected_version,
+        body: write.body,
+      });
+      const command = previous ?? { ...prepared, ...write };
+      if (mountedCommandScope.current !== commandScope) return;
+      const key = command.key;
+      const commands = previous ? storedWrites : [command];
+      setWriteRecovery({ scope: commandScope, commands });
+      try {
+        if (command.operation === 'update_order') {
+          await updateOrder.mutateAsync({ key, body: command.body });
+        } else {
+          await reopenOrder.mutateAsync({ key, body: command.body });
+        }
+      } catch (error) {
+        if (mountedCommandScope.current !== commandScope) return;
+        if (!(error instanceof ApiError) || ![400, 409, 422].includes(error.status)) {
+          setWriteError('retry');
+          return;
+        }
+        await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+        if (mountedCommandScope.current === commandScope) {
+          setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+          setWriteError(error.status === 409 ? 'conflict' : 'retry');
+          if (error.status === 409) {
+            setEditing(false);
+            setEditDraft(null);
+          }
+        }
+        return;
+      }
+      await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+      if (mountedCommandScope.current !== commandScope) return;
+      setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+      setRecoveredWrite(Boolean(previous));
+      setEditing(false);
+      setEditDraft(null);
+      setAcknowledged(null);
+      setPendingOpId(null);
+      setAcceptEvaluationId(null);
+    } catch {
+      handleCommandStorageError();
+    } finally {
+      writeInFlight.current = false;
+      if (mountedCommandScope.current === commandScope) setSendingWrite(false);
+    }
+  }
 
   return (
     <Screen title={t('reviewInputs')} back>
@@ -160,7 +343,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 ) : null}
               </Card>
 
-              {writable && !accepted ? (
+              {writable && writeError ? (
+                <Banner tone={writeError === 'conflict' ? 'warn' : 'bad'}>
+                  {t(writeError === 'storage' ? 'orderCommandStorageError' : writeError === 'conflict' ? 'conflict' : 'errorGeneric')}
+                </Banner>
+              ) : null}
+
+              {writable && recoveredWrite ? <Banner tone="good">{t('recoveredOrderWrite')}</Banner> : null}
+
+              {writable && nextStoredWrite ? (
+                <Card style={{ gap: 8 }}>
+                  <T>{t('recoverOrderWrite')}</T>
+                  <Button
+                    variant="outline"
+                    label={t(nextStoredWrite.operation === 'update_order' ? 'retryOrderEdit' : 'retryOrderReopen')}
+                    busy={sendingWrite}
+                    onPress={() => void sendWrite(nextStoredWrite, nextStoredWrite)}
+                  />
+                </Card>
+              ) : null}
+
+              {writable && !accepted && storedWrites && !nextStoredWrite ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <Button
                     variant="outline"
@@ -181,39 +384,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <Button
                       variant="outline"
                       label={t('reopenOrder')}
-                      busy={reopenOrder.isPending}
-                      onPress={() => {
-                        updateOrder.reset();
-                        reopenOrder.mutate(
-                          { body: { expected_version: r.version }, key: newIdempotencyKey() },
-                          {
-                            onSuccess: () => {
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
-                            },
-                          },
-                        );
-                      }}
+                      busy={sendingWrite}
+                      onPress={() => void sendWrite({
+                        operation: 'reopen_order',
+                        body: { expected_version: r.version },
+                      })}
                     />
                   ) : null}
                 </View>
               ) : null}
 
-              {reopenOrder.error ? (
-                <>
-                  <Banner tone={reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'warn' : 'bad'}>
-                    {t(reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                  </Banner>
-                  {reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? (
-                    <Button variant="outline" label={t('refreshReview')} onPress={() => { reopenOrder.reset(); void review.refetch(); }} />
-                  ) : null}
-                </>
-              ) : null}
-
-              {editing && editDraft && writable && !accepted ? (() => {
+              {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
                 const setField = (k: keyof EditDraft) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
                 const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
@@ -240,7 +421,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
                 const validCost =
                   noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
-                const canSubmitEdit = validDetails && validCost && !updateOrder.isPending;
+                const canSubmitEdit = validDetails && validCost && !sendingWrite;
 
                 return (
                   <Card style={{ gap: 10 }}>
@@ -267,59 +448,25 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </QueryBoundary>
                     <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
-                    {updateOrder.error ? (
-                      <>
-                        <Banner tone={updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'warn' : 'bad'}>
-                          {t(updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                        </Banner>
-                        {updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? (
-                          <Button
-                            variant="outline"
-                            label={t('refreshReview')}
-                            onPress={() => {
-                              updateOrder.reset();
-                              setEditing(false);
-                              setEditDraft(null);
-                              void review.refetch();
-                            }}
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
                     <Button
                       label={t('saveOrderChanges')}
-                      busy={updateOrder.isPending}
+                      busy={sendingWrite}
                       disabled={!canSubmitEdit}
                       onPress={() => {
                         if (!orderMinor) return;
-                        updateOrder.mutate(
-                          {
-                            key: newIdempotencyKey(),
-                            body: {
-                              public_ref: ref,
-                              customer_id: editDraft.customerId,
-                              order_date: editDraft.orderDate,
-                              delivery_date: editDraft.deliveryDate,
-                              payment_days: paymentDays,
-                              order_value_minor: orderMinor,
-                              supplier_cost: costMinor
-                                ? { amount_minor: costMinor, event_date: editDraft.costDate }
-                                : null,
-                              expected_version: r.version,
-                            },
-                          },
-                          {
-                            onSuccess: () => {
-                              setEditing(false);
-                              setEditDraft(null);
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
-                            },
-                          },
-                        );
+                        const body = {
+                          public_ref: ref,
+                          customer_id: editDraft.customerId,
+                          order_date: editDraft.orderDate,
+                          delivery_date: editDraft.deliveryDate,
+                          payment_days: paymentDays,
+                          order_value_minor: orderMinor,
+                          supplier_cost: costMinor
+                            ? { amount_minor: costMinor, event_date: editDraft.costDate }
+                            : null,
+                          expected_version: r.version,
+                        };
+                        void sendWrite({ operation: 'update_order', body });
                       }}
                     />
                   </Card>
@@ -386,6 +533,341 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ) : null}
 
               {accepted ? <Banner tone="good">{t('acceptedCashFlows')}</Banner> : null}
+              {accepted && orderCancellations.data && orderCancellations.data.length > 0 ? (
+                <Card style={{ gap: 6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>
+                      {lang === 'bn' ? 'অর্ডার বাতিল নথিভুক্ত' : 'Order cancellation recorded'}
+                    </T>
+                    <Pill tone="warn">
+                      {lang === 'bn'
+                        ? `বাতিল · সংস্করণ ${orderCancellations.data[0].revision}`
+                        : `Cancelled · Rev ${orderCancellations.data[0].revision}`}
+                    </Pill>
+                  </View>
+                  <T style={{ color: colors.muted, fontSize: 12 }}>
+                    {formatDay(orderCancellations.data[0].cancellation_date, lang, true)} · {orderCancellations.data[0].evidence}
+                  </T>
+                  <T style={{ color: colors.muted, fontSize: 11 }}>
+                    {lang === 'bn' ? 'নথিভুক্তির তারিখ' : 'Recorded'}:{' '}
+                    {formatDay(orderCancellations.data[0].recorded_at.slice(0, 10), lang, true)}
+                    {orderCancellations.data[0].correction_reason
+                      ? ` · ${lang === 'bn' ? 'সংশোধনের কারণ' : 'Reason'}: ${orderCancellations.data[0].correction_reason}`
+                      : ''}
+                  </T>
+                  {orderCancellations.data[0].statuses.map((st) => (
+                    <T key={st.obligation_id} style={{ color: colors.muted, fontSize: 12 }}>
+                      {st.direction === 'in'
+                        ? (lang === 'bn' ? 'গ্রাহক প্রাপ্য' : 'Customer receivable')
+                        : (lang === 'bn' ? 'সরবরাহকারী বিল' : 'Supplier payable')}
+                      : {st.status} · {lang === 'bn' ? 'বাতিল' : 'cancelled'} {formatMoney(st.cancelled_minor, 'BDT')} ·{' '}
+                      {lang === 'bn' ? 'বাকি' : 'remaining'} {formatMoney(st.remaining_minor, 'BDT')}
+                    </T>
+                  ))}
+                  {orderCancellations.data[0].pending_cheques?.length ? (
+                    <Banner tone="warn">
+                      {lang === 'bn'
+                        ? `অমীমাংসিত চেক (${orderCancellations.data[0].pending_cheques.length}): বাতিল প্রাপ্য পুনরায় চালু হবে না; পরে ক্লিয়ার হলে নগদ হিসাবে সমন্বয়ের জন্য চিহ্নিত হবে।`
+                        : `Pending cheques (${orderCancellations.data[0].pending_cheques.length}): ${orderCancellations.data[0].pending_cheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')}, ${c.status})`).join(', ')}. Later clearance is recorded as actual cash and flagged for reconciliation.`}
+                    </Banner>
+                  ) : null}
+                  {(orderCancellations.data[0].flows ?? []).map((fl) => (
+                    <T key={fl.id} style={{ color: colors.muted, fontSize: 12 }}>
+                      {fl.kind.replace(/_/g, ' ')} · {formatDay(fl.effective_date, lang, true)} ·{' '}
+                      {formatMoney(fl.amount_minor, 'BDT')} ({lang === 'bn' ? 'বাকি' : 'remaining'}{' '}
+                      {formatMoney(fl.remaining_minor, 'BDT')})
+                    </T>
+                  ))}
+                  {orderCancellations.data.length > 1 ? (
+                    <View style={{ gap: 2, marginTop: 4 }}>
+                      <T style={{ fontSize: 11, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                        {lang === 'bn' ? 'পূর্ববর্তী সংস্করণ' : 'Revision history'}
+                      </T>
+                      {orderCancellations.data.slice(1).map((hist) => (
+                        <T key={hist.id} style={{ fontSize: 11, color: colors.muted }}>
+                          Rev {hist.revision} · {formatDay(hist.cancellation_date, lang, true)} · {hist.evidence}
+                          {hist.correction_reason ? ` (${hist.correction_reason})` : ''}
+                        </T>
+                      ))}
+                    </View>
+                  ) : null}
+                  {canApprove(role) ? (
+                    <Button
+                      variant="outline"
+                      label={lang === 'bn' ? 'বাতিল সংশোধন করুন' : 'Correct cancellation'}
+                      onPress={() => {
+                        const latest = orderCancellations.data![0];
+                        recordCancellation.reset();
+                        correctCancellation.reset();
+                        setCorrectingCancellationId(latest.id);
+                        setCancelDate(latest.cancellation_date);
+                        setCancelEvidence(latest.evidence);
+                        setCancelReason('');
+                        const nextChoices: Record<string, 'committed' | 'avoided'> = {};
+                        latest.statuses.forEach((st) => {
+                          if (st.direction === 'out' && (st.status === 'committed' || st.status === 'avoided')) {
+                            nextChoices[st.obligation_id] = st.status;
+                          }
+                        });
+                        setCostChoices(nextChoices);
+                        setCancelFlows(
+                          (latest.flows ?? []).map((fl) => ({
+                            kind: fl.kind,
+                            amount_minor: fl.amount_minor,
+                            effective_date: fl.effective_date,
+                            certainty: fl.certainty,
+                            note: fl.note,
+                          })),
+                        );
+                        setCancelSheetOpen(true);
+                      }}
+                    />
+                  ) : null}
+                </Card>
+              ) : accepted && canApprove(role) ? (
+                <Button
+                  variant="outline"
+                  label={lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation'}
+                  onPress={() => {
+                    recordCancellation.reset();
+                    correctCancellation.reset();
+                    setCorrectingCancellationId(null);
+                    setCancelReason('');
+                    setCancelFlows([]);
+                    setCancelSheetOpen(true);
+                  }}
+                />
+              ) : null}
+              {accepted && canApprove(role) ? (
+                <Sheet
+                  open={cancelSheetOpen}
+                  onClose={() => {
+                    if (!recordCancellation.isPending && !correctCancellation.isPending) {
+                      setCancelSheetOpen(false);
+                    }
+                  }}
+                  title={
+                    correctingCancellationId
+                      ? (lang === 'bn' ? 'বাতিল সংশোধন করুন' : 'Correct cancellation')
+                      : (lang === 'bn' ? 'সম্পূর্ণ বাতিল নথিভুক্ত করুন' : 'Record full cancellation')
+                  }
+                  closeLabel={t('cancel')}
+                  icon="close"
+                >
+                  {r.opening_cash?.as_of_date && cancelDate.trim() && cancelDate.trim() < r.opening_cash.as_of_date ? (
+                    <Banner tone="warn">
+                      {lang === 'bn'
+                        ? `কার্যকর তারিখ প্রারম্ভিক নগদের কাটঅফ (${r.opening_cash.as_of_date}) এর আগের; সমন্বিত নগদ সংরক্ষিত থাকবে।`
+                        : `Late cancellation: effective date precedes the opening cash cutoff (${r.opening_cash.as_of_date}); reconciled pre-cutoff cash is preserved.`}
+                    </Banner>
+                  ) : null}
+                  {r.findings.some((f) => f.code === 'OPENING_RECONCILIATION_REQUIRED') ? (
+                    <Banner tone="bad">
+                      {lang === 'bn'
+                        ? 'অসমন্বিত প্রাক-কাটঅফ নগদ এন্ট্রি রয়েছে; নতুন সিদ্ধান্তের আগে Cash সেটিংসে সমন্বয় করুন।'
+                        : 'Unresolved pre-cutoff cash evidence exists; reconcile it in Cash settings before issuing a new verdict.'}
+                    </Banner>
+                  ) : null}
+                  <Field
+                    label={lang === 'bn' ? 'কার্যকর তারিখ (YYYY-MM-DD)' : 'Effective date (YYYY-MM-DD)'}
+                    value={cancelDate}
+                    onChangeText={setCancelDate}
+                    placeholder="YYYY-MM-DD"
+                  />
+                  <Field
+                    label={lang === 'bn' ? 'প্রমাণ' : 'Evidence'}
+                    value={cancelEvidence}
+                    onChangeText={setCancelEvidence}
+                    placeholder={lang === 'bn' ? 'যেমন: ক্রেতার ইমেইল বাতিল' : 'e.g. Buyer cancellation email'}
+                  />
+                  {correctingCancellationId ? (
+                    <Field
+                      label={lang === 'bn' ? 'সংশোধনের কারণ' : 'Correction reason'}
+                      value={cancelReason}
+                      onChangeText={setCancelReason}
+                      placeholder={lang === 'bn' ? 'যেমন: ফেরত পরিমাণ পুনর্নির্ধারণ' : 'e.g. Negotiated lower refund'}
+                    />
+                  ) : null}
+                    {(() => {
+                      const orderObIds = new Set(
+                        (obligations.data ?? [])
+                          .filter((ob) => ob.accepted_order_id === id)
+                          .map((ob) => ob.id),
+                      );
+                      const pendingCheques = (cheques.data ?? []).filter(
+                        (c) =>
+                          orderObIds.has(c.obligation_id) &&
+                          (c.status === 'received' || c.status === 'deposited'),
+                      );
+                      return pendingCheques.length > 0 ? (
+                        <Banner tone="warn">
+                          {lang === 'bn'
+                            ? `অমীমাংসিত চেক পর্যালোচনা: ${pendingCheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')})`).join(', ')} — ইতিহাস সংরক্ষিত থাকবে এবং বাতিল প্রাপ্য আদায়যোগ্য থাকবে না।`
+                            : `Pending cheques to review: ${pendingCheques.map((c) => `${c.reference} (${formatMoney(c.amount_minor, 'BDT')}, ${c.status})`).join(', ')}. History is preserved, the cancelled receivable stays non-collectible, and any later clearance is flagged for reconciliation.`}
+                        </Banner>
+                      ) : null;
+                    })()}
+                  {(obligations.data ?? [])
+                    .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor)
+                    .map((ob) => {
+                      const chosen = costChoices[ob.id] ?? 'committed';
+                      return (
+                        <View key={ob.id} style={{ gap: 6 }}>
+                          <T style={{ fontSize: 12, color: colors.muted }}>
+                            {ob.description} ({formatMoney(ob.remaining_minor, 'BDT')})
+                          </T>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Button
+                              variant={chosen === 'committed' ? 'primary' : 'outline'}
+                              label={lang === 'bn' ? 'পরিশোধযোগ্য' : 'Still payable'}
+                              onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'committed' }))}
+                            />
+                            <Button
+                              variant={chosen === 'avoided' ? 'primary' : 'outline'}
+                              label={lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided'}
+                              onPress={() => setCostChoices((prev) => ({ ...prev, [ob.id]: 'avoided' }))}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  <View style={{ gap: 6 }}>
+                    <T style={{ fontSize: 12, color: colors.tealDark, fontFamily: fonts.textSemi }}>
+                      {lang === 'bn' ? 'সম্মত বাতিল প্রবাহ (ঐচ্ছিক)' : 'Agreed cancellation cash flows (optional)'}
+                    </T>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {(
+                        [
+                          ['advance_refund', lang === 'bn' ? 'অগ্রিম ফেরত' : 'Advance refund'],
+                          ['supplier_cancellation_charge', lang === 'bn' ? 'সরবরাহকারী চার্জ' : 'Supplier charge'],
+                          ['customer_compensation', lang === 'bn' ? 'ক্ষতিপূরণ' : 'Compensation'],
+                          ['salvage_proceeds', lang === 'bn' ? 'পুনর্বিক্রয় আয়' : 'Resale proceeds'],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <Button
+                          key={k}
+                          variant={cancelFlowKind === k ? 'primary' : 'outline'}
+                          label={lbl}
+                          onPress={() => setCancelFlowKind(k)}
+                        />
+                      ))}
+                    </View>
+                    <Field
+                      label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
+                      value={cancelFlowAmount}
+                      onChangeText={setCancelFlowAmount}
+                      placeholder="e.g. 200000"
+                    />
+                    <Field
+                      label={lang === 'bn' ? 'প্রবাহের তারিখ (YYYY-MM-DD)' : 'Flow date (YYYY-MM-DD)'}
+                      value={cancelFlowDate}
+                      onChangeText={setCancelFlowDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <Button
+                      variant="outline"
+                      label={lang === 'bn' ? 'প্রবাহ যোগ করুন' : 'Add flow'}
+                      disabled={!/^\d+$/.test(cancelFlowAmount.trim()) || cancelFlowAmount.trim() === '0' || !cancelFlowDate.trim()}
+                      onPress={() => {
+                        setCancelFlows((prev) => [
+                          ...prev,
+                          {
+                            kind: cancelFlowKind,
+                            amount_minor: cancelFlowAmount.trim(),
+                            effective_date: cancelFlowDate.trim(),
+                            certainty: 'confirmed',
+                          },
+                        ]);
+                        setCancelFlowAmount('');
+                      }}
+                    />
+                    {cancelFlows.map((fl, idx) => (
+                      <View key={`${fl.kind}-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <T style={{ fontSize: 12, color: colors.muted }}>
+                          {fl.kind.replace(/_/g, ' ')} · {fl.effective_date} · {formatMoney(fl.amount_minor, 'BDT')}
+                        </T>
+                        <Button
+                          variant="outline"
+                          label={lang === 'bn' ? 'সরান' : 'Remove'}
+                          onPress={() => setCancelFlows((prev) => prev.filter((_, i) => i !== idx))}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                  {(recordCancellation.error || correctCancellation.error) ? (
+                    <Banner tone="bad">
+                      {(() => {
+                        const err = correctCancellation.error ?? recordCancellation.error;
+                        if (err instanceof ApiError) {
+                          return err.status === 409 ? err.message || t('conflict') : err.message || t('errorGeneric');
+                        }
+                        return t('errorGeneric');
+                      })()}
+                    </Banner>
+                  ) : null}
+                  <Button
+                    label={
+                      correctingCancellationId
+                        ? (lang === 'bn' ? 'সংশোধন সংরক্ষণ করুন' : 'Save correction')
+                        : (lang === 'bn' ? 'বাতিল সংরক্ষণ করুন' : 'Save cancellation')
+                    }
+                    busy={recordCancellation.isPending || correctCancellation.isPending}
+                    disabled={
+                      !cancelDate.trim() ||
+                      !cancelEvidence.trim() ||
+                      (Boolean(correctingCancellationId) && !cancelReason.trim())
+                    }
+                    onPress={() => {
+                      const openPayables = (obligations.data ?? []).filter(
+                        (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor,
+                      );
+                      const previousCancellation = orderCancellations.data?.find(
+                        (entry) => entry.id === correctingCancellationId,
+                      );
+                      const baseBody = {
+                        unrecovered_spend: previousCancellation?.unrecovered_spend,
+                        written_off_amount_minor: previousCancellation?.written_off_amount_minor,
+                        expected_version: r.version,
+                        expected_financial_revision: r.financial_revision,
+                        cancellation_date: cancelDate.trim(),
+                        evidence: cancelEvidence.trim(),
+                        cost_statuses: openPayables.map((ob) => ({
+                          obligation_id: ob.id,
+                          status: costChoices[ob.id] ?? ('committed' as const),
+                        })),
+                        flows: cancelFlows,
+                      };
+                      const digest = JSON.stringify({
+                        cid: correctingCancellationId,
+                        reason: cancelReason.trim(),
+                        ...baseBody,
+                      });
+                      if (
+                        cancelKey.current?.businessId !== businessId ||
+                        cancelKey.current.orderId !== id ||
+                        cancelKey.current.digest !== digest
+                      ) {
+                        cancelKey.current = { businessId, orderId: id, digest, key: newIdempotencyKey() };
+                      }
+                      if (correctingCancellationId) {
+                        correctCancellation.mutate(
+                          {
+                            cancellationId: correctingCancellationId,
+                            body: { ...baseBody, reason: cancelReason.trim() },
+                            key: cancelKey.current.key,
+                          },
+                          { onSuccess: () => setCancelSheetOpen(false) },
+                        );
+                      } else {
+                        recordCancellation.mutate(
+                          { body: baseBody, key: cancelKey.current.key },
+                          { onSuccess: () => setCancelSheetOpen(false) },
+                        );
+                      }
+                    }}
+                  />
+                </Sheet>
+              ) : null}
               {!accepted && r.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
 
               {!accepted && r.findings.map((finding, idx) => (
@@ -417,52 +899,44 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
-                        let command = evalCommandRef.current;
-                        if (
-                          !command ||
-                          command.businessId !== businessId ||
-                          command.orderId !== id ||
-                          command.body.snapshot_id !== snap.snapshot_id ||
-                          command.body.expected_version !== r.version ||
-                          command.body.expected_input_version !== r.input_version ||
-                          command.body.expected_financial_revision !== r.financial_revision
-                        ) {
-                          command = {
+                        const evalBody: MobileEvaluateOrderRequest = {
+                          snapshot_id: snap.snapshot_id,
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                        };
+                        void (async () => {
+                          const persisted = await prepareOrderCommand({
+                            userScope,
                             businessId,
                             orderId: id,
-                            key: newIdempotencyKey(),
-                            body: {
-                              snapshot_id: snap.snapshot_id,
-                              expected_version: r.version,
-                              expected_input_version: r.input_version,
-                              expected_financial_revision: r.financial_revision,
-                            },
+                            operation: 'evaluate_order',
+                            expectedVersion: r.version,
+                            body: evalBody,
+                          });
+                          const sent = {
+                            businessId,
+                            orderId: id,
+                            key: persisted.key,
+                            body: persisted.body,
                           };
-                          evalCommandRef.current = command;
-                        }
-                        const sent = command;
-                        evaluate.mutate(sent, {
-                          onSuccess: (op) => {
-                            if (op.status === 'pending' || op.status === 'running') {
-                              setPendingOpId(op.operation_id);
-                              return;
-                            }
-                            setPendingOpId(null);
-                            if (evalCommandRef.current === sent) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                          onError: (error) => {
-                            if (
-                              evalCommandRef.current === sent &&
-                              error instanceof ApiError &&
-                              error.status >= 400 && error.status < 500 &&
-                              error.status !== 408 && error.status !== 429
-                            ) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                        });
+                          if (mountedCommandScope.current !== commandScope) return;
+                          evaluate.mutate(sent, {
+                            onSuccess: (op) => {
+                              void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
+                              if (op.status === 'pending' || op.status === 'running') {
+                                setPendingOpId(op.operation_id);
+                                return;
+                              }
+                              setPendingOpId(null);
+                            },
+                            onError: (error) => {
+                              if (isTerminalClientError(error)) {
+                                void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
+                              }
+                            },
+                          });
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}
@@ -510,20 +984,52 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <SummaryRow
                                 label={t('fundingGap')}
                                 value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
-                                last={!(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date)}
+                                last={!asIsBase.first_reserve_shortfall_date && !asIsBase.first_order_caused_breach_date}
                               />
-                              {(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) ? (
+                              {asIsBase.first_reserve_shortfall_date ? (
                                 <SummaryRow
-                                  label={t('firstShortfall')}
-                                  value={formatDay(
-                                    (asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) as string,
-                                    lang,
-                                    true,
-                                  )}
+                                  label={t('firstReserveShortfall')}
+                                  value={formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}
+                                  last={!asIsBase.first_order_caused_breach_date}
+                                />
+                              ) : null}
+                              {asIsBase.first_order_caused_breach_date ? (
+                                <SummaryRow
+                                  label={t('firstOrderBreach')}
+                                  value={formatDay(asIsBase.first_order_caused_breach_date, lang, true)}
                                   last
                                 />
                               ) : null}
                             </Card>
+
+                            {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
+                              <Card style={{ gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.tealDark }}>
+                                  {lang === 'bn' ? 'বাতিলের প্রভাব (মূল মুনাফা থেকে পৃথক)' : 'Cancellation impact (separate from projected profit)'}
+                                </T>
+                                <SummaryRow
+                                  label={lang === 'bn' ? 'মূল অনুমিত মুনাফা' : 'Original projected profit'}
+                                  value={formatMoney(activeOption.base_incremental_profit_minor, ev.currency)}
+                                />
+                                {activeBase.cancellations.map((ef) => (
+                                  <View key={ef.cancellation_id} style={{ gap: 4 }}>
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'বাতিলের নগদ প্রভাব' : 'Cancellation cash effect'}
+                                      value={formatMoney(ef.cash_effect_minor, ev.currency)}
+                                    />
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'অপুনরুদ্ধারকৃত ব্যয়' : 'Unrecovered spending'}
+                                      value={formatMoney(ef.unrecovered_spend_minor, ev.currency)}
+                                    />
+                                    <SummaryRow
+                                      label={lang === 'bn' ? 'নিশ্চিত ক্ষতি (অবলোপন)' : 'Confirmed loss'}
+                                      value={formatMoney(ef.confirmed_loss_minor, ev.currency)}
+                                      last
+                                    />
+                                  </View>
+                                ))}
+                              </Card>
+                            ) : null}
 
                             <QueryBoundary q={series}>
                               {(chart) => chart.points.length > 0 ? (
@@ -581,6 +1087,24 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>
+                            <ResultSummary
+                              text={[
+                                `OrderFit · ${r.order.public_ref}`,
+                                `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
+                                `${t('currencyLabel')}: ${ev.currency}`,
+                                `${t('savedAt')}: ${ev.evaluated_at}`,
+                                `${t('minCash')}: ${formatMoney(asIsBase.lowest_balance_minor, ev.currency)}`,
+                                `${t('fundingGap')}: ${formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}`,
+                                asIsBase.first_reserve_shortfall_date
+                                  ? `${t('firstReserveShortfall')}: ${formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}`
+                                  : null,
+                                asIsBase.first_order_caused_breach_date
+                                  ? `${t('firstOrderBreach')}: ${formatDay(asIsBase.first_order_caused_breach_date, lang, true)}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join('\n')}
+                            />
                             {canAccept && activeOptionKey === 'accept_as_is' ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
@@ -612,6 +1136,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <Button
                                 label={t('prepareMessage')}
                                 trailingIcon="send"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/negotiate',
+                                    params: { id, optionKey: activeOption.option_key },
+                                  })
+                                }
+                              />
+                            ) : writable && !ev.is_stale ? (
+                              <Button
+                                label={t('whatIfTitle')}
+                                variant="outline"
                                 onPress={() =>
                                   router.push({
                                     pathname: '/deals/[id]/negotiate',
@@ -654,24 +1189,128 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       disabled={!hash || blocked || (warnings.length > 0 && acknowledged !== hash)}
                       onPress={() => {
                         if (!hash) return;
-                        if (commandRef.current?.hash !== hash) {
-                          commandRef.current = { hash, key: newIdempotencyKey() };
-                        }
-                        confirm.mutate({
-                          key: commandRef.current.key,
-                          body: {
-                            expected_version: r.version,
-                            expected_input_version: r.input_version,
-                            expected_financial_revision: r.financial_revision,
-                            snapshot_hash: hash,
-                            acknowledged_warning_codes: warnings.map((w) => w.code),
-                          },
-                        });
+                        const confirmBody = {
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                          snapshot_hash: hash,
+                          acknowledged_warning_codes: warnings.map((w) => w.code),
+                        };
+                        void (async () => {
+                          const cmd = await prepareOrderCommand({
+                            userScope,
+                            businessId,
+                            orderId: id,
+                            operation: 'confirm_order',
+                            expectedVersion: r.version,
+                            body: confirmBody,
+                          });
+                          if (mountedCommandScope.current !== commandScope) return;
+                          confirm.mutate(
+                            { key: cmd.key, body: cmd.body },
+                            {
+                              onSuccess: () => {
+                                void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
+                              },
+                              onError: (err) => {
+                                if (isTerminalClientError(err)) {
+                                  void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
+                                }
+                              },
+                            },
+                          );
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}
                 </>
               )}
+              {orderBundles.data && orderBundles.data.length > 0 ? (() => {
+                const bundles = orderBundles.data;
+                const latest = bundles[0];
+                const earlier = bundles.slice(1);
+                const latestUnavailable = isBundleUnavailableForApproval(latest, latest.id);
+                const latestRecorded = latest.execution?.status === 'recorded';
+                const latestApproved = !!latest.approval;
+                const latestPillTone = latestRecorded ? 'good' : latestUnavailable ? 'warn' : latestApproved ? 'good' : 'neutral';
+                const latestPillLabel = latestRecorded
+                  ? t('sandboxRecorded')
+                  : latestUnavailable
+                    ? t('supersededBundle')
+                    : latestApproved
+                      ? t('bundleApproved')
+                      : t('awaitingApprovalStatus');
+                return (
+                  <Card style={{ gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <T style={{ fontFamily: fonts.textSemi, color: colors.ink }}>{t('preparedBundles')}</T>
+                      <Pill tone={latestPillTone}>{latestPillLabel}</Pill>
+                    </View>
+                    <SummaryRow label={t('tabNew')} value={latest.option_key} />
+                    <SummaryRow label={t('recipientEmail')} value={latest.recipient} />
+                    <SummaryRow label="Subject" value={latest.subject} last={!latest.execution} />
+                    {latest.execution ? (
+                      <SummaryRow label="Recorded" value={latest.execution.receipt.recorded_at} last />
+                    ) : null}
+                    {latestRecorded ? (
+                      <Button
+                        label={t('viewSandboxReceipt')}
+                        variant="outline"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/deals/[id]/approve',
+                            params: { id, bundleId: latest.id },
+                          })
+                        }
+                      />
+                    ) : !latestUnavailable ? (
+                      canApprove(role) ? (
+                        <Button
+                          label={latestApproved ? t('dispatchSandbox') : t('reviewAndApprove')}
+                          trailingIcon="chevron"
+                          onPress={() =>
+                            router.push({
+                              pathname: '/deals/[id]/approve',
+                              params: { id, bundleId: latest.id },
+                            })
+                          }
+                        />
+                      ) : (
+                        <Banner tone="soft">{t('awaitingApproverHandoff')}</Banner>
+                      )
+                    ) : null}
+                    {earlier.length > 0 ? (
+                      <View style={{ gap: 6, paddingTop: 4 }}>
+                        <T style={{ color: colors.muted, fontSize: 12 }}>{t('previousBundles')}</T>
+                        {earlier.map((item) => (
+                          <View
+                            key={item.id}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                          >
+                            <T style={{ color: colors.muted, fontSize: 13, flex: 1 }}>
+                              {item.option_key} · {item.recipient}
+                            </T>
+                            {item.execution?.status === 'recorded' ? (
+                              <Button
+                                label={t('viewSandboxReceipt')}
+                                variant="outline"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/approve',
+                                    params: { id, bundleId: item.id },
+                                  })
+                                }
+                              />
+                            ) : (
+                              <Pill tone="warn">{t('supersededBundle')}</Pill>
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </Card>
+                );
+              })() : null}
             </>
           );
         }}

@@ -1,0 +1,188 @@
+{
+ "id": "C2",
+ "source": "EN-06-RESEARCH.md section 7 (hand-calculated)",
+ "title": "Deposit received, half refunded, labour committed, goods resold",
+ "input": {
+  "as_of": "2026-12-01",
+  "currency": "BDT",
+  "opening_balance": 80000000,
+  "reserve": 10000000,
+  "baseline_events": [
+   {
+    "id": "pay1",
+    "date": "2026-12-10",
+    "amount": 20000000,
+    "direction": "out",
+    "kind": "payroll",
+    "certainty": "confirmed"
+   },
+   {
+    "id": "ar1",
+    "date": "2026-12-20",
+    "amount": 15000000,
+    "direction": "in",
+    "kind": "ar_collection",
+    "certainty": "expected"
+   }
+  ],
+  "order": {
+   "revenue": 60000000,
+   "anchor_dates": {
+    "order": "2026-12-01",
+    "invoice": null,
+    "delivery": "2026-12-15"
+   },
+   "terms": {
+    "anchor": "delivery",
+    "days": 30,
+    "convention": "calendar"
+   },
+   "costs": [
+    {
+     "id": "sup1",
+     "date": "2026-12-05",
+     "amount": 35000000,
+     "kind": "supplier_payment",
+     "incremental": true,
+     "deferrable": true
+    },
+    {
+     "id": "lab1",
+     "date": "2026-12-12",
+     "amount": 5000000,
+     "kind": "labour",
+     "incremental": true,
+     "deferrable": false
+    },
+    {
+     "id": "inv1",
+     "date": "2026-12-05",
+     "amount": 4000000,
+     "kind": "existing_inventory",
+     "incremental": false,
+     "deferrable": false
+    }
+   ],
+   "deposit_discount_bps": 0,
+   "deposit_discount_bps_per_10pct": 50
+  },
+  "financing_offers": [],
+  "owner": {
+   "priorities": [
+    "profit",
+    "independence_any",
+    "simplicity"
+   ],
+   "min_order_profit": 0,
+   "max_financing_cost": null,
+   "target_scenario": "base",
+   "close_call_bps": 200
+  },
+  "strategy_space": {
+   "deposit_pcts": [
+    0,
+    30
+   ],
+   "deposit_lead_days": 7,
+   "extensions": [
+    {
+     "days": 0,
+     "surcharge_bps": 0
+    }
+   ],
+   "offer_ids": []
+  },
+  "scenarios": {
+   "downside": {
+    "cancellations": [
+     {
+      "id": "C2",
+      "target_scope": "order",
+      "cancellation_date": "2026-12-09",
+      "kept_receipt_bps": 0,
+      "advance_outcome": "refunded",
+      "statuses": [
+       {
+        "event_id": "lab1",
+        "status": "committed"
+       }
+      ],
+      "flows": [
+       {
+        "kind": "advance_refund",
+        "date": "2026-12-15",
+        "bps_of_received": 5000,
+        "certainty": "confirmed"
+       },
+       {
+        "kind": "salvage_proceeds",
+        "date": "2026-12-31",
+        "amount": 20000000,
+        "certainty": "expected"
+       }
+      ],
+      "unrecovered_spend": "open"
+     }
+    ]
+   },
+   "severe": {}
+  },
+  "scan_days": 5
+ },
+ "expect": {
+  "candidates": {
+   "dep30": {
+    "downside": {
+     "lowest_balance": 28865000,
+     "lowest_date": "2026-12-15",
+     "feasible": true,
+     "final_balance": 63865000,
+     "cancellations": [
+      {
+       "received_minor": 17730000,
+       "refundable_received_minor": 17730000,
+       "refunded_minor": 8865000,
+       "retained_minor": 8865000,
+       "costs_paid_minor": 35000000,
+       "costs_committed_minor": 5000000,
+       "costs_avoided_minor": 0,
+       "salvage_proceeds_minor": 20000000,
+       "receipts_removed_minor": 41370000,
+       "cash_effect_minor": -30235000,
+       "net_order_cash_minor": -11135000,
+       "unrecovered_spend_minor": 11135000,
+       "confirmed_loss_minor": 0
+      }
+     ]
+    }
+   },
+   "accept_as_is": {
+    "downside": {
+     "lowest_balance": 20000000,
+     "lowest_date": "2026-12-12",
+     "final_balance": 55000000,
+     "cancellations": [
+      {
+       "received_minor": 0,
+       "refunded_minor": 0,
+       "refund_applicable": false,
+       "costs_committed_minor": 5000000,
+       "salvage_proceeds_minor": 20000000,
+       "net_order_cash_minor": -20000000
+      }
+     ]
+    }
+   }
+  },
+  "series": {
+   "dep30": {
+    "downside": {
+     "2026-12-08": 62730000,
+     "2026-12-15": 28865000,
+     "2026-12-20": 43865000,
+     "2026-12-31": 63865000
+    }
+   }
+  }
+ }
+}

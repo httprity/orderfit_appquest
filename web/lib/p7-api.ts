@@ -2,12 +2,18 @@
 // `mutate` path, so a lost response is retried with the same command key. Reads are plain authenticated GETs.
 import { ApiError, NetworkError, SESSION_EXPIRED_EVENT, apiPath, get, mutate } from "./orderfit-api";
 import { exportDownloadPath, flagResolvePath } from "./p7-model";
-import type { CashEventView, CashEventWrite, OfferView, PasswordChange, PayeeView, AccountCreate, AccountVerification, AccountView, Acknowledgement, AuditExport, BusinessProfileWrite, BusinessView, Capabilities, CustomerHistory, CustomerView, DealView, ExportView, FlagResolution, InvitationAccept, InvitationCreate, InvitationView, InvoiceImport, Member, MembershipWrite, Notification, NotificationsRead, Page_AccountView_, Page_AuditRow_, Page_InvoiceView_, Page_Member_, Page_Notification_, Page_CashEventView_, Page_ConstraintsView_, Page_OfferView_, Page_CustomerView_, Page_PayeeView_, ProfileWrite, RevisionReason, SessionView, Series } from "./generated-api";
+import type { AccountAccessCapabilities, CashEventView, CashEventWrite, OfferView, PasswordChange, PasswordResetConfirm, PasswordResetRequest, PayeeView, AccountCreate, AccountVerification, AccountView, Acknowledgement, AuditExport, BusinessProfileWrite, BusinessView, Capabilities, CustomerHistory, CustomerView, DealView, ExportView, FlagResolution, InvitationAccept, InvitationCreate, InvitationRegister, InvitationView, InvoiceImport, Member, MembershipWrite, Notification, NotificationsRead, Page_AccountView_, Page_AuditRow_, Page_InvitationView_, Page_InvoiceView_, Page_Member_, Page_Notification_, Page_CashEventView_, Page_ConstraintsView_, Page_OfferView_, Page_CustomerView_, Page_PayeeView_, ProfileWrite, RevisionReason, SessionView, Series, TokenConfirm, VerificationRequest } from "./generated-api";
 
 const scope = (businessId: string) => `/businesses/${businessId}`;
 const paged = (cursor: string | null | undefined, limit = 50) => `?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
 
 // ----- identity -----
+export const getAccountAccessCapabilities = () => get<AccountAccessCapabilities>("/auth/account-access");
+export const requestEmailVerification = (body: VerificationRequest) => mutate<Acknowledgement>("/auth/email-verification/request", "POST", body);
+export const confirmEmailVerification = (body: TokenConfirm) => mutate<Acknowledgement>("/auth/email-verification/confirm", "POST", body);
+export const requestPasswordReset = (body: PasswordResetRequest) => mutate<Acknowledgement>("/auth/password-reset/request", "POST", body);
+export const confirmPasswordReset = (body: PasswordResetConfirm) => mutate<Acknowledgement>("/auth/password-reset/confirm", "POST", body);
+export const registerWithInvitation = (body: InvitationRegister) => mutate<Acknowledgement>("/auth/invitations/register", "POST", body);
 export const acceptInvitation = (body: InvitationAccept) => mutate<SessionView>("/auth/invitations/accept", "POST", body);
 export const updateOwnProfile = (body: ProfileWrite) => mutate<SessionView>("/auth/profile", "PATCH", body);
 export const getSession = () => get<SessionView>("/auth/me");
@@ -20,7 +26,9 @@ export const updateBusinessProfile = (b: string, body: BusinessProfileWrite) => 
 export const listMembers = (b: string, cursor?: string | null) => get<Page_Member_>(`${scope(b)}/members${paged(cursor, 100)}`);
 export const changeRole = (b: string, userId: string, body: MembershipWrite) => mutate<Member>(`${scope(b)}/members/${userId}`, "PATCH", body);
 export const revokeMember = (b: string, userId: string, body: RevisionReason) => mutate<Member>(`${scope(b)}/members/${userId}/revoke`, "POST", body);
+export const listInvitations = (b: string, cursor?: string | null) => get<Page_InvitationView_>(`${scope(b)}/invitations${paged(cursor, 50)}`);
 export const createInvitation = (b: string, body: InvitationCreate) => mutate<InvitationView>(`${scope(b)}/invitations`, "POST", body);
+export const reissueInvitation = (b: string, invitationId: string, body: RevisionReason) => mutate<InvitationView>(`${scope(b)}/invitations/${invitationId}/reissue`, "POST", body);
 export const revokeInvitation = (b: string, invitationId: string, body: RevisionReason) => mutate<InvitationView>(`${scope(b)}/invitations/${invitationId}/revoke`, "POST", body);
 export const getCapabilities = (b: string) => get<Capabilities>(`${scope(b)}/capabilities`);
 

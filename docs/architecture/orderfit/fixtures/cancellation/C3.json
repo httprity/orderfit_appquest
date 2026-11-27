@@ -1,0 +1,164 @@
+{
+ "id": "C3",
+ "source": "EN-06-RESEARCH.md section 7 (hand-calculated)",
+ "title": "Cancelled before the supplier is paid, with a supplier cancellation charge",
+ "input": {
+  "as_of": "2026-12-01",
+  "currency": "BDT",
+  "opening_balance": 80000000,
+  "reserve": 10000000,
+  "baseline_events": [
+   {
+    "id": "pay1",
+    "date": "2026-12-10",
+    "amount": 20000000,
+    "direction": "out",
+    "kind": "payroll",
+    "certainty": "confirmed"
+   },
+   {
+    "id": "ar1",
+    "date": "2026-12-20",
+    "amount": 15000000,
+    "direction": "in",
+    "kind": "ar_collection",
+    "certainty": "expected"
+   }
+  ],
+  "order": {
+   "revenue": 60000000,
+   "anchor_dates": {
+    "order": "2026-12-01",
+    "invoice": null,
+    "delivery": "2026-12-15"
+   },
+   "terms": {
+    "anchor": "delivery",
+    "days": 30,
+    "convention": "calendar"
+   },
+   "costs": [
+    {
+     "id": "sup1",
+     "date": "2026-12-05",
+     "amount": 35000000,
+     "kind": "supplier_payment",
+     "incremental": true,
+     "deferrable": true
+    },
+    {
+     "id": "lab1",
+     "date": "2026-12-12",
+     "amount": 5000000,
+     "kind": "labour",
+     "incremental": true,
+     "deferrable": false
+    },
+    {
+     "id": "inv1",
+     "date": "2026-12-05",
+     "amount": 4000000,
+     "kind": "existing_inventory",
+     "incremental": false,
+     "deferrable": false
+    }
+   ],
+   "deposit_discount_bps": 0,
+   "deposit_discount_bps_per_10pct": 50
+  },
+  "financing_offers": [],
+  "owner": {
+   "priorities": [
+    "profit",
+    "independence_any",
+    "simplicity"
+   ],
+   "min_order_profit": 0,
+   "max_financing_cost": null,
+   "target_scenario": "base",
+   "close_call_bps": 200
+  },
+  "strategy_space": {
+   "deposit_pcts": [
+    0,
+    30
+   ],
+   "deposit_lead_days": 7,
+   "extensions": [
+    {
+     "days": 0,
+     "surcharge_bps": 0
+    }
+   ],
+   "offer_ids": []
+  },
+  "scenarios": {
+   "downside": {
+    "cancellations": [
+     {
+      "id": "C3",
+      "target_scope": "order",
+      "cancellation_date": "2026-12-03",
+      "kept_receipt_bps": 0,
+      "advance_outcome": "retained",
+      "statuses": [
+       {
+        "event_id": "sup1",
+        "status": "avoided"
+       },
+       {
+        "event_id": "lab1",
+        "status": "avoided"
+       }
+      ],
+      "flows": [
+       {
+        "kind": "supplier_cancellation_charge",
+        "date": "2026-12-05",
+        "amount": 7000000,
+        "certainty": "confirmed"
+       }
+      ],
+      "unrecovered_spend": "open"
+     }
+    ]
+   },
+   "severe": {}
+  },
+  "scan_days": 5
+ },
+ "expect": {
+  "candidates": {
+   "accept_as_is": {
+    "downside": {
+     "lowest_balance": 53000000,
+     "lowest_date": "2026-12-10",
+     "feasible": true,
+     "final_balance": 68000000,
+     "cancellations": [
+      {
+       "costs_paid_minor": 0,
+       "costs_avoided_minor": 40000000,
+       "supplier_charges_minor": 7000000,
+       "receipts_removed_minor": 60000000,
+       "cash_effect_minor": -27000000,
+       "net_order_cash_minor": -7000000
+      }
+     ]
+    }
+   },
+   "dep30": {
+    "downside": {
+     "final_balance": 68000000,
+     "cancellations": [
+      {
+       "received_minor": 0,
+       "receipts_removed_minor": 59100000,
+       "net_order_cash_minor": -7000000
+      }
+     ]
+    }
+   }
+  }
+ }
+}

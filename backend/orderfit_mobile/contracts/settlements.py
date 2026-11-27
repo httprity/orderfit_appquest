@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from orderfit_mobile.contracts.orders import (
     CalendarDate,
@@ -10,9 +10,18 @@ from orderfit_mobile.contracts.orders import (
     NonnegativeMinorUnits,
     ObligationForecastStatus,
 )
+from orderfit_mobile.engine.models import business_date
+
+CashDate = Annotated[CalendarDate, AfterValidator(business_date)]
 
 PostingKind = Literal[
-    "settlement", "unallocated", "cash_entry", "cheque_clearance", "cheque_return", "cheque_fee"
+    "settlement",
+    "unallocated",
+    "cash_entry",
+    "cheque_clearance",
+    "cheque_return",
+    "cheque_fee",
+    "cancellation_flow",
 ]
 OptionalRef = Annotated[
     str,
@@ -46,6 +55,7 @@ class CashPostingView(BaseModel):
     corrects_posting_id: UUID | None = None
     correction_reason: str | None = None
     replacement_cheque_id: UUID | None = None
+    cancellation_flow_id: UUID | None = None
     reconciliation_minor: NonnegativeMinorUnits | None = None
     created_by: UUID
     created_at: datetime
@@ -75,7 +85,9 @@ class ObligationSummaryView(BaseModel):
     description: str
     source: str
     accepted_order_id: UUID | None = None
-    status: Literal["open", "partial", "settled"]
+    status: Literal["open", "partial", "settled", "cancelled", "avoided"]
+    cancelled_minor: NonnegativeMinorUnits = "0"
+    cancellation_status: Literal["cancelled", "committed", "avoided"] | None = None
     settlements: list[SettlementView]
     expected_date: CalendarDate | None = None
     date_revision: int = 0
@@ -88,7 +100,7 @@ class RecordSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount_minor: MinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reference: OptionalRef | None = None
     note: OptionalNote | None = None
 
@@ -98,7 +110,7 @@ class RecordUnallocatedCash(BaseModel):
 
     direction: Literal["in", "out"]
     amount_minor: MinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reference: OptionalRef | None = None
     note: OptionalNote | None = None
 
@@ -107,7 +119,7 @@ class CorrectSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     corrected_amount_minor: NonnegativeMinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reason: CorrectionReason
     reference: OptionalRef | None = None
     note: OptionalNote | None = None

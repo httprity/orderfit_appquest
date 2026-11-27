@@ -2,7 +2,7 @@
 // parsing and cash-flow tables. No network, storage or React, so behaviour is covered by node:test.
 // The API remains the authority for every permission and version check: the role helpers here only decide what to
 // show. Money is always a decimal string of minor units and is compared as BigInt, never as a float.
-import type { AccountVerification, AccountView, CashEventInput, CashEventView, CashEventWrite, DealView, PasswordChange, BusinessProfile, BusinessProfileWrite, Evidence, FlagResolution, InvitationCreate, InvitationView, InvoiceInput, Member, MembershipView, MembershipWrite, Notification, ProfileWrite, RevisionReason, SessionView, Series } from "./generated-api";
+import type { AccountAccessCapabilities, AccountVerification, AccountView, CashEventInput, CashEventView, CashEventWrite, DealView, PasswordChange, PasswordResetConfirm, PasswordResetRequest, BusinessProfile, BusinessProfileWrite, Evidence, FlagResolution, InvitationCreate, InvitationRegister, InvitationView, InvoiceInput, Member, MembershipView, MembershipWrite, Notification, ProfileWrite, RevisionReason, SessionView, Series, TokenConfirm, VerificationRequest } from "./generated-api";
 import { describeError } from "./approval-model";
 
 export type Role = MembershipView["role"];
@@ -52,7 +52,11 @@ export function activeHref(pathname: string, items: readonly NavItem[] = NAV): s
 const P7_MESSAGES: Record<string, string> = {
   LAST_OWNER: "A business must keep at least one active owner. Add or promote another owner first, then try again.",
   ALREADY_MEMBER: "That person is already an active member of this business.",
-  INVITATION_PENDING: "An open invitation already exists for that email. Revoke it first (the API has no invitation listing, so only invitations created in this session can be revoked here).",
+  INVITATION_PENDING: "An open invitation already exists for that email. Revoke or reissue it from the invitations list below.",
+  ACCOUNT_EMAIL_UNAVAILABLE: "Account email actions are not enabled in this environment.",
+  RECOVERY_LINK_INVALID: "This password reset link is invalid, expired, or already used. Request a new link.",
+  VERIFICATION_LINK_INVALID: "This verification link is invalid, expired, or already used. Request a new link.",
+  AUTH_RATE_LIMIT: "Too many attempts. Please wait a few minutes and try again.",
   MEMBERSHIP_REVOKED: "This membership was already revoked.",
   INVITATION_CLOSED: "This invitation was already accepted or revoked.",
   INVITATION_UNAVAILABLE: "This invitation is invalid or has expired.",
@@ -466,6 +470,25 @@ export function passwordChangeErrors(current: string, next: string, confirm: str
 }
 /** Sent once and never stored by the client. */
 export const buildPasswordChange = (current: string, next: string): PasswordChange => ({ current_password: current, new_password: next });
+
+// ---------- account access (recovery, verification, invitation registration) ----------
+export type AccountAccessCapabilityKey = keyof Omit<AccountAccessCapabilities, "contract_version">;
+export const isCapabilityAvailable = (
+  capabilities: AccountAccessCapabilities | null | undefined,
+  key: AccountAccessCapabilityKey,
+): boolean => capabilities?.[key] === "available";
+export const buildPasswordResetRequest = (email: string): PasswordResetRequest => ({ email: email.trim().toLowerCase() });
+export const buildPasswordResetConfirm = (token: string, newPassword: string): PasswordResetConfirm => ({ token, new_password: newPassword });
+export const buildVerificationRequest = (currentPassword: string): VerificationRequest => ({ current_password: currentPassword });
+export const buildTokenConfirm = (token: string): TokenConfirm => ({ token });
+export const buildInvitationRegister = (token: string, fullName: string, password: string): InvitationRegister => ({ token, full_name: fullName.trim(), password });
+export function passwordResetErrors(next: string, confirm: string): { next?: string; confirm?: string } {
+  const errors: { next?: string; confirm?: string } = {};
+  if (next.length < PASSWORD_MIN) errors.next = `Use at least ${PASSWORD_MIN} characters.`;
+  else if (next.length > PASSWORD_MAX) errors.next = `Use at most ${PASSWORD_MAX} characters.`;
+  if (next !== confirm) errors.confirm = "The two passwords do not match.";
+  return errors;
+}
 
 // ---------- audit evidence limits ----------
 /** The verifier's stated limits (backend AUDIT_LIMITATIONS), shown before anyone relies on an export. */

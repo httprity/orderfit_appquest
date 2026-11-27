@@ -23,13 +23,15 @@ import {
   useRecordUnallocatedCash,
   useRole,
   useBusinessId,
+  useCancellationFlows,
+  useRecordCancellationFlowPosting,
 } from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/generated-api';
-import type { MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
+import type { MobileCancellationFlowView, MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
 import { ApiError, get, mutate, newIdempotencyKey } from '@/lib/api/client';
 import type { components } from '@/lib/api/mobile-generated-api';
 import { config } from '@/lib/config';
-import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
+import { asciiDigits, bangladeshToday, formatDay, formatMoney, isActualCashDate, isRealCalendarDate } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export default function Cash() {
@@ -54,9 +56,11 @@ function LiveCash() {
   const router = useRouter();
   const role = useRole();
   const obligations = useMobileObligations();
+  const cancellationFlows = useCancellationFlows();
   const history = useCashObligationHistory();
   const postings = useMobileCashPostings();
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
+  const [cancelFlowTarget, setCancelFlowTarget] = useState<MobileCancellationFlowView | null>(null);
   const [dateTarget, setDateTarget] = useState<MobileObligationSummaryView | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{
     obligation: MobileObligationSummaryView;
@@ -69,6 +73,7 @@ function LiveCash() {
   const superseded = history.data?.filter((entry) => entry.superseded_by_id);
   const reversed = new Set(postings.data?.filter((posting) => posting.kind === 'cash_entry')
     .map((posting) => posting.corrects_posting_id).filter(Boolean));
+  const today = bangladeshToday();
 
   return (
     <Screen title={t('cash')}>
@@ -89,16 +94,24 @@ function LiveCash() {
             <View style={{ gap: 10 }}>
               {items.map((ob) => {
                 const incoming = ob.direction === 'in';
-                const statusKey =
-                  ob.status === 'settled' ? 'settledStatus' : ob.status === 'partial' ? 'partialStatus' : 'openStatus';
+                const statusLabel =
+                  ob.status === 'settled'
+                    ? t('settledStatus')
+                    : ob.status === 'partial'
+                      ? t('partialStatus')
+                      : ob.status === 'cancelled'
+                        ? (lang === 'bn' ? 'বাতিল' : 'Cancelled')
+                        : ob.status === 'avoided'
+                          ? (lang === 'bn' ? 'এড়ানো খরচ' : 'Avoided')
+                          : t('openStatus');
                 const standalone = historyById.get(ob.id);
                 const originals = ob.settlements.filter((s) => !s.corrects_settlement_id);
                 return (
                   <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>{ob.description}</T>
-                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : colors.tealDark }}>
-                        {t(statusKey)}
+                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : ob.status === 'cancelled' || ob.status === 'avoided' ? colors.muted : colors.tealDark }}>
+                        {statusLabel}
                       </T>
                     </View>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
@@ -112,7 +125,15 @@ function LiveCash() {
                     <T style={{ color: colors.muted, fontSize: 12 }}>
                       {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
                       {formatMoney(ob.settled_minor, 'BDT')}
+                      {ob.cancelled_minor && ob.cancelled_minor !== '0'
+                        ? ` · ${lang === 'bn' ? 'বাতিল' : 'Cancelled'} ${formatMoney(ob.cancelled_minor, 'BDT')}`
+                        : ''}
                     </T>
+                    {ob.cancellation_status === 'committed' ? (
+                      <T style={{ color: colors.amber, fontSize: 12 }}>
+                        {lang === 'bn' ? 'বাতিলের পরও পরিশোধযোগ্য বিল' : 'Payable after order cancellation'}
+                      </T>
+                    ) : null}
                     {ob.forecast_status === 'unscheduled' ? <T>{lang === 'bn' ? 'মেয়াদ পেরিয়েছে · পূর্বাভাসে নেই' : 'Overdue · excluded from forecast'}</T> : null}
                     {ob.forecast_date && ob.forecast_status !== 'original' ? (
                       <T>{ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত প্রত্যাশিত তারিখ' : 'Revised expected date')} · {formatDay(ob.forecast_date, lang, true)}</T>
@@ -141,6 +162,7 @@ function LiveCash() {
                           >
                             <T style={{ fontSize: 12, color: colors.muted }}>
                               {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
+                              {s.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
                             </T>
                             {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
                               <Button
@@ -183,6 +205,42 @@ function LiveCash() {
         </View>
       ) : null}
       <ChequeSection obligations={obligations.data ?? []} />
+      {cancellationFlows.data && cancellationFlows.data.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>
+            {lang === 'bn' ? 'অর্ডার বাতিল প্রবাহ' : 'Cancellation cash flows'}
+          </T>
+          {cancellationFlows.data.map((fl) => {
+            const incoming = fl.direction === 'in';
+            return (
+              <Card key={fl.id} style={{ padding: 12, gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>
+                    {fl.kind.replace(/_/g, ' ')}
+                  </T>
+                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 15, color: incoming ? colors.green : colors.redInk }}>
+                    {t('remainingBalance')} {formatMoney(fl.remaining_minor, 'BDT')}
+                  </T>
+                </View>
+                <T style={{ color: colors.muted, fontSize: 12 }}>
+                  {t(incoming ? 'inflow' : 'outflow')} · {t('dueDateLabel')} {formatDay(fl.effective_date, lang, true)} ·{' '}
+                  {t('originalAmount')} {formatMoney(fl.amount_minor, 'BDT')} · {t('settledLabel')} {formatMoney(fl.settled_minor, 'BDT')}
+                </T>
+                {canManageCash(role) && fl.remaining_minor !== '0' ? (
+                  <Button
+                    variant="outline"
+                    label={lang === 'bn' ? 'প্রকৃত নগদ নথিভুক্ত করুন' : 'Record actual movement'}
+                    onPress={() => setCancelFlowTarget(fl)}
+                  />
+                ) : null}
+              </Card>
+            );
+          })}
+        </View>
+      ) : null}
+      {cancelFlowTarget ? (
+        <CancellationFlowSheet flow={cancelFlowTarget} onClose={() => setCancelFlowTarget(null)} />
+      ) : null}
       {dateTarget ? <ObligationDateSheet obligation={dateTarget} onClose={() => setDateTarget(null)} /> : null}
 
       {canManageCash(role) ? (
@@ -220,6 +278,7 @@ function LiveCash() {
                       {formatDay(p.effective_date, lang, true)} · {t(incoming ? 'inflow' : 'outflow')}
                       {p.correction_reason ? ` · ${p.correction_reason}` : ''}
                       {reversed.has(p.id) ? ` · ${t('reversedCashEntry')}` : ''}
+                      {p.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
                     </T>
                     {cashManager && canReverse ? (
                       <Button variant="outline" label={t('reversePosting')}
@@ -248,12 +307,6 @@ function LiveCash() {
       {entryTarget ? <CashEntrySheet target={entryTarget} onClose={() => setEntryTarget(null)} /> : null}
     </Screen>
   );
-}
-
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function toMinorUnits(taka: string, allowZero = false): string | null {
@@ -302,7 +355,7 @@ function ObligationDateSheet({ obligation, onClose }: { obligation: MobileObliga
       <Field label={lang === 'bn' ? 'কারণ বা প্রমাণ' : 'Reason or evidence'} value={reason} onChangeText={setReason} />
       {history.data?.map((entry) => <T key={entry.revision}>{formatDay(entry.expected_date, lang, true)} · {entry.reason}</T>)}
       {save.error || history.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
-      <Button label={title} busy={save.isPending} disabled={!history.isSuccess || !/^\d{4}-\d{2}-\d{2}$/.test(asciiDigits(day).trim()) || !reason.trim()} onPress={() => save.mutate()} />
+      <Button label={title} busy={save.isPending} disabled={!history.isSuccess || !isRealCalendarDate(asciiDigits(day).trim()) || !reason.trim()} onPress={() => save.mutate()} />
     </Sheet>
   );
 }
@@ -314,14 +367,20 @@ function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSumm
   const [date, setDate] = useState('');
   const [ref, setRef] = useState('');
   const previous = useRef<{ body: string; key: string } | null>(null);
+  const today = bangladeshToday();
   const amountMinor = toMinorUnits(amount);
-  const valid = amountMinor !== null && isValidIsoDate(date);
+  const valid = amountMinor !== null && isActualCashDate(date, today);
+  const dateError = date.length === 10
+    ? !isRealCalendarDate(date) ? t('invalidCalendarDate') : date > today ? t('futureCashDateError') : null
+    : null;
   const errorMsg =
     rec.error instanceof ApiError && rec.error.code === 'OVER_ALLOCATION'
       ? t('overAllocationError')
-      : rec.error instanceof ApiError && rec.error.status === 409
-        ? t('conflict')
-        : t('errorGeneric');
+      : rec.error instanceof ApiError && rec.error.code === 'FUTURE_CASH_DATE'
+        ? t('futureCashDateError')
+        : rec.error instanceof ApiError && rec.error.status === 409
+          ? t('conflict')
+          : t('errorGeneric');
 
   return (
     <Sheet open onClose={onClose} title={t('recordSettlement')} closeLabel={t('cancel')} icon="wallet">
@@ -330,6 +389,7 @@ function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSumm
       </Banner>
       <Field label={t('paymentAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
       <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
       {rec.isError ? <Banner tone="bad">{errorMsg}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
@@ -361,16 +421,21 @@ function UnallocatedSheet({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState('');
   const [ref, setRef] = useState('');
   const previous = useRef<{ body: string; key: string } | null>(null);
+  const today = bangladeshToday();
   const amountMinor = toMinorUnits(amount);
-  const valid = amountMinor !== null && isValidIsoDate(date);
+  const valid = amountMinor !== null && isActualCashDate(date, today);
+  const dateError = date.length === 10
+    ? !isRealCalendarDate(date) ? t('invalidCalendarDate') : date > today ? t('futureCashDateError') : null
+    : null;
 
   return (
     <Sheet open onClose={onClose} title={t('recordUnallocated')} closeLabel={t('cancel')} icon="wallet">
       <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
       <Field label={t('paymentAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
       <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
-      {rec.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+      {rec.isError ? <Banner tone="bad">{t(rec.error instanceof ApiError && rec.error.code === 'FUTURE_CASH_DATE' ? 'futureCashDateError' : 'errorGeneric')}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
       <Button
         label={t('recordUnallocated')}
@@ -408,8 +473,18 @@ function CorrectSettlementSheet({
   const [date, setDate] = useState(settlement.effective_date);
   const [reason, setReason] = useState('');
   const previous = useRef<{ body: string; key: string } | null>(null);
+  const today = bangladeshToday();
   const amountMinor = toMinorUnits(amount, true);
-  const valid = amountMinor !== null && isValidIsoDate(date) && reason.trim().length > 0;
+  const valid = amountMinor !== null && isActualCashDate(date, today) && date >= settlement.effective_date && reason.trim().length > 0;
+  const dateError = date.length === 10
+    ? !isRealCalendarDate(date)
+      ? t('invalidCalendarDate')
+      : date > today
+        ? t('futureCashDateError')
+        : date < settlement.effective_date
+          ? t('correctionBeforeOriginal')
+          : null
+    : null;
 
   return (
     <Sheet open onClose={onClose} title={t('correctSettlement')} closeLabel={t('cancel')} icon="wallet">
@@ -418,12 +493,17 @@ function CorrectSettlementSheet({
       </Banner>
       <Field label={t('correctedAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
       <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+      {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       <Field label={t('correctionReason')} value={reason} onChangeText={setReason} />
       {corr.isError ? (
         <Banner tone="bad">
           {corr.error instanceof ApiError && corr.error.code === 'OVER_ALLOCATION'
             ? t('overAllocationError')
-            : t('errorGeneric')}
+            : corr.error instanceof ApiError && corr.error.code === 'FUTURE_CASH_DATE'
+              ? t('futureCashDateError')
+              : corr.error instanceof ApiError && corr.error.code === 'INVALID_CORRECTION_DATE'
+                ? t('correctionBeforeOriginal')
+                : t('errorGeneric')}
         </Banner>
       ) : null}
       {corr.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
@@ -559,6 +639,84 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
         rec.mutate({ ...payload, key: previous.current.key });
       }} />
+    </Sheet>
+  );
+}
+
+function CancellationFlowSheet({
+  flow,
+  onClose,
+}: {
+  flow: MobileCancellationFlowView;
+  onClose: () => void;
+}) {
+  const { t, lang } = usePrefs();
+  const postFlow = useRecordCancellationFlowPosting();
+  const [amountMinor, setAmountMinor] = useState(flow.remaining_minor);
+  const [date, setDate] = useState(() => bangladeshToday());
+  const [reference, setReference] = useState('');
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const valid =
+    /^\d+$/.test(amountMinor.trim()) &&
+    amountMinor.trim() !== '0' &&
+    isActualCashDate(date.trim()) &&
+    isRealCalendarDate(date.trim());
+
+  return (
+    <Sheet
+      open
+      onClose={() => { if (!postFlow.isPending) onClose(); }}
+      title={lang === 'bn' ? 'বাতিল নগদ প্রবাহ নথিভুক্ত করুন' : 'Record cancellation cash movement'}
+      closeLabel={t('cancel')}
+      icon="wallet"
+    >
+      <T style={{ fontSize: 13 }}>
+        {flow.kind.replace(/_/g, ' ')} · {t('remainingBalance')} {formatMoney(flow.remaining_minor, 'BDT')}
+      </T>
+      <Field
+        label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
+        value={amountMinor}
+        onChangeText={(value) => setAmountMinor(asciiDigits(value))}
+        keyboardType="number-pad"
+      />
+      <Field
+        label={t('paymentDate')}
+        placeholder="YYYY-MM-DD"
+        value={date}
+        onChangeText={(value) => setDate(asciiDigits(value))}
+        autoCapitalize="none"
+      />
+      <Field
+        label={t('trxId')}
+        value={reference}
+        onChangeText={setReference}
+        autoCapitalize="characters"
+      />
+      {postFlow.error ? (
+        <Banner tone="bad">
+          {t(postFlow.error instanceof ApiError && postFlow.error.status === 409 ? 'conflict' : 'errorGeneric')}
+        </Banner>
+      ) : null}
+      <Button
+        label={t('recordPayment')}
+        busy={postFlow.isPending}
+        disabled={!valid}
+        onPress={() => {
+          const body = {
+            amount_minor: amountMinor.trim(),
+            effective_date: date.trim(),
+            reference: reference.trim() || null,
+          };
+          const digest = JSON.stringify({ flowId: flow.id, body });
+          if (previous.current?.body !== digest) {
+            previous.current = { body: digest, key: newIdempotencyKey() };
+          }
+          postFlow.mutate(
+            { flowId: flow.id, body, key: previous.current.key },
+            { onSuccess: onClose },
+          );
+        }}
+      />
     </Sheet>
   );
 }

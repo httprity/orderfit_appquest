@@ -16,6 +16,7 @@ import {
   type Review,
 } from "@/lib/orderfit-api";
 import { describeP7Error } from "@/lib/p7-model";
+import { classifyReviewError, resolveDealId, type ReviewLoadError } from "@/lib/record-recovery";
 import { useScope } from "@/components/layout/auth-shell";
 import { ManualOrderInputs, fieldClass } from "@/components/manual-order-inputs";
 import { createDecisionExport, downloadExport } from "@/lib/p7-api";
@@ -68,8 +69,6 @@ function explain(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export default function DealDetailPage({
   params,
   searchParams,
@@ -86,6 +85,8 @@ export default function DealDetailPage({
 
   const [deal, setDeal] = useState<Deal | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [reviewError, setReviewError] = useState<ReviewLoadError | null>(null);
+  const [retryingReview, setRetryingReview] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,6 +121,7 @@ export default function DealDetailPage({
         setDeal(null);
         setEvaluation(null);
         setReview(null);
+        setReviewError(null);
         setEditing(null);
         setRole("");
       }
@@ -138,44 +140,65 @@ export default function DealDetailPage({
     if (!businessId || !dealId) return;
     const generation = ++loadGeneration.current;
 
-    // A link may carry the human order reference instead of the order ID; resolve it from saved orders.
-    let resolvedUuid: string | null = UUID_REGEX.test(dealId) ? dealId : null;
+    // A link may carry the human order reference instead of the order ID; resolve it via scoped lookup.
     try {
+      const resolvedUuid = await resolveDealId(businessId, dealId);
       if (!resolvedUuid) {
-        const page = await get<{ items: Deal[] }>(`/businesses/${businessId}/deals?limit=50`);
-        resolvedUuid = page.items?.find((d) => d.public_ref?.toLowerCase() === dealId.toLowerCase())?.id ?? null;
-        if (!resolvedUuid) {
-          if (generation === loadGeneration.current) setError(`No saved order "${dealId}" exists for this business.`);
-          return;
-        }
+        if (generation === loadGeneration.current) setError(`No saved order "${dealId}" exists for this business.`);
+        return;
       }
       const [d, session] = await Promise.all([
         get<Deal>(`/businesses/${businessId}/deals/${resolvedUuid}`),
         get<Session>("/auth/me"),
       ]);
-      const [result, checks] = await Promise.all([
+      const [result, reviewOutcome] = await Promise.all([
         d.live_evaluation_id ? get<Evaluation>(`/businesses/${businessId}/evaluations/${d.live_evaluation_id}`) : Promise.resolve(null),
-        get<Review>(`/businesses/${businessId}/deals/${resolvedUuid}/review`).catch(() => null),
+        get<Review>(`/businesses/${businessId}/deals/${resolvedUuid}/review`).then(
+          (value) => ({ ok: true as const, value }),
+          (err) => ({ ok: false as const, error: classifyReviewError(err) }),
+        ),
       ]);
       if (generation !== loadGeneration.current) return;
       setDeal(d);
       setRole(session.memberships.find((m) => m.business_id === businessId)?.role ?? "");
       setEvaluation(result);
-      setReview(checks);
+      if (reviewOutcome.ok) {
+        setReview(reviewOutcome.value);
+        setReviewError(null);
+      } else {
+        setReview(null);
+        setReviewError(reviewOutcome.error);
+      }
       setAcknowledgements([]);
       if (d.inputs.customer_id) {
         const customerId = d.inputs.customer_id;
-        get<{ items: Array<{ id: string; customer: { name: string } }> }>(`/businesses/${businessId}/customers?limit=100`)
-          .then((page) => {
-            const name = page.items.find((c) => c.id === customerId)?.customer.name;
-            if (name && generation === loadGeneration.current) setCustomerName(name);
+        get<{ id: string; customer: { name: string } }>(`/businesses/${businessId}/customers/${customerId}`)
+          .then((c) => {
+            if (c?.customer?.name && generation === loadGeneration.current) setCustomerName(c.customer.name);
           })
           .catch(() => undefined);
+      } else {
+        setCustomerName("");
       }
     } catch (e) {
       if (generation === loadGeneration.current) setError(explain(e, "Could not load this order."));
     }
   }, [businessId, dealId]);
+
+  const retryReview = useCallback(async () => {
+    if (!businessId || !deal) return;
+    setRetryingReview(true);
+    try {
+      const checks = await get<Review>(`/businesses/${businessId}/deals/${deal.id}/review`);
+      setReview(checks);
+      setReviewError(null);
+    } catch (err) {
+      setReview(null);
+      setReviewError(classifyReviewError(err));
+    } finally {
+      setRetryingReview(false);
+    }
+  }, [businessId, deal]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -771,7 +794,39 @@ export default function DealDetailPage({
               </div>
 
               {/* Status Banner */}
-              {review?.findings.length ? (
+              {reviewError ? (
+                <div
+                  role={reviewError.kind === "transient" ? "alert" : "status"}
+                  className={
+                    reviewError.kind === "transient"
+                      ? "flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs"
+                      : reviewError.kind === "permission"
+                      ? "flex items-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-medium"
+                      : "flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#FAF9F7] dark:bg-[#222425] border border-[#E8E6E1] dark:border-[#2A2C2D] text-[#525252] dark:text-neutral-300 text-xs font-medium"
+                  }
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="size-4 shrink-0" />
+                    <span>
+                      {reviewError.kind === "permission"
+                        ? `Permission required: ${reviewError.message}`
+                        : reviewError.kind === "readiness"
+                        ? `Not ready for review: ${reviewError.message}`
+                        : `Could not load review checks: ${reviewError.message}`}
+                    </span>
+                  </div>
+                  {reviewError.retryable && (
+                    <button
+                      type="button"
+                      onClick={() => void retryReview()}
+                      disabled={retryingReview}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold shrink-0"
+                    >
+                      {retryingReview ? "Retrying…" : "Retry review checks"}
+                    </button>
+                  )}
+                </div>
+              ) : review?.findings.length ? (
                 <div className="space-y-2">
                   {review.findings.map((f, i) => (
                     <div

@@ -73,6 +73,13 @@ membership, and customer. Use a dedicated local database for this command.
 In live mode, the Expo Orders tab lists, saves, and reopens these drafts.
 Mock mode continues to cover the full UI preview.
 
+To verify live what-if in the app, set `ORDERFIT_MOBILE_AI_MODE=live`, the API
+key, and the provider's model ID in `backend/.env`. Compose defaults the base
+URL to the OpenAI API and accepts a configured OpenAI-compatible base URL.
+Recreate the API container, then run a what-if preview against a confirmed
+order and check that the comparison displays **AI live**. The default template
+mode makes no provider calls.
+
 To run the integration checks from `backend/`, set
 `ORDERFIT_MOBILE_TEST_DOCKER=1` before running `uv run --locked pytest`.
 The fixture creates a fresh PostgreSQL container bound to loopback, applies

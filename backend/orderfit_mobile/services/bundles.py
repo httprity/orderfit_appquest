@@ -76,6 +76,27 @@ def _find_option(evaluation_payload: dict, option_key: str) -> dict | None:
     return None
 
 
+def _has_newer_bundle(db: Connection, bundle: RowMapping) -> bool:
+    return (
+        db.execute(
+            text("""
+            SELECT 1 FROM mobile.action_bundle
+            WHERE business_id = :business
+              AND order_id = :order
+              AND (created_at, id) > (:created_at, :bundle_id)
+            LIMIT 1
+        """),
+            {
+                "business": bundle["business_id"],
+                "order": bundle["order_id"],
+                "created_at": bundle["created_at"],
+                "bundle_id": bundle["id"],
+            },
+        ).scalar_one_or_none()
+        is not None
+    )
+
+
 def _is_bundle_stale(order_state: RowMapping, bundle: RowMapping) -> bool:
     return (
         order_state["version"] != bundle["order_version"]
@@ -122,13 +143,8 @@ def _execution_run_view(row: RowMapping) -> ExecutionRunView:
     )
 
 
-def _bundle_view(
-    db: Connection,
-    row: RowMapping,
-    approval_row: RowMapping | None = None,
-    execution_row: RowMapping | None = None,
-) -> BundleView:
-    order_state = (
+def _load_order_state(db: Connection, business_id: UUID, order_id: UUID) -> RowMapping | None:
+    return (
         db.execute(
             text("""
             SELECT o.version, o.input_version, o.confirmed_snapshot_id, o.live_evaluation_id,
@@ -139,10 +155,29 @@ def _bundle_view(
               ON (s.business_id, s.order_id, s.id) = (o.business_id, o.id, o.confirmed_snapshot_id)
             WHERE o.business_id = :business AND o.id = :order
         """),
-            {"business": row["business_id"], "order": row["order_id"]},
+            {"business": business_id, "order": order_id},
         )
         .mappings()
-        .one()
+        .one_or_none()
+    )
+
+
+def _bundle_view(
+    db: Connection,
+    row: RowMapping,
+    approval_row: RowMapping | None = None,
+    execution_row: RowMapping | None = None,
+    *,
+    order_state: RowMapping | None = None,
+    latest_bundle_key: tuple[datetime, UUID] | None = None,
+) -> BundleView:
+    if order_state is None:
+        order_state = _load_order_state(db, row["business_id"], row["order_id"])
+        assert order_state is not None
+    superseded = (
+        (row["created_at"], row["id"]) < latest_bundle_key
+        if latest_bundle_key is not None
+        else _has_newer_bundle(db, row)
     )
     approval = _approval_view(approval_row) if approval_row is not None else None
     execution = _execution_run_view(execution_row) if execution_row is not None else None
@@ -166,7 +201,7 @@ def _bundle_view(
         created_by=row["created_by"],
         created_at=row["created_at"],
         expires_at=row["expires_at"],
-        is_stale=_is_bundle_stale(order_state, row),
+        is_stale=_is_bundle_stale(order_state, row) or superseded,
         approval=approval,
         execution=execution,
     )
@@ -222,6 +257,66 @@ def get_bundle(db: Connection, business_id: UUID, bundle_id: UUID) -> BundleView
     execution = _load_execution_row(db, business_id, bundle_id)
     approval = _load_approval_row(db, business_id, bundle_id)
     return _bundle_view(db, row, approval, execution)
+
+
+def list_order_bundles(db: Connection, business_id: UUID, order_id: UUID) -> list[BundleView]:
+    """List persisted action bundles and any approval/sandbox receipt for an order, newest first."""
+    order_state = _load_order_state(db, business_id, order_id)
+    if order_state is None:
+        raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
+
+    rows = (
+        db.execute(
+            text("""
+            SELECT * FROM mobile.action_bundle
+            WHERE business_id = :business AND order_id = :order
+            ORDER BY created_at DESC, id DESC
+        """),
+            {"business": business_id, "order": order_id},
+        )
+        .mappings()
+        .all()
+    )
+    if not rows:
+        return []
+
+    # Runs commit after their immutable approvals. Read runs first under READ COMMITTED.
+    executions = {
+        r["bundle_id"]: r
+        for r in db.execute(
+            text("""
+            SELECT * FROM mobile.execution_run
+            WHERE business_id = :business AND order_id = :order
+        """),
+            {"business": business_id, "order": order_id},
+        )
+        .mappings()
+        .all()
+    }
+    approvals = {
+        r["bundle_id"]: r
+        for r in db.execute(
+            text("""
+            SELECT * FROM mobile.bundle_approval
+            WHERE business_id = :business AND order_id = :order
+        """),
+            {"business": business_id, "order": order_id},
+        )
+        .mappings()
+        .all()
+    }
+    latest_key = (rows[0]["created_at"], rows[0]["id"])
+    return [
+        _bundle_view(
+            db,
+            row,
+            approvals.get(row["id"]),
+            executions.get(row["id"]),
+            order_state=order_state,
+            latest_bundle_key=latest_key,
+        )
+        for row in rows
+    ]
 
 
 def _find_idempotent_bundle(
@@ -522,6 +617,9 @@ def _validate_bundle(
         body.expected_financial_revision,
     ) or _is_bundle_stale(order_state, bundle):
         raise ApiError(409, "STALE_INPUT_VERSION", "Inputs changed. Prepare a fresh bundle.")
+
+    if _has_newer_bundle(db, bundle):
+        raise ApiError(409, "BUNDLE_SUPERSEDED", "A newer bundle has been prepared for this order.")
 
     now = db.execute(text("SELECT clock_timestamp()")).scalar_one()
     if bundle["expires_at"] <= now:

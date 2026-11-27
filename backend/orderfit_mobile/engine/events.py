@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.cancellation import apply_cancellations, scenario_cancellations
 from orderfit_mobile.engine.dishonour import scenario_dishonours
 from orderfit_mobile.engine.financing import financing_events
 from orderfit_mobile.engine.models import CashEvent as Ev
@@ -108,6 +109,7 @@ def build_events(case: dict, st: Strategy, sc: dict):
     ccy = case["currency"]
     base = parse_events(case["baseline_events"], "baseline", ccy)
     dishonours = scenario_dishonours(case, sc)
+    cancellations = scenario_cancellations(case, sc)
     order_evs: list[Ev] = []
     meta = {
         "revenue_net": 0,
@@ -134,10 +136,17 @@ def build_events(case: dict, st: Strategy, sc: dict):
             excluded_costs=excl,
         )
         all_events = base + order_evs
+        # EN-06: the cancellation runs first, on scheduled dates, before any stress.
+        all_events, cancelled = apply_cancellations(all_events, cancellations, dishonours)
+        if cancellations:
+            meta["cancellations"] = cancelled
         shifted, effects = apply_scenario_with_effects(all_events, sc, dishonours)
         if dishonours:
             meta["dishonours"] = effects
         return shifted + fin, meta
+    base, cancelled = apply_cancellations(base, cancellations, dishonours)
+    if cancellations:
+        meta["cancellations"] = cancelled
     shifted, effects = apply_scenario_with_effects(base, sc, dishonours)
     if dishonours:
         meta["dishonours"] = effects

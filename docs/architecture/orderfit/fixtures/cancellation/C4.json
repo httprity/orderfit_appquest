@@ -1,0 +1,164 @@
+{
+ "id": "C4",
+ "source": "EN-06-RESEARCH.md section 7 (hand-calculated)",
+ "title": "Cancellation causes an order-caused breach; a retained deposit prevents it",
+ "input": {
+  "as_of": "2026-12-01",
+  "currency": "BDT",
+  "opening_balance": 80000000,
+  "reserve": 10000000,
+  "baseline_events": [
+   {
+    "id": "pay1",
+    "date": "2026-12-10",
+    "amount": 20000000,
+    "direction": "out",
+    "kind": "payroll",
+    "certainty": "confirmed"
+   },
+   {
+    "id": "ar1",
+    "date": "2026-12-20",
+    "amount": 15000000,
+    "direction": "in",
+    "kind": "ar_collection",
+    "certainty": "expected"
+   },
+   {
+    "id": "rent1",
+    "date": "2027-01-20",
+    "amount": 35000000,
+    "direction": "out",
+    "kind": "rent",
+    "certainty": "confirmed"
+   }
+  ],
+  "order": {
+   "revenue": 60000000,
+   "anchor_dates": {
+    "order": "2026-12-01",
+    "invoice": null,
+    "delivery": "2026-12-15"
+   },
+   "terms": {
+    "anchor": "delivery",
+    "days": 30,
+    "convention": "calendar"
+   },
+   "costs": [
+    {
+     "id": "sup1",
+     "date": "2026-12-05",
+     "amount": 35000000,
+     "kind": "supplier_payment",
+     "incremental": true,
+     "deferrable": true
+    },
+    {
+     "id": "lab1",
+     "date": "2026-12-12",
+     "amount": 5000000,
+     "kind": "labour",
+     "incremental": true,
+     "deferrable": false
+    },
+    {
+     "id": "inv1",
+     "date": "2026-12-05",
+     "amount": 4000000,
+     "kind": "existing_inventory",
+     "incremental": false,
+     "deferrable": false
+    }
+   ],
+   "deposit_discount_bps": 0,
+   "deposit_discount_bps_per_10pct": 50
+  },
+  "financing_offers": [],
+  "owner": {
+   "priorities": [
+    "profit",
+    "independence_any",
+    "simplicity"
+   ],
+   "min_order_profit": 0,
+   "max_financing_cost": null,
+   "target_scenario": "base",
+   "close_call_bps": 200
+  },
+  "strategy_space": {
+   "deposit_pcts": [
+    0,
+    30
+   ],
+   "deposit_lead_days": 7,
+   "extensions": [
+    {
+     "days": 0,
+     "surcharge_bps": 0
+    }
+   ],
+   "offer_ids": []
+  },
+  "scenarios": {
+   "downside": {
+    "cancellations": [
+     {
+      "id": "C4",
+      "target_scope": "order",
+      "cancellation_date": "2026-12-11",
+      "kept_receipt_bps": 0,
+      "advance_outcome": "retained",
+      "statuses": [
+       {
+        "event_id": "lab1",
+        "status": "avoided"
+       }
+      ],
+      "flows": [],
+      "unrecovered_spend": "open"
+     }
+    ]
+   },
+   "severe": {}
+  },
+  "scan_days": 5
+ },
+ "expect": {
+  "horizon_end": "2027-03-26",
+  "candidates": {
+   "accept_as_is": {
+    "base": {
+     "lowest_balance": 20000000,
+     "final_balance": 60000000,
+     "feasible": true
+    },
+    "downside": {
+     "lowest_balance": 5000000,
+     "lowest_date": "2027-01-20",
+     "headroom": -5000000,
+     "first_shortfall_date": "2027-01-20",
+     "order_caused_violation_days": 66,
+     "first_violation_date": "2027-01-20",
+     "max_funding_gap": 5000000,
+     "feasible": false,
+     "final_balance": 5000000
+    }
+   },
+   "dep30": {
+    "downside": {
+     "lowest_balance": 22730000,
+     "lowest_date": "2027-01-20",
+     "feasible": true,
+     "final_balance": 22730000,
+     "cancellations": [
+      {
+       "retained_minor": 17730000,
+       "net_order_cash_minor": -17270000
+      }
+     ]
+    }
+   }
+  }
+ }
+}

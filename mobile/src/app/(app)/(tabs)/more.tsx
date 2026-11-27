@@ -13,9 +13,10 @@ export default function More() {
   const { t, colors } = usePrefs();
   const router = useRouter();
   const role = useRole();
-  const { signOut } = useSession();
+  const { state, signOut, switchBusiness } = useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const canSwitchBusiness = state.status === 'signed-in' && state.memberships.length > 1;
 
   async function submitSignOut() {
     setSigningOut(true);
@@ -33,6 +34,9 @@ export default function More() {
       <AccountCard />
       <T style={{ color: colors.muted, fontFamily: fonts.textBold, fontSize: 12 }}>{t('settings')}</T>
       <List>
+        {canSwitchBusiness ? (
+          <Row icon="store" title={t('switchBusiness')} onPress={switchBusiness} />
+        ) : null}
         <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t(isFeatureAvailable('applinkPlan', config.dataMode) ? 'sandboxBadge' : 'unavailableBadge')}</Pill>} onPress={() => router.push('/plan')} />
         <Row icon="message" title={t('messages')} sub={t('messagesOverview')} right={!isFeatureAvailable('messageThreads', config.dataMode) ? <Pill tone="neutral">{t('unavailableBadge')}</Pill> : undefined} onPress={() => router.push('/more/messages')} />
         <Row icon="language" title={t('settings')} sub={t('cashSettingsMenu')} onPress={() => router.push('/more/settings')} />

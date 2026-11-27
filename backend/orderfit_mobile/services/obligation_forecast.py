@@ -1,6 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from orderfit_mobile.contracts.orders import ObligationForecastStatus
+from orderfit_mobile.errors import ApiError
 
 LATEST_OBLIGATION_DATE = """
     LEFT JOIN LATERAL (
@@ -17,11 +18,34 @@ def cash_reference_date() -> date:
     return datetime.now(timezone(timedelta(hours=6))).date()
 
 
+def validate_actual_cash_date(effective_date: date, today: date | None = None) -> None:
+    """Reject actual cash dates after Bangladesh business today."""
+    ref = cash_reference_date() if today is None else today
+    if effective_date > ref:
+        raise ApiError(
+            422,
+            "FUTURE_CASH_DATE",
+            f"Actual cash date cannot be after Bangladesh business today ({ref.isoformat()}).",
+        )
+
+
 def review_forecast_reference(order_date: date) -> date:
     return max(cash_reference_date(), order_date)
 
 
+def _has_legacy_accepted_receivable_certainty(ob: dict) -> bool:
+    if ob.get("direction") != "in" or ob.get("source") != "Accepted order":
+        return False
+    if ob.get("certainty", "confirmed") == "expected":
+        return False
+    forecast_date = ob.get("forecast_date", ob.get("event_date"))
+    forecast_amount = int(ob.get("forecast_amount_minor") or ob["amount_minor"])
+    return forecast_date is not None and forecast_amount > 0
+
+
 def snapshot_forecast_is_current(payload: dict, reference: date | None = None) -> bool:
+    if any(_has_legacy_accepted_receivable_certainty(ob) for ob in payload.get("obligations", [])):
+        return False
     if reference is None:
         reference = review_forecast_reference(date.fromisoformat(payload["order"]["order_date"]))
     recorded = payload.get("forecast_reference_date")

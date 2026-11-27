@@ -28,6 +28,8 @@ import {
   type MobileSettlementReceiptView,
   type MobileReopenOrder,
   type MobileUpdateOrder,
+  type MobileWhatIfRequest,
+  type MobileWhatIfResponse,
 } from '@/lib/api/orderfit';
 import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
@@ -115,6 +117,101 @@ export const useStandaloneOrderReview = (id: string) => {
   });
 };
 
+export function useOrderCancellations(orderId: string, enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['order-cancellations', b, orderId],
+    queryFn: () => orderfitApi.orderCancellations(b, orderId),
+    enabled: !isMock && !!b && !!orderId && enabled,
+  });
+}
+
+export function useMobileCheques(enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['mobile-cheques', b],
+    queryFn: () => orderfitApi.cheques(b),
+    enabled: !isMock && !!b && enabled,
+  });
+}
+
+export function useRecordOrderCancellation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileOrderCancellationView,
+    Error,
+    { body: import('./orderfit').MobileRecordOrderCancellation; key: string }
+  >({
+    mutationFn: ({ body, key }) =>
+      orderfitApi.recordOrderCancellation(b, orderId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-cheques', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
+export function useCorrectOrderCancellation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileOrderCancellationView,
+    Error,
+    { cancellationId: string; body: import('./orderfit').MobileCorrectOrderCancellation; key: string }
+  >({
+    mutationFn: ({ cancellationId, body, key }) =>
+      orderfitApi.correctOrderCancellation(b, orderId, cancellationId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
+      void qc.invalidateQueries({ queryKey: ['orders', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
+export function useCancellationFlows(enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['cancellation-flows', b],
+    queryFn: () => orderfitApi.cancellationFlows(b),
+    enabled: !isMock && !!b && enabled,
+  });
+}
+
+export function useRecordCancellationFlowPosting() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileCancellationFlowPostingReceiptView,
+    Error,
+    { flowId: string; body: import('./orderfit').MobileRecordCancellationFlowPosting; key: string }
+  >({
+    mutationFn: ({ flowId, body, key }) =>
+      orderfitApi.recordCancellationFlowPosting(b, flowId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
 export function useAcceptOrder(orderId: string) {
   const businessId = useBusinessId();
   const qc = useQueryClient();
@@ -198,16 +295,59 @@ export function useEvaluateOrder(orderId: string) {
     mutationFn: ({ body, key }) => orderfitApi.evaluateOrder(b, orderId, body, { idempotencyKey: key }),
     onSuccess: async (op) => {
       void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
       if (op.evaluation_id) {
         void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
       }
       await qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
     onError: (error) => {
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
       if (error instanceof ApiError && error.status === 409) {
         void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
         void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
       }
+    },
+  });
+}
+
+export function useOrderWhatIf(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileWhatIfResponse, Error, MobileWhatIfRequest>({
+    mutationFn: (body) => orderfitApi.previewOrderWhatIf(b, orderId, body),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
+        void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+      }
+    },
+  });
+}
+
+export const useOrderOperations = (orderId: string) => {
+  const b = useBusinessId();
+  return useQuery<MobileOperationView[]>({
+    queryKey: ['order-operations', b, orderId],
+    enabled: !isMock && !!orderId,
+    queryFn: () => orderfitApi.orderOperations(b, orderId),
+  });
+};
+
+export function useResumeMobileOperation(orderId: string) {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<MobileOperationView, Error, string>({
+    mutationFn: (operationId) => orderfitApi.resumeOperation(b, operationId),
+    onSuccess: async (op) => {
+      void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['mobile-operation', b, op.operation_id] });
+      if (op.evaluation_id) {
+        void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b, op.evaluation_id] });
+      }
+      await qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });
 }
@@ -220,7 +360,7 @@ export const useMobileOperation = (operationId: string | null | undefined) => {
     queryFn: () => orderfitApi.mobileOperation(b, operationId as string),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'pending' || status === 'running' ? 1000 : false;
+      return status === 'succeeded' || status === 'failed' ? false : 1000;
     },
   });
 };
@@ -334,9 +474,19 @@ export function usePrepareMobileBundle(orderId: string) {
       orderfitApi.mobilePrepareBundle(b, orderId, body, { idempotencyKey: key }),
     onSuccess: (bundle) => {
       qc.setQueryData(['mobile-bundle', b, bundle.id], bundle);
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
     },
   });
 }
+
+export const useMobileOrderBundles = (orderId: string | null | undefined) => {
+  const b = useBusinessId();
+  return useQuery<MobileBundleView[]>({
+    queryKey: ['mobile-order-bundles', b, orderId],
+    enabled: !isMock && !!orderId,
+    queryFn: () => orderfitApi.mobileOrderBundles(b, orderId as string),
+  });
+};
 
 export const useMobileBundle = (bundleId: string | null | undefined) => {
   const b = useBusinessId();
@@ -389,6 +539,7 @@ export function useApproveMobileBundle(orderId: string, bundle: MobileBundleView
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });
@@ -432,6 +583,7 @@ export function useExecuteMobileBundle(
     onSuccess: (run) => {
       qc.setQueryData(['mobile-execution-run', b, run.id], run);
       void qc.invalidateQueries({ queryKey: ['mobile-bundle', b, bundle?.id] });
+      void qc.invalidateQueries({ queryKey: ['mobile-order-bundles', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
   });

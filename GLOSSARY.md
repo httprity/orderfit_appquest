@@ -17,6 +17,9 @@ The minimum cash balance a business requires throughout the period it is assessi
 **Receivable**:
 An amount a customer owes the business. It may be outstanding, partially settled, or fully settled.
 
+**Expected receivable**:
+The outstanding amount a customer is expected to pay on a forecast date. The forecast date can differ from the original due date.
+
 **Payable**:
 An amount the business owes another party. It may be outstanding, partially settled, or fully settled.
 
@@ -25,6 +28,12 @@ An actual receipt from a customer or payment made by the business that reduces a
 
 **Cheque clearance**:
 The credit of a cheque's proceeds to the business. A received or deposited cheque is pending until that credit occurs.
+
+**Order cancellation**:
+An event that ends all or part of an accepted order. It can change which amounts are still owed and create new amounts due, such as a refund.
+
+**What-if preview**:
+A hypothetical assessment of how changed terms affect a confirmed order forecast. The preview leaves the order and its current assessment unchanged.
 
 **Sandbox dispatch**:
 A simulation of sending the exact message a person approved, recorded with its outcome.

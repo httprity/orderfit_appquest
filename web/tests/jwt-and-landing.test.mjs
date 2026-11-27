@@ -83,6 +83,14 @@ test("hero section renders Go to Dashboard when session is present", () => {
   assert.ok(heroSource.includes("Go to Dashboard"), "hero must display Go to Dashboard");
 });
 
+test("landing CTA section does not report unsaved newsletter subscriptions", () => {
+  const ctaSource = readFileSync(new URL("../components/landing/cta-section.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(ctaSource, /Thank you for subscribing/i);
+  assert.doesNotMatch(ctaSource, /setSubscribed/);
+  assert.doesNotMatch(ctaSource, /<form\b/);
+  assert.match(ctaSource, /not available/i);
+});
+
 
 test("platform admin reads require backend capability", () => {
   const admin = load("platform-admin.ts");

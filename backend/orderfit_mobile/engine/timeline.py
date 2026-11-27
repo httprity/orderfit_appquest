@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.cancellation import apply_cancellations, scenario_cancellations
 from orderfit_mobile.engine.dishonour import scenario_dishonours
 from orderfit_mobile.engine.events import build_events, meta_fin_cost, parse_events
 from orderfit_mobile.engine.horizon import horizon_end
@@ -77,11 +78,15 @@ def scenario_metrics(
     if key not in base_series_cache:
         # Recorded and this scenario's what-if dishonours change the counterfactual too, so a
         # baseline cheque moves the required level with the baseline (EN-07 research 2.7).
-        be = apply_scenario(
+        # EN-06: a cancelled accepted order (baseline scope) changes the counterfactual too;
+        # an order-scope cancellation finds no order events here and changes nothing.
+        dishonours = scenario_dishonours(case, sc)
+        base_events, _ = apply_cancellations(
             parse_events(case["baseline_events"], "baseline", case["currency"]),
-            sc,
-            scenario_dishonours(case, sc),
+            scenario_cancellations(case, sc),
+            dishonours,
         )
+        be = apply_scenario(base_events, sc, dishonours)
         base_series_cache[key] = sweep(opening, be, as_of, end)
     bseries = base_series_cache[key]
     lowest, lowest_day = min(
@@ -114,6 +119,8 @@ def scenario_metrics(
     }
     if "dishonours" in meta:
         metrics["dishonours"] = meta["dishonours"]
+    if "cancellations" in meta:
+        metrics["cancellations"] = meta["cancellations"]
     return metrics
 
 

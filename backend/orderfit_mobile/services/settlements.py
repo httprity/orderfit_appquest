@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -18,6 +19,7 @@ from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
     cash_reference_date,
     obligation_forecast,
+    validate_actual_cash_date,
 )
 
 
@@ -39,6 +41,7 @@ def _posting_view(row: RowMapping) -> CashPostingView:
         corrects_posting_id=row["corrects_posting_id"],
         correction_reason=row["correction_reason"],
         replacement_cheque_id=row.get("replacement_cheque_id"),
+        cancellation_flow_id=row.get("cancellation_flow_id"),
         reconciliation_minor=(
             str(row["reconciliation_minor"])
             if row.get("reconciliation_minor") is not None else None
@@ -100,21 +103,65 @@ def _load_obligation_summary(
         .mappings()
         .all()
     )
-    return _build_obligation_summary(row, settlement_rows)
+    cancel_status_row = None
+    if row["accepted_order_id"] is not None:
+        cancel_status_row = (
+            db.execute(
+                text("""
+                SELECT cs.status
+                FROM mobile.order_cancellation AS c
+                JOIN mobile.order_cancellation_status AS cs
+                  ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+                WHERE c.business_id = :business
+                  AND c.order_id = :order_id
+                  AND cs.obligation_id = :obligation
+                ORDER BY c.revision DESC
+                LIMIT 1
+            """),
+                {
+                    "business": business_id,
+                    "order_id": row["accepted_order_id"],
+                    "obligation": obligation_id,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
+    return _build_obligation_summary(
+        row, settlement_rows, cancel_status_row["status"] if cancel_status_row else None
+    )
 
 
 def _build_obligation_summary(
-    row: RowMapping, settlement_rows: list[RowMapping]
+    row: RowMapping,
+    settlement_rows: list[RowMapping],
+    raw_cancel_status: str | None = None,
 ) -> ObligationSummaryView:
     original = int(row["amount_minor"])
     settled = sum(int(s["delta_minor"]) for s in settlement_rows)
-    remaining = max(0, original - settled)
-    if settled <= 0:
-        status = "open"
-    elif remaining == 0:
-        status = "settled"
+    unsettled = max(0, original - settled)
+    cancelled_minor = 0
+    cancellation_status = None
+    if raw_cancel_status == "unpaid" and unsettled > 0:
+        cancelled_minor = unsettled
+        remaining = 0
+        status = "cancelled"
+        cancellation_status = "cancelled"
+    elif raw_cancel_status == "avoided" and unsettled > 0:
+        cancelled_minor = unsettled
+        remaining = 0
+        status = "avoided"
+        cancellation_status = "avoided"
     else:
-        status = "partial"
+        remaining = unsettled
+        if raw_cancel_status == "committed":
+            cancellation_status = "committed"
+        if settled <= 0:
+            status = "open"
+        elif remaining == 0:
+            status = "settled"
+        else:
+            status = "partial"
     return ObligationSummaryView(
         id=row["id"],
         business_id=row["business_id"],
@@ -127,6 +174,8 @@ def _build_obligation_summary(
         source=row["source"],
         accepted_order_id=row["accepted_order_id"],
         status=status,
+        cancelled_minor=str(cancelled_minor),
+        cancellation_status=cancellation_status,
         settlements=[_settlement_view(s) for s in settlement_rows],
     )
 
@@ -167,16 +216,37 @@ def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummar
         .mappings()
         .all()
     )
+    cancel_rows = (
+        db.execute(
+            text("""
+            SELECT DISTINCT ON (c.order_id, cs.obligation_id)
+                   cs.obligation_id, cs.status
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+            ORDER BY c.order_id, cs.obligation_id, c.revision DESC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    cancel_by_obligation = {r["obligation_id"]: r["status"] for r in cancel_rows}
     by_obligation: dict[UUID, list[RowMapping]] = {}
     for row in settlement_rows:
         by_obligation.setdefault(row["obligation_id"], []).append(row)
     reference = cash_reference_date()
     summaries = []
     for row in obligation_rows:
-        summary = _build_obligation_summary(row, by_obligation.get(row["id"], []))
+        summary = _build_obligation_summary(
+            row,
+            by_obligation.get(row["id"], []),
+            cancel_by_obligation.get(row["id"]),
+        )
         summary.date_revision = row["date_revision"] or 0
         summary.expected_date = row["expected_date"]
-        if summary.status != "settled":
+        if summary.status not in {"settled", "cancelled", "avoided"}:
             summary.forecast_reference_date = reference
             summary.forecast_date, summary.forecast_status = obligation_forecast(
                 reference, summary.due_date, summary.expected_date, summary.direction
@@ -265,6 +335,7 @@ def _insert_cash_posting(
     command_key: UUID,
     request_digest: bytes,
     replacement_cheque_id: UUID | None = None,
+    cancellation_flow_id: UUID | None = None,
 ) -> RowMapping:
     return (
         db.execute(
@@ -272,14 +343,17 @@ def _insert_cash_posting(
             INSERT INTO mobile.cash_posting (
                 id, business_id, kind, direction, amount_minor, effective_date,
                 reference, note, corrects_posting_id, correction_reason,
-                created_by, command_key, request_digest, replacement_cheque_id
+                created_by, command_key, request_digest, replacement_cheque_id,
+                cancellation_flow_id
             ) VALUES (
                 :id, :business, :kind, :direction, :amount, :effective_date,
                 :reference, :note, :corrects_posting_id, :correction_reason,
-                :actor, :key, :digest, :replacement_cheque_id
+                :actor, :key, :digest, :replacement_cheque_id,
+                :cancellation_flow_id
             )
             RETURNING id, business_id, kind, direction, amount_minor, effective_date,
                       reference, note, corrects_posting_id, correction_reason,
+                      replacement_cheque_id, cancellation_flow_id,
                       created_by, created_at
         """),
             {
@@ -297,11 +371,47 @@ def _insert_cash_posting(
                 "key": command_key,
                 "digest": request_digest,
                 "replacement_cheque_id": replacement_cheque_id,
+                "cancellation_flow_id": cancellation_flow_id,
             },
         )
         .mappings()
         .one()
     )
+
+
+def _ensure_settlement_allowed(
+    db: Connection, business_id: UUID, order_id: UUID | None, obligation_id: UUID,
+    *, historical_date: date | None = None,
+) -> None:
+    if order_id is not None:
+        cancel_status = db.execute(
+            text("""
+            SELECT cs.status, c.cancellation_date
+            FROM mobile.order_cancellation AS c
+            JOIN mobile.order_cancellation_status AS cs
+              ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+            WHERE c.business_id = :business
+              AND c.order_id = :order_id
+              AND cs.obligation_id = :obligation
+            ORDER BY c.revision DESC
+            LIMIT 1
+        """),
+            {
+                "business": business_id,
+                "order_id": order_id,
+                "obligation": obligation_id,
+            },
+        ).mappings().one_or_none()
+        if (
+            cancel_status is not None
+            and cancel_status["status"] in ("unpaid", "avoided")
+            and (historical_date is None or historical_date >= cancel_status["cancellation_date"])
+        ):
+            raise ApiError(
+                409,
+                "OBLIGATION_CANCELLED",
+                "Cannot record a settlement against an extinguished or avoided obligation.",
+            )
 
 
 def record_settlement(
@@ -327,6 +437,7 @@ def record_settlement(
     recovered = _recover_settlement_receipt(db, business_id, actor_id, key, digest)
     if recovered is not None:
         return recovered
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
 
     ob = (
         db.execute(
@@ -347,6 +458,8 @@ def record_settlement(
     )
     if ob is None:
         raise ApiError(404, "OBLIGATION_NOT_FOUND", "Obligation is unavailable in this business.")
+
+    _ensure_settlement_allowed(db, business_id, ob["accepted_order_id"], obligation_id)
 
     settled = db.execute(
         text("""
@@ -477,6 +590,7 @@ def record_unallocated_cash(
     existing = recover_cash_posting(db, business_id, actor_id, key, digest)
     if existing is not None:
         return _posting_view(existing)
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
 
     posting = _insert_cash_posting(
         db,
@@ -542,7 +656,8 @@ def correct_settlement(
     target = (
         db.execute(
             text("""
-            SELECT id, obligation_id, cash_posting_id, delta_minor, corrects_settlement_id
+            SELECT id, obligation_id, cash_posting_id, delta_minor, effective_date,
+                   corrects_settlement_id
             FROM mobile.settlement
             WHERE business_id = :business AND id = :settlement
         """),
@@ -570,6 +685,13 @@ def correct_settlement(
             409,
             "CANNOT_CORRECT_CORRECTION",
             "Correct the original settlement instead of a correction entry.",
+        )
+    validate_actual_cash_date(body.effective_date, today=cash_reference_date())
+    if body.effective_date < target["effective_date"]:
+        raise ApiError(
+            422,
+            "INVALID_CORRECTION_DATE",
+            "Settlement adjustment cannot predate the original settlement.",
         )
 
     ob = (
@@ -630,6 +752,10 @@ def correct_settlement(
         )
 
     if delta_minor > 0:
+        _ensure_settlement_allowed(
+            db, business_id, ob["accepted_order_id"], target["obligation_id"],
+            historical_date=body.effective_date,
+        )
         posting_direction = ob["direction"]
         posting_amount = delta_minor
     else:

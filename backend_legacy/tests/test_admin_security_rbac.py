@@ -383,3 +383,119 @@ def test_admin_update_user_role_error_mappings():
         admin.update_user_role(mock_identity, "token-123", target_id, False)
     assert err_492.value.status == 409
     assert err_492.value.code == "LAST_ADMIN"
+
+
+def test_admin_user_role_route_enforces_csrf_guard():
+    """PATCH /api/v1/admin/users/{user_id}/role requires valid CSRF evidence even when cookie is absent."""
+    from contextlib import contextmanager
+    from unittest.mock import patch
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from orderfit.api.errors import install_errors
+    from orderfit.api.routes.admin import router as admin_router
+    from orderfit.contracts.admin import AdminUser
+    from orderfit.services.identity import digest_token
+
+    admin_id = uuid4()
+    target_id = uuid4()
+    cfg = RuntimeConfiguration(
+        database_url="postgresql+psycopg://u:p@localhost/db",
+        session_secret="s" * 48,
+        account_fingerprint_key="f" * 48,
+        account_fingerprint_key_version=1,
+        document_dir=".",
+        allowed_origins=["http://localhost:3000"],
+        admin_reads_enabled=True,
+    )
+
+    class FakeDb:
+        def __init__(self, csrf_value: str):
+            self.csrf_digest = digest_token(csrf_value)
+
+        @contextmanager
+        def identity(self, token):
+            yield MagicMock(), MagicMock(user_id=admin_id, session_id=uuid4()), {"csrf_digest": self.csrf_digest}
+
+    app = FastAPI()
+    install_errors(app)
+    app.include_router(admin_router)
+    identity = IdentityService(FakeDb("placeholder"), cfg)
+    csrf_value = identity.csrf()
+    identity.database = FakeDb(csrf_value)
+    app.state.identity = identity
+
+    expected_user = AdminUser(
+        id=target_id,
+        email="target@example.com",
+        full_name="Target User",
+        is_platform_admin=True,
+        version=2,
+    )
+    admin_profile = ({"id": admin_id, "is_platform_admin": True}, None)
+
+    with patch("orderfit.store.repositories.IdentityRepository.profile", return_value=admin_profile), \
+         patch("orderfit.services.admin.update_user_role", return_value=expected_user) as mock_update:
+        client = TestClient(app)
+
+        # 1. Absent CSRF cookie must be rejected with 403 CSRF_REJECTED
+        absent = client.patch(
+            f"/api/v1/admin/users/{target_id}/role",
+            json={"is_platform_admin": True},
+            headers={
+                "Authorization": "Bearer valid-admin-token",
+                "Origin": "http://localhost:3000",
+                "X-CSRF-Token": csrf_value,
+                "Idempotency-Key": "idem-1",
+            },
+        )
+        assert absent.status_code == 403
+        assert absent.json()["error"]["code"] == "CSRF_REJECTED"
+        mock_update.assert_not_called()
+
+        # 2. Invalid X-CSRF-Token must be rejected with 403 CSRF_REJECTED
+        client.cookies.set("orderfit_csrf", csrf_value)
+        invalid = client.patch(
+            f"/api/v1/admin/users/{target_id}/role",
+            json={"is_platform_admin": True},
+            headers={
+                "Authorization": "Bearer valid-admin-token",
+                "Origin": "http://localhost:3000",
+                "X-CSRF-Token": "invalid.token.sig",
+                "Idempotency-Key": "idem-2",
+            },
+        )
+        assert invalid.status_code == 403
+        assert invalid.json()["error"]["code"] == "CSRF_REJECTED"
+        mock_update.assert_not_called()
+
+        # 3. Disallowed Origin must be rejected with 403 CSRF_REJECTED
+        bad_origin = client.patch(
+            f"/api/v1/admin/users/{target_id}/role",
+            json={"is_platform_admin": True},
+            headers={
+                "Authorization": "Bearer valid-admin-token",
+                "Origin": "https://evil.example",
+                "X-CSRF-Token": csrf_value,
+                "Idempotency-Key": "idem-3",
+            },
+        )
+        assert bad_origin.status_code == 403
+        assert bad_origin.json()["error"]["code"] == "CSRF_REJECTED"
+        mock_update.assert_not_called()
+
+        # 4. Valid CSRF evidence succeeds
+        ok = client.patch(
+            f"/api/v1/admin/users/{target_id}/role",
+            json={"is_platform_admin": True},
+            headers={
+                "Authorization": "Bearer valid-admin-token",
+                "Origin": "http://localhost:3000",
+                "X-CSRF-Token": csrf_value,
+                "Idempotency-Key": "idem-4",
+            },
+        )
+        assert ok.status_code == 200
+        assert ok.json()["is_platform_admin"] is True
+        mock_update.assert_called_once()

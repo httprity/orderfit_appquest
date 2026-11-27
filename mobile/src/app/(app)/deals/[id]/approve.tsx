@@ -33,12 +33,15 @@ import {
   useMessages,
   useMobileBundle,
   useMobileExecutionRun,
+  useMobileOrderBundles,
   useRole,
   useStandaloneOrderReview,
 } from '@/lib/api/hooks';
 import {
   deriveSandboxLifecycleState,
   isAmbiguousExecutionError,
+  isBundleUnavailableForApproval,
+  selectOrderBundle,
 } from '@/lib/api/sandbox-execution';
 import { config } from '@/lib/config';
 import { formatMoney, formatPercent } from '@/lib/format';
@@ -59,8 +62,11 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
   const router = useRouter();
   const role = useRole();
   const review = useStandaloneOrderReview(id);
+  const orderBundles = useMobileOrderBundles(id);
   const bundle = useMobileBundle(bundleId);
-  const matchingBundle = bundle.data?.order_id === id ? bundle.data : undefined;
+  const matchingBundle = bundleId
+    ? (bundle.data?.order_id === id ? bundle.data : selectOrderBundle(orderBundles.data, bundleId, id))
+    : selectOrderBundle(orderBundles.data, undefined, id);
   const approve = useApproveMobileBundle(id, matchingBundle);
   const approval = approve.data ?? matchingBundle?.approval ?? null;
   const execute = useExecuteMobileBundle(id, matchingBundle, approval);
@@ -80,10 +86,11 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
     return () => clearTimeout(timer);
   }, [expiresAt]);
 
-  const expired = !!expiresAt && new Date(expiresAt).getTime() <= nowMs;
-  const stale = !!review.data?.is_stale || !!matchingBundle?.is_stale || expired;
+  const latestBundleId = orderBundles.data?.[0]?.id ?? null;
+  const stale = !!review.data?.is_stale || isBundleUnavailableForApproval(matchingBundle, latestBundleId, nowMs);
   const allowed = canApprove(role);
-  const ready = checked && password.length > 0 && !!matchingBundle && review.isSuccess && bundle.isSuccess && !stale && allowed && !approval;
+  const bundleLoaded = bundleId ? bundle.isSuccess || !!matchingBundle : orderBundles.isSuccess;
+  const ready = checked && password.length > 0 && !!matchingBundle && review.isSuccess && bundleLoaded && !stale && allowed && !approval;
   const isAmbiguous = execute.isError && isAmbiguousExecutionError(execute.error);
   const lifecycle = deriveSandboxLifecycleState({
     approval,
@@ -92,8 +99,20 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
     isAmbiguous,
   });
 
-  if (!bundleId || (bundle.data && !matchingBundle)) {
-    return <Screen title={t('approveBundle')} back><Banner tone="bad">{t('bundleOrderMismatch')}</Banner></Screen>;
+  if (!bundleId && orderBundles.isLoading) {
+    return (
+      <Screen title={t('approveBundle')} back>
+        <QueryBoundary q={orderBundles}>{() => null}</QueryBoundary>
+      </Screen>
+    );
+  }
+
+  if ((bundleId && bundle.data && bundle.data.order_id !== id) || (!matchingBundle && (bundleId ? !bundle.isLoading : orderBundles.isSuccess))) {
+    return (
+      <Screen title={t('approveBundle')} back>
+        <Banner tone="bad">{bundleId ? t('bundleOrderMismatch') : t('noPreparedMessage')}</Banner>
+      </Screen>
+    );
   }
 
   if (lifecycle === 'recorded' && recordedRun && matchingBundle) {
@@ -225,23 +244,25 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
         {(r) => (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
             <SummaryRow label={t('total')} value={formatMoney(r.order.order_value_minor, r.order.currency)} />
-            <SummaryRow label={t('tabNew')} value={bundle.data?.option_key ?? '—'} last />
+            <SummaryRow label={t('tabNew')} value={matchingBundle?.option_key ?? '—'} last />
           </Card>
         )}
       </QueryBoundary>
-      <QueryBoundary q={bundle}>
-        {(b) => (
-          <Card style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{b.channel.toUpperCase()}</T>
-              <Pill tone="neutral">{t('sandboxBadge')}</Pill>
-            </View>
-            <SummaryRow label={t('recipientEmail')} value={b.recipient} />
-            <SummaryRow label="Subject" value={b.subject} last />
-            <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{b.body}</T>
-          </Card>
-        )}
-      </QueryBoundary>
+      {matchingBundle ? (
+        <Card style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{matchingBundle.channel.toUpperCase()}</T>
+            <Pill tone="neutral">{t('sandboxBadge')}</Pill>
+          </View>
+          <SummaryRow label={t('recipientEmail')} value={matchingBundle.recipient} />
+          <SummaryRow label="Subject" value={matchingBundle.subject} last />
+          <T style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{matchingBundle.body}</T>
+        </Card>
+      ) : bundleId ? (
+        <QueryBoundary q={bundle}>{() => null}</QueryBoundary>
+      ) : (
+        <QueryBoundary q={orderBundles}>{() => null}</QueryBoundary>
+      )}
       {stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
       {!allowed ? <Banner tone="warn">{t('noPermission')}</Banner> : null}
       <CheckboxCard checked={checked} onPress={() => setChecked(!checked)} title={t('verified')} subtitle={t('approveBundleConsent')} />

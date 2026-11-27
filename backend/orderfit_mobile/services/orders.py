@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.orders import (
@@ -28,14 +28,21 @@ from orderfit_mobile.engine.models import (
     MAX_BUSINESS_DATE,
     MAX_PAYMENT_DAYS,
     MIN_BUSINESS_DATE,
+    Cancellation,
+    CancellationFlow,
     Dishonour,
     EventInput,
+    EventStatus,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.cancellations import (
+    allocate_flow_settled,
+)
 from orderfit_mobile.services.cheque_projection import project_cheque_cash
 from orderfit_mobile.services.cheques import list_cheques
 from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
+    cash_reference_date,
     obligation_forecast,
     review_forecast_reference,
     snapshot_forecast_is_current,
@@ -192,7 +199,16 @@ class _SnapshotCandidate(BaseModel):
     cash_postings: list[CashPostingView] = []
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
+    known_cancellations: list[Cancellation] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     assumptions: list[str]
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
@@ -204,7 +220,7 @@ def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
         input_version=row["input_version"],
         financial_revision=row["financial_revision"],
         confirmed_by=row["confirmed_by"],
-        confirmed_at=row["confirmed_at"],
+        confirmed_at=_as_utc(row["confirmed_at"]),
         forecast_reference_date=row["payload"].get("forecast_reference_date"),
     )
 
@@ -245,7 +261,7 @@ def _resolve_review(
         db.execute(
             text(f"""
             SELECT o.id, o.revision, o.direction, o.amount_minor, o.event_date,
-                   o.description, o.source, o.recorded_by,
+                   o.description, o.source, o.recorded_by, o.accepted_order_id,
                    dates.expected_date, dates.created_at AS date_revised_at,
                    COALESCE((
                        SELECT SUM(s.delta_minor)
@@ -347,11 +363,64 @@ def _resolve_review(
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
     findings: list[ReviewFinding] = []
+    today = cash_reference_date()
+    if any(p.effective_date > today for p in cash_postings):
+        findings.append(
+            ReviewFinding(
+                code="FUTURE_ACTUAL_CASH_POSTING",
+                field="cash_postings",
+                message=(
+                    f"Historical actual cash postings exist after Bangladesh business today "
+                    f"({today.isoformat()}); review them before confirming."
+                ),
+                blocking=False,
+                resolution="acknowledge_coverage",
+            )
+        )
+    cancel_rows = (
+        db.execute(
+            text("""
+            SELECT DISTINCT ON (order_id)
+                   id, order_id, cancellation_date, advance_outcome,
+                   unrecovered_spend, written_off_amount_minor
+            FROM mobile.order_cancellation
+            WHERE business_id = :business
+            ORDER BY order_id, revision DESC
+        """),
+            {"business": business_id},
+        )
+        .mappings()
+        .all()
+    )
+    status_rows = (
+        db.execute(
+            text("""
+            SELECT cs.cancellation_id, cs.obligation_id, cs.status
+            FROM mobile.order_cancellation_status AS cs
+            WHERE cs.business_id = :business
+              AND cs.cancellation_id = ANY(:ids)
+            ORDER BY cs.obligation_id ASC
+        """),
+            {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
+        )
+        .mappings()
+        .all()
+        if cancel_rows
+        else []
+    )
+    cancelled_obligation_ids = {
+        sr["obligation_id"] for sr in status_rows if sr["status"] == "unpaid"
+    }
+
     if opening_cash is not None:
         try:
             cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(
-                list_cheques(db, business_id), outstanding, cash_postings, opening_cash.as_of_date,
+                list_cheques(db, business_id),
+                outstanding,
+                cash_postings,
+                opening_cash.as_of_date,
                 revised_at=revised_at,
+                cancelled_obligation_ids=cancelled_obligation_ids,
             )
         except ValidationError:
             findings.append(ReviewFinding(
@@ -379,7 +448,136 @@ def _resolve_review(
                     expected_date=r["expected_date"],
                     description=r["description"],
                     source=r["source"],
-                    certainty="expected" if r["recorded_by"] else "confirmed",
+                    certainty=(
+                        "expected"
+                        if r["recorded_by"]
+                        or (r["accepted_order_id"] is not None and r["direction"] == "in")
+                        else "confirmed"
+                    ),
+                )
+            )
+
+    known_cancellations: list[Cancellation] = []
+    if cancel_rows:
+        forecastable_ids = {
+            ob.id
+            for ob in obligations
+            if ob.forecast_date is not None and ob.forecast_amount_minor not in (None, "0")
+        }
+        statuses_by_cancel: dict[UUID, list[RowMapping]] = {}
+        for sr in status_rows:
+            statuses_by_cancel.setdefault(sr["cancellation_id"], []).append(sr)
+
+        flow_rows = (
+            db.execute(
+                text("""
+                SELECT f.id, f.cancellation_id, c.order_id, c.revision, f.kind, f.amount_minor,
+                       f.effective_date, f.certainty
+                FROM mobile.order_cancellation_flow AS f
+                JOIN mobile.order_cancellation AS c
+                  ON c.business_id = f.business_id AND c.id = f.cancellation_id
+                WHERE f.business_id = :business
+                  AND f.cancellation_id = ANY(:ids)
+                ORDER BY f.effective_date ASC, f.created_at ASC, f.id ASC
+            """),
+                {"business": business_id, "ids": [r["id"] for r in cancel_rows]},
+            )
+            .mappings()
+            .all()
+        )
+        allocated_flows = allocate_flow_settled(db, business_id, flow_rows)
+        flows_by_cancel: dict[UUID, list[RowMapping]] = {}
+        for fr in flow_rows:
+            flows_by_cancel.setdefault(fr["cancellation_id"], []).append(fr)
+
+        settled_by_order: dict[UUID, dict[str, int]] = {}
+        settled_rows = (
+            db.execute(
+                text("""
+                SELECT o.accepted_order_id, o.direction,
+                       COALESCE(SUM(s.delta_minor), 0) AS total_minor
+                FROM mobile.settlement AS s
+                JOIN mobile.obligation AS o
+                  ON o.business_id = s.business_id AND o.id = s.obligation_id
+                WHERE s.business_id = :business
+                  AND o.accepted_order_id = ANY(:order_ids)
+                GROUP BY o.accepted_order_id, o.direction
+            """),
+                {"business": business_id, "order_ids": [r["order_id"] for r in cancel_rows]},
+            )
+            .mappings()
+            .all()
+        )
+        for sr in settled_rows:
+            settled_by_order.setdefault(sr["accepted_order_id"], {})[sr["direction"]] = int(
+                sr["total_minor"]
+            )
+
+        for cr in cancel_rows:
+            c_statuses = statuses_by_cancel.get(cr["id"], [])
+            baseline_event_ids = [
+                str(sr["obligation_id"])
+                for sr in c_statuses
+                if sr["obligation_id"] in forecastable_ids
+            ]
+            engine_statuses = [
+                EventStatus(event_id=str(sr["obligation_id"]), status=sr["status"])
+                for sr in c_statuses
+                if sr["obligation_id"] in forecastable_ids
+            ]
+            settled = settled_by_order.get(cr["order_id"], {})
+            received_evidence = max(0, settled.get("in", 0))
+            paid_evidence = max(0, settled.get("out", 0))
+
+            c_flows = flows_by_cancel.get(cr["id"], [])
+            total_agreed_refund = sum(
+                int(fr["amount_minor"]) for fr in c_flows if fr["kind"] == "advance_refund"
+            )
+            if total_agreed_refund > received_evidence:
+                findings.append(
+                    ReviewFinding(
+                        code="CANCELLATION_REFUND_EXCEEDS_RECEIPTS",
+                        field="cancellations",
+                        message=(
+                            f"Agreed cancellation refund ({total_agreed_refund}) exceeds "
+                            f"recorded receipt evidence ({received_evidence}); review or "
+                            "record receipt evidence before confirming."
+                        ),
+                        blocking=True,
+                        resolution="provide_evidence",
+                    )
+                )
+
+            engine_flows: list[CancellationFlow] = []
+            for fr in c_flows:
+                remaining = max(0, int(fr["amount_minor"]) - allocated_flows.get(fr["id"], 0))
+                if remaining > 0:
+                    engine_flows.append(
+                        CancellationFlow(
+                            kind=fr["kind"],
+                            date=fr["effective_date"],
+                            amount=remaining,
+                            certainty=fr["certainty"],
+                            ref=f"cf:{fr['id']}",
+                        )
+                    )
+            advance_outcome = (
+                "refunded" if any(f.kind == "advance_refund" for f in engine_flows) else "retained"
+            )
+            known_cancellations.append(
+                Cancellation(
+                    id=str(cr["id"]),
+                    target_scope="baseline",
+                    cancellation_date=cr["cancellation_date"],
+                    baseline_event_ids=baseline_event_ids,
+                    kept_receipt_bps=0,
+                    statuses=engine_statuses,
+                    advance_outcome=advance_outcome,
+                    flows=engine_flows,
+                    received_before_as_of=received_evidence,
+                    paid_before_as_of=paid_evidence,
+                    unrecovered_spend=cr["unrecovered_spend"],
+                    written_off_amount=cr["written_off_amount_minor"],
                 )
             )
 
@@ -502,6 +700,11 @@ def _resolve_review(
             for ob in obligations if ob.forecast_date is not None
         ),
         *((f"cheques.{event.id}.event_date", event.date) for event in cheque_events),
+        *(
+            (f"cancellations.{c.id}.flows.{f.ref}", f.date)
+            for c in known_cancellations
+            for f in c.flows
+        ),
     ]
     if opening_cash is not None:
         evaluation_dates.append(("opening_cash", opening_cash.as_of_date))
@@ -558,6 +761,11 @@ def _resolve_review(
             f"Cash reserve floor is sourced from {reserve_policy.source} "
             f"(effective {reserve_policy.effective_date.isoformat()})."
         )
+    if known_cancellations:
+        assumptions.append(
+            "Recorded order cancellations remove extinguished receivables and avoided costs "
+            "while preserving actual receipts and committed supplier bills."
+        )
 
     has_blocking = any(f.blocking for f in findings)
     candidate: _SnapshotCandidate | None = None
@@ -585,6 +793,7 @@ def _resolve_review(
             cash_postings=cash_postings,
             cheque_events=cheque_events,
             known_dishonours=known_dishonours,
+            known_cancellations=known_cancellations,
             assumptions=assumptions,
         )
         snapshot_hash = sha256(canonical_bytes(candidate)).hexdigest()
@@ -826,8 +1035,16 @@ def confirm_order_inputs(
 
 
 def _lock_editable_order(
-    db: Connection, business_id: UUID, order_id: UUID, expected_version: int
-) -> RowMapping:
+    db: Connection,
+    business_id: UUID,
+    order_id: UUID,
+    expected_version: int,
+    *,
+    actor: UUID | None = None,
+    key: UUID | None = None,
+    operation: str | None = None,
+    request_digest: bytes | None = None,
+) -> RowMapping | OrderView:
     """Lock an unaccepted order row and enforce optimistic version currency."""
     row = (
         db.execute(
@@ -842,6 +1059,17 @@ def _lock_editable_order(
         .mappings()
         .one_or_none()
     )
+    if (
+        actor is not None
+        and key is not None
+        and operation is not None
+        and request_digest is not None
+    ):
+        replayed = _find_order_command(
+            db, business_id, actor, key, order_id, operation, request_digest
+        )
+        if replayed is not None:
+            return replayed
     if row is None:
         raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
     if row["status"] == "accepted":
@@ -889,11 +1117,108 @@ def _record_order_revision_audit(
     )
 
 
+def _find_order_command(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    operation: str,
+    request_digest: bytes,
+) -> OrderView | None:
+    existing = (
+        db.execute(
+            text("""
+            SELECT order_id, operation, request_digest, response_payload
+            FROM mobile.order_command
+            WHERE business_id = :business AND actor_id = :actor AND command_key = :key
+        """),
+            {"business": business_id, "actor": actor, "key": key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is None:
+        return None
+    if (
+        existing["order_id"] != order_id
+        or existing["operation"] != operation
+        or bytes(existing["request_digest"]) != request_digest
+    ):
+        raise ApiError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "This key was already used for a different order command.",
+        )
+    return OrderView.model_validate(existing["response_payload"])
+
+
+def _record_order_command(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    operation: str,
+    request_digest: bytes,
+    receipt: OrderView,
+) -> None:
+    inserted = db.execute(
+        text("""
+        INSERT INTO mobile.order_command (
+            id, business_id, order_id, actor_id, command_key, operation,
+            request_digest, response_payload
+        )
+        VALUES (
+            :id, :business, :order_id, :actor, :key, :operation,
+            :digest, CAST(:response_payload AS jsonb)
+        )
+        ON CONFLICT (business_id, actor_id, command_key) DO NOTHING
+        RETURNING id
+    """),
+        {
+            "id": uuid4(),
+            "business": business_id,
+            "order_id": order_id,
+            "actor": actor,
+            "key": key,
+            "operation": operation,
+            "digest": request_digest,
+            "response_payload": receipt.model_dump_json(),
+        },
+    ).scalar_one_or_none()
+    if inserted is None:
+        # A different order can have claimed the key while this order was locked.
+        # Let the transaction roll back the order mutation and its audit entry.
+        raise ApiError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "This key was already used for a different order command.",
+        )
+
+
 def update_order(
-    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: UpdateOrder
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    body: UpdateOrder,
 ) -> OrderView:
     """Correct a draft or unaccepted confirmed order, invalidating active snapshots/evaluations."""
-    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    request_digest = sha256(canonical_bytes(body)).digest()
+    replayed = _find_order_command(
+        db, business_id, actor, key, order_id, "update_order", request_digest
+    )
+    if replayed is not None:
+        return replayed
+
+    current = _lock_editable_order(
+        db, business_id, order_id, body.expected_version, actor=actor, key=key,
+        operation="update_order", request_digest=request_digest,
+    )
+    if isinstance(current, OrderView):
+        return current
     customer_exists = db.execute(
         text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
         {"business": business_id, "customer": body.customer_id},
@@ -940,14 +1265,35 @@ def update_order(
     _record_order_revision_audit(
         db, business_id, actor, order_id, "correct_order", current["status"], updated
     )
-    return order_view(updated)
+    receipt = order_view(updated)
+    _record_order_command(
+        db, business_id, actor, key, order_id, "update_order", request_digest, receipt
+    )
+    return receipt
 
 
 def reopen_order(
-    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: ReopenOrder
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    body: ReopenOrder,
 ) -> OrderView:
     """Return an unaccepted confirmed order to draft so inputs can be reviewed or corrected."""
-    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    request_digest = sha256(canonical_bytes(body)).digest()
+    replayed = _find_order_command(
+        db, business_id, actor, key, order_id, "reopen_order", request_digest
+    )
+    if replayed is not None:
+        return replayed
+
+    current = _lock_editable_order(
+        db, business_id, order_id, body.expected_version, actor=actor, key=key,
+        operation="reopen_order", request_digest=request_digest,
+    )
+    if isinstance(current, OrderView):
+        return current
     if current["status"] != "confirmed":
         raise ApiError(409, "ORDER_NOT_CONFIRMED", "Only confirmed orders can be reopened.")
 
@@ -971,4 +1317,8 @@ def reopen_order(
     _record_order_revision_audit(
         db, business_id, actor, order_id, "reopen_order", current["status"], updated
     )
-    return order_view(updated)
+    receipt = order_view(updated)
+    _record_order_command(
+        db, business_id, actor, key, order_id, "reopen_order", request_digest, receipt
+    )
+    return receipt

@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, RowMapping, text
 
 from orderfit_mobile.contracts.evaluations import (
+    CancellationEffectView,
     CashSeriesPointView,
     CashSeriesView,
     CounterTermOptionView,
@@ -21,6 +22,7 @@ from orderfit_mobile.contracts.evaluations import (
 from orderfit_mobile.contracts.orders import ReviewFinding
 from orderfit_mobile.engine import analyse
 from orderfit_mobile.engine.models import (
+    Cancellation,
     Candidate,
     Cost,
     Dishonour,
@@ -134,9 +136,14 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         Dishonour.model_validate_json(json.dumps(dishonour))
         for dishonour in snapshot_payload.get("known_dishonours", [])
     ]
+    known_cancellations = [
+        Cancellation.model_validate_json(json.dumps(cancellation))
+        for cancellation in snapshot_payload.get("known_cancellations", [])
+    ]
 
     return EngineInput(
         known_dishonours=known_dishonours or None,
+        known_cancellations=known_cancellations or None,
         as_of=as_of_date,
         opening_balance=int(
             (snapshot_payload.get("opening_balance_reconciliation") or {})
@@ -177,6 +184,36 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
 
 def _scenario_summary(name: str, m, target_level: int, resilience: int) -> ScenarioSummaryView:
     shortfall = max(0, -m.headroom)
+    raw_cancellations = getattr(m, "cancellations", None)
+    cancellations = (
+        [
+            CancellationEffectView(
+                cancellation_id=ef.cancellation_id,
+                source=ef.source,
+                target_scope=ef.target_scope,
+                applicable=ef.applicable,
+                receipts_removed_minor=str(ef.receipts_removed_minor),
+                received_minor=str(ef.received_minor),
+                refundable_received_minor=str(ef.refundable_received_minor),
+                refunded_minor=str(ef.refunded_minor),
+                retained_minor=str(ef.retained_minor),
+                costs_paid_minor=str(ef.costs_paid_minor),
+                costs_committed_minor=str(ef.costs_committed_minor),
+                costs_avoided_minor=str(ef.costs_avoided_minor),
+                supplier_charges_minor=str(ef.supplier_charges_minor),
+                compensation_received_minor=str(ef.compensation_received_minor),
+                salvage_proceeds_minor=str(ef.salvage_proceeds_minor),
+                cash_effect_minor=str(ef.cash_effect_minor),
+                net_order_cash_minor=str(ef.net_order_cash_minor),
+                unrecovered_spend_minor=str(ef.unrecovered_spend_minor),
+                confirmed_loss_minor=str(ef.confirmed_loss_minor),
+                still_unrecovered_minor=str(ef.still_unrecovered_minor),
+            )
+            for ef in raw_cancellations
+        ]
+        if raw_cancellations is not None
+        else None
+    )
     return ScenarioSummaryView(
         scenario=name,
         lowest_balance_minor=str(m.lowest_balance),
@@ -193,6 +230,7 @@ def _scenario_summary(name: str, m, target_level: int, resilience: int) -> Scena
         final_balance_minor=str(m.final_balance),
         hard_feasible=m.feasible,
         meets_target=m.feasible and resilience >= target_level,
+        cancellations=cancellations,
     )
 
 
@@ -410,6 +448,24 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
     )
 
 
+EVALUATION_LEASE_SECONDS = 30
+MAX_EVALUATION_ATTEMPTS = 3
+
+OPERATION_COLUMNS = """
+    id, order_id, snapshot_id, status, evaluation_id,
+    error_code, error_message, created_at, completed_at,
+    attempt_count, max_attempts, lease_expires_at, claim_token
+"""
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def _operation_view(row: RowMapping) -> OperationView:
     return OperationView(
         operation_id=row["id"],
@@ -419,8 +475,11 @@ def _operation_view(row: RowMapping) -> OperationView:
         evaluation_id=row["evaluation_id"],
         error_code=row["error_code"],
         error_message=row["error_message"],
-        created_at=row["created_at"],
-        completed_at=row["completed_at"],
+        created_at=_as_utc(row["created_at"]) or row["created_at"],
+        completed_at=_as_utc(row["completed_at"]),
+        attempt_count=row.get("attempt_count", 0),
+        max_attempts=row.get("max_attempts", MAX_EVALUATION_ATTEMPTS),
+        lease_expires_at=_as_utc(row.get("lease_expires_at")),
     )
 
 
@@ -434,15 +493,16 @@ def _fail_operation(
 ) -> OperationView:
     row = (
         db.execute(
-            text("""
+            text(f"""
             UPDATE mobile.evaluation_operation
             SET status = 'failed',
                 error_code = :code,
                 error_message = :msg,
-                completed_at = :now
+                completed_at = :now,
+                claim_token = NULL,
+                lease_expires_at = NULL
             WHERE business_id = :business AND id = :op_id
-            RETURNING id, order_id, snapshot_id, status, evaluation_id,
-                      error_code, error_message, created_at, completed_at
+            RETURNING {OPERATION_COLUMNS}
         """),
             {"business": business_id, "op_id": op_id, "code": code, "msg": message, "now": now},
         )
@@ -455,11 +515,11 @@ def _fail_operation(
 def _find_operation(db: Connection, business_id: UUID, actor: UUID, key: UUID) -> RowMapping | None:
     return (
         db.execute(
-            text("""
-            SELECT id, order_id, snapshot_id, status, evaluation_id, error_code, error_message,
-                   created_at, completed_at, request_digest
+            text(f"""
+            SELECT {OPERATION_COLUMNS}, request_digest
             FROM mobile.evaluation_operation
             WHERE business_id = :business AND actor_id = :actor AND command_key = :key
+            FOR UPDATE
         """),
             {"business": business_id, "actor": actor, "key": key},
         )
@@ -468,106 +528,76 @@ def _find_operation(db: Connection, business_id: UUID, actor: UUID, key: UUID) -
     )
 
 
-def start_and_run_evaluation(
+def _claim_existing_operation(
+    db: Connection,
+    business_id: UUID,
+    existing: RowMapping,
+    now: datetime,
+    lease_seconds: int,
+) -> tuple[UUID | None, OperationView | None]:
+    """Claim an unclaimed or lease-expired operation, or return its current/exhausted view."""
+    if existing["status"] in {"succeeded", "failed"}:
+        return None, _operation_view(existing)
+
+    lease_expires_at = _as_utc(existing.get("lease_expires_at"))
+    if (
+        existing["status"] == "running"
+        and lease_expires_at is not None
+        and lease_expires_at > now
+    ):
+        return None, _operation_view(existing)
+
+    attempt_count = existing.get("attempt_count", 0)
+    max_attempts = existing.get("max_attempts", MAX_EVALUATION_ATTEMPTS)
+    if attempt_count >= max_attempts:
+        return None, _fail_operation(
+            db,
+            business_id,
+            existing["id"],
+            "EVALUATION_RETRIES_EXHAUSTED",
+            "Evaluation exceeded maximum retry attempts.",
+            now,
+        )
+
+    claim_token = uuid4()
+    claimed = (
+        db.execute(
+            text(f"""
+            UPDATE mobile.evaluation_operation
+            SET status = 'running',
+                claim_token = :claim_token,
+                lease_expires_at = :lease_expires_at,
+                attempt_count = attempt_count + 1
+            WHERE business_id = :business AND id = :op_id
+            RETURNING {OPERATION_COLUMNS}
+        """),
+            {
+                "business": business_id,
+                "op_id": existing["id"],
+                "claim_token": claim_token,
+                "lease_expires_at": now + timedelta(seconds=lease_seconds),
+            },
+        )
+        .mappings()
+        .one()
+    )
+    return claim_token, _operation_view(claimed)
+
+
+def _run_and_finalize_operation(
     engine: Engine,
     business_id: UUID,
     actor: UUID,
-    key: UUID,
+    op_id: UUID,
     order_id: UUID,
-    body: EvaluateOrderRequest,
+    snapshot_id: UUID,
+    claim_token: UUID,
+    snap_payload: dict,
+    snap_hash: bytes,
+    snap_input_version: int,
+    snap_fin_rev: int,
+    expected_version: int | None = None,
 ) -> OperationView:
-    request_digest = sha256(canonical_bytes(body)).digest()
-    op_id = uuid4()
-    with engine.begin() as db:
-        set_scope(db, "user_id", actor)
-        set_scope(db, "business_id", business_id)
-        fin_rev = db.execute(
-            text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
-            {"business": business_id},
-        ).scalar_one_or_none()
-        if fin_rev is None:
-            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
-
-        existing = _find_operation(db, business_id, actor, key)
-        if existing is not None:
-            if existing["order_id"] != order_id or existing["request_digest"] != request_digest:
-                raise ApiError(
-                    409, "IDEMPOTENCY_CONFLICT", "This key already evaluated different inputs."
-                )
-            if existing["status"] in {"succeeded", "failed"}:
-                return _operation_view(existing)
-            op_id = existing["id"]
-
-        if existing is None:
-            order_row = (
-                db.execute(
-                    text("""
-                    SELECT version, input_version, status, confirmed_snapshot_id
-                    FROM mobile.order_draft
-                    WHERE business_id = :business AND id = :order_id FOR UPDATE
-                """),
-                    {"business": business_id, "order_id": order_id},
-                )
-                .mappings()
-                .one_or_none()
-            )
-            if order_row is None:
-                raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
-            if order_row["status"] != "confirmed" or order_row["confirmed_snapshot_id"] is None:
-                raise ApiError(
-                    409, "ORDER_NOT_CONFIRMED", "Confirm order inputs before evaluation."
-                )
-            if (
-                order_row["confirmed_snapshot_id"] != body.snapshot_id
-                or order_row["version"] != body.expected_version
-                or order_row["input_version"] != body.expected_input_version
-                or fin_rev != body.expected_financial_revision
-            ):
-                raise ApiError(
-                    409, "STALE_INPUT_VERSION", "Inputs changed. Refresh review and confirm again."
-                )
-
-        snap_row = (
-            db.execute(
-                text("""
-                SELECT snapshot_hash, input_version, financial_revision, payload
-                FROM mobile.input_snapshot
-                WHERE business_id = :business AND order_id = :order_id AND id = :snapshot_id
-            """),
-                {"business": business_id, "order_id": order_id, "snapshot_id": body.snapshot_id},
-            )
-            .mappings()
-            .one()
-        )
-        snap_payload = snap_row["payload"]
-        snap_hash = bytes(snap_row["snapshot_hash"])
-        snap_input_version = snap_row["input_version"]
-        snap_fin_rev = snap_row["financial_revision"]
-        if existing is None:
-            if not snapshot_forecast_is_current(snap_payload):
-                raise ApiError(
-                    409, "STALE_INPUT_VERSION", "Cash forecast changed. Review and confirm again."
-                )
-            db.execute(
-                text("""
-                INSERT INTO mobile.evaluation_operation (
-                    id, business_id, order_id, snapshot_id, actor_id, command_key, request_digest,
-                    status
-                ) VALUES (
-                    :id, :business, :order_id, :snapshot_id, :actor, :key, :digest, 'running'
-                )
-            """),
-                {
-                    "id": op_id,
-                    "business": business_id,
-                    "order_id": order_id,
-                    "snapshot_id": body.snapshot_id,
-                    "actor": actor,
-                    "key": key,
-                    "digest": request_digest,
-                },
-            )
-
     computed: ComputedEvaluation | None = None
     failure: tuple[str, str] | None = None
     try:
@@ -586,10 +616,24 @@ def start_and_run_evaluation(
         ).scalar_one_or_none()
         if cur_fin_rev is None:
             raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
-        # A retry can recompute an interrupted or in-flight operation. The business
-        # lock serializes publication so only the first finalizer writes its result.
-        current = _find_operation(db, business_id, actor, key)
-        if current is not None and current["status"] in {"succeeded", "failed"}:
+
+        current = (
+            db.execute(
+                text(f"""
+                SELECT {OPERATION_COLUMNS}
+                FROM mobile.evaluation_operation
+                WHERE business_id = :business AND id = :op_id
+                FOR UPDATE
+            """),
+                {"business": business_id, "op_id": op_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if current is None:
+            raise ApiError(404, "OPERATION_NOT_FOUND", "Evaluation operation not found.")
+        if current["status"] != "running" or current.get("claim_token") != claim_token:
+            # Claim was lost to another worker or already finalized.
             return _operation_view(current)
 
         cur_order = (
@@ -606,10 +650,10 @@ def start_and_run_evaluation(
         )
         superseded = (
             cur_order["status"] != "confirmed"
-            or cur_order["confirmed_snapshot_id"] != body.snapshot_id
-            or cur_order["version"] != body.expected_version
-            or cur_order["input_version"] != body.expected_input_version
-            or cur_fin_rev != body.expected_financial_revision
+            or cur_order["confirmed_snapshot_id"] != snapshot_id
+            or (expected_version is not None and cur_order["version"] != expected_version)
+            or cur_order["input_version"] != snap_input_version
+            or cur_fin_rev != snap_fin_rev
             or not snapshot_forecast_is_current(snap_payload)
         )
         now = datetime.now(UTC)
@@ -670,7 +714,7 @@ def start_and_run_evaluation(
                 "id": eval_id,
                 "business": business_id,
                 "order_id": order_id,
-                "snapshot_id": body.snapshot_id,
+                "snapshot_id": snapshot_id,
                 "snapshot_hash": snap_hash,
                 "input_version": snap_input_version,
                 "financial_revision": snap_fin_rev,
@@ -706,7 +750,7 @@ def start_and_run_evaluation(
                 "payload": json.dumps(
                     {
                         "evaluation_id": str(eval_id),
-                        "snapshot_id": str(body.snapshot_id),
+                        "snapshot_id": str(snapshot_id),
                         "decision": computed.decision,
                         "risk_level": computed.risk_level,
                         "engine_version": computed.engine_version,
@@ -716,14 +760,15 @@ def start_and_run_evaluation(
         )
         row = (
             db.execute(
-                text("""
+                text(f"""
                 UPDATE mobile.evaluation_operation
                 SET status = 'succeeded',
                     evaluation_id = :eval_id,
-                    completed_at = :now
+                    completed_at = :now,
+                    claim_token = NULL,
+                    lease_expires_at = NULL
                 WHERE business_id = :business AND id = :op_id
-                RETURNING id, order_id, snapshot_id, status, evaluation_id,
-                          error_code, error_message, created_at, completed_at
+                RETURNING {OPERATION_COLUMNS}
             """),
                 {"business": business_id, "op_id": op_id, "eval_id": eval_id, "now": now},
             )
@@ -733,12 +778,241 @@ def start_and_run_evaluation(
         return _operation_view(row)
 
 
+def start_and_run_evaluation(
+    engine: Engine,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    body: EvaluateOrderRequest,
+    *,
+    lease_seconds: int = EVALUATION_LEASE_SECONDS,
+) -> OperationView:
+    request_digest = sha256(canonical_bytes(body)).digest()
+    op_id = uuid4()
+    claim_token = uuid4()
+    with engine.begin() as db:
+        set_scope(db, "user_id", actor)
+        set_scope(db, "business_id", business_id)
+        fin_rev = db.execute(
+            text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+            {"business": business_id},
+        ).scalar_one_or_none()
+        if fin_rev is None:
+            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
+
+        now = datetime.now(UTC)
+        existing = _find_operation(db, business_id, actor, key)
+        if existing is not None:
+            if (
+                existing["order_id"] != order_id
+                or bytes(existing["request_digest"]) != request_digest
+            ):
+                raise ApiError(
+                    409, "IDEMPOTENCY_CONFLICT", "This key already evaluated different inputs."
+                )
+            claimed_token, existing_view = _claim_existing_operation(
+                db, business_id, existing, now, lease_seconds
+            )
+            if claimed_token is None:
+                assert existing_view is not None
+                return existing_view
+            op_id = existing["id"]
+            claim_token = claimed_token
+        else:
+            order_row = (
+                db.execute(
+                    text("""
+                    SELECT version, input_version, status, confirmed_snapshot_id
+                    FROM mobile.order_draft
+                    WHERE business_id = :business AND id = :order_id FOR UPDATE
+                """),
+                    {"business": business_id, "order_id": order_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if order_row is None:
+                raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
+            if order_row["status"] != "confirmed" or order_row["confirmed_snapshot_id"] is None:
+                raise ApiError(
+                    409, "ORDER_NOT_CONFIRMED", "Confirm order inputs before evaluation."
+                )
+            if (
+                order_row["confirmed_snapshot_id"] != body.snapshot_id
+                or order_row["version"] != body.expected_version
+                or order_row["input_version"] != body.expected_input_version
+                or fin_rev != body.expected_financial_revision
+            ):
+                raise ApiError(
+                    409, "STALE_INPUT_VERSION", "Inputs changed. Refresh review and confirm again."
+                )
+
+        snap_row = (
+            db.execute(
+                text("""
+                SELECT snapshot_hash, input_version, financial_revision, payload
+                FROM mobile.input_snapshot
+                WHERE business_id = :business AND order_id = :order_id AND id = :snapshot_id
+            """),
+                {"business": business_id, "order_id": order_id, "snapshot_id": body.snapshot_id},
+            )
+            .mappings()
+            .one()
+        )
+        snap_payload = snap_row["payload"]
+        snap_hash = bytes(snap_row["snapshot_hash"])
+        snap_input_version = snap_row["input_version"]
+        snap_fin_rev = snap_row["financial_revision"]
+        if existing is None:
+            if not snapshot_forecast_is_current(snap_payload):
+                raise ApiError(
+                    409, "STALE_INPUT_VERSION", "Cash forecast changed. Review and confirm again."
+                )
+            db.execute(
+                text("""
+                INSERT INTO mobile.evaluation_operation (
+                    id, business_id, order_id, snapshot_id, actor_id, command_key, request_digest,
+                    status, claim_token, lease_expires_at, attempt_count, max_attempts
+                ) VALUES (
+                    :id, :business, :order_id, :snapshot_id, :actor, :key, :digest,
+                    'running', :claim_token, :lease_expires_at, :attempt_count, :max_attempts
+                )
+            """),
+                {
+                    "id": op_id,
+                    "business": business_id,
+                    "order_id": order_id,
+                    "snapshot_id": body.snapshot_id,
+                    "actor": actor,
+                    "key": key,
+                    "digest": request_digest,
+                    "claim_token": claim_token,
+                    "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                    "attempt_count": 1,
+                    "max_attempts": MAX_EVALUATION_ATTEMPTS,
+                },
+            )
+
+    return _run_and_finalize_operation(
+        engine,
+        business_id,
+        actor,
+        op_id,
+        order_id,
+        body.snapshot_id,
+        claim_token,
+        snap_payload,
+        snap_hash,
+        snap_input_version,
+        snap_fin_rev,
+        expected_version=body.expected_version,
+    )
+
+
+def resume_evaluation_operation(
+    engine: Engine,
+    business_id: UUID,
+    actor: UUID,
+    operation_id: UUID,
+    *,
+    lease_seconds: int = EVALUATION_LEASE_SECONDS,
+) -> OperationView:
+    """Resume an interrupted evaluation operation against its confirmed snapshot."""
+    with engine.begin() as db:
+        set_scope(db, "user_id", actor)
+        set_scope(db, "business_id", business_id)
+        fin_rev = db.execute(
+            text("SELECT financial_revision FROM mobile.business WHERE id = :business FOR UPDATE"),
+            {"business": business_id},
+        ).scalar_one_or_none()
+        if fin_rev is None:
+            raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot evaluate orders.")
+
+        existing = (
+            db.execute(
+                text(f"""
+                SELECT {OPERATION_COLUMNS}
+                FROM mobile.evaluation_operation
+                WHERE business_id = :business AND id = :op_id
+                FOR UPDATE
+            """),
+                {"business": business_id, "op_id": operation_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if existing is None:
+            raise ApiError(404, "OPERATION_NOT_FOUND", "Evaluation operation not found.")
+
+        now = datetime.now(UTC)
+        claim_token, current_view = _claim_existing_operation(
+            db, business_id, existing, now, lease_seconds
+        )
+        if claim_token is None:
+            assert current_view is not None
+            return current_view
+
+        order_id = existing["order_id"]
+        snapshot_id = existing["snapshot_id"]
+        snap_row = (
+            db.execute(
+                text("""
+                SELECT snapshot_hash, input_version, financial_revision, payload
+                FROM mobile.input_snapshot
+                WHERE business_id = :business AND order_id = :order_id AND id = :snapshot_id
+            """),
+                {"business": business_id, "order_id": order_id, "snapshot_id": snapshot_id},
+            )
+            .mappings()
+            .one()
+        )
+
+    return _run_and_finalize_operation(
+        engine,
+        business_id,
+        actor,
+        operation_id,
+        order_id,
+        snapshot_id,
+        claim_token,
+        snap_row["payload"],
+        bytes(snap_row["snapshot_hash"]),
+        snap_row["input_version"],
+        snap_row["financial_revision"],
+    )
+
+
+def list_order_operations(
+    db: Connection, business_id: UUID, order_id: UUID
+) -> list[OperationView]:
+    exists = db.execute(
+        text("SELECT 1 FROM mobile.order_draft WHERE business_id = :business AND id = :order_id"),
+        {"business": business_id, "order_id": order_id},
+    ).scalar_one_or_none()
+    if exists is None:
+        raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
+    rows = (
+        db.execute(
+            text(f"""
+            SELECT {OPERATION_COLUMNS}
+            FROM mobile.evaluation_operation
+            WHERE business_id = :business AND order_id = :order_id
+            ORDER BY created_at DESC, id DESC
+        """),
+            {"business": business_id, "order_id": order_id},
+        )
+        .mappings()
+        .all()
+    )
+    return [_operation_view(row) for row in rows]
+
+
 def get_operation(db: Connection, business_id: UUID, operation_id: UUID) -> OperationView:
     row = (
         db.execute(
-            text("""
-            SELECT id, order_id, snapshot_id, status, evaluation_id,
-                   error_code, error_message, created_at, completed_at
+            text(f"""
+            SELECT {OPERATION_COLUMNS}
             FROM mobile.evaluation_operation
             WHERE business_id = :business AND id = :op_id
         """),

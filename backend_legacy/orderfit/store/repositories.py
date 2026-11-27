@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from orderfit.api.errors import ApplicationError
 from orderfit.contracts.financial import (
@@ -1566,14 +1566,27 @@ def _row_to_deal(c, r, fin_rev: int) -> DealView:
 class DealRepository:
     @staticmethod
     def list_deals(
-        c, business_id: UUID, limit: int = 50, offset: int = 0, *, cursor=None, cursors=None, scope=None
+        c,
+        business_id: UUID,
+        limit: int = 50,
+        offset: int = 0,
+        *,
+        cursor=None,
+        cursors=None,
+        scope=None,
+        public_ref: str | None = None,
     ) -> Page[DealView]:
         b = c.execute(
             text("SELECT financial_revision FROM business WHERE id=:b"), {"b": business_id}
         ).scalar_one()
+        normalized_ref = public_ref.strip().lower() if public_ref and public_ref.strip() else None
+        query = select(deal).where(deal.c.business_id == business_id)
+        if normalized_ref:
+            query = query.where(func.lower(func.btrim(deal.c.public_ref)) == normalized_ref)
+        filters = {"public_ref": normalized_ref} if normalized_ref else None
         rows, continuation = collection_page(
-            c, select(deal).where(deal.c.business_id == business_id), deal, business_id, deal.c.created_at, limit, offset,
-            cursor=cursor, cursors=cursors, scope=scope, filters=None)
+            c, query, deal, business_id, deal.c.created_at, limit, offset,
+            cursor=cursor, cursors=cursors, scope=scope, filters=filters)
         items = [_row_to_deal(c, r, b) for r in rows]
         return Page(items=items, next_cursor=continuation)
 

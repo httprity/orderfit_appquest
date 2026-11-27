@@ -12,6 +12,7 @@ from orderfit_mobile.contracts.cash_entries import (
 )
 from orderfit_mobile.contracts.settlements import CashPostingView
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services import obligation_forecast
 from orderfit_mobile.services.settlements import (
     _digest,
     _insert_cash_posting,
@@ -218,6 +219,7 @@ def record_cash_posting(
     existing = recover_cash_posting(db, business_id, actor_id, key, digest)
     if existing is not None:
         return _posting_view(existing)
+    obligation_forecast.validate_actual_cash_date(body.effective_date)
 
     if isinstance(body, ReverseCashPosting):
         original = (

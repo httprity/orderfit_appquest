@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { changeRole, createInvitation, listMembers, revokeInvitation, revokeMember } from "@/lib/p7-api";
-import { ROLES, buildInvitation, buildRevocation, buildRoleChange, can, emailValid, invitationLink, invitationState, memberStatus, reasonValid, roleLabel, upsertInvitation, type Role } from "@/lib/p7-model";
-import type { InvitationView, Member } from "@/lib/generated-api";
+import { changeRole, createInvitation, listInvitations, listMembers, reissueInvitation, revokeInvitation, revokeMember } from "@/lib/p7-api";
+import { ROLES, buildInvitation, buildRevocation, buildRoleChange, can, emailValid, invitationLink, invitationState, memberStatus, reasonValid, roleLabel, type Role } from "@/lib/p7-model";
+import type { Member } from "@/lib/generated-api";
 import { Alert, Loading, NotPermitted, PageFrame, QueryError, button, danger, field, panel, primary, RevisionNotice, useBusinessRevision, useCommand, useScoped, when } from "@/components/p7/common";
 import { toast } from "@/lib/toast";
 
@@ -64,15 +64,26 @@ function MemberRow({ member, isSelf, onChanged }: { member: Member; isSelf: bool
 }
 
 function Invitations({ onChanged }: { onChanged: () => void }) {
-  const { businessId } = useScoped();
+  const { businessId, key } = useScoped();
+  const queryClient = useQueryClient();
   const { revision, error: revisionError } = useBusinessRevision();
   const { busy, error, notice, run } = useCommand();
+  const invitationsKey = key("invitations");
+  const invitations = useInfiniteQuery({
+    queryKey: invitationsKey,
+    queryFn: ({ pageParam }) => listInvitations(businessId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.next_cursor,
+    retry: false,
+  });
+  const reloadInvitations = () => void queryClient.invalidateQueries({ queryKey: invitationsKey });
+  const items = invitations.data?.pages.flatMap(p => p.items) ?? [];
+
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("viewer");
-  const [issued, setIssued] = useState<InvitationView[]>([]);
   const [link, setLink] = useState<{ url: string | null; email: string } | null>(null);
   const [copied, setCopied] = useState("");
-  const [revoking, setRevoking] = useState("");
+  const [activeAction, setActiveAction] = useState<{ id: string; kind: "reissue" | "revoke" } | null>(null);
   const [reason, setReason] = useState("");
   const [now] = useState(() => Date.now());
 
@@ -85,7 +96,8 @@ function Invitations({ onChanged }: { onChanged: () => void }) {
     );
     if (!result.ok) return;
     const created = result.value;
-    setIssued(list => upsertInvitation(list, created));
+    reloadInvitations();
+    onChanged();
     // The one-time link lives only in this component's state: it is never cached, stored or logged.
     setLink({ url: invitationLink(window.location.origin, created.invitation_url), email: created.email });
     setEmail("");
@@ -102,7 +114,7 @@ function Invitations({ onChanged }: { onChanged: () => void }) {
   }
   return <section className={panel} aria-labelledby="invitations-heading">
     <h2 id="invitations-heading" className="text-lg font-semibold">Invite someone</h2>
-    <p className="text-sm text-neutral-700">The invitee must already have an OrderFit account (they can sign up first) and be signed in when they open the link. Invitations expire after 72 hours. Nothing is emailed: you share the link yourself.</p>
+    <p className="text-sm text-neutral-700">Invitations expire after 72 hours. When email delivery is disabled, share the one-time link shown after creating or reissuing an invitation.</p>
     <form onSubmit={invite} className="flex flex-wrap items-end gap-3">
       <label className="w-full sm:w-auto min-w-0 sm:min-w-60 flex-1 text-sm">Email<input required type="email" className={field} value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" /></label>
       <label className="w-full sm:w-auto text-sm">Role<select className={field} value={role} onChange={e => setRole(e.target.value as Role)}>{ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></label>
@@ -112,25 +124,50 @@ function Invitations({ onChanged }: { onChanged: () => void }) {
     {error && <Alert>{error}</Alert>}{notice && <Alert tone="ok">{notice}</Alert>}
     {link && <div className="space-y-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-sm" role="status">
       {link.url ? <>
-        <p><strong>One-time invitation link for {link.email}.</strong> It is shown only now and cannot be retrieved later. If it is lost, revoke this invitation and create a new one.</p>
+        <p><strong>One-time invitation link for {link.email}.</strong> It is shown only now and cannot be retrieved later. If it is lost, reissue or revoke this invitation below.</p>
         <input readOnly aria-label="Invitation link" className={`${field} font-mono text-xs`} value={link.url} onFocus={e => e.currentTarget.select()} />
         <div className="flex flex-wrap items-center gap-3"><button type="button" className={`${primary} w-full sm:w-auto`} onClick={() => void copy(link.url!)}>Copy link</button><button type="button" className={`${button} w-full sm:w-auto`} onClick={() => { setLink(null); setCopied(""); }}>I have saved it, hide it</button>{copied && <span>{copied}</span>}</div>
-      </> : <><p><strong>The invitation for {link.email} was recorded, but no link was returned.</strong> This happens when a request is repeated after the first response was lost: the link is never stored. Revoke this invitation below and create a new one.</p><button type="button" className={`${button} w-full sm:w-auto`} onClick={() => setLink(null)}>Dismiss</button></>}
+      </> : <><p><strong>The invitation for {link.email} was recorded, but no one-time link was returned.</strong> If email delivery is enabled, the link was sent to the invitee; otherwise reissue or revoke the invitation below.</p><button type="button" className={`${button} w-full sm:w-auto`} onClick={() => setLink(null)}>Dismiss</button></>}
     </div>}
     <div className="space-y-2">
-      <h3 className="font-semibold">Invitations created in this session</h3>
-      <p className="text-xs text-neutral-600">The API has no invitation listing, so earlier invitations are not shown and cannot be revoked here. After a reload, only new invitations appear.</p>
-      {!issued.length && <p className="text-sm text-neutral-600">None yet.</p>}
-      <ul className="divide-y">{issued.map(inv => {
+      <h3 className="font-semibold">Invitations</h3>
+      {invitations.isPending && <Loading what="invitations" />}
+      {invitations.isError && <QueryError error={invitations.error} retry={() => void invitations.refetch()} retrying={invitations.isFetching} />}
+      {invitations.isSuccess && !items.length && <p className="text-sm text-neutral-600">No invitations have been created for this business.</p>}
+      <ul className="divide-y">{items.map(inv => {
         const state = invitationState(inv, now);
+        const isActing = activeAction?.id === inv.id;
         return <li key={inv.id} className="space-y-2 py-2 text-sm">
           <div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1 break-all">{inv.email} · {roleLabel(inv.role)}</span><span>{state === "pending" ? `Pending until ${when(inv.expires_at)}` : state === "revoked" ? `Revoked ${when(inv.revoked_at)}` : state === "accepted" ? `Accepted ${when(inv.accepted_at)}` : `Expired ${when(inv.expires_at)}`}</span>
-            {state === "pending" && <button type="button" className={`${danger} w-full sm:w-auto`} disabled={busy} onClick={() => setRevoking(revoking === inv.id ? "" : inv.id)}>{revoking === inv.id ? "Cancel" : "Revoke"}</button>}</div>
-          {revoking === inv.id && <form className="space-y-2 rounded-lg bg-neutral-50 p-3" onSubmit={(e: FormEvent) => { e.preventDefault(); if (revision === undefined) return; void run(async () => { const updated = await revokeInvitation(businessId, inv.id, buildRevocation(inv, reason, revision)); setIssued(list => upsertInvitation(list, updated)); setRevoking(""); setReason(""); onChanged(); }, "Invitation revoked."); }}>
+            {state === "pending" && <div className="flex flex-wrap gap-2">
+              <button type="button" className={`${button} w-full sm:w-auto`} disabled={busy} onClick={() => { setReason(""); setActiveAction(isActing && activeAction.kind === "reissue" ? null : { id: inv.id, kind: "reissue" }); }}>{isActing && activeAction.kind === "reissue" ? "Cancel" : "Reissue"}</button>
+              <button type="button" className={`${danger} w-full sm:w-auto`} disabled={busy} onClick={() => { setReason(""); setActiveAction(isActing && activeAction.kind === "revoke" ? null : { id: inv.id, kind: "revoke" }); }}>{isActing && activeAction.kind === "revoke" ? "Cancel" : "Revoke"}</button>
+            </div>}
+          </div>
+          {isActing && <form className="space-y-2 rounded-lg bg-neutral-50 p-3" onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (revision === undefined || !activeAction) return;
+            const kind = activeAction.kind;
+            void run(async () => {
+              if (kind === "reissue") {
+                const reissued = await reissueInvitation(businessId, inv.id, buildRevocation(inv, reason, revision));
+                setLink({ url: invitationLink(window.location.origin, reissued.invitation_url), email: reissued.email });
+                setCopied("");
+              } else {
+                await revokeInvitation(businessId, inv.id, buildRevocation(inv, reason, revision));
+              }
+              setActiveAction(null);
+              setReason("");
+              reloadInvitations();
+              onChanged();
+            }, kind === "reissue" ? "Invitation reissued." : "Invitation revoked.");
+          }}>
             <label className="block">Reason (at least 10 characters)<textarea className={field} value={reason} onChange={e => setReason(e.target.value)} maxLength={2000} /></label>
-            <button className={`${danger} w-full sm:w-auto`} disabled={busy || revision === undefined || !reasonValid(reason)}>Revoke invitation</button></form>}
+            <button className={`${activeAction.kind === "reissue" ? primary : danger} w-full sm:w-auto`} disabled={busy || revision === undefined || !reasonValid(reason)}>{activeAction.kind === "reissue" ? "Reissue invitation" : "Revoke invitation"}</button>
+          </form>}
         </li>;
       })}</ul>
+      {invitations.hasNextPage && <button type="button" className={button} disabled={invitations.isFetchingNextPage} onClick={() => void invitations.fetchNextPage()}>{invitations.isFetchingNextPage ? "Loading…" : "Load more"}</button>}
     </div>
   </section>;
 }
