@@ -15,7 +15,13 @@ from orderfit_mobile.engine.models import business_date
 CashDate = Annotated[CalendarDate, AfterValidator(business_date)]
 
 PostingKind = Literal[
-    "settlement", "unallocated", "cash_entry", "cheque_clearance", "cheque_return", "cheque_fee"
+    "settlement",
+    "unallocated",
+    "cash_entry",
+    "cheque_clearance",
+    "cheque_return",
+    "cheque_fee",
+    "cancellation_flow",
 ]
 OptionalRef = Annotated[
     str,
@@ -49,6 +55,7 @@ class CashPostingView(BaseModel):
     corrects_posting_id: UUID | None = None
     correction_reason: str | None = None
     replacement_cheque_id: UUID | None = None
+    cancellation_flow_id: UUID | None = None
     reconciliation_minor: NonnegativeMinorUnits | None = None
     created_by: UUID
     created_at: datetime

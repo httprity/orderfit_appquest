@@ -140,9 +140,40 @@ export function useRecordOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
       void qc.invalidateQueries({ queryKey: ['order-cancellations', b, orderId] });
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
       void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
+    },
+  });
+}
+
+export function useCancellationFlows(enabled = true) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['cancellation-flows', b],
+    queryFn: () => orderfitApi.cancellationFlows(b),
+    enabled: !isMock && !!b && enabled,
+  });
+}
+
+export function useRecordCancellationFlowPosting() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation<
+    import('./orderfit').MobileCancellationFlowPostingReceiptView,
+    Error,
+    { flowId: string; body: import('./orderfit').MobileRecordCancellationFlowPosting; key: string }
+  >({
+    mutationFn: ({ flowId, body, key }) =>
+      orderfitApi.recordCancellationFlowPosting(b, flowId, body, { idempotencyKey: key }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
+      void qc.invalidateQueries({ queryKey: ['order-cancellations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['order-review', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
   });

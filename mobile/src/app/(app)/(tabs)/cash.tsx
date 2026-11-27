@@ -23,9 +23,11 @@ import {
   useRecordUnallocatedCash,
   useRole,
   useBusinessId,
+  useCancellationFlows,
+  useRecordCancellationFlowPosting,
 } from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/generated-api';
-import type { MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
+import type { MobileCancellationFlowView, MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
 import { ApiError, get, mutate, newIdempotencyKey } from '@/lib/api/client';
 import type { components } from '@/lib/api/mobile-generated-api';
 import { config } from '@/lib/config';
@@ -54,9 +56,11 @@ function LiveCash() {
   const router = useRouter();
   const role = useRole();
   const obligations = useMobileObligations();
+  const cancellationFlows = useCancellationFlows();
   const history = useCashObligationHistory();
   const postings = useMobileCashPostings();
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
+  const [cancelFlowTarget, setCancelFlowTarget] = useState<MobileCancellationFlowView | null>(null);
   const [dateTarget, setDateTarget] = useState<MobileObligationSummaryView | null>(null);
   const [correctTarget, setCorrectTarget] = useState<{
     obligation: MobileObligationSummaryView;
@@ -201,6 +205,42 @@ function LiveCash() {
         </View>
       ) : null}
       <ChequeSection obligations={obligations.data ?? []} />
+      {cancellationFlows.data && cancellationFlows.data.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>
+            {lang === 'bn' ? 'অর্ডার বাতিল প্রবাহ' : 'Cancellation cash flows'}
+          </T>
+          {cancellationFlows.data.map((fl) => {
+            const incoming = fl.direction === 'in';
+            return (
+              <Card key={fl.id} style={{ padding: 12, gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>
+                    {fl.kind.replace(/_/g, ' ')}
+                  </T>
+                  <T fig style={{ fontFamily: fonts.figXBold, fontSize: 15, color: incoming ? colors.green : colors.redInk }}>
+                    {t('remainingBalance')} {formatMoney(fl.remaining_minor, 'BDT')}
+                  </T>
+                </View>
+                <T style={{ color: colors.muted, fontSize: 12 }}>
+                  {t(incoming ? 'inflow' : 'outflow')} · {t('dueDateLabel')} {formatDay(fl.effective_date, lang, true)} ·{' '}
+                  {t('originalAmount')} {formatMoney(fl.amount_minor, 'BDT')} · {t('settledLabel')} {formatMoney(fl.settled_minor, 'BDT')}
+                </T>
+                {canManageCash(role) && fl.remaining_minor !== '0' ? (
+                  <Button
+                    variant="outline"
+                    label={lang === 'bn' ? 'প্রকৃত নগদ নথিভুক্ত করুন' : 'Record actual movement'}
+                    onPress={() => setCancelFlowTarget(fl)}
+                  />
+                ) : null}
+              </Card>
+            );
+          })}
+        </View>
+      ) : null}
+      {cancelFlowTarget ? (
+        <CancellationFlowSheet flow={cancelFlowTarget} onClose={() => setCancelFlowTarget(null)} />
+      ) : null}
       {dateTarget ? <ObligationDateSheet obligation={dateTarget} onClose={() => setDateTarget(null)} /> : null}
 
       {canManageCash(role) ? (
@@ -599,6 +639,84 @@ function RecordSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
         rec.mutate({ ...payload, key: previous.current.key });
       }} />
+    </Sheet>
+  );
+}
+
+function CancellationFlowSheet({
+  flow,
+  onClose,
+}: {
+  flow: MobileCancellationFlowView;
+  onClose: () => void;
+}) {
+  const { t, lang } = usePrefs();
+  const postFlow = useRecordCancellationFlowPosting();
+  const [amountMinor, setAmountMinor] = useState(flow.remaining_minor);
+  const [date, setDate] = useState(() => bangladeshToday());
+  const [reference, setReference] = useState('');
+  const previous = useRef<{ body: string; key: string } | null>(null);
+  const valid =
+    /^\d+$/.test(amountMinor.trim()) &&
+    amountMinor.trim() !== '0' &&
+    isActualCashDate(date.trim()) &&
+    isRealCalendarDate(date.trim());
+
+  return (
+    <Sheet
+      open
+      onClose={() => { if (!postFlow.isPending) onClose(); }}
+      title={lang === 'bn' ? 'বাতিল নগদ প্রবাহ নথিভুক্ত করুন' : 'Record cancellation cash movement'}
+      closeLabel={t('cancel')}
+      icon="wallet"
+    >
+      <T style={{ fontSize: 13 }}>
+        {flow.kind.replace(/_/g, ' ')} · {t('remainingBalance')} {formatMoney(flow.remaining_minor, 'BDT')}
+      </T>
+      <Field
+        label={lang === 'bn' ? 'পরিমাণ (পয়সা / minor)' : 'Amount (minor units)'}
+        value={amountMinor}
+        onChangeText={(value) => setAmountMinor(asciiDigits(value))}
+        keyboardType="number-pad"
+      />
+      <Field
+        label={t('paymentDate')}
+        placeholder="YYYY-MM-DD"
+        value={date}
+        onChangeText={(value) => setDate(asciiDigits(value))}
+        autoCapitalize="none"
+      />
+      <Field
+        label={t('trxId')}
+        value={reference}
+        onChangeText={setReference}
+        autoCapitalize="characters"
+      />
+      {postFlow.error ? (
+        <Banner tone="bad">
+          {t(postFlow.error instanceof ApiError && postFlow.error.status === 409 ? 'conflict' : 'errorGeneric')}
+        </Banner>
+      ) : null}
+      <Button
+        label={t('recordPayment')}
+        busy={postFlow.isPending}
+        disabled={!valid}
+        onPress={() => {
+          const body = {
+            amount_minor: amountMinor.trim(),
+            effective_date: date.trim(),
+            reference: reference.trim() || null,
+          };
+          const digest = JSON.stringify({ flowId: flow.id, body });
+          if (previous.current?.body !== digest) {
+            previous.current = { body: digest, key: newIdempotencyKey() };
+          }
+          postFlow.mutate(
+            { flowId: flow.id, body, key: previous.current.key },
+            { onSuccess: onClose },
+          );
+        }}
+      />
     </Sheet>
   );
 }

@@ -68,6 +68,9 @@ class CancellationEffectView(BaseModel):
     costs_paid_minor: NonnegativeMinorUnits
     costs_committed_minor: NonnegativeMinorUnits
     costs_avoided_minor: NonnegativeMinorUnits
+    supplier_charges_minor: NonnegativeMinorUnits = "0"
+    compensation_received_minor: NonnegativeMinorUnits = "0"
+    salvage_proceeds_minor: NonnegativeMinorUnits = "0"
     cash_effect_minor: SignedMinorUnits
     net_order_cash_minor: SignedMinorUnits
     unrecovered_spend_minor: NonnegativeMinorUnits
