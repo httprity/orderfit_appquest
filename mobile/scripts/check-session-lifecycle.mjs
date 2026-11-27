@@ -19,6 +19,7 @@ const sole = resolveSessionFromMemberships({
   memberships: [{ business_id: 'b1', role: 'owner' }],
 });
 assert.equal(sole.status, 'signed-in');
+assert.equal(sole.userId, 'u1');
 assert.equal(sole.businessId, 'b1');
 assert.equal(sole.role, 'owner');
 
@@ -41,12 +42,14 @@ assert.throws(
 
 const selected = selectAuthorizedMembership(multi, 'b2');
 assert.equal(selected.status, 'signed-in');
+assert.equal(selected.userId, 'u1');
 assert.equal(selected.businessId, 'b2');
 assert.equal(selected.role, 'risk_officer');
 
 // 3. Switching returns to select-business when multiple memberships exist.
 const switched = switchAuthorizedBusiness(selected);
 assert.equal(switched.status, 'select-business');
+assert.equal(switched.userId, 'u1');
 assert.equal(switched.memberships.length, 2);
 
 // 4. Offline sign-out clears local access immediately before server revocation settles.
@@ -95,9 +98,8 @@ assert.equal(switched.memberships.length, 2);
   });
 
   const signOutPromise = controller.signOut();
-  // Yield microtasks so synchronous/local clear steps run before network settles.
-  await Promise.resolve();
-  await Promise.resolve();
+  // Let the serialized local storage work finish before the network settles.
+  await new Promise(setImmediate);
 
   assert.equal(storedToken, null, 'token must be cleared immediately even while offline/pending');
   assert.equal(currentState.status, 'signed-out', 'state must become signed-out immediately');
@@ -141,7 +143,7 @@ assert.equal(switched.memberships.length, 2);
   });
 
   const bootPromise = controller.bootstrap();
-  await Promise.resolve();
+  await new Promise(setImmediate);
   await controller.signOut();
   assert.equal(currentState.status, 'signed-out');
 
@@ -169,6 +171,53 @@ assert.equal(switched.memberships.length, 2);
   await signInPromise;
   assert.equal(storedToken, null, 'late signIn response must not persist token');
   assert.equal(currentState.status, 'signed-out', 'late signIn response must not restore session');
+}
+
+// 6. Logout clears and revokes a token whose SecureStore write was already running.
+{
+  let storedToken = null;
+  let currentState = { status: 'signed-out' };
+  const revoked = [];
+  let finishTokenWrite;
+  let notifyTokenWrite;
+  const tokenWriteStarted = new Promise((resolve) => {
+    notifyTokenWrite = resolve;
+  });
+  const controller = createSessionLifecycle({
+    getToken: async () => storedToken,
+    setToken: async (token) => {
+      notifyTokenWrite();
+      await new Promise((resolve) => { finishTokenWrite = resolve; });
+      storedToken = token;
+    },
+    clearToken: async () => { storedToken = null; },
+    fetchMe: async () => { throw new Error('Signed-out bootstrap must not fetch'); },
+    signInRequest: async () => ({
+      token: 'tok-writing',
+      session: {
+        user_id: 'u1',
+        email: 'a@example.com',
+        memberships: [{ business_id: 'b1', role: 'owner' }],
+      },
+    }),
+    revokeServer: async (token) => { revoked.push(token); },
+    onStateChange: (next) => { currentState = next; },
+    onClearCaches: () => {},
+  });
+
+  const signInPromise = controller.signIn('a@example.com', 'password123456');
+  await tokenWriteStarted;
+  const signOutPromise = controller.signOut();
+  assert.equal(currentState.status, 'signed-out');
+  await new Promise(setImmediate);
+  finishTokenWrite();
+
+  await signInPromise;
+  assert.deepEqual(await signOutPromise, { localCleared: true, serverRevoked: true });
+  assert.equal(storedToken, null);
+  assert.deepEqual(revoked, ['tok-writing']);
+  await controller.bootstrap();
+  assert.equal(currentState.status, 'signed-out');
 }
 
 console.log('check-session-lifecycle: ok');

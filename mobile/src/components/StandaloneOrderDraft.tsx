@@ -28,8 +28,8 @@ import {
 } from '@/lib/api/hooks';
 import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
 import { useCustomerNames } from '@/lib/api/names';
-import { clearOrderCommand, prepareOrderCommand } from '@/lib/api/order-command-store';
-import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { clearOrderCommand, getPendingOrderCommand, prepareOrderCommand, type PendingOrderCommand } from '@/lib/api/order-command-store';
+import type { MobileEvaluateOrderRequest, MobileOrderView, MobileReopenOrder, MobileUpdateOrder } from '@/lib/api/orderfit';
 import { useSession } from '@/lib/auth/session';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
@@ -75,6 +75,12 @@ type EditDraft = {
   costDate: string;
 };
 
+type RecoverableWrite =
+  | { operation: 'update_order'; body: MobileUpdateOrder }
+  | { operation: 'reopen_order'; body: MobileReopenOrder };
+
+type PendingWrite = RecoverableWrite & PendingOrderCommand;
+
 function draftFromOrder(o: MobileOrderView): EditDraft {
   return {
     ref: o.public_ref,
@@ -92,7 +98,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const { state: sessionState } = useSession();
-  const userScope = sessionState.status === 'signed-in' ? sessionState.email : '';
+  const userScope = sessionState.status === 'signed-in' ? sessionState.userId : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
   const orderBundles = useMobileOrderBundles(id);
@@ -102,13 +108,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
   const orderOps = useOrderOperations(id);
-  const resumeOp = useResumeMobileOperation(id);
+  const {
+    mutate: resumeOperation,
+    isPending: isResuming,
+    error: resumeError,
+    variables: resumeId,
+    submittedAt: resumeSubmittedAt,
+  } = useResumeMobileOperation(id);
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [writeRecovery, setWriteRecovery] = useState<{ scope: string; commands: PendingWrite[] }>();
+  const [writeError, setWriteError] = useState<'storage' | 'retry' | 'conflict' | null>(null);
+  const [recoveredWrite, setRecoveredWrite] = useState(false);
+  const [sendingWrite, setSendingWrite] = useState(false);
+  const writeInFlight = useRef(false);
+  const commandScope = `${userScope}:${businessId}:${id}`;
+  const mountedCommandScope = useRef<string | null>(null);
+  const storedWrites = writeRecovery?.scope === commandScope ? writeRecovery.commands : undefined;
+  const nextStoredWrite = storedWrites?.[0];
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
-  const resumedOpRef = useRef<string | null>(null);
   const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
@@ -117,18 +137,15 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const discoveredActiveOp = orderOps.data?.find(
     (op) =>
       (op.status === 'pending' || op.status === 'running') &&
-      (!review.data?.confirmed_snapshot?.snapshot_id ||
-        op.snapshot_id === review.data.confirmed_snapshot.snapshot_id),
+      op.snapshot_id === review.data?.confirmed_snapshot?.snapshot_id,
   );
   const effectivePendingOpId = pendingOpId ?? discoveredActiveOp?.operation_id ?? null;
   const pendingOp = useMobileOperation(effectivePendingOpId);
-  const commandRef = useRef<{ hash: string; key: string } | null>(null);
-  const evalCommandRef = useRef<{
-    businessId: string;
-    orderId: string;
-    body: MobileEvaluateOrderRequest;
-    key: string;
-  } | null>(null);
+  const activeOperation = pendingOp.data ??
+    (discoveredActiveOp?.operation_id === effectivePendingOpId ? discoveredActiveOp : undefined);
+  const resumeOperationId = activeOperation?.operation_id;
+  const operationStatus = activeOperation?.status;
+  const operationLease = activeOperation?.lease_expires_at;
   const writable = canWrite(role);
 
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
@@ -139,22 +156,33 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
     pendingOp.data?.status !== 'failed';
 
   useEffect(() => {
-    if (!discoveredActiveOp) return;
-    if (writable && resumedOpRef.current !== discoveredActiveOp.operation_id && !resumeOp.isPending) {
-      resumedOpRef.current = discoveredActiveOp.operation_id;
-      resumeOp.mutate(discoveredActiveOp.operation_id);
-    }
-  }, [discoveredActiveOp, resumeOp, writable]);
+    if (
+      !writable ||
+      !resumeOperationId ||
+      isResuming ||
+      (operationStatus !== 'pending' && operationStatus !== 'running') ||
+      (resumeId === resumeOperationId && isTerminalClientError(resumeError))
+    ) return;
 
+    // A running operation may still belong to another request. Use the latest
+    // server lease and pace retries when a response is lost or the clock differs.
+    const leaseEnd = operationStatus === 'running' && operationLease ? Date.parse(operationLease) : 0;
+    const retryDelay = resumeError && resumeId === resumeOperationId ? 5000 : 1000;
+    const timer = setTimeout(
+      () => resumeOperation(resumeOperationId),
+      Math.min(30_000, Math.max(retryDelay, (leaseEnd || 0) - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [
+    isResuming, operationLease, operationStatus, resumeError, resumeId,
+    resumeOperation, resumeOperationId, resumeSubmittedAt, writable,
+  ]);
+
+  const { refetch: refetchReview } = review;
+  const completedEvaluationOperation = pendingOp.data?.status === 'succeeded' ? pendingOp.data.operation_id : null;
   useEffect(() => {
-    const op = pendingOp.data;
-    if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
-    evalCommandRef.current = null;
-    void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
-    if (op.status === 'succeeded') {
-      void review.refetch();
-    }
-  }, [businessId, id, pendingOp.data, review, userScope]);
+    if (completedEvaluationOperation) void refetchReview();
+  }, [completedEvaluationOperation, refetchReview]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -162,6 +190,91 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
       ? selectedOption
       : 'accept_as_is';
   const series = useMobileSeries(evalId, activeOptionKey, 'base');
+
+  useEffect(() => {
+    mountedCommandScope.current = commandScope;
+    let active = true;
+    void Promise.all([
+      getPendingOrderCommand<MobileUpdateOrder>(userScope, businessId, id, 'update_order'),
+      getPendingOrderCommand<MobileReopenOrder>(userScope, businessId, id, 'reopen_order'),
+    ]).then(([update, reopen]) => {
+      if (!active) return;
+      const commands: PendingWrite[] = [];
+      if (update) commands.push({ ...update, operation: 'update_order' });
+      if (reopen) commands.push({ ...reopen, operation: 'reopen_order' });
+      setWriteRecovery({ scope: commandScope, commands: commands.sort((a, b) => a.createdAt.localeCompare(b.createdAt)) });
+    }).catch(() => {
+      if (active) setWriteError('storage');
+    });
+    return () => {
+      active = false;
+      mountedCommandScope.current = null;
+    };
+  }, [businessId, commandScope, id, userScope]);
+
+  function handleCommandStorageError() {
+    if (mountedCommandScope.current === commandScope) setWriteError('storage');
+  }
+
+  async function sendWrite(write: RecoverableWrite, previous?: PendingWrite) {
+    if (!storedWrites || (!previous && nextStoredWrite) || writeInFlight.current || !writable || !userScope) return;
+    writeInFlight.current = true;
+    setSendingWrite(true);
+    setWriteError(null);
+    setRecoveredWrite(false);
+    try {
+      const prepared = previous ?? await prepareOrderCommand({
+        userScope,
+        businessId,
+        orderId: id,
+        operation: write.operation,
+        expectedVersion: write.body.expected_version,
+        body: write.body,
+      });
+      const command = previous ?? { ...prepared, ...write };
+      if (mountedCommandScope.current !== commandScope) return;
+      const key = command.key;
+      const commands = previous ? storedWrites : [command];
+      setWriteRecovery({ scope: commandScope, commands });
+      try {
+        if (command.operation === 'update_order') {
+          await updateOrder.mutateAsync({ key, body: command.body });
+        } else {
+          await reopenOrder.mutateAsync({ key, body: command.body });
+        }
+      } catch (error) {
+        if (mountedCommandScope.current !== commandScope) return;
+        if (!(error instanceof ApiError) || ![400, 409, 422].includes(error.status)) {
+          setWriteError('retry');
+          return;
+        }
+        await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+        if (mountedCommandScope.current === commandScope) {
+          setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+          setWriteError(error.status === 409 ? 'conflict' : 'retry');
+          if (error.status === 409) {
+            setEditing(false);
+            setEditDraft(null);
+          }
+        }
+        return;
+      }
+      await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+      if (mountedCommandScope.current !== commandScope) return;
+      setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+      setRecoveredWrite(Boolean(previous));
+      setEditing(false);
+      setEditDraft(null);
+      setAcknowledged(null);
+      setPendingOpId(null);
+      setAcceptEvaluationId(null);
+    } catch {
+      handleCommandStorageError();
+    } finally {
+      writeInFlight.current = false;
+      if (mountedCommandScope.current === commandScope) setSendingWrite(false);
+    }
+  }
 
   return (
     <Screen title={t('reviewInputs')} back>
@@ -199,7 +312,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 ) : null}
               </Card>
 
-              {writable && !accepted ? (
+              {writable && writeError ? (
+                <Banner tone={writeError === 'conflict' ? 'warn' : 'bad'}>
+                  {t(writeError === 'storage' ? 'orderCommandStorageError' : writeError === 'conflict' ? 'conflict' : 'errorGeneric')}
+                </Banner>
+              ) : null}
+
+              {writable && recoveredWrite ? <Banner tone="good">{t('recoveredOrderWrite')}</Banner> : null}
+
+              {writable && nextStoredWrite ? (
+                <Card style={{ gap: 8 }}>
+                  <T>{t('recoverOrderWrite')}</T>
+                  <Button
+                    variant="outline"
+                    label={t(nextStoredWrite.operation === 'update_order' ? 'retryOrderEdit' : 'retryOrderReopen')}
+                    busy={sendingWrite}
+                    onPress={() => void sendWrite(nextStoredWrite, nextStoredWrite)}
+                  />
+                </Card>
+              ) : null}
+
+              {writable && !accepted && storedWrites && !nextStoredWrite ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <Button
                     variant="outline"
@@ -220,55 +353,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <Button
                       variant="outline"
                       label={t('reopenOrder')}
-                      busy={reopenOrder.isPending}
-                      onPress={() => {
-                        updateOrder.reset();
-                        void (async () => {
-                          const cmd = await prepareOrderCommand({
-                            userScope,
-                            businessId,
-                            orderId: id,
-                            operation: 'reopen_order',
-                            expectedVersion: r.version,
-                            body: { expected_version: r.version },
-                          });
-                          reopenOrder.mutate(
-                            { body: cmd.body, key: cmd.key },
-                            {
-                              onSuccess: () => {
-                                void clearOrderCommand(userScope, businessId, id, 'reopen_order');
-                                setAcknowledged(null);
-                                commandRef.current = null;
-                                evalCommandRef.current = null;
-                                setPendingOpId(null);
-                                setAcceptEvaluationId(null);
-                              },
-                              onError: (err) => {
-                                if (isTerminalClientError(err)) {
-                                  void clearOrderCommand(userScope, businessId, id, 'reopen_order');
-                                }
-                              },
-                            },
-                          );
-                        })();
-                      }}
+                      busy={sendingWrite}
+                      onPress={() => void sendWrite({
+                        operation: 'reopen_order',
+                        body: { expected_version: r.version },
+                      })}
                     />
                   ) : null}
                 </View>
               ) : null}
 
-              {reopenOrder.error ? (
-                <>
-                  <Banner tone={reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'warn' : 'bad'}>
-                    {t(reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                  </Banner>
-                  {reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? (
-                    <Button variant="outline" label={t('refreshReview')} onPress={() => { reopenOrder.reset(); void review.refetch(); }} />
-                  ) : null}
-                </>
-              ) : null}
-
-              {editing && editDraft && writable && !accepted ? (() => {
+              {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
                 const setField = (k: keyof EditDraft) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
                 const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
@@ -295,7 +390,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
                 const validCost =
                   noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
-                const canSubmitEdit = validDetails && validCost && !updateOrder.isPending;
+                const canSubmitEdit = validDetails && validCost && !sendingWrite;
 
                 return (
                   <Card style={{ gap: 10 }}>
@@ -322,28 +417,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </QueryBoundary>
                     <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
-                    {updateOrder.error ? (
-                      <>
-                        <Banner tone={updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'warn' : 'bad'}>
-                          {t(updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                        </Banner>
-                        {updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? (
-                          <Button
-                            variant="outline"
-                            label={t('refreshReview')}
-                            onPress={() => {
-                              updateOrder.reset();
-                              setEditing(false);
-                              setEditDraft(null);
-                              void review.refetch();
-                            }}
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
                     <Button
                       label={t('saveOrderChanges')}
-                      busy={updateOrder.isPending}
+                      busy={sendingWrite}
                       disabled={!canSubmitEdit}
                       onPress={() => {
                         if (!orderMinor) return;
@@ -359,36 +435,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             : null,
                           expected_version: r.version,
                         };
-                        void (async () => {
-                          const cmd = await prepareOrderCommand({
-                            userScope,
-                            businessId,
-                            orderId: id,
-                            operation: 'update_order',
-                            expectedVersion: r.version,
-                            body,
-                          });
-                          updateOrder.mutate(
-                            { key: cmd.key, body: cmd.body },
-                            {
-                              onSuccess: () => {
-                                void clearOrderCommand(userScope, businessId, id, 'update_order');
-                                setEditing(false);
-                                setEditDraft(null);
-                                setAcknowledged(null);
-                                commandRef.current = null;
-                                evalCommandRef.current = null;
-                                setPendingOpId(null);
-                                setAcceptEvaluationId(null);
-                              },
-                              onError: (err) => {
-                                if (isTerminalClientError(err)) {
-                                  void clearOrderCommand(userScope, businessId, id, 'update_order');
-                                }
-                              },
-                            },
-                          );
-                        })();
+                        void sendWrite({ operation: 'update_order', body });
                       }}
                     />
                   </Card>
@@ -507,29 +554,23 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             key: persisted.key,
                             body: persisted.body,
                           };
-                          evalCommandRef.current = sent;
+                          if (mountedCommandScope.current !== commandScope) return;
                           evaluate.mutate(sent, {
                             onSuccess: (op) => {
+                              void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
                               if (op.status === 'pending' || op.status === 'running') {
                                 setPendingOpId(op.operation_id);
                                 return;
                               }
                               setPendingOpId(null);
-                              void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
-                              if (evalCommandRef.current === sent) {
-                                evalCommandRef.current = null;
-                              }
                             },
                             onError: (error) => {
                               if (isTerminalClientError(error)) {
-                                void clearOrderCommand(userScope, businessId, id, 'evaluate_order');
-                                if (evalCommandRef.current === sent) {
-                                  evalCommandRef.current = null;
-                                }
+                                void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
                               }
                             },
                           });
-                        })();
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}
@@ -758,21 +799,21 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             expectedVersion: r.version,
                             body: confirmBody,
                           });
-                          commandRef.current = { hash, key: cmd.key };
+                          if (mountedCommandScope.current !== commandScope) return;
                           confirm.mutate(
                             { key: cmd.key, body: cmd.body },
                             {
                               onSuccess: () => {
-                                void clearOrderCommand(userScope, businessId, id, 'confirm_order');
+                                void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
                               },
                               onError: (err) => {
                                 if (isTerminalClientError(err)) {
-                                  void clearOrderCommand(userScope, businessId, id, 'confirm_order');
+                                  void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
                                 }
                               },
                             },
                           );
-                        })();
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}

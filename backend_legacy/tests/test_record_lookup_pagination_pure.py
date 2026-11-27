@@ -82,6 +82,7 @@ def test_list_deals_supports_public_ref_filter(monkeypatch):
     assert captured["filters"] == {"public_ref": "po-999"}
     assert "lower(" in captured["sql"].lower()
     assert "public_ref" in captured["sql"].lower()
+    assert "lower(btrim(deal.public_ref))" in captured["sql"].lower()
     assert "public_ref" in deals_route.list_deals.__code__.co_varnames
 
 

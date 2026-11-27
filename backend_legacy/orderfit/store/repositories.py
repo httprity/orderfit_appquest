@@ -1582,7 +1582,7 @@ class DealRepository:
         normalized_ref = public_ref.strip().lower() if public_ref and public_ref.strip() else None
         query = select(deal).where(deal.c.business_id == business_id)
         if normalized_ref:
-            query = query.where(func.lower(deal.c.public_ref) == normalized_ref)
+            query = query.where(func.lower(func.btrim(deal.c.public_ref)) == normalized_ref)
         filters = {"public_ref": normalized_ref} if normalized_ref else None
         rows, continuation = collection_page(
             c, query, deal, business_id, deal.c.created_at, limit, offset,

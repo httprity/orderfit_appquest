@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 
-import { getToken } from '@/lib/auth/token-store';
+import { getToken, isCurrentToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
 
 /**
@@ -47,10 +47,8 @@ function isSessionExpired(status: number, code: string) {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
-  if (!headers.has('Authorization')) {
-    const token = await getToken();
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-  }
+  const token = headers.has('Authorization') ? null : await getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
 
   let response: Response;
   try {
@@ -66,7 +64,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = (await response.json().catch(() => ({}))) as T & ErrorEnvelope;
   if (!response.ok) {
     const code = body?.error?.code ?? 'REQUEST_FAILED';
-    if (isSessionExpired(response.status, code)) listeners.forEach((fn) => fn());
+    if (token && isSessionExpired(response.status, code) && isCurrentToken(token)) {
+      listeners.forEach((fn) => fn());
+    }
     const fallback =
       response.status >= 500
         ? 'The service is temporarily unavailable. Retry the same action when it recovers.'

@@ -28,18 +28,28 @@ export async function resolveDealId(
 
   const base = `/businesses/${businessId}/deals?public_ref=${encodeURIComponent(idOrRef.trim())}&limit=50`;
   const seenCursors = new Set<string>();
+  const normalizedMatches = new Set<string>();
   let cursor: string | null = null;
 
   while (true) {
     const path = cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base;
     const page = await fetchPage(path);
-    const match = page.items?.find((d) => d.public_ref?.toLowerCase() === needle || d.id === idOrRef);
-    if (match) return match.id;
+    for (const deal of page.items ?? []) {
+      if (deal.public_ref === idOrRef) return deal.id;
+      if (deal.public_ref?.trim().toLowerCase() === needle) normalizedMatches.add(deal.id);
+    }
     const next = page.next_cursor ?? null;
-    if (!next || seenCursors.has(next)) return null;
+    if (!next) break;
+    if (seenCursors.has(next)) {
+      throw new Error("Order reference lookup could not finish. Try opening the order from the order list.");
+    }
     seenCursors.add(next);
     cursor = next;
   }
+  if (normalizedMatches.size > 1) {
+    throw new Error("Multiple orders match this reference. Open the order from the order list.");
+  }
+  return normalizedMatches.values().next().value ?? null;
 }
 
 /**

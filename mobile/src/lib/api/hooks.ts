@@ -205,6 +205,7 @@ export function useEvaluateOrder(orderId: string) {
       await qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
     },
     onError: (error) => {
+      void qc.invalidateQueries({ queryKey: ['order-operations', b, orderId] });
       if (error instanceof ApiError && error.status === 409) {
         void qc.invalidateQueries({ queryKey: ['order', b, orderId] });
         void qc.invalidateQueries({ queryKey: ['order-review', b, orderId] });
@@ -247,7 +248,7 @@ export const useMobileOperation = (operationId: string | null | undefined) => {
     queryFn: () => orderfitApi.mobileOperation(b, operationId as string),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'pending' || status === 'running' ? 1000 : false;
+      return status === 'succeeded' || status === 'failed' ? false : 1000;
     },
   });
 };

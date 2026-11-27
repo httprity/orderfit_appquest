@@ -12,8 +12,13 @@ let cached: string | null | undefined;
 
 export async function getToken(): Promise<string | null> {
   if (cached !== undefined) return cached;
-  cached = Platform.OS === 'web' ? null : await SecureStore.getItemAsync(KEY);
+  const storedToken = Platform.OS === 'web' ? null : await SecureStore.getItemAsync(KEY);
+  if (cached === undefined) cached = storedToken;
   return cached;
+}
+
+export function isCurrentToken(token: string): boolean {
+  return cached === token;
 }
 
 export async function setToken(token: string): Promise<void> {

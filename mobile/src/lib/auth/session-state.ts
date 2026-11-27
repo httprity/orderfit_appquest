@@ -6,9 +6,10 @@ export type MembershipRole = Membership['role'];
 export type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
-  | { status: 'select-business'; email: string; memberships: readonly Membership[] }
+  | { status: 'select-business'; userId: string; email: string; memberships: readonly Membership[] }
   | {
       status: 'signed-in';
+      userId: string;
       email: string;
       businessId: string;
       role: MembershipRole;
@@ -40,6 +41,7 @@ export function resolveSessionFromMemberships(session: MobileSessionView): Sessi
     const sole = session.memberships[0];
     return {
       status: 'signed-in',
+      userId: session.user_id,
       email: session.email,
       businessId: sole.business_id,
       role: sole.role,
@@ -48,6 +50,7 @@ export function resolveSessionFromMemberships(session: MobileSessionView): Sessi
   }
   return {
     status: 'select-business',
+    userId: session.user_id,
     email: session.email,
     memberships: session.memberships,
   };
@@ -63,6 +66,7 @@ export function selectAuthorizedMembership(state: SessionState, businessId: stri
   }
   return {
     status: 'signed-in',
+    userId: state.userId,
     email: state.email,
     businessId: found.business_id,
     role: found.role,
@@ -76,6 +80,7 @@ export function switchAuthorizedBusiness(state: SessionState): SessionState {
   }
   return {
     status: 'select-business',
+    userId: state.userId,
     email: state.email,
     memberships: state.memberships,
   };
@@ -94,20 +99,32 @@ export type SessionLifecycleDeps = {
 
 export function createSessionLifecycle(deps: SessionLifecycleDeps) {
   let epoch = 0;
+  let credentialWork: Promise<unknown> = Promise.resolve();
+
+  function queueCredentialWork<T>(work: () => Promise<T>): Promise<T> {
+    const result = credentialWork.then(work);
+    credentialWork = result.catch(() => {});
+    return result;
+  }
 
   async function clearSession(): Promise<void> {
     epoch += 1;
     deps.onClearCaches();
     deps.onStateChange({ status: 'signed-out' });
-    await deps.clearToken();
+    await queueCredentialWork(deps.clearToken);
   }
 
   async function signOut(): Promise<SignOutOutcome> {
     epoch += 1;
-    const token = await deps.getToken();
     deps.onClearCaches();
     deps.onStateChange({ status: 'signed-out' });
-    await deps.clearToken();
+    const token = await queueCredentialWork(async () => {
+      try {
+        return await deps.getToken();
+      } finally {
+        await deps.clearToken();
+      }
+    });
     if (!token) {
       return { localCleared: true, serverRevoked: true };
     }
@@ -125,7 +142,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
 
   async function bootstrap(): Promise<void> {
     const startEpoch = epoch;
-    const token = await deps.getToken();
+    const token = await queueCredentialWork(deps.getToken);
     if (startEpoch !== epoch) return;
     if (!token) {
       deps.onStateChange({ status: 'signed-out' });
@@ -137,7 +154,9 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
       deps.onStateChange(resolveSessionFromMemberships(me));
     } catch {
       if (startEpoch !== epoch) return;
-      await deps.clearToken();
+      await queueCredentialWork(async () => {
+        if (startEpoch === epoch) await deps.clearToken();
+      });
       if (startEpoch !== epoch) return;
       deps.onClearCaches();
       deps.onStateChange({ status: 'signed-out' });
@@ -149,10 +168,11 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     const result = await deps.signInRequest(email, password);
     if (startEpoch !== epoch) return;
     const nextState = resolveSessionFromMemberships(result.session);
-    if (startEpoch !== epoch) return;
-    await deps.setToken(result.token);
-    if (startEpoch !== epoch) return;
-    deps.onStateChange(nextState);
+    await queueCredentialWork(async () => {
+      if (startEpoch !== epoch) return;
+      await deps.setToken(result.token);
+      if (startEpoch === epoch) deps.onStateChange(nextState);
+    });
   }
 
   return {

@@ -975,7 +975,7 @@ def _record_order_command(
     request_digest: bytes,
     receipt: OrderView,
 ) -> None:
-    db.execute(
+    inserted = db.execute(
         text("""
         INSERT INTO mobile.order_command (
             id, business_id, order_id, actor_id, command_key, operation,
@@ -985,6 +985,8 @@ def _record_order_command(
             :id, :business, :order_id, :actor, :key, :operation,
             :digest, CAST(:response_payload AS jsonb)
         )
+        ON CONFLICT (business_id, actor_id, command_key) DO NOTHING
+        RETURNING id
     """),
         {
             "id": uuid4(),
@@ -996,7 +998,15 @@ def _record_order_command(
             "digest": request_digest,
             "response_payload": receipt.model_dump_json(),
         },
-    )
+    ).scalar_one_or_none()
+    if inserted is None:
+        # A different order can have claimed the key while this order was locked.
+        # Let the transaction roll back the order mutation and its audit entry.
+        raise ApiError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "This key was already used for a different order command.",
+        )
 
 
 def update_order(

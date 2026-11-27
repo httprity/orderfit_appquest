@@ -18,32 +18,36 @@ export type PendingOrderCommand<TBody = unknown> = {
 
 const memory = new Map<string, PendingOrderCommand>();
 
+export function clearBrowserOrderCommands(): void {
+  memory.clear();
+}
+
+export function removeLegacyBrowserOrderCommands(email: string): void {
+  if (Platform.OS !== 'web' || !email) return;
+  const prefix = `orderfit.cmd.${email.replace(/[^A-Za-z0-9_@.-]/g, '_')}.`;
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return;
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      const value = storage.getItem(key);
+      try {
+        if (value && JSON.parse(value)?.userScope === email) storage.removeItem(key);
+      } catch {
+        // An unreadable entry cannot be attributed to the signed-in account.
+      }
+    }
+  } catch {
+    // Browser storage may be inaccessible even though the app can sign in.
+  }
+}
+
 function storageKey(userScope: string, businessId: string, orderId: string, op: OrderCommandOp): string {
-  const clean = (v: string) => v.replace(/[^A-Za-z0-9_@.-]/g, '_');
-  return `orderfit.cmd.${clean(userScope)}.${clean(businessId)}.${clean(orderId)}.${op}`;
-}
-
-async function readRaw(k: string): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    return globalThis.localStorage?.getItem(k) ?? null;
-  }
-  return SecureStore.getItemAsync(k);
-}
-
-async function writeRaw(k: string, value: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    globalThis.localStorage?.setItem(k, value);
-    return;
-  }
-  await SecureStore.setItemAsync(k, value);
-}
-
-async function deleteRaw(k: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    globalThis.localStorage?.removeItem(k);
-    return;
-  }
-  await SecureStore.deleteItemAsync(k);
+  const encode = (segment: string) => segment.replace(/[^A-Za-z0-9-]/g, (c) =>
+    `_${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+  return `orderfit.cmd.v2.${encode(userScope)}.${encode(businessId)}.${encode(orderId)}.${op}`;
 }
 
 function stableJson(value: unknown): string {
@@ -62,13 +66,10 @@ export async function getPendingOrderCommand<TBody = unknown>(
 ): Promise<PendingOrderCommand<TBody> | null> {
   if (!userScope || !businessId || !orderId) return null;
   const k = storageKey(userScope, businessId, orderId, operation);
-  const cached = memory.get(k);
-  if (cached) {
-    return cached.userScope === userScope && cached.businessId === businessId
-      ? (cached as PendingOrderCommand<TBody>)
-      : null;
+  if (Platform.OS === 'web') {
+    return (memory.get(k) as PendingOrderCommand<TBody> | undefined) ?? null;
   }
-  const raw = await readRaw(k);
+  const raw = await SecureStore.getItemAsync(k);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as PendingOrderCommand<TBody>;
@@ -80,7 +81,6 @@ export async function getPendingOrderCommand<TBody = unknown>(
       parsed.operation === operation &&
       typeof parsed.key === 'string'
     ) {
-      memory.set(k, parsed);
       return parsed;
     }
   } catch {
@@ -126,8 +126,11 @@ export async function prepareOrderCommand<TBody>(input: {
     createdAt: new Date().toISOString(),
   };
   const k = storageKey(input.userScope, input.businessId, input.orderId, input.operation);
-  memory.set(k, next);
-  await writeRaw(k, JSON.stringify(next));
+  if (Platform.OS === 'web') {
+    memory.set(k, next);
+  } else {
+    await SecureStore.setItemAsync(k, JSON.stringify(next));
+  }
   return next;
 }
 
@@ -136,9 +139,16 @@ export async function clearOrderCommand(
   businessId: string,
   orderId: string,
   operation: OrderCommandOp,
+  expectedKey?: string,
 ): Promise<void> {
   if (!userScope || !businessId || !orderId) return;
+  if (expectedKey && (await getPendingOrderCommand(userScope, businessId, orderId, operation))?.key !== expectedKey) {
+    return;
+  }
   const k = storageKey(userScope, businessId, orderId, operation);
-  memory.delete(k);
-  await deleteRaw(k);
+  if (Platform.OS === 'web') {
+    memory.delete(k);
+  } else {
+    await SecureStore.deleteItemAsync(k);
+  }
 }

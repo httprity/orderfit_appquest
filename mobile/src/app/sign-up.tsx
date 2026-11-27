@@ -34,7 +34,14 @@ export default function SignUp() {
     setError(null);
     setBusy(true);
     try {
-      await signUp({ email: email.trim(), password, business_name: business.trim(), currency: 'BDT', cash_settings: cash.value });
+      await signUp({
+        email: email.trim(),
+        password,
+        business_name: business.trim(),
+        currency: 'BDT',
+        timezone: 'Asia/Dhaka',
+        cash_settings: cash.value,
+      });
       if (policyAvailable && policy.policy) await saveSignupPolicy(email, policy.policy);
       setPassword('');
       setSaved(true);

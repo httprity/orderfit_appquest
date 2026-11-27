@@ -81,6 +81,7 @@ class _OrderCommandFakeDb:
         }
         self.commands: dict[tuple[UUID, UUID, UUID], dict[str, Any]] = {}
         self.audits: list[dict[str, Any]] = []
+        self.receipt_claimed_concurrently = False
 
     def execute(self, stmt: Any, params: dict[str, Any] | None = None) -> _FakeResult:
         sql = " ".join(str(stmt).split())
@@ -95,6 +96,9 @@ class _OrderCommandFakeDb:
             import json
 
             key = (p["business"], p["actor"], p["key"])
+            assert "ON CONFLICT (business_id, actor_id, command_key) DO NOTHING" in sql
+            if self.receipt_claimed_concurrently:
+                return _FakeResult()
             self.commands[key] = {
                 "id": p["id"],
                 "business_id": p["business"],
@@ -105,7 +109,7 @@ class _OrderCommandFakeDb:
                 "request_digest": p["digest"],
                 "response_payload": json.loads(p["response_payload"]),
             }
-            return _FakeResult([])
+            return _FakeResult(scalar=p["id"])
 
         if "FROM mobile.order_draft" in sql and "FOR UPDATE" in sql:
             if p["business"] == self.business_id and p["order_id"] == self.order_id:
@@ -153,6 +157,21 @@ class _OrderCommandFakeDb:
             return _FakeResult([])
 
         raise AssertionError(f"Unexpected SQL in stub: {sql}")
+
+
+def test_reopen_maps_concurrent_receipt_claim_to_conflict():
+    db = _OrderCommandFakeDb(
+        business_id=uuid4(), order_id=uuid4(), customer_id=uuid4(), status="confirmed"
+    )
+    db.receipt_claimed_concurrently = True
+
+    with pytest.raises(ApiError) as conflict:
+        orders_svc.reopen_order(
+            db, db.business_id, uuid4(), uuid4(), db.order_id, ReopenOrder(expected_version=1)
+        )
+
+    assert conflict.value.status == 409
+    assert conflict.value.detail.code == "IDEMPOTENCY_CONFLICT"
 
 
 def test_update_order_requires_idempotency_key_and_replays_exact_receipt_before_version_check():

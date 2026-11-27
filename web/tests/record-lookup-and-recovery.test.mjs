@@ -80,6 +80,28 @@ test("resolveDealId propagates transient errors instead of returning null", asyn
   );
 });
 
+test("resolveDealId prefers the exact reference across pages", async () => {
+  const { resolveDealId } = loadTs("../lib/record-recovery.ts", {
+    "./orderfit-api": { ApiError },
+  });
+  const resolved = await resolveDealId("biz-1", " PO-105 ", async (path) => {
+    if (!path.includes("cursor=")) {
+      return { items: [{ id: "variant", public_ref: "po-105" }], next_cursor: "next" };
+    }
+    return { items: [{ id: "exact", public_ref: " PO-105 " }] };
+  });
+  assert.equal(resolved, "exact");
+});
+
+test("resolveDealId rejects ambiguous normalized references", async () => {
+  const { resolveDealId } = loadTs("../lib/record-recovery.ts", {
+    "./orderfit-api": { ApiError },
+  });
+  await assert.rejects(resolveDealId("biz-1", "PO-105", async () => ({
+    items: [{ id: "lower", public_ref: "po-105" }, { id: "padded", public_ref: " PO-105 " }],
+  })), /Multiple orders match this reference/);
+});
+
 test("classifyReviewError distinguishes permission, readiness, and transient failures", () => {
   const { classifyReviewError } = loadTs("../lib/record-recovery.ts", {
     "./orderfit-api": { ApiError },
