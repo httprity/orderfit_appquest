@@ -39,10 +39,14 @@ class SignUp(BaseModel):
         ),
     ]
     password: SecretStr
-    full_name: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
-    ]
+    # Retained optional compatibility fields; not persisted by mobile signup.
+    full_name: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+        ]
+        | None
+    ) = None
     business_name: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=160),
@@ -53,6 +57,13 @@ class SignUp(BaseModel):
         StringConstraints(strip_whitespace=True, min_length=1, max_length=64),
     ] = "Asia/Dhaka"
     cash_settings: CashSettingsInput | None = None
+
+    @field_validator("business_name", "full_name")
+    @classmethod
+    def reject_control_characters(cls, value: str | None) -> str | None:
+        if value is not None and any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+            raise ValueError("Invalid characters in name")
+        return value
 
     @field_validator("password")
     @classmethod

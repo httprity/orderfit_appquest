@@ -409,7 +409,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Bundles */
+        get: operations["list_bundles_api_v1_businesses__business_id__orders__order_id__bundles_get"];
         put?: never;
         /** Create Bundle */
         post: operations["create_bundle_api_v1_businesses__business_id__orders__order_id__bundles_post"];
@@ -2245,7 +2246,7 @@ export interface components {
              */
             password: string;
             /** Full Name */
-            full_name: string;
+            full_name?: string | null;
             /** Business Name */
             business_name: string;
             /**
@@ -2253,12 +2254,12 @@ export interface components {
              * @default BDT
              * @constant
              */
-            currency: "BDT";
+            currency?: "BDT";
             /**
              * Timezone
              * @default Asia/Dhaka
              */
-            timezone: string;
+            timezone?: string;
             cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
         /** StepUpRequest */
@@ -4998,6 +4999,56 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_bundles_api_v1_businesses__business_id__orders__order_id__bundles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

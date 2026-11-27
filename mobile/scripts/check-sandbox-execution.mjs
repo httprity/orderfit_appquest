@@ -4,6 +4,8 @@ import {
   deriveSandboxLifecycleState,
   dispatchSandboxBundle,
   isAmbiguousExecutionError,
+  isBundleUnavailableForApproval,
+  selectOrderBundle,
 } from '../src/lib/api/sandbox-execution.ts';
 
 const baseBundle = {
@@ -238,6 +240,48 @@ assert.equal(isAmbiguousExecutionError({ name: 'ApiError', status: 403 }), false
         },
       }),
     (err) => err.name === 'ApiError' && err.status === 409,
+  );
+}
+
+// 7. Order-scoped bundle discovery & superseded guard
+{
+  const older = {
+    ...baseBundle,
+    id: 'bundle-old',
+    created_at: '2026-11-26T00:00:00Z',
+    is_stale: true,
+    execution: baseRun,
+  };
+  const newer = {
+    ...baseBundle,
+    id: 'bundle-new',
+    created_at: '2026-11-26T01:00:00Z',
+    is_stale: false,
+  };
+  const list = [newer, older];
+  assert.equal(selectOrderBundle(list, undefined, 'order-1')?.id, 'bundle-new');
+  assert.equal(selectOrderBundle(list, 'bundle-old', 'order-1')?.id, 'bundle-old');
+  assert.equal(selectOrderBundle(list, 'missing-id', 'order-1'), undefined);
+  assert.equal(selectOrderBundle(list, undefined, 'other-order'), undefined);
+
+  const nowMs = Date.parse('2026-11-26T12:00:00Z');
+  assert.equal(isBundleUnavailableForApproval(newer, 'bundle-new', nowMs), false);
+  assert.equal(isBundleUnavailableForApproval(older, 'bundle-new', nowMs), true);
+  assert.equal(
+    isBundleUnavailableForApproval(
+      { ...newer, expires_at: '2026-11-26T11:00:00Z' },
+      'bundle-new',
+      nowMs,
+    ),
+    true,
+  );
+  assert.equal(
+    isBundleUnavailableForApproval(
+      { ...newer, id: 'bundle-other' },
+      'bundle-new',
+      nowMs,
+    ),
+    true,
   );
 }
 

@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
 from orderfit_mobile.engine import ENGINE_VERSION
-from orderfit_mobile.services import obligation_forecast, settlements
+from orderfit_mobile.services import identity, obligation_forecast, settlements
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -2530,6 +2530,51 @@ def test_mobile_signup_creates_owner_and_rejects_duplicates(database):
         assert signed_in.status_code == 200
         assert signed_in.json()["session"]["user_id"] == session["user_id"]
 
+
+def test_mobile_signup_limits_and_invalid_names(database, monkeypatch):
+    _admin, runtime_url = database
+    monkeypatch.setattr(identity, "SIGNUP_PEER_LIMIT", 2)
+    monkeypatch.setattr(identity, "SIGNUP_GLOBAL_LIMIT", 3)
+    email = f"limits-{uuid4().hex}@example.com"
+    password = token_hex(16)
+    minimal_payload = {
+        "email": email,
+        "password": password,
+        "business_name": "Minimal Knitwear",
+        "currency": "BDT",
+    }
+    with TestClient(create_app(Settings(database_url=runtime_url))) as client:
+        bad_name = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"business_name": "Bad\x00Name"},
+        )
+        assert bad_name.status_code == 422
+        assert bad_name.json()["error"]["code"] == "INVALID_INPUT"
+
+        created = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert created.status_code == 201
+
+        # Failed duplicate attempt counts toward the signup window.
+        duplicate = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "EMAIL_IN_USE"
+
+        # 3rd attempt from the same peer hits the per-source signup limit before hashing.
+        limited = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"email": f"limits-2-{uuid4().hex}@example.com"},
+        )
+        assert limited.status_code == 429
+        assert limited.json()["error"]["code"] == "SIGNUP_LIMIT"
+        assert limited.headers.get("Retry-After") == "300"
+
+        # Sign-in counter remains independent of signup exhaustion.
+        signed_in = client.post(
+            "/api/v1/auth/mobile/signin",
+            json={"email": email.lower(), "password": password},
+        )
+        assert signed_in.status_code == 200
+
 def test_cash_settings_signup_and_versioned_updates(database):
     admin, runtime_url = database
     email = f"cash-{uuid4().hex}@example.com"
@@ -4196,3 +4241,186 @@ def test_actual_cash_dates_settlement_chronology_and_future_review(
     assert review.status_code == 200, review.text
     assert any(f["code"] == "FUTURE_ACTUAL_CASH_POSTING" for f in review.json()["findings"])
     assert len(client.get(f"{base}/cash-postings", headers=owner).json()) >= 2
+
+
+def test_order_bundle_discovery_handoff_superseded_and_receipt_rediscovery(database, provisioned):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    approver_headers = data["owner_headers"]
+    lead_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.membership
+            SET role = 'commercial_lead'
+            WHERE business_id = :business AND user_id = :user
+        """),
+            {"business": business, "user": data["data"]["viewer_id"]},
+        )
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    list_path = f"/api/v1/businesses/{business}/orders/{order_id}/bundles"
+    assert client.get(list_path, headers=approver_headers).json() == []
+
+    # Commercial lead prepares bundle_1, then supersedes it with bundle_2
+    bundle_1 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "first@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_1.status_code == 201, bundle_1.text
+    b1 = bundle_1.json()
+
+    bundle_2 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "second@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_2.status_code == 201, bundle_2.text
+    b2 = bundle_2.json()
+
+    # Separate authorized approver discovers both bundles from the Order; b1 is stale
+    discovered = client.get(list_path, headers=approver_headers)
+    assert discovered.status_code == 200, discovered.text
+    items = discovered.json()
+    assert [item["id"] for item in items] == [b2["id"], b1["id"]]
+    assert items[0]["is_stale"] is False
+    assert items[1]["is_stale"] is True
+
+    # Other business is denied
+    assert (
+        client.get(
+            f"/api/v1/businesses/{uuid4()}/orders/{order_id}/bundles",
+            headers=approver_headers,
+        ).status_code
+        == 403
+    )
+
+    # Commercial lead cannot approve
+    lead_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=lead_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["viewer_password"],
+        },
+    )
+    assert lead_grant.status_code in (200, 403)
+    if lead_grant.status_code == 200:
+        assert (
+            client.post(
+                f"/api/v1/businesses/{business}/bundles/{b2['id']}/approvals",
+                headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+                json={
+                    "bundle_id": b2["id"],
+                    "bundle_hash": b2["bundle_hash"],
+                    "step_up_grant_id": lead_grant.json()["grant_id"],
+                    "expected_version": data["review"]["version"],
+                    "expected_input_version": data["review"]["input_version"],
+                    "expected_financial_revision": data["review"]["financial_revision"],
+                },
+            ).status_code
+            == 403
+        )
+
+    # Superseded bundle_1 cannot be approved even by an authorized approver with valid step-up
+    b1_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b1["id"],
+            "bundle_hash": b1["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    )
+    if b1_grant.status_code == 200:
+        superseded_approval = client.post(
+            f"/api/v1/businesses/{business}/bundles/{b1['id']}/approvals",
+            headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "bundle_id": b1["id"],
+                "bundle_hash": b1["bundle_hash"],
+                "step_up_grant_id": b1_grant.json()["grant_id"],
+                "expected_version": data["review"]["version"],
+                "expected_input_version": data["review"]["input_version"],
+                "expected_financial_revision": data["review"]["financial_revision"],
+            },
+        )
+        assert superseded_approval.status_code == 409
+        assert superseded_approval.json()["error"]["code"] == "BUNDLE_SUPERSEDED"
+
+    # Approver approves bundle_2 with session-bound step-up and records sandbox receipt
+    b2_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    ).json()
+    approval = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b2['id']}/approvals",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "step_up_grant_id": b2_grant["grant_id"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert approval.status_code == 201, approval.text
+
+    run = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b2['id']}/execute",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "approval_id": approval.json()["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert run.status_code == 201, run.text
+
+    # Both approver and commercial lead can rediscover the sandbox receipt from the Order
+    for hdrs in (approver_headers, lead_headers):
+        refetched = client.get(list_path, headers=hdrs).json()
+        assert refetched[0]["id"] == b2["id"]
+        assert refetched[0]["approval"]["id"] == approval.json()["id"]
+        assert refetched[0]["execution"]["id"] == run.json()["id"]
+        assert refetched[0]["execution"]["receipt"]["mode"] == "sandbox"
+        assert refetched[0]["execution"]["receipt"]["recipient"] == "second@example.com"

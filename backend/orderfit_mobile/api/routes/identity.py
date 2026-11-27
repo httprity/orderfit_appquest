@@ -16,8 +16,9 @@ router = APIRouter(prefix="/auth", tags=["identity"])
 
 
 @router.post("/mobile/signup", response_model=SessionView, status_code=201)
-def mobile_signup(body: SignUp, engine: Database) -> SessionView:
-    return signup(engine, body)
+def mobile_signup(body: SignUp, request: Request, engine: Database) -> SessionView:
+    peer = request.client.host if request.client else "unknown"
+    return signup(engine, body, peer)
 
 
 @router.post("/mobile/signin", response_model=MobileSession)

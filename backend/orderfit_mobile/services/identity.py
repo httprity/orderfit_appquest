@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from argon2 import PasswordHasher, Type, exceptions
 from sqlalchemy import Connection, Engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 
 from orderfit_mobile.contracts.cash_settings import CashSettingsUpdate
 from orderfit_mobile.contracts.identity import (
@@ -27,10 +27,14 @@ PASSWORDS = PasswordHasher(
 DUMMY_HASH = PASSWORDS.hash("timing-padding-for-a-missing-account")
 
 
-def admit_sign_in(engine: Engine, email: str, peer: str) -> None:
-    # Commit admission before password verification so failed attempts count as well.
-    scopes = [(sha256(f"email:{email}".encode()).digest(), 10)]
-    scopes.append((sha256(f"peer:{peer}".encode()).digest(), 60))
+SIGNUP_PEER_LIMIT = 10
+SIGNUP_GLOBAL_LIMIT = 60
+
+
+def _admit_windows(
+    engine: Engine, scopes: list[tuple[bytes, int]], code: str, message: str
+) -> None:
+    # Commit admission before password work so failed attempts count as well.
     with engine.begin() as db:
         db.execute(
             text("""
@@ -50,12 +54,27 @@ def admit_sign_in(engine: Engine, email: str, peer: str) -> None:
                 {"scope": scope, "limit": limit},
             ).scalar_one_or_none()
             if admitted is None:
-                raise ApiError(
-                    429, "SIGNIN_LIMIT", "Too many sign-in attempts.", {"Retry-After": "300"}
-                )
+                raise ApiError(429, code, message, {"Retry-After": "300"})
 
 
-def signup(engine: Engine, body: SignUp) -> SessionView:
+def admit_sign_in(engine: Engine, email: str, peer: str) -> None:
+    scopes = [
+        (sha256(f"email:{email}".encode()).digest(), 10),
+        (sha256(f"peer:{peer}".encode()).digest(), 60),
+    ]
+    _admit_windows(engine, scopes, "SIGNIN_LIMIT", "Too many sign-in attempts.")
+
+
+def admit_sign_up(engine: Engine, peer: str) -> None:
+    scopes = [
+        (sha256(f"signup:peer:{peer}".encode()).digest(), SIGNUP_PEER_LIMIT),
+        (sha256(b"signup:global").digest(), SIGNUP_GLOBAL_LIMIT),
+    ]
+    _admit_windows(engine, scopes, "SIGNUP_LIMIT", "Too many sign-up attempts.")
+
+
+def signup(engine: Engine, body: SignUp, peer: str = "unknown") -> SessionView:
+    admit_sign_up(engine, peer)
     email = body.email.strip().lower()
     password_hash = PASSWORDS.hash(body.password.get_secret_value())
     user_id = uuid4()
@@ -93,6 +112,8 @@ def signup(engine: Engine, body: SignUp) -> SessionView:
                     ),
                 )
             return session_view(db, user_id)
+    except DataError as exc:
+        raise ApiError(422, "INVALID_INPUT", "Invalid request fields.") from exc
     except IntegrityError as exc:
         if (
             getattr(exc.orig, "sqlstate", None) != "23505"
