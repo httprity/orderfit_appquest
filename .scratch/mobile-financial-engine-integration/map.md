@@ -36,3 +36,4 @@ No open product decisions from this interview.
 - [01: Stress-test unpaid accepted-order receivables](issues/01-stress-test-accepted-order-receivables.md) — **resolved** (`c59ae79`, merged in `07a38ad`).
 - [02: Run a what-if preview from the mobile app](issues/02-mobile-what-if-preview.md) — **resolved** (`96fdb44`, merged in `aee007d`).
 - [04: Record a full cancellation and update Cash](issues/04-record-full-cancellation.md) — **resolved** (`94219bd`, merged in `2cbc5c3`).
+- [05: Forecast and settle cancellation cash flows](issues/05-settle-cancellation-cash-flows.md) — **resolved** (`2c5afe9`, merged in `de03e84`).
