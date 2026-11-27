@@ -48,6 +48,11 @@ from orderfit_mobile.applink.status import (
 TResponse = TypeVar("TResponse", bound=BaseModel)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class ApplinkClient:
     """Typed HTTPS client for Applink CPaaS. Always inject credentials from server settings."""
 
@@ -86,6 +91,14 @@ class ApplinkClient:
         try:
             if self._opener is not None:
                 resp = self._opener.open(req, timeout=self.settings.timeout_seconds)
+            elif service in (ApplinkService.CAAS_DEBIT, ApplinkService.CAAS_OTP_VERIFY):
+                # A configured loopback mock cannot redirect billing off the host.
+                opener = urllib.request.build_opener(
+                    urllib.request.ProxyHandler({}),
+                    _NoRedirect(),
+                    urllib.request.HTTPSHandler(context=self._ssl_context),
+                )
+                resp = opener.open(req, timeout=self.settings.timeout_seconds)
             else:
                 resp = urllib.request.urlopen(
                     req,
@@ -243,10 +256,15 @@ class ApplinkClient:
 
     # ---- CaaS ----------------------------------------------------------------------------
 
+    @staticmethod
+    def _caas_address(address: str) -> str:
+        # Carrier-provided tel: identities can contain opaque masked data.
+        return address if address.startswith("tel:") else to_tel_address(address)
+
     def caas_debit(self, request: CaasDebitRequest) -> CaasDebitResponse:
         """Step 1 of two-step charge. P1003 means OTP was sent and NOTHING was charged."""
         payload = request.model_copy(
-            update={"subscriberId": to_tel_address(request.subscriberId)}
+            update={"subscriberId": self._caas_address(request.subscriberId)}
         ).model_dump(exclude_none=True, by_alias=True)
         return self._post(
             ApplinkService.CAAS_DEBIT,
@@ -258,7 +276,7 @@ class ApplinkClient:
     def caas_otp_verify(self, request: CaasOtpVerifyRequest) -> CaasOtpVerifyResponse:
         """Step 2 of two-step charge. Final outcome arrives on charging notification."""
         payload = request.model_copy(
-            update={"sourceAddress": to_tel_address(request.sourceAddress)}
+            update={"sourceAddress": self._caas_address(request.sourceAddress)}
         ).model_dump(exclude_none=True, by_alias=True)
         return self._post(ApplinkService.CAAS_OTP_VERIFY, payload, CaasOtpVerifyResponse)
 

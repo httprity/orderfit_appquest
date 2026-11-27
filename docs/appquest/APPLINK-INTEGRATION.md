@@ -57,8 +57,11 @@ Defined in [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) 
 | `POST` | `/api/v1/applink/subscription/otp` | `owner` | **Required (UUID)** | Reserves the number, records consent and requests an OTP |
 | `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the six-digit PIN against `attempt_id`; returns the pending plan |
 | `POST` | `/api/v1/applink/subscription/cancel` | `owner` | **Required (UUID)** | Records cancellation and returns the Plan snapshot at admission |
-| `POST` | `/api/v1/applink/charges` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 1 (`/caas/direct/debit`); `amount_bdt` resolved server-side from `SD-01` catalogue; blocked while `TBD` |
-| `POST` | `/api/v1/applink/charges/{charge_id}/otp` | `owner`, `risk_officer` | **Required (UUID)** | CaaS step 2 (`/caas/otp/verify`); transitions `PENDING_OTP` → `SUBMITTED` (or `UNKNOWN` on timeout) |
+| `GET` | `/api/v1/applink/reports` | Any business member | No | Lists purchases by saved evaluation revision |
+| `GET` | `/api/v1/applink/reports/{evaluation_id}` | Any business member | No | Reads charge state and an owner-only quote when available |
+| `GET` | `/api/v1/applink/reports/{evaluation_id}/pdf` | Any business member | No | Downloads the paid revision after membership verification |
+| `POST` | `/api/v1/applink/charges` | `owner` | **Required (UUID)** | CaaS step 1 (`/caas/direct/debit`); `amount_bdt` resolved server-side from `SD-01` catalogue; blocked while `TBD` |
+| `POST` | `/api/v1/applink/charges/{charge_id}/otp` | `owner` | **Required (UUID)** | CaaS step 2 (`/caas/otp/verify`); transitions `PENDING_OTP` → `SUBMITTED` (or `UNKNOWN` on timeout) |
 | `GET` | `/api/v1/applink/charges/{charge_id}` | Any business member | No | Reads persisted `ChargeView`; app polls while state is `PENDING_OTP`, `SUBMITTED`, or `UNKNOWN` |
 
 All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. Unauthorized roles receive `403 APPLINK_FORBIDDEN`. Missing or invalid Bearer tokens receive `401 UNAUTHENTICATED` / `401 SESSION_EXPIRED`.
@@ -250,7 +253,9 @@ All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. 
 ```json
 // Request (with Idempotency-Key: 7d444840-9dc0-11d1-b245-5ffdce74fad2)
 {
-  "purpose": "decision_report_export"
+  "purpose": "decision_report_export",
+  "evaluation_id": "641bdff4-cdb1-43d4-b67f-9feaf287ebf6",
+  "consent_version": "e53d8aa4ac3051a8804bc705a7445da976540641bca3b581a1b065e6738ec5f5"
 }
 
 // Response
@@ -374,3 +379,31 @@ LEFT JOIN mobile.applink_delivery_report AS r ON r.request_id = a.request_id
 WHERE a.business_id = '<business UUID>'
 ORDER BY a.created_at DESC;
 ```
+
+### Mock decision report purchase
+
+The selected business is required via `X-Business-Id` in the app. The saved evaluation
+UUID identifies the immutable revision. `GET /api/v1/applink/reports/{evaluation_id}`
+returns the existing charge, or an owner-only quote with currency BDT, exact decimal
+amount, masked billing number and an opaque consent version. A missing quote indicates
+that the feature is unavailable for the caller or configuration.
+
+`POST /api/v1/applink/charges` requires a UUID idempotency key and the quoted
+`evaluation_id`, `purpose: "decision_report_export"` and `consent_version`.
+Consent is a single-payment authorization. A stale quote returns 409.
+`POST /api/v1/applink/charges/{charge_id}/otp` is owner-only and requires
+a UUID idempotency key. Example states are `PENDING_OTP`, `SUBMITTED`,
+`UNKNOWN`, `FAILED` and `PAID`. A lost response can be recovered by evaluation
+UUID. Server-side uncertainty fences both carrier calls against redispatch.
+Real CaaS remains disabled. Set the test amount, both loopback HTTP CaaS URLs,
+and the replay key. Include the mock callback peer in `APPLINK_ALLOWED_SOURCE_IPS`.
+A mock settlement notification uses the purchase's external and internal transaction IDs,
+`S1000`, BDT, the exact `TotalAmount` and `paidAmount`, and a zero `balanceDue`.
+The handler records allow-listed evidence before acknowledgment. The background worker
+processes it, and flags conflicting evidence for reconciliation without blocking valid evidence.
+A definitively expired OTP permits a fresh attempt with renewed consent after 30 seconds.
+
+`GET /api/v1/applink/reports/{evaluation_id}/pdf` returns the paid revision as
+an attachment to authenticated current members. It is available after Pro lapse.
+Rendering is deterministic and retried on the next download if it fails.
+An unpaid revision returns 409 and a revision outside the selected business returns 404.

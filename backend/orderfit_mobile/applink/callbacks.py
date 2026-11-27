@@ -8,7 +8,6 @@ import re
 import threading
 import time
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from hmac import compare_digest
 from typing import Any
@@ -32,7 +31,8 @@ from orderfit_mobile.applink.models import (
     UssdSendRequest,
     mask_address,
 )
-from orderfit_mobile.applink.status import ACK_BODY, SUCCESS
+from orderfit_mobile.applink.status import ACK_BODY
+from orderfit_mobile.services.decision_reports import process_report_settlements
 from orderfit_mobile.services.pro_cancellation import request_opt_out
 from orderfit_mobile.services.pro_sms import STATUS_REPLY, is_reply_address
 
@@ -179,8 +179,6 @@ def _dispatch_job(
     try:
         if kind == "sms_mo":
             _handle_sms_mo(engine, client, SmsMoCallback.model_validate(payload))
-        elif kind == "caas_notification":
-            _handle_caas_notification(engine, ChargingNotificationCallback.model_validate(payload))
         elif kind == "ussd":
             _handle_ussd(engine, client, UssdMoCallback.model_validate(payload))
         _finish_webhook(engine, kind, key, "PROCESSED")
@@ -232,37 +230,6 @@ def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
         db.execute(
             text("SELECT mobile.applink_record_delivery(:request, :status, :reported_at)"),
             {"request": cb.requestId, "status": status, "reported_at": reported_at},
-        )
-
-
-def _is_zero_decimal(raw: str | None) -> bool:
-    if raw is None:
-        return False
-    try:
-        return Decimal(str(raw).strip()) == Decimal("0")
-    except InvalidOperation:
-        return False
-
-
-def _handle_caas_notification(engine: Engine | None, cb: ChargingNotificationCallback) -> None:
-    if engine is None or not cb.externalTrxId:
-        return
-    if cb.statusCode == SUCCESS and _is_zero_decimal(cb.balanceDue):
-        new_state = "PAID"
-    elif (cb.statusCode or "").startswith("E"):
-        new_state = "FAILED"
-    else:
-        new_state = "SUBMITTED"
-    with engine.begin() as db:
-        db.execute(
-            text("SELECT mobile.reconcile_applink_charge(:ext, :internal, :state, :paid, :due)"),
-            {
-                "ext": cb.externalTrxId,
-                "internal": cb.internalTrxId,
-                "state": new_state,
-                "paid": cb.paidAmount,
-                "due": cb.balanceDue,
-            },
         )
 
 
@@ -618,32 +585,40 @@ async def subscriber_notification(request: Request) -> JSONResponse:
 @router.post("/caas/notification")
 async def charging_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
+    if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
-    if not raw:
+    if not raw or ("applicationId" in raw and not _is_our_app(raw["applicationId"], settings)):
         return _ack()
-    body = redact_payload(raw)
-    trx = body.get("externalTrxId") or body.get("internalTrxId")
-    if not trx:
+    notice = ChargingNotificationCallback.model_validate(
+        {key: value for key, value in raw.items() if isinstance(value, str)}
+    )
+    if not re.fullmatch(r"[0-9a-f]{32}", notice.externalTrxId or ""):
         return _ack()
-    key = f"{trx}:{body.get('statusCode', '')}"
+    if not notice.internalTrxId or len(notice.internalTrxId) > 200:
+        return _ack()
+    evidence = notice.model_dump(
+        include={
+            "externalTrxId",
+            "internalTrxId",
+            "statusCode",
+            "currency",
+            "paidAmount",
+            "TotalAmount",
+            "balanceDue",
+        }
+    )
+    if any(value is not None and len(value) > 200 for value in evidence.values()):
+        return _ack()
+    key = sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
     engine = _engine(request)
-    if not _claim_webhook(engine, "caas_notification", key, body):
-        return _ack()
-    logger.info(
-        "applink_caas_notify ext=%s status=%s paid=%s due=%s",
-        body.get("externalTrxId"),
-        body.get("statusCode"),
-        body.get("paidAmount"),
-        body.get("balanceDue"),
-    )
-    background.add_task(
-        _dispatch_job,
-        engine,
-        _client(request, settings),
-        "caas_notification",
-        key,
-        body,
-    )
+    try:
+        if engine is None:
+            raise SQLAlchemyError("Charge settlement storage is unavailable")
+        await run_in_threadpool(
+            _claim_webhook, engine, "report_settlement", key, evidence, durable=True
+        )
+    except SQLAlchemyError:
+        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
+    background.add_task(process_report_settlements, engine)
     return _ack()

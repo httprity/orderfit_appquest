@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService
+from orderfit_mobile.services.decision_reports import process_report_settlements
 from orderfit_mobile.services.pro_activation import PROVIDER_ERRORS
 from orderfit_mobile.services.pro_cancellation import reconcile_cancellation
 from orderfit_mobile.services.pro_sms import dispatch_alert
@@ -62,6 +63,7 @@ async def subscription_reconciler(engine: Engine, client: ApplinkClient):
     async def work() -> None:
         while not stop.is_set():
             try:
+                await asyncio.to_thread(process_report_settlements, engine)
                 await asyncio.to_thread(reconcile_cancellation, engine, client)
                 if client.settings.has_secure_endpoint(ApplinkService.SUBSCRIPTION_CHARGING_INFO):
                     await asyncio.to_thread(reconcile_subscriptions, engine, client)

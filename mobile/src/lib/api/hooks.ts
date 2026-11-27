@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
+import { applinkApi, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
@@ -1143,7 +1143,6 @@ export function useSaveFitPlan(deal: DealView | undefined, evaluation: Evaluatio
 
 /* ---- Plan / Applink (through the OrderFit backend only) ---- */
 let mockSub: SubscriptionView = mock.mockSubscription;
-let mockChargeState: ChargeView['state'] = 'PENDING_OTP';
 
 export function useSubscription() {
   const b = useBusinessId();
@@ -1206,23 +1205,3 @@ export function useUnsubscribe() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
-export function useCharge(id: string | undefined, poll: boolean) {
-  return useQuery({ queryKey: ['charge', id], enabled: !!id && poll && isMock, queryFn: () => applinkApi.charge(id!), refetchInterval: (q) => !q.state.data || ['PENDING_OTP', 'SUBMITTED', 'UNKNOWN'].includes(q.state.data.state) ? 3000 : false });
-}
-
-export const useStartCharge = () =>
-  useMutation({
-    mutationFn: async (_key: string) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockChargeState = 'PENDING_OTP';
-      return wait(mock.mockCharge('PENDING_OTP'));
-    },
-  });
-export const useConfirmCharge = () =>
-  useMutation({
-    mutationFn: async (v: { chargeId: string; otp: string }) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockChargeState = v.otp.length >= 6 ? 'PAID' : 'FAILED';
-      return wait(mock.mockCharge(mockChargeState));
-    },
-  });

@@ -7,7 +7,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import Connection, text
 
 from orderfit_mobile.api.deps import Actor, BearerDigest, Database, SignedIn
@@ -19,6 +19,8 @@ from orderfit_mobile.contracts.applink import (
     ChargeStartRequest,
     ChargeView,
     OtpAttemptView,
+    ReportPurchaseSummary,
+    ReportPurchaseView,
     SmsAlertRequest,
     SmsAlertResultView,
     SubscriptionOtpRequest,
@@ -26,10 +28,13 @@ from orderfit_mobile.contracts.applink import (
     SubscriptionView,
 )
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.applink_service import (
+from orderfit_mobile.services.applink_service import send_reserve_breach_alert
+from orderfit_mobile.services.decision_reports import (
     confirm_caas_charge,
     get_caas_charge,
-    send_reserve_breach_alert,
+    list_purchases,
+    paid_report,
+    read_purchase,
     start_caas_charge,
 )
 from orderfit_mobile.services.identity import authenticate, set_scope
@@ -118,7 +123,9 @@ def _signup_owner(
     with engine.begin() as db:
         ctx = _business_context(Actor(db, authenticate(db, digest)), business_header)
         if ctx.role != "owner":
-            raise ApiError(403, "APPLINK_FORBIDDEN", "Only a business owner may activate Pro.")
+            raise ApiError(
+                403, "APPLINK_FORBIDDEN", "Only a business owner may perform this action."
+            )
         return SignupIdentity(ctx.user_id, ctx.business_id)
 
 
@@ -212,15 +219,48 @@ def cancel_subscription_route(
     )
 
 
+@router.get("/reports", response_model=list[ReportPurchaseSummary])
+def read_reports(ctx: ApplinkActor) -> list[ReportPurchaseSummary]:
+    return list_purchases(ctx.db, ctx.business_id)
+
+
+@router.get("/reports/{evaluation_id}", response_model=ReportPurchaseView)
+def read_report(evaluation_id: UUID, ctx: ApplinkActor, request: Request) -> ReportPurchaseView:
+    return read_purchase(
+        ctx.db,
+        ctx.business_id,
+        evaluation_id,
+        owner=ctx.role == "owner",
+        settings=_applink_settings(request),
+    )
+
+
+@router.get(
+    "/reports/{evaluation_id}/pdf",
+    response_class=Response,
+    responses={
+        "200": {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
+def download_report(evaluation_id: UUID, ctx: ApplinkActor) -> Response:
+    return Response(
+        paid_report(ctx.db, ctx.business_id, evaluation_id),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="decision-report-{evaluation_id}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.post("/charges", response_model=ChargeView, status_code=201)
 def create_charge(
     body: ChargeStartRequest,
     key: CommandKey,
-    ctx: ApplinkActor,
+    ctx: SignupOwner,
     engine: Database,
     request: Request,
 ) -> ChargeView:
-    _require_manager(ctx)
     return start_caas_charge(
         engine,
         business_id=ctx.business_id,
@@ -237,16 +277,18 @@ def confirm_charge_route(
     charge_id: str,
     body: ChargeOtpRequest,
     key: CommandKey,
-    ctx: ApplinkActor,
+    ctx: SignupOwner,
+    engine: Database,
     request: Request,
 ) -> ChargeView:
-    _ = key
-    _require_manager(ctx)
     return confirm_caas_charge(
-        ctx.db,
+        engine,
         business_id=ctx.business_id,
+        user_id=ctx.user_id,
         charge_id=charge_id,
+        command_key=key,
         body=body,
+        settings=_applink_settings(request),
         client=_applink_client(request),
     )
 

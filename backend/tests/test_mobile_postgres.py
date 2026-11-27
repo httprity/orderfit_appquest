@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
+from test_applink import mock_applink_server as mock_applink_server
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
@@ -6548,3 +6549,244 @@ def test_cancellation_correction_preserves_history_and_rejects_cash_conflicts(
     ef_new = ev2_new["as_is"]["scenarios"][0]["cancellations"][0]
     assert ef_new["refunded_minor"] == "30000"
     assert ef_new["costs_avoided_minor"] == ob_out["original_amount_minor"]
+
+
+def test_decision_report_purchase_recovery(database, provisioned, mock_applink_server, monkeypatch):
+    import urllib.request
+
+    from test_applink import _settings_for_prefix
+
+    from orderfit_mobile.applink.client import ApplinkClient
+    from orderfit_mobile.services import decision_reports
+
+    def keyed(headers):
+        return headers | {"Idempotency-Key": str(uuid4())}
+
+    admin, runtime_url = database
+    setup = _setup_evaluated_order(admin, provisioned)
+    data = setup["data"]
+    business = setup["business"]
+    evaluation = setup["evaluation"]["id"]
+    activation, another_revision = uuid4(), uuid4()
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            INSERT INTO mobile.applink_otp_attempt (
+                attempt_id, business_id, user_id, command_key, request_digest, subscriber_id,
+                msisdn_display, consent_text, expires_at, verified_at, phase
+            ) VALUES (
+                :activation, :business, :owner, :activation, decode('01', 'hex'),
+                'tel:8801912345678', 'Synthetic number', 'Mock plan consent',
+                now(), now(), 'SUBMITTED'
+            )
+        """),
+            {"activation": activation, "business": business, "owner": data["owner"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.applink_subscription (
+                business_id, state, subscriber_id, billing_address, msisdn_display,
+                activation_id, confirmed_at
+            ) VALUES (
+                :business, 'REGISTERED', 'tel:8801912345678', 'tel:8801912345678',
+                'Synthetic number', :activation, now()
+            )
+        """),
+            {"business": business, "activation": activation},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.evaluation (
+                id, business_id, order_id, snapshot_id, snapshot_hash, input_version,
+                financial_revision, engine_version, reference_input_hash, currency,
+                decision, risk_level, recommended_option_key, payload, series, evaluated_by
+            )
+            SELECT :another, business_id, order_id, snapshot_id, snapshot_hash, input_version,
+                   financial_revision, engine_version, reference_input_hash, currency,
+                   decision, risk_level, recommended_option_key, payload, series, evaluated_by
+              FROM mobile.evaluation WHERE id = :evaluation
+        """),
+            {"another": another_revision, "evaluation": evaluation},
+        )
+
+    settings = _settings_for_prefix(mock_applink_server).model_copy(
+        update={
+            "caas_report_amount_bdt": "25.00",
+            "allowed_source_ips": ["127.0.0.1"],
+        }
+    )
+    base = "/api/v1/applink"
+    report = f"{base}/reports/{evaluation}"
+    pdf = f"{report}/pdf"
+    app = create_app(Settings(database_url=runtime_url), applink_settings=settings)
+    with TestClient(app, client=("127.0.0.1", 50000), raise_server_exceptions=False) as client:
+        headers = signin(client, data) | {"X-Business-Id": str(business)}
+        viewer = signin(client, data, viewer=True) | {"X-Business-Id": str(business)}
+        assert client.get(report, headers=viewer).json() == {"charge": None, "quote": None}
+        assert client.get(pdf, headers=headers).status_code == 409
+        quote = client.get(report, headers=headers).json()["quote"]
+        assert (quote["amount_bdt"], quote["currency"]) == ("25.00", "BDT")
+        body = {
+            "evaluation_id": evaluation,
+            "purpose": "decision_report_export",
+            "consent_version": quote["consent_version"],
+        }
+        assert client.post(f"{base}/charges", headers=keyed(viewer), json=body).status_code == 403
+        stale = client.post(
+            f"{base}/charges", headers=keyed(headers), json=body | {"consent_version": "0" * 64}
+        )
+        assert stale.status_code == 409
+        started = client.post(f"{base}/charges", headers=keyed(headers), json=body)
+        assert started.status_code == 201, started.text
+        charge = started.json()
+        assert charge["state"] == "PENDING_OTP"
+        recovery_headers = keyed(headers)
+        duplicate = client.post(f"{base}/charges", headers=recovery_headers, json=body)
+        assert duplicate.json() == charge
+        changed = client.post(
+            f"{base}/charges",
+            headers=recovery_headers,
+            json=body | {"evaluation_id": str(another_revision)},
+        )
+        assert changed.status_code == 409
+        assert changed.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+        reopened = client.get(report, headers=headers).json()["charge"]
+        assert reopened == charge
+        otp_path = f"{base}/charges/{charge['charge_id']}/otp"
+        for plan_state in ("CANCEL_PENDING", "REGISTERED"):
+            with admin.begin() as db:
+                db.execute(
+                    text("""
+                    UPDATE mobile.applink_subscription SET state = :state WHERE business_id = :biz
+                """),
+                    {"state": plan_state, "biz": business},
+                )
+            if plan_state == "CANCEL_PENDING":
+                rejected = client.post(otp_path, headers=keyed(headers), json={"otp": "123456"})
+                assert rejected.status_code == 409
+                assert rejected.json()["error"]["code"] == "REPORT_BILLING_CHANGED"
+        otp_headers = keyed(headers)
+        submitted = client.post(otp_path, headers=otp_headers, json={"otp": "123456"})
+        assert submitted.status_code == 200, submitted.text
+        assert submitted.json()["state"] == "SUBMITTED"
+        assert client.post(otp_path, headers=otp_headers, json={"otp": "000000"}).status_code == 409
+        assert (
+            client.post(otp_path, headers=keyed(headers), json={"otp": "123456"}).json()
+            == submitted.json()
+        )
+        with admin.begin() as db:
+            carrier = db.execute(
+                text("""
+                SELECT external_trx_id, internal_trx_id FROM mobile.applink_charge
+                 WHERE charge_id = :charge
+            """),
+                {"charge": charge["charge_id"]},
+            ).one()
+        event = {
+            "externalTrxId": carrier.external_trx_id,
+            "internalTrxId": carrier.internal_trx_id,
+            "currency": "BDT",
+            "TotalAmount": "25.00",
+            "paidAmount": "25.00",
+            "balanceDue": "0",
+            "statusCode": "S1000",
+        }
+        callback = "/applink/callbacks/caas/notification"
+        for wrong in (
+            {"paidAmount": "24.00", "TotalAmount": "24.00"},
+            {"externalTrxId": uuid4().hex},
+            {"internalTrxId": "other"},
+            {"currency": "USD"},
+        ):
+            assert client.post(callback, json=event | wrong).status_code == 200
+            assert client.get(pdf, headers=headers).status_code == 409
+        assert client.post(callback, json=event).status_code == 200
+        assert client.post(callback, json=event).status_code == 200
+        assert client.post(callback, json=event | {"statusCode": "E1851"}).status_code == 200
+        assert client.get(report, headers=headers).json()["charge"]["state"] == "PAID"
+
+        with monkeypatch.context() as patch:
+
+            def cannot_render(row):
+                raise RuntimeError("Synthetic renderer failure")
+
+            patch.setattr(decision_reports, "_render_pdf", cannot_render)
+            assert client.get(pdf, headers=headers).status_code == 500
+            assert client.get(report, headers=headers).json()["charge"]["state"] == "PAID"
+
+        second_quote = client.get(f"{base}/reports/{another_revision}", headers=headers).json()[
+            "quote"
+        ]
+        second_body = body | {
+            "evaluation_id": str(another_revision),
+            "consent_version": second_quote["consent_version"],
+        }
+        timeout_settings = settings.model_copy(
+            update={
+                "caas_debit_url": f"{mock_applink_server}/timeout/caas/direct/debit",
+                "timeout_seconds": 0.5,
+            }
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(app.state, "applink_client", ApplinkClient(timeout_settings))
+            second = client.post(f"{base}/charges", headers=keyed(headers), json=second_body).json()
+            assert second["state"] == "UNKNOWN"
+            assert second["charge_id"] != charge["charge_id"]
+            assert (
+                client.post(f"{base}/charges", headers=keyed(headers), json=second_body).json()
+                == second
+            )
+
+        with admin.begin() as db:
+            db.execute(
+                text("""
+                UPDATE mobile.applink_subscription SET state = 'UNREGISTERED'
+                 WHERE business_id = :business
+            """),
+                {"business": business},
+            )
+            db.execute(
+                text("INSERT INTO mobile.membership VALUES (:owner, :other, 'owner')"),
+                {"owner": data["owner"], "other": data["other"]},
+            )
+
+    restarted = create_app(Settings(database_url=runtime_url), applink_settings=settings)
+    with TestClient(restarted, client=("127.0.0.1", 50000)) as client:
+        assert (
+            client.get(f"{base}/reports/{another_revision}", headers=headers).json()["charge"]
+            == second
+        )
+        with admin.begin() as db:
+            unresolved = db.execute(
+                text("""
+                SELECT external_trx_id, request_correlator FROM mobile.applink_charge
+                 WHERE charge_id = :charge
+            """),
+                {"charge": second["charge_id"]},
+            ).one()
+        assert unresolved.request_correlator is None
+        resolved_notice = event | {
+            "externalTrxId": unresolved.external_trx_id,
+            "internalTrxId": "synthetic-settlement-after-lost-response",
+        }
+        assert client.post(callback, json=resolved_notice).status_code == 200
+        second_pdf = client.get(f"{base}/reports/{another_revision}/pdf", headers=headers)
+        assert second_pdf.status_code == 200
+        assert str(another_revision).encode() in second_pdf.content
+        first_pdf = client.get(pdf, headers=headers)
+        assert first_pdf.headers["content-type"] == "application/pdf"
+        assert first_pdf.content.startswith(b"%PDF-1.4")
+        assert evaluation.encode() in first_pdf.content
+        assert client.get(pdf, headers=viewer).content == first_pdf.content
+        assert (
+            client.get(pdf, headers=headers | {"X-Business-Id": str(data["other"])}).status_code
+            == 404
+        )
+
+    with urllib.request.urlopen(f"{mock_applink_server}/__report", timeout=2) as response:
+        calls = json.load(response)
+    assert [(item["verdict"], item["scenario"]) for item in calls] == [
+        ("OK", "sample"),
+        ("OK", "sample"),
+        ("OK", "timeout"),
+    ]

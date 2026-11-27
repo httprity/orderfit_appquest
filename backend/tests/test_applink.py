@@ -43,11 +43,6 @@ from orderfit_mobile.applink.status import (
     ApplinkPlatformError,
     ApplinkTimeoutError,
 )
-from orderfit_mobile.contracts.applink import (
-    ChargeOtpRequest,
-    ChargeStartRequest,
-)
-from orderfit_mobile.services import applink_service
 
 BACKEND_PKG = Path(__file__).resolve().parents[1] / "orderfit_mobile"
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -369,58 +364,6 @@ def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, ca
         ).json()
         == ACK_BODY
     )
-
-
-def test_caas_timeout_is_unknown_and_verify_only_submits(mock_applink_server):
-    tbd_settings = _settings_for_prefix(mock_applink_server)
-
-    # CaaS step 1 timeout returns UNKNOWN and does not retry
-    timeout_settings = _settings_for_prefix(mock_applink_server, "timeout").model_copy(
-        update={"caas_report_amount_bdt": "25.00"}
-    )
-    timeout_client = ApplinkClient(timeout_settings)
-    timeout_client.caas_debit = MagicMock(side_effect=ApplinkTimeoutError("caas_debit"))
-
-    fake_conn = MagicMock()
-    fake_conn.execute.return_value.mappings.return_value.one_or_none.side_effect = [
-        None,  # no existing idempotency row
-        {"subscriber_id": "tel:8801912345678", "state": "REGISTERED"},  # active sub
-    ]
-    fake_engine = MagicMock()
-    fake_engine.begin.return_value.__enter__.return_value = fake_conn
-
-    view = applink_service.start_caas_charge(
-        fake_engine,
-        business_id=uuid4(),
-        user_id=uuid4(),
-        command_key=uuid4(),
-        body=ChargeStartRequest(purpose="decision_report_export"),
-        settings=timeout_settings,
-        client=timeout_client,
-    )
-    assert view.state == "UNKNOWN"
-    assert timeout_client.caas_debit.call_count == 1
-
-    # CaaS step 2 never transitions straight to PAID (only SUBMITTED)
-    confirm_conn = MagicMock()
-    confirm_conn.execute.return_value.mappings.return_value.one_or_none.return_value = {
-        "charge_id": "chg_test123",
-        "subscriber_id": "tel:8801912345678",
-        "request_correlator": "corr-123",
-        "purpose": "decision_report_export",
-        "amount_bdt": "25.00",
-        "state": "PENDING_OTP",
-    }
-    ok_client = ApplinkClient(tbd_settings)
-    confirmed = applink_service.confirm_caas_charge(
-        confirm_conn,
-        business_id=uuid4(),
-        charge_id="chg_test123",
-        body=ChargeOtpRequest(otp="123456"),
-        client=ok_client,
-    )
-    assert confirmed.state == "SUBMITTED"
-    assert confirmed.state != "PAID"
 
 
 def test_rbac_blocks_viewer_on_applink_writes():

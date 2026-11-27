@@ -22,6 +22,8 @@
 - [Ticket 03](issues/03-cancel-pro-and-replace-billing-number.md) passed local cancellation and replacement checks with the mock and disposable PostgreSQL. Tickets 04 and 06 can proceed in parallel. USSD remains deferred.
 - [Ticket 04](issues/04-deliver-sms-alerts-and-status.md) passed local SMS dispatch, STATUS,
   cancellation suppression, and delivery-report checks with the mock and disposable PostgreSQL.
+- [Ticket 06](issues/06-purchase-and-recover-decision-report.md) passed Expo web purchase,
+  lost-response recovery, and download with the validating mock and disposable PostgreSQL.
 - Limited Production evidence includes provider-originated callbacks correlated to stored state and confirmation that test subscriptions are cancelled after testing.
 
 ## Fog

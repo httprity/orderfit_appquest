@@ -79,16 +79,15 @@ class SubscriptionOtpVerifyRequest(BaseModel):
 class ChargeStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    purpose: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=2, max_length=64),
-    ]
+    purpose: Literal["decision_report_export"]
+    evaluation_id: UUID
+    consent_version: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class ChargeOtpRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    otp: Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=10)]
+    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{4,10}$")]
 
 
 class ChargeView(BaseModel):
@@ -96,6 +95,23 @@ class ChargeView(BaseModel):
     state: ChargeState
     amount_bdt: str
     purpose: str
+
+
+class ReportQuote(BaseModel):
+    amount_bdt: str
+    currency: Literal["BDT"] = "BDT"
+    msisdn_display: str
+    consent_version: str
+
+
+class ReportPurchaseSummary(ChargeView):
+    evaluation_id: UUID
+    evaluated_at: datetime
+
+
+class ReportPurchaseView(BaseModel):
+    charge: ChargeView | None = None
+    quote: ReportQuote | None = None
 
 
 class SmsAlertRequest(BaseModel):

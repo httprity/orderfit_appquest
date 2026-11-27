@@ -44,7 +44,11 @@ function isSessionExpired(status: number, code: string) {
   return (status === 401 && code !== 'INVALID_CREDENTIALS') || (status === 403 && code === 'SESSION_REAUTH_REQUIRED');
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  decode?: (response: Response) => Promise<T>,
+): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   const token = headers.has('Authorization') ? null : await getToken();
@@ -61,6 +65,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new NetworkError();
   }
 
+  if (response.ok && decode) return decode(response);
   const body = (await response.json().catch(() => ({}))) as T & ErrorEnvelope;
   if (!response.ok) {
     const code = body?.error?.code ?? 'REQUEST_FAILED';
@@ -78,6 +83,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export function get<T>(path: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
   return request<T>(path, { signal, headers });
+}
+
+export function getPdf(path: string, headers: Record<string, string>): Promise<ArrayBuffer> {
+  return request(path, { headers, cache: 'no-store' }, (response) => {
+    if (!response.headers.get('content-type')?.startsWith('application/pdf')) {
+      throw new ApiError('The report is temporarily unavailable.', 'REPORT_UNAVAILABLE', 502);
+    }
+    return response.arrayBuffer();
+  });
 }
 
 export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string> };
