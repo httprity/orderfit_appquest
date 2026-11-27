@@ -30,3 +30,7 @@ The [implementation spec](spec.md) captures the agreed scope and acceptance crit
 ## Fog
 
 No open product decisions from this interview.
+
+## Ticket Status
+
+- [01: Stress-test unpaid accepted-order receivables](issues/01-stress-test-accepted-order-receivables.md) — **resolved** (`c59ae79`, merged in `07a38ad`).
