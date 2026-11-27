@@ -13,7 +13,7 @@ Spec: `.scratch/integration-audit-remediation/spec.md`
 | 03 | Order write and evaluation recovery | - | resolved | ticket/remediation-03 | e7551da |
 | 04 | Approver handoff and receipt discovery | - | resolved | ticket/remediation-04 | 275efc2 |
 | 05 | Legacy account access and administrator security | - | claimed | ticket/remediation-05 | - |
-| 06 | Legacy record lookup and read recovery | - | claimed | ticket/remediation-06 | - |
+| 06 | Legacy record lookup and read recovery | - | resolved | ticket/remediation-06 | 2f9ee9e |
 | 07 | Legacy public form and release checks | - | resolved | ticket/remediation-07 | b35f27c |
 | 08 | Mobile contract documentation | 01, 02, 03, 04 | claimed | ticket/remediation-08 | - |
 | 09 | Combined verification and audit disposition | 01–08 | ready-for-agent | - | - |
