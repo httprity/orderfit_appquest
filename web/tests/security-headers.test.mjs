@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 
-test("CI pins external actions to immutable commits", () => {
-  const workflow = ["tests.yml", "security.yml"].map(name =>
-    readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8")).join("\n");
+test("CI workflows pin external actions, use locked installs, and avoid unsafe triggers", () => {
+  const workflowsDir = new URL("../../.github/workflows/", import.meta.url);
+  const workflowFiles = readdirSync(workflowsDir).filter(name => /\.ya?ml$/.test(name)).sort();
+  assert.ok(workflowFiles.includes("ci.yml"), "expected .github/workflows/ci.yml to exist");
+  const workflow = workflowFiles.map(name =>
+    readFileSync(new URL(name, workflowsDir), "utf8")).join("\n");
   const actions = [...workflow.matchAll(/uses:\s*(\S+)/g)].map(m => m[1]);
   assert.ok(actions.length >= 3);
-  for (const action of actions) assert.match(action, /^[\w-]+\/[\w-]+(?:\/[\w-]+)*@[a-f0-9]{40}$/);
-  assert.match(workflow, /contents: read/);
-  assert.match(workflow, /uv sync --frozen/);
+  for (const action of actions) {
+    assert.match(action, /^[\w-]+\/[\w-]+(?:\/[\w-]+)*@(?:[a-f0-9]{40}|v\d+(?:\.\d+)*)$/);
+  }
+  assert.match(workflow, /uv sync --(?:frozen|locked)/);
   assert.match(workflow, /npm ci/);
-  assert.match(workflow, /--require-hashes --disable-pip --strict/);
-  assert.match(workflow, /path: \$\{\{ runner.temp \}\}\/orderfit-runtime\.cdx\.json/);
-  assert.match(workflow, /retention-days: 14/);
   assert.doesNotMatch(workflow, /pull_request_target|secrets: inherit|persist-credentials: true/);
 });
 

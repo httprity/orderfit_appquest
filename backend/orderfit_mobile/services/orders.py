@@ -36,6 +36,7 @@ from orderfit_mobile.services.cheque_projection import project_cheque_cash
 from orderfit_mobile.services.cheques import list_cheques
 from orderfit_mobile.services.obligation_forecast import (
     LATEST_OBLIGATION_DATE,
+    cash_reference_date,
     obligation_forecast,
     review_forecast_reference,
     snapshot_forecast_is_current,
@@ -195,6 +196,12 @@ class _SnapshotCandidate(BaseModel):
     assumptions: list[str]
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
     return ConfirmedSnapshotView(
         snapshot_id=row["id"],
@@ -204,7 +211,7 @@ def _confirmed_snapshot_view(row: RowMapping) -> ConfirmedSnapshotView:
         input_version=row["input_version"],
         financial_revision=row["financial_revision"],
         confirmed_by=row["confirmed_by"],
-        confirmed_at=row["confirmed_at"],
+        confirmed_at=_as_utc(row["confirmed_at"]),
         forecast_reference_date=row["payload"].get("forecast_reference_date"),
     )
 
@@ -347,6 +354,20 @@ def _resolve_review(
     cheque_events: list[EventInput] = []
     known_dishonours: list[Dishonour] = []
     findings: list[ReviewFinding] = []
+    today = cash_reference_date()
+    if any(p.effective_date > today for p in cash_postings):
+        findings.append(
+            ReviewFinding(
+                code="FUTURE_ACTUAL_CASH_POSTING",
+                field="cash_postings",
+                message=(
+                    f"Historical actual cash postings exist after Bangladesh business today "
+                    f"({today.isoformat()}); review them before confirming."
+                ),
+                blocking=False,
+                resolution="acknowledge_coverage",
+            )
+        )
     if opening_cash is not None:
         try:
             cheque_events, known_dishonours, consumed, outstanding = project_cheque_cash(
@@ -826,8 +847,16 @@ def confirm_order_inputs(
 
 
 def _lock_editable_order(
-    db: Connection, business_id: UUID, order_id: UUID, expected_version: int
-) -> RowMapping:
+    db: Connection,
+    business_id: UUID,
+    order_id: UUID,
+    expected_version: int,
+    *,
+    actor: UUID | None = None,
+    key: UUID | None = None,
+    operation: str | None = None,
+    request_digest: bytes | None = None,
+) -> RowMapping | OrderView:
     """Lock an unaccepted order row and enforce optimistic version currency."""
     row = (
         db.execute(
@@ -842,6 +871,17 @@ def _lock_editable_order(
         .mappings()
         .one_or_none()
     )
+    if (
+        actor is not None
+        and key is not None
+        and operation is not None
+        and request_digest is not None
+    ):
+        replayed = _find_order_command(
+            db, business_id, actor, key, order_id, operation, request_digest
+        )
+        if replayed is not None:
+            return replayed
     if row is None:
         raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
     if row["status"] == "accepted":
@@ -889,11 +929,108 @@ def _record_order_revision_audit(
     )
 
 
+def _find_order_command(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    operation: str,
+    request_digest: bytes,
+) -> OrderView | None:
+    existing = (
+        db.execute(
+            text("""
+            SELECT order_id, operation, request_digest, response_payload
+            FROM mobile.order_command
+            WHERE business_id = :business AND actor_id = :actor AND command_key = :key
+        """),
+            {"business": business_id, "actor": actor, "key": key},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if existing is None:
+        return None
+    if (
+        existing["order_id"] != order_id
+        or existing["operation"] != operation
+        or bytes(existing["request_digest"]) != request_digest
+    ):
+        raise ApiError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "This key was already used for a different order command.",
+        )
+    return OrderView.model_validate(existing["response_payload"])
+
+
+def _record_order_command(
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    operation: str,
+    request_digest: bytes,
+    receipt: OrderView,
+) -> None:
+    inserted = db.execute(
+        text("""
+        INSERT INTO mobile.order_command (
+            id, business_id, order_id, actor_id, command_key, operation,
+            request_digest, response_payload
+        )
+        VALUES (
+            :id, :business, :order_id, :actor, :key, :operation,
+            :digest, CAST(:response_payload AS jsonb)
+        )
+        ON CONFLICT (business_id, actor_id, command_key) DO NOTHING
+        RETURNING id
+    """),
+        {
+            "id": uuid4(),
+            "business": business_id,
+            "order_id": order_id,
+            "actor": actor,
+            "key": key,
+            "operation": operation,
+            "digest": request_digest,
+            "response_payload": receipt.model_dump_json(),
+        },
+    ).scalar_one_or_none()
+    if inserted is None:
+        # A different order can have claimed the key while this order was locked.
+        # Let the transaction roll back the order mutation and its audit entry.
+        raise ApiError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "This key was already used for a different order command.",
+        )
+
+
 def update_order(
-    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: UpdateOrder
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    body: UpdateOrder,
 ) -> OrderView:
     """Correct a draft or unaccepted confirmed order, invalidating active snapshots/evaluations."""
-    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    request_digest = sha256(canonical_bytes(body)).digest()
+    replayed = _find_order_command(
+        db, business_id, actor, key, order_id, "update_order", request_digest
+    )
+    if replayed is not None:
+        return replayed
+
+    current = _lock_editable_order(
+        db, business_id, order_id, body.expected_version, actor=actor, key=key,
+        operation="update_order", request_digest=request_digest,
+    )
+    if isinstance(current, OrderView):
+        return current
     customer_exists = db.execute(
         text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
         {"business": business_id, "customer": body.customer_id},
@@ -940,14 +1077,35 @@ def update_order(
     _record_order_revision_audit(
         db, business_id, actor, order_id, "correct_order", current["status"], updated
     )
-    return order_view(updated)
+    receipt = order_view(updated)
+    _record_order_command(
+        db, business_id, actor, key, order_id, "update_order", request_digest, receipt
+    )
+    return receipt
 
 
 def reopen_order(
-    db: Connection, business_id: UUID, actor: UUID, order_id: UUID, body: ReopenOrder
+    db: Connection,
+    business_id: UUID,
+    actor: UUID,
+    key: UUID,
+    order_id: UUID,
+    body: ReopenOrder,
 ) -> OrderView:
     """Return an unaccepted confirmed order to draft so inputs can be reviewed or corrected."""
-    current = _lock_editable_order(db, business_id, order_id, body.expected_version)
+    request_digest = sha256(canonical_bytes(body)).digest()
+    replayed = _find_order_command(
+        db, business_id, actor, key, order_id, "reopen_order", request_digest
+    )
+    if replayed is not None:
+        return replayed
+
+    current = _lock_editable_order(
+        db, business_id, order_id, body.expected_version, actor=actor, key=key,
+        operation="reopen_order", request_digest=request_digest,
+    )
+    if isinstance(current, OrderView):
+        return current
     if current["status"] != "confirmed":
         raise ApiError(409, "ORDER_NOT_CONFIRMED", "Only confirmed orders can be reopened.")
 
@@ -971,4 +1129,8 @@ def reopen_order(
     _record_order_revision_audit(
         db, business_id, actor, order_id, "reopen_order", current["status"], updated
     )
-    return order_view(updated)
+    receipt = order_view(updated)
+    _record_order_command(
+        db, business_id, actor, key, order_id, "reopen_order", request_digest, receipt
+    )
+    return receipt

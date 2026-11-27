@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ResultChart } from '@/components/CashResult';
+import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
@@ -16,16 +17,32 @@ import {
   useEvaluateOrder,
   useMobileEvaluation,
   useMobileOperation,
+  useMobileOrderBundles,
   useMobileSeries,
+  useOrderOperations,
   useReopenStandaloneOrder,
+  useResumeMobileOperation,
   useRole,
   useStandaloneOrderReview,
   useUpdateOrder,
 } from '@/lib/api/hooks';
+import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
 import { useCustomerNames } from '@/lib/api/names';
-import type { MobileEvaluateOrderRequest, MobileOrderView } from '@/lib/api/orderfit';
+import { clearOrderCommand, getPendingOrderCommand, prepareOrderCommand, type PendingOrderCommand } from '@/lib/api/order-command-store';
+import type { MobileEvaluateOrderRequest, MobileOrderView, MobileReopenOrder, MobileUpdateOrder } from '@/lib/api/orderfit';
+import { useSession } from '@/lib/auth/session';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+
+function isTerminalClientError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  );
+}
 
 function minorToTakaInput(minor: string): string {
   const padded = minor.padStart(3, '0');
@@ -58,6 +75,12 @@ type EditDraft = {
   costDate: string;
 };
 
+type RecoverableWrite =
+  | { operation: 'update_order'; body: MobileUpdateOrder }
+  | { operation: 'reopen_order'; body: MobileReopenOrder };
+
+type PendingWrite = RecoverableWrite & PendingOrderCommand;
+
 function draftFromOrder(o: MobileOrderView): EditDraft {
   return {
     ref: o.public_ref,
@@ -74,16 +97,36 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
 export function StandaloneOrderDraft({ id }: { id: string }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
+  const { state: sessionState } = useSession();
+  const userScope = sessionState.status === 'signed-in' ? sessionState.userId : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
+  const orderBundles = useMobileOrderBundles(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
   const accept = useAcceptOrder(id);
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
+  const orderOps = useOrderOperations(id);
+  const {
+    mutate: resumeOperation,
+    isPending: isResuming,
+    error: resumeError,
+    variables: resumeId,
+    submittedAt: resumeSubmittedAt,
+  } = useResumeMobileOperation(id);
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [writeRecovery, setWriteRecovery] = useState<{ scope: string; commands: PendingWrite[] }>();
+  const [writeError, setWriteError] = useState<'storage' | 'retry' | 'conflict' | null>(null);
+  const [recoveredWrite, setRecoveredWrite] = useState(false);
+  const [sendingWrite, setSendingWrite] = useState(false);
+  const writeInFlight = useRef(false);
+  const commandScope = `${userScope}:${businessId}:${id}`;
+  const mountedCommandScope = useRef<string | null>(null);
+  const storedWrites = writeRecovery?.scope === commandScope ? writeRecovery.commands : undefined;
+  const nextStoredWrite = storedWrites?.[0];
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const names = useCustomerNames();
@@ -91,31 +134,55 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
   const [pendingOpId, setPendingOpId] = useState<string | null>(null);
-  const pendingOp = useMobileOperation(pendingOpId);
-  const commandRef = useRef<{ hash: string; key: string } | null>(null);
-  const evalCommandRef = useRef<{
-    businessId: string;
-    orderId: string;
-    body: MobileEvaluateOrderRequest;
-    key: string;
-  } | null>(null);
+  const discoveredActiveOp = orderOps.data?.find(
+    (op) =>
+      (op.status === 'pending' || op.status === 'running') &&
+      op.snapshot_id === review.data?.confirmed_snapshot?.snapshot_id,
+  );
+  const effectivePendingOpId = pendingOpId ?? discoveredActiveOp?.operation_id ?? null;
+  const pendingOp = useMobileOperation(effectivePendingOpId);
+  const activeOperation = pendingOp.data ??
+    (discoveredActiveOp?.operation_id === effectivePendingOpId ? discoveredActiveOp : undefined);
+  const resumeOperationId = activeOperation?.operation_id;
+  const operationStatus = activeOperation?.status;
+  const operationLease = activeOperation?.lease_expires_at;
   const writable = canWrite(role);
 
   const evalId = review.data?.confirmed_snapshot ? review.data.latest_evaluation_id : null;
   const evaluation = useMobileEvaluation(evalId);
   const isPollingOp =
-    !!pendingOpId &&
+    !!effectivePendingOpId &&
     pendingOp.data?.status !== 'succeeded' &&
     pendingOp.data?.status !== 'failed';
 
   useEffect(() => {
-    const op = pendingOp.data;
-    if (!op || (op.status !== 'succeeded' && op.status !== 'failed')) return;
-    evalCommandRef.current = null;
-    if (op.status === 'succeeded') {
-      void review.refetch();
-    }
-  }, [pendingOp.data, review]);
+    if (
+      !writable ||
+      !resumeOperationId ||
+      isResuming ||
+      (operationStatus !== 'pending' && operationStatus !== 'running') ||
+      (resumeId === resumeOperationId && isTerminalClientError(resumeError))
+    ) return;
+
+    // A running operation may still belong to another request. Use the latest
+    // server lease and pace retries when a response is lost or the clock differs.
+    const leaseEnd = operationStatus === 'running' && operationLease ? Date.parse(operationLease) : 0;
+    const retryDelay = resumeError && resumeId === resumeOperationId ? 5000 : 1000;
+    const timer = setTimeout(
+      () => resumeOperation(resumeOperationId),
+      Math.min(30_000, Math.max(retryDelay, (leaseEnd || 0) - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [
+    isResuming, operationLease, operationStatus, resumeError, resumeId,
+    resumeOperation, resumeOperationId, resumeSubmittedAt, writable,
+  ]);
+
+  const { refetch: refetchReview } = review;
+  const completedEvaluationOperation = pendingOp.data?.status === 'succeeded' ? pendingOp.data.operation_id : null;
+  useEffect(() => {
+    if (completedEvaluationOperation) void refetchReview();
+  }, [completedEvaluationOperation, refetchReview]);
   const activeOptionKey =
     evaluation.data &&
     (selectedOption === 'accept_as_is' ||
@@ -123,6 +190,91 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
       ? selectedOption
       : 'accept_as_is';
   const series = useMobileSeries(evalId, activeOptionKey, 'base');
+
+  useEffect(() => {
+    mountedCommandScope.current = commandScope;
+    let active = true;
+    void Promise.all([
+      getPendingOrderCommand<MobileUpdateOrder>(userScope, businessId, id, 'update_order'),
+      getPendingOrderCommand<MobileReopenOrder>(userScope, businessId, id, 'reopen_order'),
+    ]).then(([update, reopen]) => {
+      if (!active) return;
+      const commands: PendingWrite[] = [];
+      if (update) commands.push({ ...update, operation: 'update_order' });
+      if (reopen) commands.push({ ...reopen, operation: 'reopen_order' });
+      setWriteRecovery({ scope: commandScope, commands: commands.sort((a, b) => a.createdAt.localeCompare(b.createdAt)) });
+    }).catch(() => {
+      if (active) setWriteError('storage');
+    });
+    return () => {
+      active = false;
+      mountedCommandScope.current = null;
+    };
+  }, [businessId, commandScope, id, userScope]);
+
+  function handleCommandStorageError() {
+    if (mountedCommandScope.current === commandScope) setWriteError('storage');
+  }
+
+  async function sendWrite(write: RecoverableWrite, previous?: PendingWrite) {
+    if (!storedWrites || (!previous && nextStoredWrite) || writeInFlight.current || !writable || !userScope) return;
+    writeInFlight.current = true;
+    setSendingWrite(true);
+    setWriteError(null);
+    setRecoveredWrite(false);
+    try {
+      const prepared = previous ?? await prepareOrderCommand({
+        userScope,
+        businessId,
+        orderId: id,
+        operation: write.operation,
+        expectedVersion: write.body.expected_version,
+        body: write.body,
+      });
+      const command = previous ?? { ...prepared, ...write };
+      if (mountedCommandScope.current !== commandScope) return;
+      const key = command.key;
+      const commands = previous ? storedWrites : [command];
+      setWriteRecovery({ scope: commandScope, commands });
+      try {
+        if (command.operation === 'update_order') {
+          await updateOrder.mutateAsync({ key, body: command.body });
+        } else {
+          await reopenOrder.mutateAsync({ key, body: command.body });
+        }
+      } catch (error) {
+        if (mountedCommandScope.current !== commandScope) return;
+        if (!(error instanceof ApiError) || ![400, 409, 422].includes(error.status)) {
+          setWriteError('retry');
+          return;
+        }
+        await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+        if (mountedCommandScope.current === commandScope) {
+          setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+          setWriteError(error.status === 409 ? 'conflict' : 'retry');
+          if (error.status === 409) {
+            setEditing(false);
+            setEditDraft(null);
+          }
+        }
+        return;
+      }
+      await clearOrderCommand(userScope, businessId, id, command.operation, command.key);
+      if (mountedCommandScope.current !== commandScope) return;
+      setWriteRecovery({ scope: commandScope, commands: commands.filter((entry) => entry.key !== key) });
+      setRecoveredWrite(Boolean(previous));
+      setEditing(false);
+      setEditDraft(null);
+      setAcknowledged(null);
+      setPendingOpId(null);
+      setAcceptEvaluationId(null);
+    } catch {
+      handleCommandStorageError();
+    } finally {
+      writeInFlight.current = false;
+      if (mountedCommandScope.current === commandScope) setSendingWrite(false);
+    }
+  }
 
   return (
     <Screen title={t('reviewInputs')} back>
@@ -160,7 +312,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 ) : null}
               </Card>
 
-              {writable && !accepted ? (
+              {writable && writeError ? (
+                <Banner tone={writeError === 'conflict' ? 'warn' : 'bad'}>
+                  {t(writeError === 'storage' ? 'orderCommandStorageError' : writeError === 'conflict' ? 'conflict' : 'errorGeneric')}
+                </Banner>
+              ) : null}
+
+              {writable && recoveredWrite ? <Banner tone="good">{t('recoveredOrderWrite')}</Banner> : null}
+
+              {writable && nextStoredWrite ? (
+                <Card style={{ gap: 8 }}>
+                  <T>{t('recoverOrderWrite')}</T>
+                  <Button
+                    variant="outline"
+                    label={t(nextStoredWrite.operation === 'update_order' ? 'retryOrderEdit' : 'retryOrderReopen')}
+                    busy={sendingWrite}
+                    onPress={() => void sendWrite(nextStoredWrite, nextStoredWrite)}
+                  />
+                </Card>
+              ) : null}
+
+              {writable && !accepted && storedWrites && !nextStoredWrite ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <Button
                     variant="outline"
@@ -181,39 +353,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <Button
                       variant="outline"
                       label={t('reopenOrder')}
-                      busy={reopenOrder.isPending}
-                      onPress={() => {
-                        updateOrder.reset();
-                        reopenOrder.mutate(
-                          { body: { expected_version: r.version }, key: newIdempotencyKey() },
-                          {
-                            onSuccess: () => {
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
-                            },
-                          },
-                        );
-                      }}
+                      busy={sendingWrite}
+                      onPress={() => void sendWrite({
+                        operation: 'reopen_order',
+                        body: { expected_version: r.version },
+                      })}
                     />
                   ) : null}
                 </View>
               ) : null}
 
-              {reopenOrder.error ? (
-                <>
-                  <Banner tone={reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'warn' : 'bad'}>
-                    {t(reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                  </Banner>
-                  {reopenOrder.error instanceof ApiError && reopenOrder.error.status === 409 ? (
-                    <Button variant="outline" label={t('refreshReview')} onPress={() => { reopenOrder.reset(); void review.refetch(); }} />
-                  ) : null}
-                </>
-              ) : null}
-
-              {editing && editDraft && writable && !accepted ? (() => {
+              {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
                 const setField = (k: keyof EditDraft) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
                 const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
@@ -240,7 +390,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
                 const validCost =
                   noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
-                const canSubmitEdit = validDetails && validCost && !updateOrder.isPending;
+                const canSubmitEdit = validDetails && validCost && !sendingWrite;
 
                 return (
                   <Card style={{ gap: 10 }}>
@@ -267,59 +417,25 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     </QueryBoundary>
                     <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
-                    {updateOrder.error ? (
-                      <>
-                        <Banner tone={updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'warn' : 'bad'}>
-                          {t(updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? 'conflict' : 'errorGeneric')}
-                        </Banner>
-                        {updateOrder.error instanceof ApiError && updateOrder.error.status === 409 ? (
-                          <Button
-                            variant="outline"
-                            label={t('refreshReview')}
-                            onPress={() => {
-                              updateOrder.reset();
-                              setEditing(false);
-                              setEditDraft(null);
-                              void review.refetch();
-                            }}
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
                     <Button
                       label={t('saveOrderChanges')}
-                      busy={updateOrder.isPending}
+                      busy={sendingWrite}
                       disabled={!canSubmitEdit}
                       onPress={() => {
                         if (!orderMinor) return;
-                        updateOrder.mutate(
-                          {
-                            key: newIdempotencyKey(),
-                            body: {
-                              public_ref: ref,
-                              customer_id: editDraft.customerId,
-                              order_date: editDraft.orderDate,
-                              delivery_date: editDraft.deliveryDate,
-                              payment_days: paymentDays,
-                              order_value_minor: orderMinor,
-                              supplier_cost: costMinor
-                                ? { amount_minor: costMinor, event_date: editDraft.costDate }
-                                : null,
-                              expected_version: r.version,
-                            },
-                          },
-                          {
-                            onSuccess: () => {
-                              setEditing(false);
-                              setEditDraft(null);
-                              setAcknowledged(null);
-                              commandRef.current = null;
-                              evalCommandRef.current = null;
-                              setPendingOpId(null);
-                              setAcceptEvaluationId(null);
-                            },
-                          },
-                        );
+                        const body = {
+                          public_ref: ref,
+                          customer_id: editDraft.customerId,
+                          order_date: editDraft.orderDate,
+                          delivery_date: editDraft.deliveryDate,
+                          payment_days: paymentDays,
+                          order_value_minor: orderMinor,
+                          supplier_cost: costMinor
+                            ? { amount_minor: costMinor, event_date: editDraft.costDate }
+                            : null,
+                          expected_version: r.version,
+                        };
+                        void sendWrite({ operation: 'update_order', body });
                       }}
                     />
                   </Card>
@@ -417,52 +533,44 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       onPress={() => {
                         const snap = r.confirmed_snapshot;
                         if (!snap) return;
-                        let command = evalCommandRef.current;
-                        if (
-                          !command ||
-                          command.businessId !== businessId ||
-                          command.orderId !== id ||
-                          command.body.snapshot_id !== snap.snapshot_id ||
-                          command.body.expected_version !== r.version ||
-                          command.body.expected_input_version !== r.input_version ||
-                          command.body.expected_financial_revision !== r.financial_revision
-                        ) {
-                          command = {
+                        const evalBody: MobileEvaluateOrderRequest = {
+                          snapshot_id: snap.snapshot_id,
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                        };
+                        void (async () => {
+                          const persisted = await prepareOrderCommand({
+                            userScope,
                             businessId,
                             orderId: id,
-                            key: newIdempotencyKey(),
-                            body: {
-                              snapshot_id: snap.snapshot_id,
-                              expected_version: r.version,
-                              expected_input_version: r.input_version,
-                              expected_financial_revision: r.financial_revision,
-                            },
+                            operation: 'evaluate_order',
+                            expectedVersion: r.version,
+                            body: evalBody,
+                          });
+                          const sent = {
+                            businessId,
+                            orderId: id,
+                            key: persisted.key,
+                            body: persisted.body,
                           };
-                          evalCommandRef.current = command;
-                        }
-                        const sent = command;
-                        evaluate.mutate(sent, {
-                          onSuccess: (op) => {
-                            if (op.status === 'pending' || op.status === 'running') {
-                              setPendingOpId(op.operation_id);
-                              return;
-                            }
-                            setPendingOpId(null);
-                            if (evalCommandRef.current === sent) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                          onError: (error) => {
-                            if (
-                              evalCommandRef.current === sent &&
-                              error instanceof ApiError &&
-                              error.status >= 400 && error.status < 500 &&
-                              error.status !== 408 && error.status !== 429
-                            ) {
-                              evalCommandRef.current = null;
-                            }
-                          },
-                        });
+                          if (mountedCommandScope.current !== commandScope) return;
+                          evaluate.mutate(sent, {
+                            onSuccess: (op) => {
+                              void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
+                              if (op.status === 'pending' || op.status === 'running') {
+                                setPendingOpId(op.operation_id);
+                                return;
+                              }
+                              setPendingOpId(null);
+                            },
+                            onError: (error) => {
+                              if (isTerminalClientError(error)) {
+                                void clearOrderCommand(userScope, businessId, id, 'evaluate_order', sent.key).catch(handleCommandStorageError);
+                              }
+                            },
+                          });
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}
@@ -510,16 +618,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <SummaryRow
                                 label={t('fundingGap')}
                                 value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
-                                last={!(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date)}
+                                last={!asIsBase.first_reserve_shortfall_date && !asIsBase.first_order_caused_breach_date}
                               />
-                              {(asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) ? (
+                              {asIsBase.first_reserve_shortfall_date ? (
                                 <SummaryRow
-                                  label={t('firstShortfall')}
-                                  value={formatDay(
-                                    (asIsBase.first_order_caused_breach_date ?? asIsBase.first_reserve_shortfall_date) as string,
-                                    lang,
-                                    true,
-                                  )}
+                                  label={t('firstReserveShortfall')}
+                                  value={formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}
+                                  last={!asIsBase.first_order_caused_breach_date}
+                                />
+                              ) : null}
+                              {asIsBase.first_order_caused_breach_date ? (
+                                <SummaryRow
+                                  label={t('firstOrderBreach')}
+                                  value={formatDay(asIsBase.first_order_caused_breach_date, lang, true)}
                                   last
                                 />
                               ) : null}
@@ -581,6 +692,24 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             <T style={{ color: colors.muted, fontSize: 12 }}>
                               {ev.engine_version} · {formatDay(ev.evaluated_at.slice(0, 10), lang, true)}
                             </T>
+                            <ResultSummary
+                              text={[
+                                `OrderFit · ${r.order.public_ref}`,
+                                `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
+                                `${t('currencyLabel')}: ${ev.currency}`,
+                                `${t('savedAt')}: ${ev.evaluated_at}`,
+                                `${t('minCash')}: ${formatMoney(asIsBase.lowest_balance_minor, ev.currency)}`,
+                                `${t('fundingGap')}: ${formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}`,
+                                asIsBase.first_reserve_shortfall_date
+                                  ? `${t('firstReserveShortfall')}: ${formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}`
+                                  : null,
+                                asIsBase.first_order_caused_breach_date
+                                  ? `${t('firstOrderBreach')}: ${formatDay(asIsBase.first_order_caused_breach_date, lang, true)}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join('\n')}
+                            />
                             {canAccept && activeOptionKey === 'accept_as_is' ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
@@ -654,24 +783,128 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       disabled={!hash || blocked || (warnings.length > 0 && acknowledged !== hash)}
                       onPress={() => {
                         if (!hash) return;
-                        if (commandRef.current?.hash !== hash) {
-                          commandRef.current = { hash, key: newIdempotencyKey() };
-                        }
-                        confirm.mutate({
-                          key: commandRef.current.key,
-                          body: {
-                            expected_version: r.version,
-                            expected_input_version: r.input_version,
-                            expected_financial_revision: r.financial_revision,
-                            snapshot_hash: hash,
-                            acknowledged_warning_codes: warnings.map((w) => w.code),
-                          },
-                        });
+                        const confirmBody = {
+                          expected_version: r.version,
+                          expected_input_version: r.input_version,
+                          expected_financial_revision: r.financial_revision,
+                          snapshot_hash: hash,
+                          acknowledged_warning_codes: warnings.map((w) => w.code),
+                        };
+                        void (async () => {
+                          const cmd = await prepareOrderCommand({
+                            userScope,
+                            businessId,
+                            orderId: id,
+                            operation: 'confirm_order',
+                            expectedVersion: r.version,
+                            body: confirmBody,
+                          });
+                          if (mountedCommandScope.current !== commandScope) return;
+                          confirm.mutate(
+                            { key: cmd.key, body: cmd.body },
+                            {
+                              onSuccess: () => {
+                                void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
+                              },
+                              onError: (err) => {
+                                if (isTerminalClientError(err)) {
+                                  void clearOrderCommand(userScope, businessId, id, 'confirm_order', cmd.key).catch(handleCommandStorageError);
+                                }
+                              },
+                            },
+                          );
+                        })().catch(handleCommandStorageError);
                       }}
                     />
                   ) : null}
                 </>
               )}
+              {orderBundles.data && orderBundles.data.length > 0 ? (() => {
+                const bundles = orderBundles.data;
+                const latest = bundles[0];
+                const earlier = bundles.slice(1);
+                const latestUnavailable = isBundleUnavailableForApproval(latest, latest.id);
+                const latestRecorded = latest.execution?.status === 'recorded';
+                const latestApproved = !!latest.approval;
+                const latestPillTone = latestRecorded ? 'good' : latestUnavailable ? 'warn' : latestApproved ? 'good' : 'neutral';
+                const latestPillLabel = latestRecorded
+                  ? t('sandboxRecorded')
+                  : latestUnavailable
+                    ? t('supersededBundle')
+                    : latestApproved
+                      ? t('bundleApproved')
+                      : t('awaitingApprovalStatus');
+                return (
+                  <Card style={{ gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <T style={{ fontFamily: fonts.textSemi, color: colors.ink }}>{t('preparedBundles')}</T>
+                      <Pill tone={latestPillTone}>{latestPillLabel}</Pill>
+                    </View>
+                    <SummaryRow label={t('tabNew')} value={latest.option_key} />
+                    <SummaryRow label={t('recipientEmail')} value={latest.recipient} />
+                    <SummaryRow label="Subject" value={latest.subject} last={!latest.execution} />
+                    {latest.execution ? (
+                      <SummaryRow label="Recorded" value={latest.execution.receipt.recorded_at} last />
+                    ) : null}
+                    {latestRecorded ? (
+                      <Button
+                        label={t('viewSandboxReceipt')}
+                        variant="outline"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/deals/[id]/approve',
+                            params: { id, bundleId: latest.id },
+                          })
+                        }
+                      />
+                    ) : !latestUnavailable ? (
+                      canApprove(role) ? (
+                        <Button
+                          label={latestApproved ? t('dispatchSandbox') : t('reviewAndApprove')}
+                          trailingIcon="chevron"
+                          onPress={() =>
+                            router.push({
+                              pathname: '/deals/[id]/approve',
+                              params: { id, bundleId: latest.id },
+                            })
+                          }
+                        />
+                      ) : (
+                        <Banner tone="soft">{t('awaitingApproverHandoff')}</Banner>
+                      )
+                    ) : null}
+                    {earlier.length > 0 ? (
+                      <View style={{ gap: 6, paddingTop: 4 }}>
+                        <T style={{ color: colors.muted, fontSize: 12 }}>{t('previousBundles')}</T>
+                        {earlier.map((item) => (
+                          <View
+                            key={item.id}
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+                          >
+                            <T style={{ color: colors.muted, fontSize: 13, flex: 1 }}>
+                              {item.option_key} · {item.recipient}
+                            </T>
+                            {item.execution?.status === 'recorded' ? (
+                              <Button
+                                label={t('viewSandboxReceipt')}
+                                variant="outline"
+                                onPress={() =>
+                                  router.push({
+                                    pathname: '/deals/[id]/approve',
+                                    params: { id, bundleId: item.id },
+                                  })
+                                }
+                              />
+                            ) : (
+                              <Pill tone="warn">{t('supersededBundle')}</Pill>
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </Card>
+                );
+              })() : null}
             </>
           );
         }}

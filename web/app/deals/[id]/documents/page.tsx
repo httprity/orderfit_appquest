@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useScope } from "@/components/layout/auth-shell";
 import { ApiError, get, type Deal, type Operation } from "@/lib/orderfit-api";
 import { describeP7Error, csvAsOf } from "@/lib/p7-model";
+import { resolveDealId, UUID_REGEX } from "@/lib/record-recovery";
 import { versionsOf } from "@/lib/approval-model";
 import {
   confirmCsv,
@@ -69,8 +70,6 @@ const KIND_LABELS: Record<string, string> = {
   other: "General Attachment",
 };
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 async function settle(businessId: string, operationId: string): Promise<Operation> {
   for (let i = 0; i < 60; i++) {
     const op = await get<Operation>(`/businesses/${businessId}/operations/${operationId}`);
@@ -126,24 +125,18 @@ export default function DealDocumentsPage({
     if (!scope?.businessId || !scope?.dealId) return;
     await Promise.resolve();
     setLoading(true);
-    let resolvedId = scope.dealId;
+    let resolvedId: string | null = scope.dealId;
 
     try {
-      // If dealId is not a UUID (e.g. "PO-3950"), try to resolve it from the business deals list
+      // If dealId is not a UUID (e.g. "PO-3950"), resolve it via scoped lookup
       if (!UUID_REGEX.test(resolvedId)) {
-        try {
-          const list = await get<{ items: Deal[] }>(`/businesses/${scope.businessId}/deals?limit=50`);
-          const match = list.items?.find((d) => d.public_ref === resolvedId || d.id === resolvedId);
-          if (match) {
-            resolvedId = match.id;
-            setScope((prev) => (prev ? { ...prev, dealId: match.id } : null));
-          }
-        } catch {
-          // If query fails or offline, continue with fallback
+        resolvedId = await resolveDealId(scope.businessId, scope.dealId);
+        if (resolvedId) {
+          setScope((prev) => (prev ? { ...prev, dealId: resolvedId! } : null));
         }
       }
 
-      if (UUID_REGEX.test(resolvedId)) {
+      if (resolvedId && UUID_REGEX.test(resolvedId)) {
         const [d, extracted] = await Promise.all([
           get<Deal>(`/businesses/${scope.businessId}/deals/${resolvedId}`),
           listFields(scope.businessId, resolvedId).catch(() => ({ items: [] })),

@@ -18,7 +18,6 @@ export default function SignUp() {
   const { t, colors } = usePrefs();
   const { signUp } = useSession();
   const router = useRouter();
-  const [name, setName] = useState('');
   const [business, setBusiness] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,19 +27,29 @@ export default function SignUp() {
   const cash = useCashSettingsForm();
   const policy = usePolicyForm({ kind: 'unspecified' });
   const policyAvailable = isFeatureAvailable('advancePolicy', config.dataMode);
-  const valid = name.trim() && business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && (!policyAvailable || !!policy.policy) && cash.valid;
+  const valid = business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && (!policyAvailable || !!policy.policy) && cash.valid;
 
   async function submit() {
     if (!valid || busy) return;
     setError(null);
     setBusy(true);
     try {
-      await signUp({ email: email.trim(), password, full_name: name.trim(), business_name: business.trim(), currency: 'BDT', timezone: 'Asia/Dhaka', cash_settings: cash.value });
+      await signUp({
+        email: email.trim(),
+        password,
+        business_name: business.trim(),
+        currency: 'BDT',
+        timezone: 'Asia/Dhaka',
+        cash_settings: cash.value,
+      });
       if (policyAvailable && policy.policy) await saveSignupPolicy(email, policy.policy);
       setPassword('');
       setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 409 ? 'emailInUse' : 'errorGeneric');
+      if (err instanceof ApiError && err.status === 409) setError('emailInUse');
+      else if (err instanceof ApiError && err.status === 429) setError('signupRateLimited');
+      else if (err instanceof ApiError && err.status === 422) setError('invalidBusinessName');
+      else setError('errorGeneric');
     } finally {
       setBusy(false);
     }
@@ -57,7 +66,6 @@ export default function SignUp() {
           <Heading title={t('signUp')} subtitle={config.dataMode === 'mock' ? t('demoData') : undefined} centered />
         </View>
         <Card style={{ gap: 12 }}>
-          <Field label={t('fullName')} value={name} onChangeText={setName} />
           <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
           <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
           <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />

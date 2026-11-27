@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 
-import { getToken } from '@/lib/auth/token-store';
+import { getToken, isCurrentToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
 
 /**
@@ -45,9 +45,9 @@ function isSessionExpired(status: number, code: string) {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getToken();
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
+  const token = headers.has('Authorization') ? null : await getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   let response: Response;
@@ -64,7 +64,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = (await response.json().catch(() => ({}))) as T & ErrorEnvelope;
   if (!response.ok) {
     const code = body?.error?.code ?? 'REQUEST_FAILED';
-    if (isSessionExpired(response.status, code)) listeners.forEach((fn) => fn());
+    if (token && isSessionExpired(response.status, code) && isCurrentToken(token)) {
+      listeners.forEach((fn) => fn());
+    }
     const fallback =
       response.status >= 500
         ? 'The service is temporarily unavailable. Retry the same action when it recovers.'
@@ -78,7 +80,7 @@ export function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { signal });
 }
 
-export type WriteOptions = { idempotencyKey?: string };
+export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string> };
 
 export function newIdempotencyKey(): string {
   return randomUUID();
@@ -88,11 +90,15 @@ export function mutate<T>(
   path: string,
   method: 'POST' | 'PATCH',
   body: unknown,
-  { idempotencyKey = newIdempotencyKey() }: WriteOptions = {},
+  { idempotencyKey = newIdempotencyKey(), headers }: WriteOptions = {},
 ): Promise<T> {
   return request<T>(path, {
     method,
-    body: JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      'Idempotency-Key': idempotencyKey,
+      ...headers,
+    },
   });
 }

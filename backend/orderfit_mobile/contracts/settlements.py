@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from orderfit_mobile.contracts.orders import (
     CalendarDate,
@@ -10,6 +10,9 @@ from orderfit_mobile.contracts.orders import (
     NonnegativeMinorUnits,
     ObligationForecastStatus,
 )
+from orderfit_mobile.engine.models import business_date
+
+CashDate = Annotated[CalendarDate, AfterValidator(business_date)]
 
 PostingKind = Literal[
     "settlement", "unallocated", "cash_entry", "cheque_clearance", "cheque_return", "cheque_fee"
@@ -88,7 +91,7 @@ class RecordSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     amount_minor: MinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reference: OptionalRef | None = None
     note: OptionalNote | None = None
 
@@ -98,7 +101,7 @@ class RecordUnallocatedCash(BaseModel):
 
     direction: Literal["in", "out"]
     amount_minor: MinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reference: OptionalRef | None = None
     note: OptionalNote | None = None
 
@@ -107,7 +110,7 @@ class CorrectSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     corrected_amount_minor: NonnegativeMinorUnits
-    effective_date: CalendarDate
+    effective_date: CashDate
     reason: CorrectionReason
     reference: OptionalRef | None = None
     note: OptionalNote | None = None

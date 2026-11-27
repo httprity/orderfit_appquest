@@ -10,7 +10,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -28,12 +28,19 @@ function Guarded() {
     queryClient.setQueryDefaults(['customer-create-attempt'], { gcTime: Infinity });
     return queryClient;
   });
+  const signedOut = state.status === 'signed-out';
+  const needsBusiness = state.status === 'select-business';
   const signedIn = state.status === 'signed-in';
+  const activeBusinessId = state.status === 'signed-in' ? state.businessId : null;
+  const prevBusinessRef = useRef<string | null>(null);
 
   // Authenticated caches must not survive logout or a business change.
   useEffect(() => {
-    if (!signedIn) client.clear();
-  }, [signedIn, client]);
+    if (prevBusinessRef.current !== activeBusinessId) {
+      client.clear();
+      prevBusinessRef.current = activeBusinessId;
+    }
+  }, [activeBusinessId, client]);
 
   if (state.status === 'loading') {
     return (
@@ -46,9 +53,12 @@ function Guarded() {
     <QueryClientProvider client={client}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
-        <Stack.Protected guard={!signedIn}>
+        <Stack.Protected guard={signedOut}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="sign-up" />
+        </Stack.Protected>
+        <Stack.Protected guard={needsBusiness}>
+          <Stack.Screen name="select-business" />
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />

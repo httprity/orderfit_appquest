@@ -94,7 +94,13 @@ export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
   signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
   me: () => get<MobileSessionView>('/auth/me'),
-  signOut: () => mutate<void>('/auth/signout', 'POST', undefined),
+  signOut: (token?: string) =>
+    mutate<void>(
+      '/auth/signout',
+      'POST',
+      undefined,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    ),
   cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
   saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
     mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
@@ -117,14 +123,20 @@ export const orderfitApi = {
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),
   evaluateOrder: (b: string, id: string, body: MobileEvaluateOrderRequest, o?: WriteOptions) =>
     mutate<MobileOperationView>(`/businesses/${b}/orders/${id}/evaluations`, 'POST', body, o),
+  orderOperations: (b: string, id: string) =>
+    get<MobileOperationView[]>(`/businesses/${b}/orders/${id}/operations`),
   mobileOperation: (b: string, operationId: string) =>
     get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`),
+  resumeOperation: (b: string, operationId: string) =>
+    mutate<MobileOperationView>(`/businesses/${b}/operations/${operationId}/resume`, 'POST', undefined),
   mobileEvaluation: (b: string, evaluationId: string) =>
     get<MobileEvaluationView>(`/businesses/${b}/evaluations/${evaluationId}`),
   mobileSeries: (b: string, evaluationId: string, optionKey: string, scenario: 'base' | 'downside' | 'severe' = 'base') =>
     get<MobileCashSeriesView>(`/businesses/${b}/evaluations/${evaluationId}/series?option_key=${encodeURIComponent(optionKey)}&scenario=${scenario}`),
   mobilePrepareBundle: (b: string, orderId: string, body: MobilePrepareBundleRequest, o?: WriteOptions) =>
     mutate<MobileBundleView>(`/businesses/${b}/orders/${orderId}/bundles`, 'POST', body, o),
+  mobileOrderBundles: (b: string, orderId: string) =>
+    get<MobileBundleView[]>(`/businesses/${b}/orders/${orderId}/bundles`),
   mobileBundle: (b: string, bundleId: string) =>
     get<MobileBundleView>(`/businesses/${b}/bundles/${bundleId}`),
   mobileStepUp: (body: MobileStepUpRequest) =>

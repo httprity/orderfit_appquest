@@ -13,11 +13,7 @@ password, saves an order with explicit dates, reviews and confirms its inputs,
 and sees a persisted verdict from the server's financial engine. The approval
 flow uses password step-up and stays in the sandbox.
 
-Provision demo users with one business membership each. The API checks current
-membership on business requests and supports session restore and server-side
-sign-out. Self-service registration and business selection will have their own
-mobile flows. Applink OTP links a number for subscription and runs separately from
-OrderFit sign-in.
+The API supports self-service registration (`POST /api/v1/auth/mobile/signup` with persisted admission limits before password hashing and validated `business_name`), multi-business membership selection (`mobile/src/app/select-business.tsx`, clearing caches and navigation state on switch), session restore, and offline-first local sign-out (`mobile/src/lib/auth/session.tsx`, with generation guards against late responses). Applink OTP links a number for subscription and runs separately from OrderFit sign-in.
 
 The [BE-11 endpoint inventory](MOBILE-API.md) maps the screens in this milestone
 to the standalone API and identifies missing capabilities.
@@ -119,10 +115,10 @@ Aligned with the app-facing contract in [APPLINK-INTEGRATION.md](APPLINK-INTEGRA
 
 | Area | Evidence tier | Current state & tracking |
 |---|---|---|
-| Standalone API, engine, approval & sandbox | **Implemented (live backend + disposable PG)** | `backend/orderfit_mobile/` routes (`/health`, `/ready`, `/auth/mobile/*`, `/orders/*`, `/evaluations/*`, `/bundles/*`) and [MOBILE-API.md](MOBILE-API.md). |
-| Mobile UI & Plan `TBD` pricing gate | **Mock evidence (verified locally)** | Expo web verification at 360×800 in [MOBILE-DESIGN-REVIEW.md](MOBILE-DESIGN-REVIEW.md); Plan blocks OTP while subscription price is `"TBD"`. |
-| App-facing Applink routes & callbacks | **Proposed behavior (`SD-02` contract)** | [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts), [APPLINK-INTEGRATION.md](APPLINK-INTEGRATION.md), and `backend_legacy/orderfit/applink/callbacks.py` reference stubs (not yet mounted in `backend/orderfit_mobile/`). |
-| Live / Limited Production Applink | **Limited Production evidence: Pending** | Not yet run (`SD-04`, `BE-03..BE-08`, `QA-04`); awaits SP account, app approval, static egress IP, whitelisted MSISDN, and end-to-end Limited Production verification. |
+| Standalone API, engine, approval & sandbox | **Implemented (unit/API/OpenAPI verified; Docker PG re-run pending)** | `backend/orderfit_mobile/` routes (`/health`, `/ready`, `/auth/mobile/*`, `/orders/*`, `/operations/*`, `/evaluations/*`, `/bundles/*`, `/obligations/*`, `/cash-*`, `/cheques/*`) up to `0022_mobile_order_recovery` and [MOBILE-API.md](MOBILE-API.md). Disposable PostgreSQL re-verification at `0022` awaits a running Docker daemon. |
+| Mobile UI & Plan `TBD` pricing gate | **Typecheck & availability verified; native device/EAS pending** | Expo web verification at 360×800 in [MOBILE-DESIGN-REVIEW.md](MOBILE-DESIGN-REVIEW.md); `tsc --noEmit` and `check-availability.mjs` pass; Plan blocks OTP while subscription price is `"TBD"`. Native iOS/Android device and EAS build checks remain open. |
+| App-facing Applink routes & callbacks | **Mounted in `backend/orderfit_mobile/` (`0021_mobile_applink`, mocked tests)** | Mounted in [applink.py](../../backend/orderfit_mobile/api/routes/applink.py) (`/api/v1/applink/*`) and [callbacks.py](../../backend/orderfit_mobile/applink/callbacks.py) (`/applink/callbacks/*`), aligned with [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) and [APPLINK-INTEGRATION.md](APPLINK-INTEGRATION.md); gated by `SD-01` pricing (`"TBD"`) and provider configuration. |
+| Live / Limited Production Applink | **Limited Production evidence: Pending** | Not yet run (`SD-04`, `QA-04`); awaits SP account, app approval, static egress IP, whitelisted MSISDN, and end-to-end Limited Production verification. |
 
 ## Mobile app structure
 
@@ -130,6 +126,8 @@ Aligned with the app-facing contract in [APPLINK-INTEGRATION.md](APPLINK-INTEGRA
 mobile/src/
   app/                 Expo Router routes (screens only)
     sign-in.tsx
+    sign-up.tsx
+    select-business.tsx
     (tabs)/            Overview · Orders · Cash · More
     deals/             new, [id], [id]/negotiate
     plan/              subscription, link number (OTP), pay (CaaS)

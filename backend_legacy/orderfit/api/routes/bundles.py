@@ -136,8 +136,9 @@ def actions(
     request: Request,
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
+    cursor: str | None = Query(None, max_length=2048),
 ):
-    return read(request, business_id, lambda c, s: execution.actions_page(c, s, deal_id, offset, limit))
+    return read(request, business_id, lambda c, s: execution.actions_page(c, s, deal_id, offset, limit, cursor=cursor))
 
 
 @router.post(

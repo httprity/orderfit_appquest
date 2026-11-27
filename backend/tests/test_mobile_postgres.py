@@ -13,12 +13,13 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.config import Settings
 from orderfit_mobile.engine import ENGINE_VERSION
-from orderfit_mobile.services import obligation_forecast, settlements
+from orderfit_mobile.services import identity, obligation_forecast, orders, settlements
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -46,6 +47,7 @@ def business_calendar(monkeypatch):
         current = value
 
     monkeypatch.setattr(obligation_forecast, "cash_reference_date", today)
+    monkeypatch.setattr(orders, "cash_reference_date", today)
     monkeypatch.setattr(settlements, "cash_reference_date", today)
     return advance_to
 
@@ -957,16 +959,11 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
 
     # Simulate a failure after admission, before the result transaction can commit.
     eval_key = str(uuid4())
-    original_find_operation = eval_svc._find_operation
-
-    def interrupt_finalization(db, business_id, actor, key):
-        result = original_find_operation(db, business_id, actor, key)
-        if result is not None:
-            raise RuntimeError("Interrupted finalization")
-        return result
+    def interrupt_finalization(*args, **kwargs):
+        raise RuntimeError("Interrupted finalization")
 
     with monkeypatch.context() as interrupted:
-        interrupted.setattr(eval_svc, "_find_operation", interrupt_finalization)
+        interrupted.setattr(eval_svc, "_run_and_finalize_operation", interrupt_finalization)
         with pytest.raises(RuntimeError, match="Interrupted finalization"):
             client.post(
                 eval_path,
@@ -981,31 +978,41 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
         ).one()
         assert admitted.status == "running"
 
-    # Concurrent exact retries both resume, but only one publishes a verdict.
-    ready = Barrier(2, timeout=10)
-    original_compute = eval_svc.compute_order_evaluation
+    # Interrupted operation is discoverable from the Order.
+    order_ops = client.get(
+        f"/api/v1/businesses/{data['business']}/orders/{order_id}/operations",
+        headers=owner_headers,
+    )
+    assert order_ops.status_code == 200
+    assert any(
+        item["operation_id"] == str(admitted.id) and item["status"] == "running"
+        for item in order_ops.json()
+    )
 
-    def concurrent_compute(payload):
-        ready.wait()
-        return original_compute(payload)
+    # Active lease prevents duplicate computation; expiring the lease allows resume.
+    active_resume = client.post(
+        f"/api/v1/businesses/{data['business']}/operations/{admitted.id}/resume",
+        headers=owner_headers,
+    )
+    assert active_resume.status_code == 202
+    assert active_resume.json()["status"] == "running"
 
-    def resume():
-        return client.post(
-            eval_path,
-            headers=owner_headers | {"Idempotency-Key": eval_key},
-            json=eval_body,
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.evaluation_operation
+            SET lease_expires_at = now() - interval '1 second'
+            WHERE id = :op_id
+        """),
+            {"op_id": admitted.id},
         )
 
-    with monkeypatch.context() as concurrent:
-        concurrent.setattr(eval_svc, "compute_order_evaluation", concurrent_compute)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            first, second = pool.submit(resume), pool.submit(resume)
-            op_resp, concurrent_retry = first.result(), second.result()
-
+    op_resp = client.post(
+        f"/api/v1/businesses/{data['business']}/operations/{admitted.id}/resume",
+        headers=owner_headers,
+    )
     assert op_resp.status_code == 202
     op = op_resp.json()
-    assert concurrent_retry.status_code == 202
-    assert concurrent_retry.json() == op
     assert op["operation_id"] == str(admitted.id)
     assert op["status"] == "succeeded"
     eval_id = op["evaluation_id"]
@@ -2303,34 +2310,6 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
         == 409
     )
 
-    # Unapproved bundle (e.g. changed recipient) cannot be executed with prior approval -> 409
-    changed_bundle = client.post(
-        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
-        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
-        json={
-            "evaluation_id": eval_id,
-            "option_key": bundle["option_key"],
-            "recipient": "changed@example.com",
-            "expected_version": data["review"]["version"],
-            "expected_input_version": data["review"]["input_version"],
-            "expected_financial_revision": data["review"]["financial_revision"],
-        },
-    ).json()
-    assert (
-        client.post(
-            f"/api/v1/businesses/{business}/bundles/{changed_bundle['id']}/execute",
-            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
-            json={
-                "approval_id": approval["id"],
-                "bundle_hash": changed_bundle["bundle_hash"],
-                "expected_version": data["review"]["version"],
-                "expected_input_version": data["review"]["input_version"],
-                "expected_financial_revision": data["review"]["financial_revision"],
-            },
-        ).status_code
-        == 409
-    )
-
     # Distinct command keys for the same approved dispatch recover one receipt.
     barrier = Barrier(2)
     app_concurrent = create_app(Settings(database_url=runtime_url))
@@ -2346,7 +2325,7 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         first, second = pool.map(attempt_distinct, [0, 1])
-    assert first.status_code == second.status_code == 201
+    assert first.status_code == second.status_code == 201, (first.text, second.text)
     assert first.json() == second.json()
 
     with admin.connect() as db:
@@ -2363,6 +2342,29 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
             {"b": business, "o": order_id},
         ).scalar_one()
         assert audit_count == 1
+
+    # Preparing this bundle supersedes the first bundle, so do it after the concurrent dispatch.
+    changed_bundle = client.post(
+        f"/api/v1/businesses/{business}/orders/{order_id}/bundles",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": bundle["option_key"],
+            "recipient": "changed@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert changed_bundle.status_code == 201, changed_bundle.text
+    changed = changed_bundle.json()
+    unapproved = client.post(
+        f"/api/v1/businesses/{business}/bundles/{changed['id']}/execute",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={**execute_body, "bundle_hash": changed["bundle_hash"]},
+    )
+    assert unapproved.status_code == 409, unapproved.text
+    assert unapproved.json()["error"]["code"] == "BUNDLE_NOT_APPROVED"
 
     # Expired approved bundle -> 409
     exp_bundle = client.post(
@@ -2404,26 +2406,22 @@ def test_execute_authority_staleness_expiry_and_concurrency(database, provisione
         db.execute(
             text("""
             UPDATE mobile.action_bundle
-            SET created_at = now() - interval '25 hours',
-                expires_at = now() - interval '1 hour'
+            SET expires_at = clock_timestamp()
             WHERE id = :id
         """),
             {"id": exp_bundle["id"]},
         )
-    assert (
-        client.post(
-            f"/api/v1/businesses/{business}/bundles/{exp_bundle['id']}/execute",
-            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
-            json={
-                "approval_id": exp_approval["id"],
-                "bundle_hash": exp_bundle["bundle_hash"],
-                "expected_version": data["review"]["version"],
-                "expected_input_version": data["review"]["input_version"],
-                "expected_financial_revision": data["review"]["financial_revision"],
-            },
-        ).status_code
-        == 409
+    expired = client.post(
+        f"/api/v1/businesses/{business}/bundles/{exp_bundle['id']}/execute",
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            **execute_body,
+            "approval_id": exp_approval["id"],
+            "bundle_hash": exp_bundle["bundle_hash"],
+        },
     )
+    assert expired.status_code == 409, expired.text
+    assert expired.json()["error"]["code"] == "BUNDLE_EXPIRED"
 
     # Stale approved bundle after financial_revision bump -> 409
     stale_bundle = client.post(
@@ -2529,6 +2527,51 @@ def test_mobile_signup_creates_owner_and_rejects_duplicates(database):
         )
         assert signed_in.status_code == 200
         assert signed_in.json()["session"]["user_id"] == session["user_id"]
+
+
+def test_mobile_signup_limits_and_invalid_names(database, monkeypatch):
+    _admin, runtime_url = database
+    monkeypatch.setattr(identity, "SIGNUP_PEER_LIMIT", 2)
+    email = f"limits-{uuid4().hex}@example.com"
+    password = token_hex(16)
+    minimal_payload = {
+        "email": email,
+        "password": password,
+        "business_name": "Minimal Knitwear",
+        "currency": "BDT",
+    }
+    peer = str(IPv6Address(uuid4().int))
+    with TestClient(create_app(Settings(database_url=runtime_url)), client=(peer, 50000)) as client:
+        bad_name = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"business_name": "Bad\x00Name"},
+        )
+        assert bad_name.status_code == 422
+        assert bad_name.json()["error"]["code"] == "INVALID_INPUT"
+
+        created = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert created.status_code == 201
+
+        # Failed duplicate attempt counts toward the signup window.
+        duplicate = client.post("/api/v1/auth/mobile/signup", json=minimal_payload)
+        assert duplicate.status_code == 409
+        assert duplicate.json()["error"]["code"] == "EMAIL_IN_USE"
+
+        # 3rd attempt from the same peer hits the per-source signup limit before hashing.
+        limited = client.post(
+            "/api/v1/auth/mobile/signup",
+            json=minimal_payload | {"email": f"limits-2-{uuid4().hex}@example.com"},
+        )
+        assert limited.status_code == 429
+        assert limited.json()["error"]["code"] == "SIGNUP_LIMIT"
+        assert limited.headers.get("Retry-After") == "300"
+
+        # Sign-in counter remains independent of signup exhaustion.
+        signed_in = client.post(
+            "/api/v1/auth/mobile/signin",
+            json={"email": email.lower(), "password": password},
+        )
+        assert signed_in.status_code == 200
 
 def test_cash_settings_signup_and_versioned_updates(database):
     admin, runtime_url = database
@@ -2707,7 +2750,9 @@ def test_accept_order_records_flows_once_and_invalidates_competing_review(databa
     assert baseline["2027-01-09"] == "475000000"
 
 
-def test_settlement_partial_full_concurrency_and_isolation(database, provisioned):
+def test_settlement_partial_full_concurrency_and_isolation(
+    database, provisioned, business_calendar
+):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client = setup["client"]
@@ -2739,6 +2784,7 @@ def test_settlement_partial_full_concurrency_and_isolation(database, provisioned
     assert receivable["status"] == "open"
 
     settle_path = f"{obligations_path}/{receivable['id']}/settlements"
+    business_calendar(date(2026, 11, 29))
     partial_body = {
         "amount_minor": "50000000",
         "effective_date": "2026-11-28",
@@ -2875,7 +2921,9 @@ def test_settlement_partial_full_concurrency_and_isolation(database, provisioned
     assert len(postings) == 3
 
 
-def test_settlement_correction_unallocated_and_forecast_revision(database, provisioned):
+def test_settlement_correction_unallocated_and_forecast_revision(
+    database, provisioned, business_calendar
+):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client = setup["client"]
@@ -2925,6 +2973,7 @@ def test_settlement_correction_unallocated_and_forecast_revision(database, provi
     )
     assert snap_before.status_code == 200, snap_before.text
 
+    business_calendar(date(2026, 11, 30))
     # Record partial settlement of 50M on 2026-11-28 against the 200M receivable
     obligations = client.get(f"/api/v1/businesses/{business}/obligations", headers=headers).json()
     receivable = next(
@@ -3291,7 +3340,7 @@ def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
     )
 
 
-def test_cheque_pending_clear_reversal_and_retries(database, provisioned):
+def test_cheque_pending_clear_reversal_and_retries(database, provisioned, business_calendar):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client = setup["client"]
@@ -3308,6 +3357,7 @@ def test_cheque_pending_clear_reversal_and_retries(database, provisioned):
         post(f"/orders/{order_id}/accept", {"evaluation_id": setup["evaluation"]["id"]}).status_code
         == 200
     )
+    business_calendar(date(2026, 12, 3))
     obligations = client.get(root + "/obligations", headers=headers).json()
     receivable = next(
         o for o in obligations if o["accepted_order_id"] == order_id and o["direction"] == "in"
@@ -3383,7 +3433,8 @@ def test_cheque_pending_clear_reversal_and_retries(database, provisioned):
         next(o for o in obligations if o["id"] == receivable["id"])["remaining_minor"] == "50000000"
     )
 
-def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned):
+def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned, business_calendar):
+    business_calendar(date(2026, 12, 9))
     admin, _ = database
     client, data = provisioned
     headers = signin(client, data)
@@ -3446,6 +3497,7 @@ def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned):
     order_path = f"/orders/{order.json()['id']}"
     review_before = client.get(root + order_path + "/review", headers=headers).json()
 
+    business_calendar(date(2026, 12, 20))
     returned = post(f"/cheques/{cheque.json()['id']}/transitions", {
         "status": "dishonoured",
         "effective_date": "2026-12-20",
@@ -3484,7 +3536,7 @@ def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned):
     assert result["baseline"][0]["lowest_balance_minor"] == "59950000"
 
 
-def test_standalone_cash_expected_revision_and_history(database, provisioned):
+def test_standalone_cash_expected_revision_and_history(database, provisioned, business_calendar):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client, data = provisioned
@@ -3587,6 +3639,7 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned):
     assert obligations[newer["id"]]["event_date"] == "2026-12-09"
     assert review["financial_revision"] == before["financial_revision"] + 2
 
+    business_calendar(date(2026, 12, 10))
     settle = {"amount_minor": "1", "effective_date": "2026-12-10"}
     assert client.post(
         f"{base}/obligations/{entry['id']}/settlements",
@@ -3602,9 +3655,12 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned):
     ).json()["error"]["code"] == "OBLIGATION_CORRECTION_CONFLICT"
 
 
-def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(database, provisioned):
+def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
+    database, provisioned, business_calendar
+):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    business_calendar(date(2026, 12, 5))
     client, data = provisioned
     owner = setup["owner_headers"]
     viewer = signin(client, data, viewer=True)
@@ -3699,11 +3755,17 @@ def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(databa
     )
     assert series.status_code == 200, series.text
     baseline = {p["date"]: p["baseline_close_minor"] for p in series.json()["points"]}
-    assert baseline["2026-12-01"] == "355000000"
-    assert baseline["2026-12-02"] == "354675000"
+    # The overdue 45M expected obligation is forecast at business today, Dec 5.
+    # The 325K actual posting still belongs to Dec 2 and its reversal to Dec 5.
+    assert baseline["2026-12-01"] == "400000000"
+    assert baseline["2026-12-02"] == "399675000"
     assert baseline["2026-12-05"] == "355000000"
 
-def test_pending_cheque_and_obligation_correction_share_the_same_receivable(provisioned):
+
+def test_pending_cheque_and_obligation_correction_share_the_same_receivable(
+    provisioned, business_calendar
+):
+    business_calendar(date(2026, 12, 4))
     client, data = provisioned
     owner = signin(client, data)
     base = f"/api/v1/businesses/{data['business']}"
@@ -3748,7 +3810,9 @@ def test_pending_cheque_and_obligation_correction_share_the_same_receivable(prov
     ).status_code == 201
 
 
-def test_replacement_opening_reconciles_cutoff_and_preserves_receivable(database, provisioned):
+def test_replacement_opening_reconciles_cutoff_and_preserves_receivable(
+    database, provisioned, business_calendar
+):
     admin, _ = database
     setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
     client = setup["client"]
@@ -3774,6 +3838,7 @@ def test_replacement_opening_reconciles_cutoff_and_preserves_receivable(database
         for ob in obligations
         if ob["accepted_order_id"] == accepted_order and ob["direction"] == "in"
     )
+    business_calendar(date(2026, 11, 28))
     for day, amount in [
         ("2026-11-26", "50000000"),
         ("2026-11-27", "10000000"),
@@ -4077,3 +4142,425 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     assert acceptance.status_code == 409, acceptance.text
     assert acceptance.json()["error"]["code"] == "STALE_EVALUATION"
     assert post(f"{order_path}/confirm", confirm_body, key=confirm_key).json() == confirmed.json()
+
+
+def test_order_command_recovery_and_non_utc_confirmation_receipt(database, provisioned):
+    admin, runtime_url = database
+    client, data = provisioned
+    owner_headers = signin(client, data)
+    orders_path = f"/api/v1/businesses/{data['business']}/orders"
+    created = post_draft(client, orders_path, owner_headers, draft(data)).json()
+    order_id = created["id"]
+    order_path = f"{orders_path}/{order_id}"
+
+    # 1. Versioned edit idempotency: exact replay returns original receipt before version checks
+    edit_key = str(uuid4())
+    edit_body = {
+        "public_ref": "PO-RECOVER-1",
+        "customer_id": str(data["customer"]),
+        "order_date": "2026-11-25",
+        "delivery_date": "2026-12-05",
+        "payment_days": 30,
+        "order_value_minor": "250000",
+        "supplier_cost": None,
+        "expected_version": created["version"],
+    }
+    first_edit = client.patch(
+        order_path, headers=owner_headers | {"Idempotency-Key": edit_key}, json=edit_body
+    )
+    assert first_edit.status_code == 200, first_edit.text
+    assert first_edit.json()["version"] == created["version"] + 1
+
+    # Advance version with another edit
+    second_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            **edit_body,
+            "public_ref": "PO-RECOVER-2",
+            "expected_version": first_edit.json()["version"],
+        },
+    )
+    assert second_edit.status_code == 200
+
+    # Exact replay with edit_key still returns first_edit receipt
+    replay_edit = client.patch(
+        order_path, headers=owner_headers | {"Idempotency-Key": edit_key}, json=edit_body
+    )
+    assert replay_edit.status_code == 200
+    assert replay_edit.json() == first_edit.json()
+
+    # Changed payload with edit_key -> 409 IDEMPOTENCY_CONFLICT
+    changed_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": edit_key},
+        json={**edit_body, "order_value_minor": "300000"},
+    )
+    assert changed_edit.status_code == 409
+    assert changed_edit.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    # New key with stale expected_version -> 409 STALE_ORDER_VERSION
+    stale_edit = client.patch(
+        order_path,
+        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+        json=edit_body,
+    )
+    assert stale_edit.status_code == 409
+    assert stale_edit.json()["error"]["code"] == "STALE_ORDER_VERSION"
+
+    # 2. Non-UTC database session timezone produces identical UTC confirmation receipts
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.business
+            SET opening_cash_minor = 450000000,
+                opening_cash_date = DATE '2026-11-24',
+                opening_cash_source = 'Synthetic opening ledger'
+            WHERE id = :business
+        """),
+            {"business": data["business"]},
+        )
+        db.execute(
+            text("""
+            INSERT INTO mobile.reserve_policy (
+                id, business_id, revision, min_reserve_minor, effective_date, source
+            ) VALUES (
+                :id, :business, 1, 100000000, DATE '2026-11-24', 'Synthetic reserve'
+            )
+        """),
+            {"id": uuid4(), "business": data["business"]},
+        )
+    zoned_url = make_url(runtime_url).update_query_dict({"options": "-c TimeZone=Asia/Dhaka"})
+    zoned_app = create_app(Settings(database_url=zoned_url.render_as_string(hide_password=False)))
+    with TestClient(zoned_app) as zoned_client:
+        with zoned_app.state.engine.connect() as db:
+            assert db.execute(text("SHOW TimeZone")).scalar_one() == "Asia/Dhaka"
+        response = zoned_client.get(f"{order_path}/review", headers=owner_headers)
+        assert response.status_code == 200, response.text
+        review = response.json()
+        confirm_key = str(uuid4())
+        confirm_body = {
+            "expected_version": review["version"],
+            "expected_input_version": review["input_version"],
+            "expected_financial_revision": review["financial_revision"],
+            "snapshot_hash": review["snapshot_hash"],
+            "acknowledged_warning_codes": [
+                f["code"] for f in review["findings"] if not f["blocking"]
+            ],
+        }
+        confirmed = zoned_client.post(
+            f"{order_path}/confirm",
+            headers=owner_headers | {"Idempotency-Key": confirm_key},
+            json=confirm_body,
+        )
+        assert confirmed.status_code == 200, confirmed.text
+        replayed_confirm = zoned_client.post(
+            f"{order_path}/confirm",
+            headers=owner_headers | {"Idempotency-Key": confirm_key},
+            json=confirm_body,
+        )
+        assert replayed_confirm.status_code == 200, replayed_confirm.text
+        assert replayed_confirm.json() == confirmed.json()
+        assert confirmed.json()["confirmed_at"].endswith("Z")
+
+
+def test_actual_cash_dates_settlement_chronology_and_future_review(
+    database, provisioned, business_calendar
+):
+    today = date(2026, 11, 27)
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    business_calendar(today)
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client = setup["client"]
+    owner = setup["owner_headers"]
+    base = f"/api/v1/businesses/{setup['business']}"
+    order_id = setup["order"]["id"]
+
+    def post(path: str, body: dict):
+        return client.post(path, json=body, headers=owner | {"Idempotency-Key": str(uuid4())})
+
+    # Expected cash remains forecastable into the future
+    ob = post(
+        f"{base}/cash-obligations",
+        {
+            "direction": "in",
+            "amount_minor": "100000",
+            "due_date": tomorrow,
+            "description": "Forecasted invoice",
+            "source": "INV-FUT-1",
+        },
+    )
+    assert ob.status_code == 201, ob.text
+    ob_id = ob.json()["id"]
+
+    # Future actuals rejected across settlement, unallocated, standalone cash, and cheques
+    assert (
+        post(
+            f"{base}/obligations/{ob_id}/settlements",
+            {"amount_minor": "50000", "effective_date": tomorrow},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/cash-postings/unallocated",
+            {"direction": "in", "amount_minor": "10000", "effective_date": tomorrow},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/cash-postings",
+            {
+                "direction": "in",
+                "amount_minor": "10000",
+                "effective_date": tomorrow,
+                "reference": "CASH-FUT",
+            },
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+    assert (
+        post(
+            f"{base}/obligations/{ob_id}/cheques",
+            {"amount_minor": "25000", "effective_date": tomorrow, "reference": "CHQ-FUT"},
+        ).json()["error"]["code"]
+        == "FUTURE_CASH_DATE"
+    )
+
+    # Record settlement yesterday, then verify chronology on correction
+    settled = post(
+        f"{base}/obligations/{ob_id}/settlements",
+        {"amount_minor": "50000", "effective_date": yesterday, "reference": "SET-1"},
+    )
+    assert settled.status_code == 201, settled.text
+    settlement_id = settled.json()["settlement"]["id"]
+
+    too_early = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": (today - timedelta(days=2)).isoformat(),
+            "reason": "Too early",
+        },
+    )
+    assert too_early.status_code == 422
+    assert too_early.json()["error"]["code"] == "INVALID_CORRECTION_DATE"
+
+    too_late = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": tomorrow,
+            "reason": "Too late",
+        },
+    )
+    assert too_late.status_code == 422
+    assert too_late.json()["error"]["code"] == "FUTURE_CASH_DATE"
+
+    corrected = post(
+        f"{base}/settlements/{settlement_id}/corrections",
+        {
+            "corrected_amount_minor": "30000",
+            "effective_date": today.isoformat(),
+            "reason": "Bank fee deduction",
+        },
+    )
+    assert corrected.status_code == 201, corrected.text
+    assert corrected.json()["obligation"]["settled_minor"] == "30000"
+    assert corrected.json()["obligation"]["remaining_minor"] == "70000"
+    postings = [
+        p
+        for p in client.get(f"{base}/cash-postings", headers=owner).json()
+        if p["kind"] == "settlement"
+    ]
+    net_cash = sum(int(p["amount_minor"]) * (1 if p["direction"] == "in" else -1) for p in postings)
+    assert net_cash == 30000
+
+    # Existing future actual (e.g. recorded before business clock moved back) is surfaced for review
+    business_calendar(today - timedelta(days=2))
+    review = client.get(f"{base}/orders/{order_id}/review", headers=owner)
+    assert review.status_code == 200, review.text
+    assert any(f["code"] == "FUTURE_ACTUAL_CASH_POSTING" for f in review.json()["findings"])
+    assert len(client.get(f"{base}/cash-postings", headers=owner).json()) >= 2
+
+
+def test_order_bundle_discovery_handoff_superseded_and_receipt_rediscovery(database, provisioned):
+    admin, _runtime_url = database
+    data = _setup_evaluated_order(admin, provisioned)
+    client: TestClient = data["client"]
+    approver_headers = data["owner_headers"]
+    lead_headers = data["viewer_headers"]
+    business = data["business"]
+    order_id = data["order"]["id"]
+    eval_id = data["evaluation"]["id"]
+
+    with admin.begin() as db:
+        db.execute(
+            text("""
+            UPDATE mobile.membership
+            SET role = 'commercial_lead'
+            WHERE business_id = :business AND role = 'viewer'
+        """),
+            {"business": business},
+        )
+
+    feasible = next(
+        o
+        for o in data["evaluation"]["counter_terms"]
+        if o["kind"] == "accept" and o["hard_feasible"]
+    )
+    list_path = f"/api/v1/businesses/{business}/orders/{order_id}/bundles"
+    assert client.get(list_path, headers=approver_headers).json() == []
+
+    # Commercial lead prepares bundle_1, then supersedes it with bundle_2
+    bundle_1 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "first@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_1.status_code == 201, bundle_1.text
+    b1 = bundle_1.json()
+
+    bundle_2 = client.post(
+        list_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "evaluation_id": eval_id,
+            "option_key": feasible["option_key"],
+            "recipient": "second@example.com",
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert bundle_2.status_code == 201, bundle_2.text
+    b2 = bundle_2.json()
+
+    # Separate authorized approver discovers both bundles from the Order; b1 is stale
+    discovered = client.get(list_path, headers=approver_headers)
+    assert discovered.status_code == 200, discovered.text
+    items = discovered.json()
+    assert [item["id"] for item in items] == [b2["id"], b1["id"]]
+    assert items[0]["is_stale"] is False
+    assert items[1]["is_stale"] is True
+
+    # Other business is denied
+    assert (
+        client.get(
+            f"/api/v1/businesses/{uuid4()}/orders/{order_id}/bundles",
+            headers=approver_headers,
+        ).status_code
+        == 403
+    )
+
+    # Commercial lead cannot approve
+    lead_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=lead_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    )
+    assert lead_grant.status_code == 403, lead_grant.text
+    assert lead_grant.json()["error"]["code"] == "STEP_UP_FORBIDDEN"
+
+    # Superseded bundle_1 cannot be approved even by an authorized approver with valid step-up
+    b1_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b1["id"],
+            "bundle_hash": b1["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    )
+    assert b1_grant.status_code == 201, b1_grant.text
+    superseded_approval = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b1['id']}/approvals",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "bundle_id": b1["id"],
+            "bundle_hash": b1["bundle_hash"],
+            "step_up_grant_id": b1_grant.json()["grant_id"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert superseded_approval.status_code == 409, superseded_approval.text
+    assert superseded_approval.json()["error"]["code"] == "BUNDLE_SUPERSEDED"
+
+    # Approver approves bundle_2 with session-bound step-up and records sandbox receipt
+    b2_grant = client.post(
+        "/api/v1/auth/step-up",
+        headers=approver_headers,
+        json={
+            "business_id": str(business),
+            "bundle_id": b2["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "purpose": "send_message",
+            "password": data["data"]["password"],
+        },
+    )
+    assert b2_grant.status_code == 201, b2_grant.text
+    approval_path = f"/api/v1/businesses/{business}/bundles/{b2['id']}/approvals"
+    approval_body = {
+        "bundle_id": b2["id"],
+        "bundle_hash": b2["bundle_hash"],
+        "step_up_grant_id": b2_grant.json()["grant_id"],
+        "expected_version": data["review"]["version"],
+        "expected_input_version": data["review"]["input_version"],
+        "expected_financial_revision": data["review"]["financial_revision"],
+    }
+    denied = client.post(
+        approval_path,
+        headers=lead_headers | {"Idempotency-Key": str(uuid4())},
+        json=approval_body,
+    )
+    assert denied.status_code == 403, denied.text
+    assert denied.json()["error"]["code"] == "APPROVAL_FORBIDDEN"
+
+    approval = client.post(
+        approval_path,
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json=approval_body,
+    )
+    assert approval.status_code == 201, approval.text
+
+    run = client.post(
+        f"/api/v1/businesses/{business}/bundles/{b2['id']}/execute",
+        headers=approver_headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "approval_id": approval.json()["id"],
+            "bundle_hash": b2["bundle_hash"],
+            "expected_version": data["review"]["version"],
+            "expected_input_version": data["review"]["input_version"],
+            "expected_financial_revision": data["review"]["financial_revision"],
+        },
+    )
+    assert run.status_code == 201, run.text
+
+    # Both approver and commercial lead can rediscover the sandbox receipt from the Order
+    for hdrs in (approver_headers, lead_headers):
+        refetched = client.get(list_path, headers=hdrs).json()
+        assert refetched[0]["id"] == b2["id"]
+        assert refetched[0]["approval"]["id"] == approval.json()["id"]
+        assert refetched[0]["execution"]["id"] == run.json()["id"]
+        assert refetched[0]["execution"]["receipt"]["mode"] == "sandbox"
+        assert refetched[0]["execution"]["receipt"]["recipient"] == "second@example.com"

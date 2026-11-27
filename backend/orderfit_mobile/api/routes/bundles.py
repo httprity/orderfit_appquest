@@ -18,12 +18,18 @@ from orderfit_mobile.services.bundles import (
     execute_bundle,
     get_bundle,
     get_execution_run,
+    list_order_bundles,
     prepare_bundle,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["bundles"])
 
 IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
+
+
+@router.get("/orders/{order_id}/bundles", response_model=list[BundleView])
+def list_bundles(order_id: UUID, scope: Business) -> list[BundleView]:
+    return list_order_bundles(scope.db, scope.business_id, order_id)
 
 
 @router.post("/orders/{order_id}/bundles", response_model=BundleView, status_code=201)

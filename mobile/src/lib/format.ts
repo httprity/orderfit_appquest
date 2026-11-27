@@ -38,3 +38,21 @@ export function formatDay(iso: string | null | undefined, lang: 'bn' | 'en', yea
 export function formatPercent(value: number): string {
   return `${value}%`;
 }
+
+/** Current business calendar date in Bangladesh (UTC+06:00) as YYYY-MM-DD. */
+export function bangladeshToday(nowMs = Date.now()): string {
+  return new Date(nowMs + 6 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** Validates real ISO calendar dates within the engine's supported 2000..2100 window. */
+export function isRealCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (value < '2000-01-01' || value > '2100-12-31') return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/** Validates actual cash dates: real calendar date on or before Bangladesh business today. */
+export function isActualCashDate(value: string, today = bangladeshToday()): boolean {
+  return isRealCalendarDate(value) && value <= today;
+}
