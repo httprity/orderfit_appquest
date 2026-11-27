@@ -1145,29 +1145,41 @@ export function useSaveFitPlan(deal: DealView | undefined, evaluation: Evaluatio
 let mockSub: SubscriptionView = mock.mockSubscription;
 let mockChargeState: ChargeView['state'] = 'PENDING_OTP';
 
-export const useSubscription = () =>
-  useQuery({ queryKey: ['subscription'], enabled: isMock, queryFn: () => wait(mockSub) });
-
-export const hasDisclosedPrice = (amount: string | undefined) => !!amount && /^\d+(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount);
+export function useSubscription() {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['subscription', b],
+    queryFn: ({ signal }) => isMock ? wait(mockSub) : applinkApi.subscription(b, signal),
+    refetchInterval: ({ state }) =>
+      !isMock && state.data && ['INITIAL', 'REG_PENDING'].includes(state.data.state) ? 3000 : false,
+  });
+}
 
 export function useRequestLinkOtp() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { msisdn: string; consent: string; key: string }) => {
-      if (!isMock) return Promise.reject(new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0));
-      return wait({ attempt_id: 'att-1', expires_at: '' });
+    mutationFn: async (v: { msisdn: string; termsVersion: string; key: string }) => {
+      if (!isMock) return applinkApi.requestSubscriptionOtp(b, v.msisdn, v.termsVersion, v.key);
+      const attempt = { attempt_id: 'att-1', expires_at: new Date(Date.now() + 300_000).toISOString(), status: 'READY' as const };
+      mockSub = { ...mockSub, state: 'INITIAL', otp_attempt: attempt };
+      return wait(attempt);
     },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
 export function useVerifyLinkOtp() {
+  const b = useBusinessId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { attemptId: string; otp: string }) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+    gcTime: 0,
+    mutationFn: async (v: { attemptId: string; otp: string; key: string }) => {
+      if (!isMock) return applinkApi.verifySubscriptionOtp(b, v.attemptId, v.otp, v.key);
       if (v.otp.length < 6) throw new ApiError('Invalid code', 'OTP_INVALID', 0);
       mockSub = mock.mockLinkedSubscription;
       return wait(mockSub);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
 export function useUnsubscribe() {

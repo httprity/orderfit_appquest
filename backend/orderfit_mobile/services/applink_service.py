@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -15,14 +14,9 @@ from orderfit_mobile.applink.config import ApplinkSettings
 from orderfit_mobile.applink.models import (
     CaasDebitRequest,
     CaasOtpVerifyRequest,
-    OtpApplicationMetaData,
-    OtpRequest,
-    OtpVerifyRequest,
     SmsSendRequest,
     has_subscription_status,
     mask_address,
-    mask_display_msisdn,
-    to_tel_address,
 )
 from orderfit_mobile.applink.status import (
     ApplinkNotProvisioned,
@@ -34,14 +28,11 @@ from orderfit_mobile.contracts.applink import (
     ChargeOtpRequest,
     ChargeStartRequest,
     ChargeView,
-    OtpAttemptView,
-    PlanView,
     SmsAlertResultView,
-    SubscriptionOtpRequest,
-    SubscriptionOtpVerifyRequest,
     SubscriptionView,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.pro_activation import get_subscription
 
 logger = logging.getLogger("orderfit_mobile.applink")
 
@@ -49,14 +40,6 @@ logger = logging.getLogger("orderfit_mobile.applink")
 def _digest(payload: object) -> bytes:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return sha256(encoded).digest()
-
-
-def _plan_view(settings: ApplinkSettings) -> PlanView:
-    return PlanView(
-        name=settings.subscription_plan_name,
-        amount_bdt=settings.subscription_amount_bdt,
-        frequency=settings.subscription_frequency,
-    )
 
 
 def _require_disclosed_price(amount_bdt: str, label: str) -> str:
@@ -76,296 +59,6 @@ def _resolve_caas_amount(settings: ApplinkSettings, purpose: str) -> str:
     raise ApiError(422, "UNKNOWN_CHARGE_PURPOSE", "Unsupported charge purpose.")
 
 
-def _admit_otp_send(db: Connection, tel: str, peer: str) -> None:
-    scopes = [
-        (sha256(f"msisdn:{tel}".encode()).digest(), 5),
-        (sha256(f"peer:{peer}".encode()).digest(), 20),
-    ]
-    db.execute(
-        text(
-            "DELETE FROM mobile.applink_otp_window WHERE starts_at < now() - interval '15 minutes'"
-        )
-    )
-    for scope, limit in scopes:
-        admitted = db.execute(
-            text("""
-                INSERT INTO mobile.applink_otp_window (scope, starts_at, attempts)
-                VALUES (:scope, date_bin('5 minutes', now(), '2000-01-01'::timestamptz), 1)
-                ON CONFLICT (scope, starts_at) DO UPDATE
-                    SET attempts = applink_otp_window.attempts + 1
-                    WHERE applink_otp_window.attempts < :limit
-                RETURNING attempts
-            """),
-            {"scope": scope, "limit": limit},
-        ).scalar_one_or_none()
-        if admitted is None:
-            raise ApiError(
-                429,
-                "APPLINK_OTP_RATE_LIMITED",
-                "Too many OTP requests. Please wait before requesting another PIN.",
-                {"Retry-After": "300"},
-            )
-
-
-def get_subscription(
-    db: Connection, business_id: UUID, settings: ApplinkSettings
-) -> SubscriptionView:
-    row = (
-        db.execute(
-            text("""
-                SELECT state, msisdn_display, plan_name, amount_bdt, frequency, confirmed_at
-                  FROM mobile.applink_subscription
-                 WHERE business_id = :business
-            """),
-            {"business": business_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        return SubscriptionView(
-            state="NOT_LINKED",
-            msisdn_display=None,
-            plan=_plan_view(settings),
-            confirmed_at=None,
-        )
-    return SubscriptionView(
-        state=row["state"],
-        msisdn_display=row["msisdn_display"],
-        plan=PlanView(
-            name=settings.subscription_plan_name,
-            amount_bdt=settings.subscription_amount_bdt,
-            frequency=settings.subscription_frequency,
-        ),
-        confirmed_at=row["confirmed_at"],
-    )
-
-
-def request_subscription_otp(
-    db: Connection,
-    *,
-    business_id: UUID,
-    user_id: UUID,
-    command_key: UUID,
-    body: SubscriptionOtpRequest,
-    peer: str,
-    settings: ApplinkSettings,
-    client: ApplinkClient,
-) -> OtpAttemptView:
-    _require_disclosed_price(settings.subscription_amount_bdt, "Subscription")
-    tel = to_tel_address(body.msisdn)
-    req_digest = _digest({"msisdn": tel, "consent_text": body.consent_text})
-
-    existing = (
-        db.execute(
-            text("""
-                SELECT attempt_id, expires_at, request_digest
-                  FROM mobile.applink_otp_attempt
-                 WHERE business_id = :business
-                   AND user_id = :user
-                   AND command_key = :cmd
-            """),
-            {"business": business_id, "user": user_id, "cmd": command_key},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if existing is not None:
-        if bytes(existing["request_digest"]) != req_digest:
-            raise ApiError(
-                409,
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency key already used with different request data.",
-            )
-        return OtpAttemptView(
-            attempt_id=existing["attempt_id"],
-            expires_at=existing["expires_at"],
-        )
-
-    _admit_otp_send(db, tel, peer)
-
-    try:
-        res = client.otp_request(
-            OtpRequest(
-                subscriberId=tel,
-                applicationMetaData=OtpApplicationMetaData(client="MOBILEAPP"),
-            )
-        )
-    except ApplinkNotProvisioned as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier OTP service is not configured."
-        ) from exc
-    except (ApplinkTimeoutError, ApplinkTransportError) as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier OTP service is temporarily unavailable."
-        ) from exc
-    except ApplinkPlatformError as exc:
-        if exc.status_code == "E1343":
-            raise ApiError(
-                422, "NUMBER_NOT_ELIGIBLE", "This number is not eligible in the current stage."
-            ) from exc
-        raise ApiError(
-            502 if not exc.retryable else 503,
-            f"APPLINK_{exc.status_code}",
-            "Carrier rejected the OTP request.",
-        ) from exc
-
-    if not res.referenceNo:
-        raise ApiError(502, "APPLINK_INVALID_RESPONSE", "Carrier did not return an OTP reference.")
-
-    attempt_id = uuid4()
-    expires_at = datetime.now(UTC) + timedelta(minutes=5)
-    display = mask_display_msisdn(tel) or "8801•••••"
-
-    db.execute(
-        text("""
-            INSERT INTO mobile.applink_otp_attempt (
-                attempt_id, business_id, user_id, command_key, request_digest,
-                subscriber_id, msisdn_display, reference_no, consent_text, expires_at
-            )
-            VALUES (
-                :attempt_id, :business, :user, :cmd, :digest,
-                :sub, :display, :ref, :consent, :expires
-            )
-        """),
-        {
-            "attempt_id": attempt_id,
-            "business": business_id,
-            "user": user_id,
-            "cmd": command_key,
-            "digest": req_digest,
-            "sub": tel,
-            "display": display,
-            "ref": res.referenceNo,
-            "consent": body.consent_text,
-            "expires": expires_at,
-        },
-    )
-    return OtpAttemptView(attempt_id=attempt_id, expires_at=expires_at)
-
-
-def verify_subscription_otp(
-    db: Connection,
-    *,
-    business_id: UUID,
-    user_id: UUID,
-    body: SubscriptionOtpVerifyRequest,
-    settings: ApplinkSettings,
-    client: ApplinkClient,
-) -> SubscriptionView:
-    row = (
-        db.execute(
-            text("""
-                SELECT attempt_id, subscriber_id, msisdn_display, reference_no,
-                       consent_text, expires_at, attempts, max_attempts, verified_at
-                  FROM mobile.applink_otp_attempt
-                 WHERE attempt_id = :attempt_id
-                   AND business_id = :business
-                   AND user_id = :user
-                 FOR UPDATE
-            """),
-            {"attempt_id": body.attempt_id, "business": business_id, "user": user_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-    if row is None:
-        raise ApiError(404, "OTP_ATTEMPT_NOT_FOUND", "OTP verification session was not found.")
-    if row["verified_at"] is not None:
-        return get_subscription(db, business_id, settings)
-    if row["expires_at"] <= datetime.now(UTC):
-        raise ApiError(422, "OTP_EXPIRED", "This verification PIN has expired. Request a new one.")
-    if row["attempts"] >= row["max_attempts"]:
-        raise ApiError(
-            429, "OTP_ATTEMPTS_EXCEEDED", "Too many failed OTP attempts. Request a new PIN."
-        )
-
-    db.execute(
-        text("""
-            UPDATE mobile.applink_otp_attempt
-               SET attempts = attempts + 1
-             WHERE attempt_id = :attempt_id
-        """),
-        {"attempt_id": body.attempt_id},
-    )
-
-    try:
-        res = client.otp_verify(OtpVerifyRequest(referenceNo=row["reference_no"], otp=body.otp))
-    except ApplinkNotProvisioned as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier OTP verification is not configured."
-        ) from exc
-    except (ApplinkTimeoutError, ApplinkTransportError) as exc:
-        raise ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier OTP verification is temporarily unavailable."
-        ) from exc
-    except ApplinkPlatformError as exc:
-        if exc.status_code == "E1850":
-            raise ApiError(
-                422, "INVALID_OTP", "Incorrect PIN. Check your SMS and try again."
-            ) from exc
-        if exc.status_code == "E1851":
-            raise ApiError(422, "OTP_EXPIRED", "This verification PIN has expired.") from exc
-        raise ApiError(502, f"APPLINK_{exc.status_code}", "Carrier could not verify PIN.") from exc
-
-    subscriber_id = res.subscriberId or row["subscriber_id"]
-    state = "REGISTERED" if has_subscription_status(res, "REGISTERED") else "REG_PENDING"
-    now = datetime.now(UTC)
-    confirmed_at = now if state == "REGISTERED" else None
-    display = mask_display_msisdn(subscriber_id) or row["msisdn_display"]
-
-    db.execute(
-        text("""
-            UPDATE mobile.applink_otp_attempt
-               SET verified_at = :now
-             WHERE attempt_id = :attempt_id
-        """),
-        {"now": now, "attempt_id": body.attempt_id},
-    )
-    db.execute(
-        text("""
-            INSERT INTO mobile.applink_subscription (
-                business_id, state, subscriber_id, msisdn_display,
-                plan_name, amount_bdt, frequency, consent_text,
-                consented_by, consented_at, confirmed_at, updated_at
-            )
-            VALUES (
-                :business, :state, :sub, :display,
-                :plan_name, :amount, :freq, :consent,
-                :user, :now, :confirmed_at, :now
-            )
-            ON CONFLICT (business_id) DO UPDATE
-               SET state = EXCLUDED.state,
-                   subscriber_id = EXCLUDED.subscriber_id,
-                   msisdn_display = EXCLUDED.msisdn_display,
-                   plan_name = EXCLUDED.plan_name,
-                   amount_bdt = EXCLUDED.amount_bdt,
-                   frequency = EXCLUDED.frequency,
-                   consent_text = EXCLUDED.consent_text,
-                   consented_by = EXCLUDED.consented_by,
-                   consented_at = EXCLUDED.consented_at,
-                   confirmed_at = COALESCE(
-                       EXCLUDED.confirmed_at, applink_subscription.confirmed_at
-                   ),
-                   updated_at = EXCLUDED.updated_at
-        """),
-        {
-            "business": business_id,
-            "state": state,
-            "sub": subscriber_id,
-            "display": display,
-            "plan_name": settings.subscription_plan_name,
-            "amount": settings.subscription_amount_bdt,
-            "freq": settings.subscription_frequency,
-            "consent": row["consent_text"],
-            "user": user_id,
-            "now": now,
-            "confirmed_at": confirmed_at,
-        },
-    )
-    return get_subscription(db, business_id, settings)
-
-
 def cancel_subscription(
     db: Connection,
     *,
@@ -379,13 +72,18 @@ def cancel_subscription(
                 SELECT subscriber_id, state
                   FROM mobile.applink_subscription
                  WHERE business_id = :business
+                 FOR UPDATE
             """),
             {"business": business_id},
         )
         .mappings()
         .one_or_none()
     )
-    if row is None or not row["subscriber_id"]:
+    if (
+        row is None
+        or not row["subscriber_id"]
+        or row["state"] in {"INITIAL", "REG_PENDING", "UNREGISTERED"}
+    ):
         return get_subscription(db, business_id, settings)
 
     try:
@@ -405,7 +103,9 @@ def cancel_subscription(
     db.execute(
         text("""
             UPDATE mobile.applink_subscription
-               SET state = :state, updated_at = clock_timestamp()
+               SET state = :state, updated_at = clock_timestamp(),
+                   reconcile_after = CASE
+                       WHEN :state = 'UNREGISTERED' THEN NULL ELSE reconcile_after END
              WHERE business_id = :business
         """),
         {"state": new_state, "business": business_id},
@@ -437,9 +137,7 @@ def start_caas_charge(
     req_digest = _digest({"purpose": body.purpose, "amount": amount})
 
     with engine.begin() as db:
-        db.execute(
-            text("SELECT set_config('mobile.user_id', :v, true)"), {"v": str(user_id)}
-        )
+        db.execute(text("SELECT set_config('mobile.user_id', :v, true)"), {"v": str(user_id)})
         db.execute(
             text("SELECT set_config('mobile.business_id', :v, true)"), {"v": str(business_id)}
         )
@@ -531,9 +229,7 @@ def start_caas_charge(
         final_state = "PENDING_OTP" if request_correlator else "UNKNOWN"
     except ApplinkNotProvisioned as exc:
         final_state = "FAILED"
-        platform_exc = ApiError(
-            503, "APPLINK_UNAVAILABLE", "Carrier billing is not configured."
-        )
+        platform_exc = ApiError(503, "APPLINK_UNAVAILABLE", "Carrier billing is not configured.")
         platform_exc.__cause__ = exc
     except (ApplinkTimeoutError, ApplinkTransportError):
         # Never retry step 1 on timeout; expose UNKNOWN so reconciliation handles it.
@@ -550,9 +246,7 @@ def start_caas_charge(
             )
 
     with engine.begin() as db:
-        db.execute(
-            text("SELECT set_config('mobile.user_id', :v, true)"), {"v": str(user_id)}
-        )
+        db.execute(text("SELECT set_config('mobile.user_id', :v, true)"), {"v": str(user_id)})
         db.execute(
             text("SELECT set_config('mobile.business_id', :v, true)"), {"v": str(business_id)}
         )

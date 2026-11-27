@@ -76,8 +76,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body;
 }
 
-export function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  return request<T>(path, { signal });
+export function get<T>(path: string, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
+  return request<T>(path, { signal, headers });
 }
 
 export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string> };

@@ -281,9 +281,12 @@
         "SD-04"
       ],
       "status": "in_progress",
-      "evidence": [],
+      "evidence": [
+        "Ticket 02 underway: owner signup, durable OTP reservation and subscriber-specific reconciliation.",
+        "Ticket 02 verified with the Applink mock and disposable PostgreSQL under the restricted runtime role. Owner OTP recovery, pending and confirmed Plan states, concurrent normalized claims, replay, throttling and authenticated callbacks exercised locally. Limited Production remains pending."
+      ],
       "notes": "Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).",
-      "updated_at": "2026-11-27T00:00:07+06:00",
+      "updated_at": "2026-11-27T21:32:58+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -571,10 +574,11 @@
       "status": "review",
       "evidence": [
         "Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.",
-        "Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified."
+        "Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.",
+        "Expo web verified synthetic monthly disclosure, OTP request, reopened attempt recovery and Plan transition from Registration pending to Active against the standalone API, validating Applink mock and disposable PostgreSQL. App cancellation and one-off payment acceptance remain open."
       ],
       "notes": "Build against mock mode first; switch to live when BE-05/BE-06 land.",
-      "updated_at": "2026-11-14T16:21:12+06:00",
+      "updated_at": "2026-11-27T21:32:59+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [

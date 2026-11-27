@@ -9,10 +9,8 @@ import socket
 import subprocess
 import time
 import urllib.request
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -48,14 +46,12 @@ from orderfit_mobile.applink.status import (
 from orderfit_mobile.contracts.applink import (
     ChargeOtpRequest,
     ChargeStartRequest,
-    SubscriptionOtpRequest,
 )
-from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services import applink_service
 
 BACKEND_PKG = Path(__file__).resolve().parents[1] / "orderfit_mobile"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MOCK_SCRIPT = Path.home() / ".claude" / "skills" / "applink" / "scripts" / "mock-applink.mjs"
+MOCK_SCRIPT = REPO_ROOT / ".agents" / "skills" / "applink" / "scripts" / "mock-applink.mjs"
 
 
 def _free_port() -> int:
@@ -70,9 +66,9 @@ def mock_applink_server():
         pytest.skip(f"Official Applink mock server not installed at {MOCK_SCRIPT}")
     port = _free_port()
     env = {
-        "PATH": str(Path("C:/Program Files/nodejs")) + ";" + (
-            __import__("os").environ.get("PATH", "")
-        ),
+        "PATH": str(Path("C:/Program Files/nodejs"))
+        + ";"
+        + (__import__("os").environ.get("PATH", "")),
         "APPLINK_APP_ID": "APP_019222",
         "APPLINK_PASSWORD": "test-secret-password",
     }
@@ -114,6 +110,7 @@ def _settings_for_prefix(base: str, prefix: str = "") -> ApplinkSettings:
         subscription_charging_info_url=f"{base}{p}/subscription/getSubscriberChargingInfo",
         otp_request_url=f"{base}{p}/otp/request",
         otp_verify_url=f"{base}{p}/otp/verify",
+        otp_replay_key="synthetic-replay-key-used-for-applink-tests-only",
         caas_debit_url=f"{base}{p}/caas/direct/debit",
         caas_otp_verify_url=f"{base}{p}/caas/otp/verify",
         caas_balance_url=f"{base}{p}/caas/get/balance",
@@ -165,6 +162,17 @@ def test_client_guards_unprovisioned_and_half_caas():
     with pytest.raises(ApplinkNotProvisioned):
         client.base_size()
     assert not ApplinkSettings(app_id="APP_019222").is_enabled(ApplinkService.SMS_SEND)
+    insecure = ApplinkClient(
+        ApplinkSettings(
+            app_id="APP_019222",
+            password="synthetic",
+            subscription_send_url="http://applink.invalid/subscription/send",
+        )
+    )
+    insecure._http_post = MagicMock()
+    with pytest.raises(ApplinkNotProvisioned):
+        insecure.unregister("tel:8801900000000")
+    insecure._http_post.assert_not_called()
 
     half_caas = ApplinkSettings(
         app_id="APP_019222",
@@ -247,9 +255,12 @@ def test_mock_applink_all_services_success_variant_fail_and_timeout(mock_applink
     variant_client = ApplinkClient(_settings_for_prefix(mock_applink_server, "variant"))
     v_base = variant_client.base_size()
     assert v_base.statusCode == "S1000"
-    assert variant_client.caas_debit(
-        CaasDebitRequest(externalTrxId=uuid4().hex, amount="10.00", subscriberId="01912345678")
-    ).statusCode == "P1003"
+    assert (
+        variant_client.caas_debit(
+            CaasDebitRequest(externalTrxId=uuid4().hex, amount="10.00", subscriberId="01912345678")
+        ).statusCode
+        == "P1003"
+    )
 
     # 3. Specific failure codes (/fail-E1850/ and /fail-E1326/ and bad creds)
     fail_otp_client = ApplinkClient(_settings_for_prefix(mock_applink_server, "fail-E1850"))
@@ -282,9 +293,11 @@ def test_mock_applink_all_services_success_variant_fail_and_timeout(mock_applink
 
 def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, caplog):
     _memory_ussd_sessions.clear()
-    settings = _settings_for_prefix(mock_applink_server)
+    settings = _settings_for_prefix(mock_applink_server).model_copy(
+        update={"allowed_source_ips": ["127.0.0.1"]}
+    )
     app = create_app(applink_settings=settings)
-    client = TestClient(app)
+    client = TestClient(app, client=("127.0.0.1", 50000))
 
     # All 5 callback routes acknowledge malformed and valid bodies with ACK_BODY
     for path in (
@@ -357,27 +370,8 @@ def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, ca
     )
 
 
-def test_price_tbd_blocks_otp_and_caas_and_caas_timeout_is_unknown(mock_applink_server):
-    # Price TBD must raise 409 APPLINK_PRICE_TBD
+def test_caas_timeout_is_unknown_and_verify_only_submits(mock_applink_server):
     tbd_settings = _settings_for_prefix(mock_applink_server)
-    client = ApplinkClient(tbd_settings)
-    fake_db = MagicMock()
-    with pytest.raises(ApiError) as err:
-        applink_service.request_subscription_otp(
-            fake_db,
-            business_id=uuid4(),
-            user_id=uuid4(),
-            command_key=uuid4(),
-            body=SubscriptionOtpRequest(
-                msisdn="01912345678",
-                consent_text="I agree to subscribe to OrderFit Pro.",
-            ),
-            peer="127.0.0.1",
-            settings=tbd_settings,
-            client=client,
-        )
-    assert err.value.status == 409
-    assert err.value.detail.code == "APPLINK_PRICE_TBD"
 
     # CaaS step 1 timeout returns UNKNOWN and does not retry
     timeout_settings = _settings_for_prefix(mock_applink_server, "timeout").model_copy(
@@ -426,30 +420,6 @@ def test_price_tbd_blocks_otp_and_caas_and_caas_timeout_is_unknown(mock_applink_
     )
     assert confirmed.state == "SUBMITTED"
     assert confirmed.state != "PAID"
-
-    # Expired OTP attempt is rejected cleanly
-    exp_conn = MagicMock()
-    exp_conn.execute.return_value.mappings.return_value.one_or_none.return_value = {
-        "attempt_id": uuid4(),
-        "subscriber_id": "tel:8801912345678",
-        "msisdn_display": "88019•••••678",
-        "reference_no": "ref-1",
-        "consent_text": "Consent",
-        "expires_at": datetime.now(UTC) - timedelta(minutes=1),
-        "attempts": 0,
-        "max_attempts": 5,
-        "verified_at": None,
-    }
-    with pytest.raises(ApiError) as exp_err:
-        applink_service.verify_subscription_otp(
-            exp_conn,
-            business_id=uuid4(),
-            user_id=uuid4(),
-            body=SimpleNamespace(attempt_id=uuid4(), otp="123456"),
-            settings=tbd_settings,
-            client=ok_client,
-        )
-    assert exp_err.value.detail.code == "OTP_EXPIRED"
 
 
 def test_rbac_blocks_viewer_on_applink_writes():

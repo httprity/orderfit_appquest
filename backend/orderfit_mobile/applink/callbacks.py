@@ -7,14 +7,17 @@ import logging
 import re
 import threading
 import time
-from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+from hmac import compare_digest
 from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
@@ -28,7 +31,7 @@ from orderfit_mobile.applink.models import (
     UssdSendRequest,
     mask_address,
 )
-from orderfit_mobile.applink.status import ACK_BODY, SUCCESS, ApplinkNotProvisioned
+from orderfit_mobile.applink.status import ACK_BODY, SUCCESS
 
 logger = logging.getLogger("orderfit_mobile.applink.callbacks")
 
@@ -87,11 +90,12 @@ def _engine(request: Request) -> Engine | None:
     return getattr(request.app.state, "engine", None)
 
 
-def _is_allowed_source(request: Request, settings: ApplinkSettings) -> bool:
+def _is_allowed_source(
+    request: Request, settings: ApplinkSettings, *, require_allowlist: bool = False
+) -> bool:
+    peer = request.client.host if request.client else ""
     if not settings.allowed_source_ips:
-        return True
-    forwarded = request.headers.get("x-forwarded-for", "")
-    peer = forwarded.split(",")[0].strip() or (request.client.host if request.client else "")
+        return not require_allowlist
     return peer in settings.allowed_source_ips
 
 
@@ -168,18 +172,30 @@ def _dispatch_job(
             _handle_sms_mo(engine, client, SmsMoCallback.model_validate(payload))
         elif kind == "sms_delivery_report":
             _handle_sms_dlr(engine, SmsDeliveryReportCallback.model_validate(payload))
-        elif kind == "subscription_notification":
-            _handle_subscription_notification(
-                engine, SubscriberNotificationCallback.model_validate(payload)
-            )
         elif kind == "caas_notification":
             _handle_caas_notification(engine, ChargingNotificationCallback.model_validate(payload))
         elif kind == "ussd":
             _handle_ussd(engine, client, UssdMoCallback.model_validate(payload))
         _finish_webhook(engine, kind, key, "PROCESSED")
     except Exception as exc:
-        logger.exception("applink_webhook_job_failed kind=%s", kind)
-        _finish_webhook(engine, kind, key, "FAILED", str(exc)[:240])
+        logger.warning("applink_webhook_job_failed kind=%s error=%s", kind, type(exc).__name__)
+        _finish_webhook(engine, kind, key, "FAILED", type(exc).__name__)
+
+
+def _unregister_from_carrier(engine: Engine | None, client: ApplinkClient, source: str) -> bool:
+    if not re.fullmatch(r"tel:[^\s]{1,200}", source) or not client.settings.has_secure_endpoint(
+        ApplinkService.SUBSCRIPTION_SEND
+    ):
+        return False
+    result = client.unregister(source)
+    if (result.subscriptionStatus or "").strip().rstrip(".").upper() != "UNREGISTERED":
+        return False
+    if engine is not None:
+        with engine.begin() as db:
+            db.execute(
+                text("SELECT mobile.applink_confirm_opt_out(:subscriber)"), {"subscriber": source}
+            )
+    return True
 
 
 def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallback) -> None:
@@ -195,20 +211,8 @@ def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallba
     if not source:
         return
     if _STOP_PATTERN.match(msg):
-        if client.settings.is_enabled(ApplinkService.SUBSCRIPTION_SEND):
-            try:
-                client.unregister(source)
-            except ApplinkNotProvisioned:
-                pass
-        if engine is not None:
-            with engine.begin() as db:
-                db.execute(
-                    text(
-                        "SELECT mobile.reconcile_applink_subscription(:sub, 'UNREGISTERED', NULL)"
-                    ),
-                    {"sub": source},
-                )
-        if client.settings.is_enabled(ApplinkService.SMS_SEND):
+        confirmed = _unregister_from_carrier(engine, client, source)
+        if confirmed and client.settings.is_enabled(ApplinkService.SMS_SEND):
             client.send_sms(
                 SmsSendRequest(
                     message="OrderFit Pro: You have been unsubscribed.",
@@ -244,29 +248,6 @@ def _handle_sms_dlr(engine: Engine | None, cb: SmsDeliveryReportCallback) -> Non
             )
 
 
-def _handle_subscription_notification(
-    engine: Engine | None, cb: SubscriberNotificationCallback
-) -> None:
-    if engine is None or not cb.subscriberId or not cb.status:
-        return
-    raw_status = cb.status.strip().upper().rstrip(".")
-    allowed = {
-        "INITIAL",
-        "REG_PENDING",
-        "REGISTERED",
-        "TRIAL",
-        "TEMPORARY_BLOCKED",
-        "UNREGISTERED",
-    }
-    state = raw_status if raw_status in allowed else "UNREGISTERED"
-    confirmed_at = datetime.now(UTC) if state in {"REGISTERED", "TRIAL"} else None
-    with engine.begin() as db:
-        db.execute(
-            text("SELECT mobile.reconcile_applink_subscription(:sub, :state, :confirmed)"),
-            {"sub": cb.subscriberId, "state": state, "confirmed": confirmed_at},
-        )
-
-
 def _is_zero_decimal(raw: str | None) -> bool:
     if raw is None:
         return False
@@ -276,9 +257,7 @@ def _is_zero_decimal(raw: str | None) -> bool:
         return False
 
 
-def _handle_caas_notification(
-    engine: Engine | None, cb: ChargingNotificationCallback
-) -> None:
+def _handle_caas_notification(engine: Engine | None, cb: ChargingNotificationCallback) -> None:
     if engine is None or not cb.externalTrxId:
         return
     if cb.statusCode == SUCCESS and _is_zero_decimal(cb.balanceDue):
@@ -289,9 +268,7 @@ def _handle_caas_notification(
         new_state = "SUBMITTED"
     with engine.begin() as db:
         db.execute(
-            text(
-                "SELECT mobile.reconcile_applink_charge(:ext, :internal, :state, :paid, :due)"
-            ),
+            text("SELECT mobile.reconcile_applink_charge(:ext, :internal, :state, :paid, :due)"),
             {
                 "ext": cb.externalTrxId,
                 "internal": cb.internalTrxId,
@@ -431,22 +408,15 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 
     if node == "plan" and choice == "1":
         _end_ussd_node(engine, sid)
-        if client.settings.is_enabled(ApplinkService.SUBSCRIPTION_SEND):
-            client.unregister(source)
-        if engine is not None:
-            with engine.begin() as db:
-                db.execute(
-                    text(
-                        "SELECT mobile.reconcile_applink_subscription(:sub, 'UNREGISTERED', NULL)"
-                    ),
-                    {"sub": source},
-                )
+        confirmed = _unregister_from_carrier(engine, client, source)
         client.send_ussd(
             UssdSendRequest(
                 sessionId=sid,
                 destinationAddress=source,
                 ussdOperation="mt-fin",
-                message="You have unsubscribed from OrderFit Pro.",
+                message="You have unsubscribed from OrderFit Pro."
+                if confirmed
+                else "Cancellation could not be confirmed. Check OrderFit for status.",
             )
         )
         return
@@ -467,7 +437,7 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 @router.post("/sms/mo")
 async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
+    if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
@@ -512,7 +482,7 @@ async def sms_delivery_report(request: Request, background: BackgroundTasks) -> 
 @router.post("/ussd")
 async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
+    if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
@@ -537,37 +507,79 @@ async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse
     return _ack()
 
 
+def _record_subscription_notification(engine: Engine, body: SubscriberNotificationCallback) -> None:
+    payload = body.model_dump(exclude_none=True)
+    identity = json.dumps([body.subscriberId, body.status, body.timeStamp], separators=(",", ":"))
+    values = {
+        "id": uuid4(),
+        "kind": "subscription_notification",
+        "key": sha256(identity.encode()).hexdigest(),
+        "payload": json.dumps(payload),
+        "subscriber": body.subscriberId,
+    }
+    with engine.begin() as db:
+        claimed = db.execute(
+            text("""
+            SELECT mobile.record_applink_webhook(:id, :kind, :key, CAST(:payload AS jsonb))
+        """),
+            values,
+        ).scalar_one()
+        if claimed:
+            db.execute(text("SELECT mobile.applink_schedule_reconciliation(:subscriber)"), values)
+            db.execute(
+                text("""
+                SELECT mobile.mark_applink_webhook(:kind, :key, 'PROCESSED', NULL)
+            """),
+                values,
+            )
+
+
 @router.post("/subscription/notification")
-async def subscriber_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
+async def subscriber_notification(request: Request) -> JSONResponse:
     settings = _settings(request)
     if not _is_allowed_source(request, settings):
         return _ack()
     raw = await _read_json_dict(request)
     if not raw:
         return _ack()
-    # Strip password immediately before any inspection, logging, or storage.
-    body = redact_payload(raw)
-    if not _is_our_app(body.get("applicationId"), settings):
+    supplied = raw.pop("password", None)
+    expected = settings.password.get_secret_value() if settings.password else ""
+    if (
+        not settings.app_id
+        or raw.get("applicationId") != settings.app_id.strip()
+        or not expected
+        or not isinstance(supplied, str)
+        or not compare_digest(supplied.encode(), expected.encode())
+    ):
         return _ack()
-    if not body.get("subscriberId") or not body.get("status"):
+    subscriber, state, when = (raw.get(field) for field in ("subscriberId", "status", "timeStamp"))
+    if not isinstance(subscriber, str) or not re.fullmatch(r"tel:[^\s]{1,200}", subscriber):
         return _ack()
-    key = f"{body['subscriberId']}:{body['status']}:{body.get('timeStamp', '')}"
+    if not isinstance(state, str) or state.rstrip(".") not in {
+        "INITIAL",
+        "REG_PENDING",
+        "REGISTERED",
+        "TRIAL",
+        "TEMPORARY_BLOCKED",
+        "UNREGISTERED",
+    }:
+        return _ack()
+    if not isinstance(when, str) or not re.fullmatch(r"(?:[0-9]{10}|[0-9]{12}|[0-9]{14})", when):
+        return _ack()
+    event = SubscriberNotificationCallback(
+        applicationId=settings.app_id,
+        subscriberId=subscriber,
+        status=state.rstrip("."),
+        timeStamp=when,
+    )
     engine = _engine(request)
-    if not _claim_webhook(engine, "subscription_notification", key, body):
-        return _ack()
-    logger.info(
-        "applink_sub_notify sub=%s status=%s",
-        mask_address(str(body["subscriberId"])),
-        body["status"],
-    )
-    background.add_task(
-        _dispatch_job,
-        engine,
-        _client(request, settings),
-        "subscription_notification",
-        key,
-        body,
-    )
+    if engine is None:
+        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
+    try:
+        await run_in_threadpool(_record_subscription_notification, engine, event)
+    except SQLAlchemyError:
+        logger.warning("Applink subscription notification storage unavailable")
+        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
     return _ack()
 
 

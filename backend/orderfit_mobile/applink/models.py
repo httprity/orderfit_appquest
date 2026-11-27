@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 _SEPARATORS = re.compile(r"[\s()\-]")
 BROADCAST_CONFIRMATION = "I_HAVE_VERIFIED_THIS_GOES_TO_ALL_SUBSCRIBERS"
@@ -158,10 +158,14 @@ class SubscriberChargingEntry(BaseModel):
     subscriptionStatus: str | None = None
     lastChargedAmount: str | None = None
     lastChargedTimeStamp: str | None = None
+    statusCode: str | None = None
 
 
 class ChargingInfoResponse(_Response):
-    subscriberChargingInfo: list[SubscriberChargingEntry] = []
+    subscriberChargingInfo: list[SubscriberChargingEntry] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("destinationResponses", "subscriberChargingInfo"),
+    )
 
 
 # ---- OTP ---------------------------------------------------------------------------------

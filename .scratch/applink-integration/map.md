@@ -18,6 +18,7 @@
 ## Decisions so far
 
 - Tickets 01 and 02 are the initial work. Ticket 02 can proceed with mock amounts and provider responses while live access is configured for 01.
+- [Ticket 02](issues/02-activate-orderfit-pro.md) passed the local activation journey with the validating mock and disposable PostgreSQL. Limited Production verification remains open.
 - Ticket 06 can proceed alongside 04 once 02 and 03 are complete. USSD remains deferred.
 - Limited Production evidence includes provider-originated callbacks correlated to stored state and confirmation that test subscriptions are cancelled after testing.
 

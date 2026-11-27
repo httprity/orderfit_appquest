@@ -37,7 +37,7 @@ export default function More() {
         {canSwitchBusiness ? (
           <Row icon="store" title={t('switchBusiness')} onPress={switchBusiness} />
         ) : null}
-        <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t(isFeatureAvailable('applinkPlan', config.dataMode) ? 'sandboxBadge' : 'unavailableBadge')}</Pill>} onPress={() => router.push('/plan')} />
+        <Row icon="phone" title={t('yourPlan')} right={config.dataMode === 'mock' ? <Pill tone="neutral">{t('sandboxBadge')}</Pill> : undefined} onPress={() => router.push('/plan')} />
         <Row icon="message" title={t('messages')} sub={t('messagesOverview')} right={!isFeatureAvailable('messageThreads', config.dataMode) ? <Pill tone="neutral">{t('unavailableBadge')}</Pill> : undefined} onPress={() => router.push('/more/messages')} />
         <Row icon="language" title={t('settings')} sub={t('cashSettingsMenu')} onPress={() => router.push('/more/settings')} />
       </List>

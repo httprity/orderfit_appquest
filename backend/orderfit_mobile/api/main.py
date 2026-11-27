@@ -26,9 +26,10 @@ from orderfit_mobile.api.routes import (
 )
 from orderfit_mobile.applink.callbacks import router as applink_callbacks_router
 from orderfit_mobile.applink.client import ApplinkClient
-from orderfit_mobile.applink.config import ApplinkSettings
+from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.config import Settings
 from orderfit_mobile.errors import ApiError, ErrorEnvelope
+from orderfit_mobile.services.pro_reconciliation import subscription_reconciler
 
 
 class Liveness(BaseModel):
@@ -66,7 +67,13 @@ def create_app(
         app.state.applink_settings = telco_config
         app.state.applink_client = ApplinkClient(telco_config)
         try:
-            yield
+            if engine is not None and telco_config.has_secure_endpoint(
+                ApplinkService.SUBSCRIPTION_CHARGING_INFO
+            ):
+                async with subscription_reconciler(engine, app.state.applink_client):
+                    yield
+            else:
+                yield
         finally:
             if engine is not None:
                 engine.dispose()

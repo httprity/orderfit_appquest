@@ -67,7 +67,7 @@ class ApplinkClient:
 
     def _require(self, service: ApplinkService) -> str:
         url = self.settings.url_for(service)
-        if not self.settings.is_enabled(service) or url is None:
+        if not self.settings.has_secure_endpoint(service) or url is None:
             raise ApplinkNotProvisioned(service.value)
         if service in (ApplinkService.CAAS_DEBIT, ApplinkService.CAAS_OTP_VERIFY):
             self.settings.validate_charging_pair()
@@ -189,9 +189,9 @@ class ApplinkClient:
     # ---- Subscription --------------------------------------------------------------------
 
     def subscription_send(self, request: SubscriptionSendRequest) -> SubscriptionSendResponse:
-        payload = request.model_copy(
-            update={"subscriberId": to_tel_address(request.subscriberId)}
-        ).model_dump(exclude_none=True, by_alias=True)
+        payload = request.model_dump(exclude_none=True, by_alias=True)
+        if not request.subscriberId.startswith("tel:"):
+            payload["subscriberId"] = to_tel_address(request.subscriberId)
         return self._post(ApplinkService.SUBSCRIPTION_SEND, payload, SubscriptionSendResponse)
 
     def register(self, subscriber_id: str) -> SubscriptionSendResponse:
@@ -213,7 +213,9 @@ class ApplinkClient:
             raise ValueError("charging_info requires at least one subscriberId")
         if len(ids) > 10:
             raise ValueError("charging_info accepts at most 10 MSISDNs per call")
-        req = ChargingInfoRequest(subscriberIds=[to_tel_address(s) for s in ids])
+        req = ChargingInfoRequest(
+            subscriberIds=[s if s.startswith("tel:") else to_tel_address(s) for s in ids]
+        )
         return self._post(
             ApplinkService.SUBSCRIPTION_CHARGING_INFO,
             req.model_dump(exclude_none=True),

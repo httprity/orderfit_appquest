@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import Connection, text
 
-from orderfit_mobile.api.deps import Database, SignedIn
+from orderfit_mobile.api.deps import Actor, BearerDigest, Database, SignedIn
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkSettings
 from orderfit_mobile.contracts.applink import (
@@ -28,13 +29,15 @@ from orderfit_mobile.services.applink_service import (
     cancel_subscription,
     confirm_caas_charge,
     get_caas_charge,
-    get_subscription,
-    request_subscription_otp,
     send_reserve_breach_alert,
     start_caas_charge,
+)
+from orderfit_mobile.services.identity import authenticate, set_scope
+from orderfit_mobile.services.pro_activation import (
+    get_subscription,
+    request_subscription_otp,
     verify_subscription_otp,
 )
-from orderfit_mobile.services.identity import set_scope
 
 router = APIRouter(prefix="/applink", tags=["applink"])
 
@@ -99,6 +102,28 @@ def _business_context(
 ApplinkActor = Annotated[ApplinkBusinessContext, Depends(_business_context, scope="function")]
 
 
+@dataclass(frozen=True)
+class SignupIdentity:
+    user_id: UUID
+    business_id: UUID
+
+
+def _signup_owner(
+    digest: BearerDigest,
+    engine: Database,
+    business_header: Annotated[UUID | None, Header(alias="X-Business-Id")] = None,
+) -> SignupIdentity:
+    # Release the session touch and connection before waiting for the carrier.
+    with engine.begin() as db:
+        ctx = _business_context(Actor(db, authenticate(db, digest)), business_header)
+        if ctx.role != "owner":
+            raise ApiError(403, "APPLINK_FORBIDDEN", "Only a business owner may activate Pro.")
+        return SignupIdentity(ctx.user_id, ctx.business_id)
+
+
+SignupOwner = Annotated[SignupIdentity, Depends(_signup_owner)]
+
+
 def _require_manager(ctx: ApplinkBusinessContext) -> None:
     if ctx.role not in {"owner", "risk_officer"}:
         raise ApiError(
@@ -120,20 +145,25 @@ def _applink_client(request: Request) -> ApplinkClient:
 
 @router.get("/subscription", response_model=SubscriptionView)
 def read_subscription(ctx: ApplinkActor, request: Request) -> SubscriptionView:
-    return get_subscription(ctx.db, ctx.business_id, _applink_settings(request))
+    return get_subscription(
+        ctx.db,
+        ctx.business_id,
+        _applink_settings(request),
+        owner_id=ctx.user_id if ctx.role == "owner" else None,
+    )
 
 
 @router.post("/subscription/otp", response_model=OtpAttemptView, status_code=201)
 def create_subscription_otp(
     body: SubscriptionOtpRequest,
     key: CommandKey,
-    ctx: ApplinkActor,
+    ctx: SignupOwner,
+    engine: Database,
     request: Request,
 ) -> OtpAttemptView:
-    _require_manager(ctx)
     peer = request.client.host if request.client else "unknown"
     return request_subscription_otp(
-        ctx.db,
+        engine,
         business_id=ctx.business_id,
         user_id=ctx.user_id,
         command_key=key,
@@ -148,15 +178,15 @@ def create_subscription_otp(
 def verify_subscription_otp_route(
     body: SubscriptionOtpVerifyRequest,
     key: CommandKey,
-    ctx: ApplinkActor,
+    ctx: SignupOwner,
+    engine: Database,
     request: Request,
 ) -> SubscriptionView:
-    _ = key  # Required by mobile mutate() contract; verification itself is idempotent.
-    _require_manager(ctx)
     return verify_subscription_otp(
-        ctx.db,
+        engine,
         business_id=ctx.business_id,
         user_id=ctx.user_id,
+        command_key=key,
         body=body,
         settings=_applink_settings(request),
         client=_applink_client(request),
@@ -170,7 +200,8 @@ def cancel_subscription_route(
     request: Request,
 ) -> SubscriptionView:
     _ = key
-    _require_manager(ctx)
+    if ctx.role != "owner":
+        raise ApiError(403, "APPLINK_FORBIDDEN", "Only a business owner may cancel Pro.")
     return cancel_subscription(
         ctx.db,
         business_id=ctx.business_id,
@@ -232,6 +263,10 @@ def send_sms_alert(
 ) -> SmsAlertResultView:
     _ = key
     _require_manager(ctx)
+    settings = _applink_settings(request)
+    endpoint = urlsplit(settings.sms_send_url or "")
+    if endpoint.scheme != "http" or endpoint.hostname not in {"127.0.0.1", "::1"}:
+        raise ApiError(409, "APPLINK_UNAVAILABLE", "Direct alerts are available in the mock only.")
     return send_reserve_breach_alert(
         ctx.db,
         business_id=ctx.business_id,

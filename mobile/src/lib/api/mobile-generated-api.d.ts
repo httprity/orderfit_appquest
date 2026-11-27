@@ -2219,6 +2219,11 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "REQUESTING" | "READY";
         };
         /** PlanView */
         PlanView: {
@@ -2720,6 +2725,14 @@ export interface components {
             timezone: string;
             cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
+        /** SignupTerms */
+        SignupTerms: {
+            /** Version */
+            version: string;
+            /** Consent Text */
+            consent_text: string;
+            plan: components["schemas"]["PlanView"];
+        };
         /** SmsAlertRequest */
         SmsAlertRequest: {
             /** Message */
@@ -2779,8 +2792,8 @@ export interface components {
         SubscriptionOtpRequest: {
             /** Msisdn */
             msisdn: string;
-            /** Consent Text */
-            consent_text: string;
+            /** Terms Version */
+            terms_version: string;
         };
         /** SubscriptionOtpVerifyRequest */
         SubscriptionOtpVerifyRequest: {
@@ -2804,6 +2817,13 @@ export interface components {
             plan: components["schemas"]["PlanView"];
             /** Confirmed At */
             confirmed_at?: string | null;
+            /**
+             * Signup Available
+             * @default false
+             */
+            signup_available: boolean;
+            signup_terms?: components["schemas"]["SignupTerms"] | null;
+            otp_attempt?: components["schemas"]["OtpAttemptView"] | null;
         };
         /** SupplierCost */
         SupplierCost: {

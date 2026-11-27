@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_serializer
 
 SubscriptionState = Literal[
     "NOT_LINKED",
@@ -27,11 +27,30 @@ class PlanView(BaseModel):
     frequency: str
 
 
+class SignupTerms(BaseModel):
+    version: str
+    consent_text: str
+    plan: PlanView
+
+
+class OtpAttemptView(BaseModel):
+    attempt_id: UUID
+    expires_at: datetime
+    status: Literal["REQUESTING", "READY"]
+
+    @field_serializer("expires_at", when_used="json")
+    def expiry_utc(self, value: datetime) -> datetime:
+        return value.astimezone(UTC)
+
+
 class SubscriptionView(BaseModel):
     state: SubscriptionState
     msisdn_display: str | None = None
     plan: PlanView
     confirmed_at: datetime | None = None
+    signup_available: bool = False
+    signup_terms: SignupTerms | None = None
+    otp_attempt: OtpAttemptView | None = None
 
 
 class SubscriptionOtpRequest(BaseModel):
@@ -39,24 +58,16 @@ class SubscriptionOtpRequest(BaseModel):
 
     msisdn: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, pattern=r"^(?:\+?880|0)1\d{9}$"),
+        StringConstraints(strip_whitespace=True, pattern=r"^(?:\+?880|0)1[0-9]{9}$"),
     ]
-    consent_text: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=10, max_length=500),
-    ]
-
-
-class OtpAttemptView(BaseModel):
-    attempt_id: UUID
-    expires_at: datetime
+    terms_version: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
 class SubscriptionOtpVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     attempt_id: UUID
-    otp: Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=10)]
+    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 
 
 class ChargeStartRequest(BaseModel):
