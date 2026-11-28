@@ -16,18 +16,39 @@ Use mock mode unless a separately verified live API is ready (`GET /ready` → `
 
 Record platform (Android / iOS / Expo Web), OS version, app commit SHA, and date. Mark each step **pass**, **fail**, or **blocked** with a one-line note. Do not paste passwords, tokens, or real MSISDNs.
 
-## Timed mock demo (target ≤ 2 minutes of talking)
+## Timed mock demo (talking time about 2 minutes)
 
-| # | Step | Expected | Android | iOS | Web |
+No step places a carrier request or a charge. If a screen is missing, say “unavailable in this build” and continue. Record pass / fail / blocked per platform. This table has **not** been executed on a device.
+
+| Time | Step | Expected | Android | iOS | Web |
 |---|---|---|---|---|---|
-| 1 | Cold start; land on Home / overview | Mock KPIs or seeded home content; Bengali default copy is fine | | | |
-| 2 | Sign in with a known demo account (password ignored in mock) | Session opens; business context available | | | |
-| 3 | Open Orders; select seeded deal (e.g. A104) | Order detail shows mock verdict / risk without calling a carrier | | | |
-| 4 | Show evaluation / counter-terms on that order | Deposit ladder or accept/decline language; do **not** claim a live loan offer | | | |
-| 5 | Open Cash (chart if present) | Mock cash story; no claim of Neon-backed ledger | | | |
-| 6 | Toggle English ↔ Bengali on one screen | Strings switch; persistence is optional | | | |
-| 7 | Open Plan / link-number screen if present | Amount may show `TBD`; say price is unset (`SD-01`) and live plan is gated off | | | |
-| 8 | Close with limits | State aloud: no live SMS, OTP, subscription, CaaS, or USSD; USSD shortcode blocked (`BE-08`) | | | |
+| 0:00–0:10 | Cold start in mock mode | Home shows fixture KPIs. Bengali default is fine | Keyboard and safe area not relevant yet | Same | Refresh drops any previous memory-only session |
+| 0:10–0:25 | Sign in with a known demo account | Session opens. Mock ignores the password | SecureStore can keep the session | Same | Session is memory-only; a refresh signs out |
+| 0:25–0:45 | Open Customers, create one synthetic customer, then Orders, save one draft | The new customer and draft appear in the list. No network call to Applink | Watch the software keyboard covering the amount field | Same, plus home-indicator inset | Form submit must not navigate to a blank tab |
+| 0:45–1:10 | Open that order, run or show evaluation | A verdict, risk, and as-of figures appear from fixtures or the local mock engine | Scroll the result; no clipped poisha figures | Same | Same figures as the phone, not a second calculator |
+| 1:10–1:25 | Show counter-terms | Deposit ladder or accept/decline copy only. Do not call it a loan | | | |
+| 1:25–1:40 | Open Plan if it exists | Amount may show `TBD`. Say the price is unset (`SD-01`) | | | Live plan stays unavailable |
+| 1:40–2:00 | Spoken close | “SMS, OTP, subscription, CaaS, and USSD are not live. No charge was sent.” | | | |
+
+### Platform notes
+
+- **Android:** emulator reaches the computer at `10.0.2.2`, not `127.0.0.1`. This mock script does not need that.
+- **iOS:** simulator uses `127.0.0.1`. Check the home indicator does not cover the primary button.
+- **Web:** no SecureStore. Do not demo “stay signed in” across refresh. CORS does not apply in mock mode.
+
+### If something is unavailable
+
+- Live API `/ready` is not 200: stay in mock. Do not switch `EXPO_PUBLIC_DATA_MODE` to `live`.
+- Plan, messages, or cash chart missing: say the live gate is off and show the order verdict instead.
+- Carrier buttons: do not tap through to a real MSISDN. Stop and repeat the spoken limit.
+
+### Cleanup
+
+1. Sign out.
+2. Leave `EXPO_PUBLIC_DATA_MODE` unset or `mock`.
+3. Do not keep a live bearer token in a shared browser profile.
+4. Delete any scratch notes that contain a password, token, or real phone number.
+5. Mock data is in memory; restarting Metro clears it. There is no production row to delete.
 
 ## Explicitly out of scope for this checklist
 
