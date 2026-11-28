@@ -726,6 +726,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applink/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Reports */
+        get: operations["read_reports_api_v1_applink_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applink/reports/{evaluation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Report */
+        get: operations["read_report_api_v1_applink_reports__evaluation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applink/reports/{evaluation_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Report */
+        get: operations["download_report_api_v1_applink_reports__evaluation_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applink/charges": {
         parameters: {
             query?: never;
@@ -1261,15 +1312,68 @@ export interface components {
             opening_cash: components["schemas"]["OpeningCash"] | null;
             reserve_policy: components["schemas"]["CashReserve"] | null;
         };
+        /** CancelSubscriptionRequest */
+        CancelSubscriptionRequest: Record<string, never>;
         /** ChargeOtpRequest */
         ChargeOtpRequest: {
             /** Otp */
             otp: string;
         };
         /** ChargeStartRequest */
-        ChargeStartRequest: {
+        ReportPurchaseSummary: {
+            /** Charge Id */
+            charge_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING_OTP" | "SUBMITTED" | "PAID" | "FAILED" | "UNKNOWN";
+            /** Amount Bdt */
+            amount_bdt: string;
             /** Purpose */
             purpose: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+        };
+        ReportPurchaseView: {
+            charge?: components["schemas"]["ChargeView"] | null;
+            quote?: components["schemas"]["ReportQuote"] | null;
+        };
+        ReportQuote: {
+            /** Amount Bdt */
+            amount_bdt: string;
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /** Msisdn Display */
+            msisdn_display: string;
+            /** Consent Version */
+            consent_version: string;
+        };
+        ChargeStartRequest: {
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "decision_report_export";
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Consent Version */
+            consent_version: string;
         };
         /** ChargeView */
         ChargeView: {
@@ -2219,6 +2323,11 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "REQUESTING" | "READY";
         };
         /** PlanView */
         PlanView: {
@@ -2720,6 +2829,14 @@ export interface components {
             timezone: string;
             cash_settings?: components["schemas"]["CashSettingsInput"] | null;
         };
+        /** SignupTerms */
+        SignupTerms: {
+            /** Version */
+            version: string;
+            /** Consent Text */
+            consent_text: string;
+            plan: components["schemas"]["PlanView"];
+        };
         /** SmsAlertRequest */
         SmsAlertRequest: {
             /** Message */
@@ -2779,8 +2896,8 @@ export interface components {
         SubscriptionOtpRequest: {
             /** Msisdn */
             msisdn: string;
-            /** Consent Text */
-            consent_text: string;
+            /** Terms Version */
+            terms_version: string;
         };
         /** SubscriptionOtpVerifyRequest */
         SubscriptionOtpVerifyRequest: {
@@ -2798,12 +2915,24 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "NOT_LINKED" | "INITIAL" | "REG_PENDING" | "REGISTERED" | "TRIAL" | "TEMPORARY_BLOCKED" | "UNREGISTERED";
+            state: "NOT_LINKED" | "INITIAL" | "REG_PENDING" | "REGISTERED" | "TRIAL" | "TEMPORARY_BLOCKED" | "UNREGISTERED" | "CANCEL_PENDING";
+            /**
+             * Cancel Available
+             * @default false
+             */
+            cancel_available: boolean;
             /** Msisdn Display */
             msisdn_display?: string | null;
             plan: components["schemas"]["PlanView"];
             /** Confirmed At */
             confirmed_at?: string | null;
+            /**
+             * Signup Available
+             * @default false
+             */
+            signup_available: boolean;
+            signup_terms?: components["schemas"]["SignupTerms"] | null;
+            otp_attempt?: components["schemas"]["OtpAttemptView"] | null;
         };
         /** SupplierCost */
         SupplierCost: {
@@ -7216,7 +7345,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelSubscriptionRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -7225,6 +7358,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_reports_api_v1_applink_reports_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Business-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPurchaseSummary"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_report_api_v1_applink_reports__evaluation_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Business-Id"?: string | null;
+            };
+            path: {
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPurchaseView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_report_api_v1_applink_reports__evaluation_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Business-Id"?: string | null;
+            };
+            path: {
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             /** @description Unauthorized */

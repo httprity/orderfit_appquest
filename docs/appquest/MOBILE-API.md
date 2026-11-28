@@ -168,12 +168,17 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 
 ### Applink client inventory (`mobile/src/lib/api/applink.ts`)
 
-Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](../../backend/orderfit_mobile/api/routes/applink.py) (`/api/v1/applink/*`) and [`backend/orderfit_mobile/applink/callbacks.py`](../../backend/orderfit_mobile/applink/callbacks.py) (`/applink/callbacks/*`) under [`APPLINK-INTEGRATION.md`](APPLINK-INTEGRATION.md) (`SD-02`), gated by `SD-01` pricing (`409 APPLINK_PRICE_TBD` while `"TBD"`) and provider configuration (`409 APPLINK_UNAVAILABLE`):
+Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](../../backend/orderfit_mobile/api/routes/applink.py) (`/api/v1/applink/*`) and [`backend/orderfit_mobile/applink/callbacks.py`](../../backend/orderfit_mobile/applink/callbacks.py) (`/applink/callbacks/*`) under [`APPLINK-INTEGRATION.md`](APPLINK-INTEGRATION.md) (`SD-02`), gated by `SD-01` pricing (`409 APPLINK_PRICE_TBD` while `"TBD"`) and provider configuration (`503 APPLINK_UNAVAILABLE` for Pro signup):
 
-- `subscription`: `GET /applink/subscription`
-- `requestSubscriptionOtp`: `POST /applink/subscription/otp`
-- `verifySubscriptionOtp`: `POST /applink/subscription/otp/verify`
-- `unsubscribe`: `POST /applink/subscription/cancel`
+- `subscription`: `GET /applink/subscription` for the selected business. Plan uses the local
+  mirror and recovers the requesting owner's pending OTP attempt from this response.
+- `requestSubscriptionOtp`: `POST /applink/subscription/otp`. The owner submits the current
+  accepted terms version and billing number.
+- `verifySubscriptionOtp`: `POST /applink/subscription/otp/verify`. The app returns to Plan
+  and refreshes until the mirror shows the carrier outcome.
+- `unsubscribe`: Owner-only `POST /applink/subscription/cancel` with the selected business
+  and UUID idempotency key. Plan uses `cancel_available` to show the action and polls the local
+  mirror through `CANCEL_PENDING`. A replacement requires `UNREGISTERED` and fresh consent and OTP.
 - `startCharge`: `POST /applink/charges`
 - `confirmCharge`: `POST /applink/charges/{chargeId}/otp`
 - `charge`: `GET /applink/charges/{chargeId}`
@@ -220,8 +225,7 @@ uv run --locked python -c "from orderfit_mobile.api.main import app; import json
 npm exec --yes --package=openapi-typescript@7.10.1 -- openapi-typescript .venv/mobile-openapi.json -o ../mobile/src/lib/api/mobile-generated-api.d.ts
 ```
 
-Repeating these commands reproduces the checked-in `mobile-generated-api.d.ts`
-byte-for-byte. `mobile/src/lib/api/generated-api.d.ts` supplies the older
+Generate declarations from the current checkout and review the diff against the changed API routes. `mobile/src/lib/api/generated-api.d.ts` supplies the older
 screen bindings; migrate each screen to `mobile-generated-api.d.ts` alongside
 its backend slice.
 

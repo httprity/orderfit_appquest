@@ -201,6 +201,8 @@ function MockVerdict({ id }: { id: string }) {
                     <QueryBoundary q={series}>
                       {() => active ? scenarioView(active) : null}
                     </QueryBoundary>
+                    <Button variant="outline" label="Decision report PDF" onPress={() =>
+                      router.push({ pathname: '/plan/pay', params: { evaluationId: saved.id } })} />
                     <T style={{ color: colors.muted, fontSize: 12 }}>{t('savedAt')} · {day(saved.evaluated_at, true)} · {d.currency}</T>
                   </>
                 )}

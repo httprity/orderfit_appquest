@@ -53,7 +53,7 @@ const LIVE_AVAILABLE: Record<FeatureKey, boolean> = {
   members: false,
   audit: false,
   notifications: false,
-  applinkPlan: false,
+  applinkPlan: true,
 };
 
 export function featureAvailability(mode: 'mock' | 'live'): Record<FeatureKey, boolean> {

@@ -40,11 +40,11 @@ export default function More() {
           <Row icon="store" title={t('switchBusiness')} onPress={switchBusiness} />
         ) : null}
         <Row icon="language" title={t('settings')} sub={t('settingsContents')} onPress={() => router.push('/more/settings')} />
-        <Row icon="phone" title={t('yourPlan')} right={<Pill tone="neutral">{t(isFeatureAvailable('applinkPlan', config.dataMode) ? 'sandboxBadge' : 'unavailableBadge')}</Pill>} onPress={() => router.push('/plan')} />
+        <Row icon="phone" title={t('yourPlan')} right={config.dataMode === 'mock' ? <Pill tone="neutral">{t('sandboxBadge')}</Pill> : undefined} onPress={() => router.push('/plan')} />
       </List>
       <T style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 17 }}>{t('communications')}</T>
       <List>
-        <Row icon="message" title={t('smsThread')} right={!isFeatureAvailable('messageThreads', config.dataMode) ? <Pill tone="neutral">{t('unavailableBadge')}</Pill> : undefined} onPress={() => router.push('/more/messages')} />
+        <Row icon="message" title={t('messages')} sub={t('messagesOverview')} right={!isFeatureAvailable('messageThreads', config.dataMode) ? <Pill tone="neutral">{t('unavailableBadge')}</Pill> : undefined} onPress={() => router.push('/more/messages')} />
         <Row icon="alert" title={t('notifications')} right={!isFeatureAvailable('notifications', config.dataMode) ? <Pill tone="neutral">{t('unavailableBadge')}</Pill> : undefined} onPress={() => router.push('/more/notifications')} />
       </List>
       <T style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 17 }}>{t('records')}</T>
