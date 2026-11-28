@@ -93,8 +93,13 @@ services:
       - key: APPLINK_CAAS_REPORT_AMOUNT_BDT
         value: TBD
 
-      # Optional AI what-if (template by default; live needs a secret store key).
+      # What-if calls OpenAI only after ORDERFIT_MOBILE_AI_API_KEY is set.
+      # Until then, live mode falls back to the local template.
       - key: ORDERFIT_MOBILE_AI_MODE
-        value: template
+        value: live
+      - key: ORDERFIT_MOBILE_AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: ORDERFIT_MOBILE_AI_MODEL
+        value: gpt-4.1-mini
       - key: ORDERFIT_MOBILE_AI_API_KEY
         sync: false
