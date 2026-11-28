@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { applinkApi, type ChargeView, type SubscriptionView } from '@/lib/api/applink';
+import { applinkApi, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
@@ -1143,61 +1143,65 @@ export function useSaveFitPlan(deal: DealView | undefined, evaluation: Evaluatio
 
 /* ---- Plan / Applink (through the OrderFit backend only) ---- */
 let mockSub: SubscriptionView = mock.mockSubscription;
-let mockChargeState: ChargeView['state'] = 'PENDING_OTP';
 
-export const useSubscription = () =>
-  useQuery({ queryKey: ['subscription'], enabled: isMock, queryFn: () => wait(mockSub) });
-
-export const hasDisclosedPrice = (amount: string | undefined) => !!amount && /^\d+(?:\.\d{1,2})?$/.test(amount) && /[1-9]/.test(amount);
-
-export function useRequestLinkOtp() {
-  return useMutation({
-    mutationFn: (v: { msisdn: string; consent: string; key: string }) => {
-      if (!isMock) return Promise.reject(new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0));
-      return wait({ attempt_id: 'att-1', expires_at: '' });
+export function useSubscription() {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['subscription', b],
+    queryFn: ({ signal }) => isMock ? wait(mockSub) : applinkApi.subscription(b, signal),
+    refetchInterval: ({ state }) => {
+      if (isMock || !state.data) return false;
+      if (['INITIAL', 'REG_PENDING', 'CANCEL_PENDING'].includes(state.data.state)) return 3000;
+      return ['REGISTERED', 'TRIAL', 'TEMPORARY_BLOCKED'].includes(state.data.state) ? 15000 : false;
     },
   });
 }
-export function useVerifyLinkOtp() {
+
+export function useRequestLinkOtp() {
+  const b = useBusinessId();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { attemptId: string; otp: string }) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
+    mutationFn: async (v: { msisdn: string; termsVersion: string; key: string }) => {
+      if (!isMock) return applinkApi.requestSubscriptionOtp(b, v.msisdn, v.termsVersion, v.key);
+      const attempt = { attempt_id: 'att-1', expires_at: new Date(Date.now() + 300_000).toISOString(), status: 'READY' as const };
+      mockSub = { ...mockSub, state: 'INITIAL', otp_attempt: attempt };
+      return wait(attempt);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
+export function useVerifyLinkOtp() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async (v: { attemptId: string; otp: string; key: string }) => {
+      if (!isMock) return applinkApi.verifySubscriptionOtp(b, v.attemptId, v.otp, v.key);
       if (v.otp.length < 6) throw new ApiError('Invalid code', 'OTP_INVALID', 0);
       mockSub = mock.mockLinkedSubscription;
       return wait(mockSub);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
 export function useUnsubscribe() {
+  const b = useBusinessId();
   const qc = useQueryClient();
+  const command = useRef<{ business: string; key: string } | null>(null);
   return useMutation({
     mutationFn: async () => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockSub = mock.mockSubscription;
+      if (!isMock) {
+        if (command.current?.business !== b) {
+          command.current = { business: b, key: newIdempotencyKey() };
+        }
+        return applinkApi.unsubscribe(b, command.current.key);
+      }
+      mockSub = { ...mock.mockSubscription, state: 'UNREGISTERED' };
       return wait(mockSub);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['subscription'] }),
+    onSuccess: () => {
+      command.current = null;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
-export function useCharge(id: string | undefined, poll: boolean) {
-  return useQuery({ queryKey: ['charge', id], enabled: !!id && poll && isMock, queryFn: () => applinkApi.charge(id!), refetchInterval: (q) => !q.state.data || ['PENDING_OTP', 'SUBMITTED', 'UNKNOWN'].includes(q.state.data.state) ? 3000 : false });
-}
-
-export const useStartCharge = () =>
-  useMutation({
-    mutationFn: async (_key: string) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockChargeState = 'PENDING_OTP';
-      return wait(mock.mockCharge('PENDING_OTP'));
-    },
-  });
-export const useConfirmCharge = () =>
-  useMutation({
-    mutationFn: async (v: { chargeId: string; otp: string }) => {
-      if (!isMock) throw new ApiError('Applink Plan unavailable in this release', 'PLAN_UNAVAILABLE', 0);
-      mockChargeState = v.otp.length >= 6 ? 'PAID' : 'FAILED';
-      return wait(mock.mockCharge(mockChargeState));
-    },
-  });

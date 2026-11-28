@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,6 +42,7 @@ class ApplinkSettings(BaseSettings):
     subscription_charging_info_url: str | None = None
     otp_request_url: str | None = None
     otp_verify_url: str | None = None
+    otp_replay_key: SecretStr | None = None
     caas_debit_url: str | None = None
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None
@@ -70,6 +72,23 @@ class ApplinkSettings(BaseSettings):
     def is_enabled(self, service: ApplinkService) -> bool:
         pwd = self.password.get_secret_value().strip() if self.password is not None else ""
         return bool((self.app_id or "").strip() and pwd and self.url_for(service))
+
+    def has_secure_endpoint(self, service: ApplinkService) -> bool:
+        raw = self.url_for(service)
+        if not raw or not self.is_enabled(service) or not 0 < self.timeout_seconds <= 60:
+            return False
+        if any(char.isspace() or ord(char) < 32 for char in raw):
+            return False
+        try:
+            url = urlsplit(raw)
+            port = url.port
+            if not url.hostname or url.username is not None or not url.path or port == 0:
+                return False
+            return url.scheme == "https" or (
+                url.scheme == "http" and url.hostname in {"127.0.0.1", "::1"}
+            )
+        except ValueError:
+            return False
 
     def validate_charging_pair(self) -> None:
         """Charging is two-step: require both debit and verify URLs or neither."""

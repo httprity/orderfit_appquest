@@ -37,3 +37,12 @@ A hypothetical assessment of how changed terms affect a confirmed order forecast
 
 **Sandbox dispatch**:
 A simulation of sending the exact message a person approved, recorded with its outcome.
+
+**OrderFit Pro**:
+A monthly business subscription for SMS alerts about cash reserve breaches, completed evaluations, and pending approvals.
+
+**Banglalink billing number**:
+The Banglalink mobile number a business designates for its OrderFit Pro subscription.
+
+**Decision report export**:
+A downloadable copy of an OrderFit order assessment offered as a one-off purchase.

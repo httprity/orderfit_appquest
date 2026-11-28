@@ -83,9 +83,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
 
   <div class="top">
     <div class="panel">
-      <div class="big">27 / 55</div>
-      <div class="muted">tasks done (49%)</div>
-      <span class="bar"><span style="width:49%"></span></span>
+      <div class="big">29 / 55</div>
+      <div class="muted">tasks done (53%)</div>
+      <span class="bar"><span style="width:53%"></span></span>
       <div class="small" id="countdown" data-date="2026-11-30"></div>
     </div>
     <div class="panel">
@@ -97,9 +97,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
   <div class="people">
       <button class="person" data-person="Tayeb" aria-pressed="false">
         <span class="person-head"><strong>Tayeb</strong><span class="muted">Mobile Frontend</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="29"><span style="width:29%"></span></span>
-        <span class="small">29% weighted · 4 of 12 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-09 (in review), FE-10 (in review), FE-11 (in progress)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"><span style="width:37%"></span></span>
+        <span class="small">37% weighted · 5 of 12 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> FE-02 (in review), FE-05 (in review), FE-06 (in review), FE-08 (in review), FE-10 (in review), FE-11 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> FE-12 — Live mode against the deployed backend: loading, error and offline states</span>
       </button>
       <button class="person" data-person="Pantha" aria-pressed="false">
@@ -118,9 +118,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
       </button>
       <button class="person" data-person="Sazid" aria-pressed="false">
         <span class="person-head"><strong>Sazid</strong><span class="muted">DevOps, Testing &amp; Applink</span></span>
-        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="32"><span style="width:32%"></span></span>
-        <span class="small">32% weighted · 7 of 21 tasks done</span>
-        <span class="small"><span class="muted">Now:</span> SD-04 (in progress), BE-05 (in progress), BE-06 (in progress), BE-07 (in progress), BE-08 (blocked), QA-03 (in progress), OPS-01 (in progress), OPS-02 (in progress)</span>
+        <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><span style="width:40%"></span></span>
+        <span class="small">40% weighted · 8 of 21 tasks done</span>
+        <span class="small"><span class="muted">Now:</span> SD-02 (in review), SD-04 (in progress), BE-05 (in progress), BE-07 (in progress), BE-08 (blocked), QA-03 (in progress), QA-05 (in review), OPS-01 (in progress), OPS-02 (in progress)</span>
         <span class="small"><span class="muted">Next:</span> SD-01 — Confirm the Applink API-to-feature mapping and prices</span>
       </button></div>
 
@@ -167,19 +167,6 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <span class="waiting">waiting on BE-01</span></div>
         <details><summary>Evidence (4)</summary><ul><li>Opened the mock cash chart and record sheet and verified date and amount fields. Live idempotent round-trip and revision remain open.</li><li>Browser verified cash entry QA-CASH-01 round-tripped through the mock adapter. The live request uses the business financial revision and an idempotency key. Live round-trip remains open.</li><li>Implementing the dated opening balance and active reserve policy through mobile signup and More &gt; Settings.</li><li>Expo Web mock verified cash settings entered at signup and edited through More &gt; Settings. Mobile lint and typecheck passed. The 27-test backend suite with disposable PostgreSQL verified restricted-runtime persistence, stale-write rejection, reserve history, and order-review invalidation. Hosted and native acceptance remain open, along with the broader cash-event workflow.</li></ul></details>
-      </article>
-      <article class="task" id="FE-09" data-owner="Tayeb" data-status="review" data-due="2026-11-26" data-text="fe-09 plan screens: subscription state, link number (otp), unsubscribe, one-off caas payment tayeb price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports paid build against mock mode first; switch to live when be-05/be-06 land.">
-        <header>
-          <span class="id">FE-09</span>
-          <span class="pill s-review">In review</span>
-          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
-        </header>
-        <h3>Plan screens: subscription state, link number (OTP), unsubscribe, one-off CaaS payment</h3>
-        <p><span class="muted">Done when:</span> Price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports PAID</p>
-        <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
-        <p class="note">Build against mock mode first; switch to live when BE-05/BE-06 land.</p>
-        <details><summary>Evidence (2)</summary><ul><li>Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.</li><li>Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.</li></ul></details>
       </article>
       <article class="task" id="FE-08" data-owner="Tayeb" data-status="review" data-due="2026-11-27" data-text="fe-08 evaluation chart and negotiation (what-if, bundle, step-up, sandbox execute) tayeb the full demo journey runs on a phone ">
         <header>
@@ -263,6 +250,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#FE-03" title="Done">FE-03</a> </div>
         <details><summary>Evidence (2)</summary><ul><li>Verified as-of and reserve labels and four distinct order/customer rows in mock Overview at 360 × 800.</li><li>At 360 × 800 Overview displayed the supplied ৳1,80,000 cash balance, ৳1,30,000 headroom, currency, date and recent verdicts in both themes. Figures are formatted from the query response.</li></ul></details>
       </article>
+      <article class="task" id="FE-09" data-owner="Tayeb" data-status="done" data-due="2026-11-26" data-text="fe-09 plan screens: subscription state, link number (otp), unsubscribe, one-off caas payment tayeb price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports paid build against mock mode first; switch to live when be-05/be-06 land.">
+        <header>
+          <span class="id">FE-09</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
+        </header>
+        <h3>Plan screens: subscription state, link number (OTP), unsubscribe, one-off CaaS payment</h3>
+        <p><span class="muted">Done when:</span> Price disclosed before consent; &#x27;paid&#x27; shown only after the backend reports PAID</p>
+        <div class="row"><span class="muted">Owner</span> Tayeb <span class="muted">· P0 · weight 3</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#SD-02" title="In review">SD-02</a> </div>
+        <p class="note">Build against mock mode first; switch to live when BE-05/BE-06 land.</p>
+        <details><summary>Evidence (6)</summary><ul><li>Verified mock number linking, linked-state display and the payment screen. Price TBD and charge confirmation remain open.</li><li>Browser verified read-only viewer Plan and price-not-set blocking OTP. SD-01/SD-02 must confirm subscription price, a one-off quote and its API contract before provider settlement can be verified.</li><li>Expo web verified synthetic monthly disclosure, OTP request, reopened attempt recovery and Plan transition from Registration pending to Active against the standalone API, validating Applink mock and disposable PostgreSQL. App cancellation and one-off payment acceptance remain open.</li><li>Plan cancellation, pending and replacement views are wired to the selected business API. Mobile lint and typecheck pass. Ticket 03 cancellation and replacement were exercised through the app API with disposable PostgreSQL and the Applink mock.</li><li>Expo web at 390px verified Plan cancellation, sign-in after a pending reload, confirmed cancellation, and fresh consent plus OTP for a replacement using the validating mock and disposable PostgreSQL.</li><li>Expo web at 390px disclosed the one-off BDT mock price before consent, recovered after both write responses were dropped, reopened from Plan after app reload, and downloaded identical PDFs twice after the backend reported PAID. Native file sharing remains unverified.</li></ul></details>
+      </article>
       <article class="task" id="FE-07" data-owner="Tayeb" data-status="done" data-due="2026-11-27" data-text="fe-07 more: customers, payees, financing offers, audit trail, team, settings tayeb read views at least ">
         <header>
           <span class="id">FE-07</span>
@@ -309,7 +309,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Architecture diagram and proposal pages P5 (technical) and P6 (Applink APIs and flows)</h3>
         <p><span class="muted">Done when:</span> Both pages drafted, with the operational-contract table for OTP, SMS, USSD and CaaS</p>
         <div class="row"><span class="muted">Owner</span> Pantha <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-review" href="#SD-02" title="In review">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
         <p class="note">Reassigned from Samprity to Pantha on 2026-11-25 (new team roles).</p>
         <details><summary>Evidence (1)</summary><ul><li>P5 and P6 refined in docs/appquest/SYSTEM-DESIGN.md; awaiting Sazid&#x27;s SD-02 freeze and review gate before marking done.</li></ul></details>
       </article>
@@ -542,10 +542,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 2</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
       </article>
-      <article class="task" id="SD-02" data-owner="Sazid" data-status="todo" data-due="2026-11-19" data-text="sd-02 freeze the app-facing applink contract sazid mobile/src/lib/api/applink.ts and applink-integration.md agreed by pantha and tayeb reassigned from samprity to sazid on 2026-11-25 (new team roles).">
+      <article class="task" id="SD-02" data-owner="Sazid" data-status="review" data-due="2026-11-19" data-text="sd-02 freeze the app-facing applink contract sazid mobile/src/lib/api/applink.ts and applink-integration.md agreed by pantha and tayeb reassigned from samprity to sazid on 2026-11-25 (new team roles).">
         <header>
           <span class="id">SD-02</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-review">In review</span>
           <span class="due" data-due="2026-11-19">due 2026-11-19</span>
         </header>
         <h3>Freeze the app-facing Applink contract</h3>
@@ -553,6 +553,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 2</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#SD-01" title="To do">SD-01</a> <span class="waiting">waiting on SD-01</span></div>
         <p class="note">Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>Ticket 06 documents owner-only payment writes, revision-scoped recovery, authorized downloads and mock settlement. Backend OpenAPI and mobile types were updated. Named teammate agreement remains open.</li></ul></details>
       </article>
       <article class="task" id="SD-04" data-owner="Sazid" data-status="in_progress" data-due="2026-11-20" data-text="sd-04 applink sp account, application and both approval emails; public https backend with static ip sazid application approved, credentials received, callback urls registered, server egress ip allow-listed each email needs 2+ days before integration. subjects: &#x27;appquest 2.0 | sp account approval | [team]&#x27; and &#x27;appquest 2.0 | app approval | [team]&#x27;. reassigned from samprity to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -564,6 +565,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Application approved, credentials received, callback URLs registered, server egress IP allow-listed</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>2026-11-27: Local mobile API image base-size request reached Applink and returned E1303. Target-runtime egress allowance, hosted secret injection, and callback routing remain unverified.</li></ul></details>
       </article>
       <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms both installed release runs are deferred. the standalone device checklist is recorded in engineering ticket 17.">
         <header>
@@ -609,20 +611,9 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Subscription + OTP: consent record, /applink/subscription routes, local mirror</h3>
         <p><span class="muted">Done when:</span> Link number → OTP → REGISTERED works with a whitelisted number in Limited Production</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-01, SD-02, SD-04</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-01" title="In progress">BE-01</a> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-review" href="#SD-02" title="In review">SD-02</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-01, SD-02, SD-04</span></div>
         <p class="note">Prove this API end to end first: it is the eligibility requirement. Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
-      </article>
-      <article class="task" id="BE-06" data-owner="Sazid" data-status="in_progress" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
-        <header>
-          <span class="id">BE-06</span>
-          <span class="pill s-in_progress">In progress</span>
-          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
-        </header>
-        <h3>CaaS charge ledger and /applink/charges routes</h3>
-        <p><span class="muted">Done when:</span> A charge is PAID only after the charging notification; a timeout never re-runs step 1</p>
-        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 5</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-todo" href="#SD-02" title="To do">SD-02</a> <span class="waiting">waiting on SD-02</span></div>
-        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (3)</summary><ul><li>Ticket 02 underway: owner signup, durable OTP reservation and subscriber-specific reconciliation.</li><li>Ticket 02 verified with the Applink mock and disposable PostgreSQL under the restricted runtime role. Owner OTP recovery, pending and confirmed Plan states, concurrent normalized claims, replay, throttling and authenticated callbacks exercised locally. Limited Production remains pending.</li><li>Ticket 03 restricted-runtime tests passed for owner cancellation, ambiguous-result recovery after restart, reservation release and replacement with fresh consent and OTP. Limited Production is still required.</li></ul></details>
       </article>
       <article class="task" id="BE-07" data-owner="Sazid" data-status="in_progress" data-due="2026-11-27" data-text="be-07 sms alerts and mo keywords (status, stop/unsub) sazid reserve-breach alert reaches a whitelisted phone; stop unsubscribes immediately reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -635,6 +626,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <span class="waiting">waiting on BE-05</span></div>
         <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (4)</summary><ul><li>Ticket 03 started with owner and SMS opt-out scope.</li><li>Ticket 03 PostgreSQL and Applink mock checks passed for both SMS opt-out commands, duplicate and unmatched callbacks, immediate alert suppression and carrier-confirmed cancellation. Event-driven alerts and whitelisted handset evidence remain open.</li><li>Ticket 04 started for persisted event alerts, STATUS, and delivery reports.</li><li>Ticket 04 passed disposable PostgreSQL and validating Applink mock checks for event-driven alerts, breach precedence, STATUS, recipient rejection, ambiguous submission, delivery reports and STOP suppression. Whitelisted handset delivery and carrier callback retry remain open in ticket 05.</li></ul></details>
       </article>
       <article class="task" id="BE-08" data-owner="Sazid" data-status="blocked" data-due="2026-11-28" data-text="be-08 ussd menu (session store, mt-cont / mt-fin) sazid the menu in applink-integration.md works on a feature phone in limited production shared banglalink ussd shortcode 213 rejected all tested 3-digit keywords (000-999) on portal; backend ussd menu implemented behind applink_ussd_send_url pending banglalink noc manual subcode assignment">
         <header>
@@ -660,16 +652,17 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
         <p class="note">Test data only: no real subscriber data.</p>
       </article>
-      <article class="task" id="QA-05" data-owner="Sazid" data-status="todo" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
+      <article class="task" id="QA-05" data-owner="Sazid" data-status="review" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
         <header>
           <span class="id">QA-05</span>
-          <span class="pill s-todo">To do</span>
+          <span class="pill s-review">In review</span>
           <span class="due" data-due="2026-11-28">due 2026-11-28</span>
         </header>
         <h3>Security review of the Applink and mobile paths</h3>
         <p><span class="muted">Done when:</span> No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#BE-06" title="In progress">BE-06</a> <span class="waiting">waiting on BE-05, BE-06</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-done" href="#BE-06" title="Done">BE-06</a> <span class="waiting">waiting on BE-05</span></div>
+        <details><summary>Evidence (1)</summary><ul><li>Ticket 06 used restricted-role PostgreSQL and tested owner-only consent, billing freshness, tenant isolation, idempotency and matching settlement. The broader Applink callback rate-limit and native bundle acceptance gates remain open.</li></ul></details>
       </article>
       <article class="task" id="QA-06" data-owner="Sazid" data-status="todo" data-due="2026-11-29" data-text="qa-06 record the 2-minute english demo video showing applink working sazid video under 2 minutes, english, shows at least one applink api end to end ">
         <header>
@@ -680,7 +673,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Record the 2-minute English demo video showing Applink working</h3>
         <p><span class="muted">Done when:</span> Video under 2 minutes, English, shows at least one Applink API end to end</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
-        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#QA-04" title="To do">QA-04</a> <a class="dep s-review" href="#FE-08" title="In review">FE-08</a> <a class="dep s-review" href="#FE-09" title="In review">FE-09</a> <span class="waiting">waiting on QA-04, FE-08, FE-09</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-todo" href="#QA-04" title="To do">QA-04</a> <a class="dep s-review" href="#FE-08" title="In review">FE-08</a> <a class="dep s-done" href="#FE-09" title="Done">FE-09</a> <span class="waiting">waiting on QA-04, FE-08</span></div>
       </article>
       <article class="task" id="SD-06" data-owner="Sazid" data-status="todo" data-due="2026-11-30" data-text="sd-06 prior-work, open-source and ai-tool disclosure; assemble and submit the proposal pdf sazid 8-page english pdf, github link and video submitted on the portal before 30 nov 11:59 pm bst reassigned from samprity to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -742,6 +735,19 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-03" title="Done">BE-03</a> </div>
         <details><summary>Evidence (1)</summary><ul><li>cd backend &amp;&amp; pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed &amp; duplicate callbacks in one command (90 passed suite)</li></ul></details>
       </article>
+      <article class="task" id="BE-06" data-owner="Sazid" data-status="done" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
+        <header>
+          <span class="id">BE-06</span>
+          <span class="pill s-done">Done</span>
+          <span class="due" data-due="2026-11-26">due 2026-11-26</span>
+        </header>
+        <h3>CaaS charge ledger and /applink/charges routes</h3>
+        <p><span class="muted">Done when:</span> A charge is PAID only after the charging notification; a timeout never re-runs step 1</p>
+        <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 5</span></div>
+        <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-04" title="Done">BE-04</a> <a class="dep s-review" href="#SD-02" title="In review">SD-02</a> </div>
+        <p class="note">Reassigned from Pantha to Sazid on 2026-11-25 (new team roles).</p>
+        <details><summary>Evidence (1)</summary><ul><li>Ticket 06 verified with the validating Applink mock and disposable PostgreSQL using the restricted runtime role. OTP submission remains separate from settlement. A debit timeout reopens the same UNKNOWN attempt without a second dispatch.</li></ul></details>
+      </article>
       <article class="task" id="OPS-03" data-owner="Sazid" data-status="done" data-due="2026-11-26" data-text="ops-03 ci pipeline: mobile lint/typecheck, backend ruff/pytest, tasks check sazid github actions runs the readme checks on every pull request and is green on main agents.md says ci is switched off; agree with the team before enabling required checks.">
         <header>
           <span class="id">OPS-03</span>
@@ -789,7 +795,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-27T09:20:49+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-28T00:08:28+06:00.</footer>
 </main>
 <script>
 (() => {
