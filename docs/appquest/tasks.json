@@ -650,14 +650,17 @@
       ],
       "status": "done",
       "evidence": [
-        "cd backend && pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed & duplicate callbacks in one command (90 passed suite)"
+        "cd backend && pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed & duplicate callbacks in one command (90 passed suite)",
+        "2026-11-28: mock fixture uses repo-tracked .agents/skills/applink/scripts/mock-applink.mjs (fails hard if missing; no ~/.claude path). CI backend jobs install Node 22 so mock-server tests that use the fixture run instead of skipping."
       ],
       "notes": "",
-      "updated_at": "2026-11-26T23:59:59+06:00",
+      "updated_at": "2026-11-28T15:42:00+06:00",
       "priority": "P0",
       "weight": 3,
       "paths": [
-        "backend/tests/"
+        "backend/tests/",
+        ".agents/skills/applink/scripts/mock-applink.mjs",
+        ".github/workflows/ci.yml"
       ]
     },
     {
@@ -672,14 +675,17 @@
         "Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.",
         "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.",
         "Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.",
-        "Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open."
+        "Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open.",
+        "2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update."
       ],
-      "notes": "Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.",
-      "updated_at": "2026-11-27T09:20:49+06:00",
+      "notes": "Mock-safe demo script is ready. Installed Android/iOS acceptance and a recorded pass on both platforms remain external evidence for done_when.",
+      "updated_at": "2026-11-28T15:42:00+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
-        "mobile/"
+        "mobile/",
+        "docs/appquest/DEMO-CHECKLIST.md",
+        "docs/appquest/QA-TEST-PLAN.md"
       ]
     },
     {
@@ -714,10 +720,11 @@
       ],
       "status": "review",
       "evidence": [
-        "Ticket 06 used restricted-role PostgreSQL and tested owner-only consent, billing freshness, tenant isolation, idempotency and matching settlement. The broader Applink callback rate-limit and native bundle acceptance gates remain open."
+        "Ticket 06 used restricted-role PostgreSQL and tested owner-only consent, billing freshness, tenant isolation, idempotency and matching settlement. The broader Applink callback rate-limit and native bundle acceptance gates remain open.",
+        "2026-11-28 repo-only: redact_payload also strips referenceNo/requestCorrelator; subscription callbacks require source allow-list (empty fails closed on Render); process-local callback rate limit ACKs without 429; unit tests cover allow-list and rate-limit gates; mobile bundle still asserted free of APPLINK_* markers. Production allow-list values, credential rotation, and native bundle scan remain unverified without host access."
       ],
-      "notes": "",
-      "updated_at": "2026-11-28T00:08:28+06:00",
+      "notes": "Code-level done_when items addressed in-repo. Leave in review until production APPLINK_ALLOWED_SOURCE_IPS is confirmed non-empty and native release bundle is scanned.",
+      "updated_at": "2026-11-28T15:42:00+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -1137,10 +1144,11 @@
       "depends_on": [],
       "status": "in_progress",
       "evidence": [
-        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24)."
+        "Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).",
+        "2026-11-28: render.yaml and docs/deployment/render.md aligned to backend/Dockerfile + orderfit_mobile (ORDERFIT_MOBILE_* / APPLINK_*). No redeploy performed; /ready, Neon role/schema, and deployed SHA remain unverified. Dedicated static egress still required for Applink allow-list."
       ],
-      "notes": "render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.",
-      "updated_at": "2026-11-24T20:05:12+00:00",
+      "notes": "Blueprint mismatch fixed in-repo. Hosted readiness, migrator-vs-runtime proof, and static egress still need dashboard/operator evidence.",
+      "updated_at": "2026-11-28T15:42:00+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -1159,14 +1167,17 @@
         "OPS-01"
       ],
       "status": "in_progress",
-      "evidence": [],
-      "notes": "",
-      "updated_at": "2026-11-27T00:00:10+06:00",
+      "evidence": [
+        "2026-11-28: backend/.env.example and mobile/.env.example list secret names only; mobile example defaults to mock and warns against Applink/DB secrets in EXPO_PUBLIC_*; render.yaml declares Applink/DB secrets as sync:false. Host dashboard values and migration-credential absence on the API service were not inspected."
+      ],
+      "notes": "Repo contract for secret names is ready. Confirm Render secret store contents and that ORDERFIT_MOBILE_MIGRATION_URL is absent from the web service before marking done.",
+      "updated_at": "2026-11-28T15:42:00+06:00",
       "priority": "P0",
       "weight": 2,
       "paths": [
         "backend/.env.example",
-        "mobile/.env.example"
+        "mobile/.env.example",
+        "render.yaml"
       ]
     },
     {

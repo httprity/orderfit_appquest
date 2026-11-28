@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -49,6 +50,17 @@ DELIVERY_STATUS = {
 
 _STOP_PATTERN = re.compile(r"\s*(?:orderfit\s+)?(?:stop|unsub)\s*", re.IGNORECASE)
 _STATUS_PATTERN = re.compile(r"\s*(?:orderfit\s+)?status\s*", re.IGNORECASE)
+_REDACT_KEYS = frozenset(
+    {
+        "password",
+        "otp",
+        "referenceno",
+        "requestcorrelator",
+    }
+)
+# Soft per-peer callback budget. Exceeding it ACKs without processing (no 429 storm).
+_CALLBACK_RATE_LIMIT = 120
+_CALLBACK_RATE_WINDOW_SECONDS = 60.0
 
 
 class _MemoryDedupe:
@@ -71,7 +83,30 @@ class _MemoryDedupe:
             return True
 
 
+class _MemoryRateLimit:
+    """Process-local sliding window used when no shared rate store is configured."""
+
+    def __init__(self, limit: int, window_seconds: float) -> None:
+        self._limit = limit
+        self._window = window_seconds
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        floor = now - self._window
+        with self._lock:
+            bucket = [stamp for stamp in self._hits.get(key, []) if stamp > floor]
+            if len(bucket) >= self._limit:
+                self._hits[key] = bucket
+                return False
+            bucket.append(now)
+            self._hits[key] = bucket
+            return True
+
+
 _memory_dedupe = _MemoryDedupe()
+_memory_rate_limit = _MemoryRateLimit(_CALLBACK_RATE_LIMIT, _CALLBACK_RATE_WINDOW_SECONDS)
 _memory_ussd_sessions: dict[str, str] = {}
 
 
@@ -93,13 +128,24 @@ def _engine(request: Request) -> Engine | None:
     return getattr(request.app.state, "engine", None)
 
 
+def _production_host() -> bool:
+    return os.environ.get("RENDER", "").strip().lower() in {"1", "true", "yes"}
+
+
 def _is_allowed_source(
     request: Request, settings: ApplinkSettings, *, require_allowlist: bool = False
 ) -> bool:
     peer = request.client.host if request.client else ""
     if not settings.allowed_source_ips:
-        return not require_allowlist
+        # Local mock/dev may omit the list. Render and explicit callers fail closed.
+        return not (require_allowlist or _production_host())
     return peer in settings.allowed_source_ips
+
+
+def _callback_rate_ok(request: Request) -> bool:
+    peer = request.client.host if request.client else "unknown"
+    path = request.url.path
+    return _memory_rate_limit.allow(f"{peer}:{path}")
 
 
 def _is_our_app(app_id: Any, settings: ApplinkSettings) -> bool:
@@ -110,10 +156,12 @@ def _is_our_app(app_id: Any, settings: ApplinkSettings) -> bool:
 
 
 def redact_payload(raw: dict[str, Any]) -> dict[str, Any]:
-    """Strip secrets (`password`, `otp`) before anything logs or persists the body."""
-    cleaned = dict(raw)
-    cleaned.pop("password", None)
-    cleaned.pop("otp", None)
+    """Strip secrets and carrier identifiers before anything logs or persists the body."""
+    cleaned: dict[str, Any] = {}
+    for key, value in raw.items():
+        if str(key).replace("_", "").lower() in _REDACT_KEYS:
+            continue
+        cleaned[key] = value
     return cleaned
 
 
@@ -409,6 +457,8 @@ def _record_sms_opt_out(engine: Engine, key: str, source: str) -> None:
 @router.post("/sms/mo")
 async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
+    if not _callback_rate_ok(request):
+        return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
@@ -458,6 +508,8 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
 @router.post("/sms/delivery-report")
 async def sms_delivery_report(request: Request) -> JSONResponse:
     settings = _settings(request)
+    if not _callback_rate_ok(request):
+        return _ack()
     if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
@@ -481,6 +533,8 @@ async def sms_delivery_report(request: Request) -> JSONResponse:
 @router.post("/ussd")
 async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
+    if not _callback_rate_ok(request):
+        return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
@@ -536,7 +590,10 @@ def _record_subscription_notification(engine: Engine, body: SubscriberNotificati
 @router.post("/subscription/notification")
 async def subscriber_notification(request: Request) -> JSONResponse:
     settings = _settings(request)
-    if not _is_allowed_source(request, settings):
+    if not _callback_rate_ok(request):
+        return _ack()
+    # Same source allow-list policy as other callbacks (password alone is not enough).
+    if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
     if not raw:
@@ -585,6 +642,8 @@ async def subscriber_notification(request: Request) -> JSONResponse:
 @router.post("/caas/notification")
 async def charging_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
+    if not _callback_rate_ok(request):
+        return _ack()
     if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)

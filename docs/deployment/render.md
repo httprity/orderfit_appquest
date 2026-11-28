@@ -1,56 +1,59 @@
 # Deploying the backend on Render
 
-> **Mobile Backend Cutover Note (AppQuest 2.0, updated 26 Nov 2026):**
-> The hosted `orderfit-api` service (`https://orderfit-api.onrender.com`) now serves `backend/` (`OrderFit Mobile API`, built from `backend/Dockerfile`).
-> - `backend/orderfit_mobile/config.py` accepts `ORDERFIT_MOBILE_DATABASE_URL` (preferred) or `DATABASE_URL` **only** when the URL targets the dedicated `orderfit_mobile` database (ignoring legacy `orderfit` URLs). Neon targets require `sslmode=verify-full`.
-> - `backend/orderfit_mobile/api/main.py` applies `SET LOCAL statement_timeout = 2000` per transaction (`@event.listens_for(engine, "begin")`) because Neon transaction pooling rejects startup `options`.
-> - `/ready` requires the `mobile` schema (`alembic upgrade head` via `ORDERFIT_MOBILE_MIGRATION_URL` in an operator shell) AND a non-owner, non-superuser `mobile_runtime` role.
-> - Setting `RENDER=true` hides `/docs`, `/redoc`, and `/openapi.json` in production. Configure `ORDERFIT_MOBILE_CORS_ORIGINS` (or `ALLOWED_ORIGINS`) as a JSON list of allowed Expo Web origins.
-> - See [AppQuest Deployment Runbook](../appquest/DEPLOYMENT-RUNBOOK.md) for Compose setup, migrations, secrets, and rollback steps.
+> **Mobile Backend Blueprint (AppQuest 2.0, updated 28 Nov 2026):**
+> Repository [`render.yaml`](../../render.yaml) now targets the **mobile** API:
+> `backend/Dockerfile`, context `./backend`, command
+> `uvicorn orderfit_mobile.api.main:app`.
+> - Prefer `ORDERFIT_MOBILE_DATABASE_URL` for the restricted `mobile_runtime` login
+>   against database `orderfit_mobile`. A platform `DATABASE_URL` is accepted only
+>   when it targets that database name. Neon URLs require `sslmode=verify-full`.
+> - Never set `ORDERFIT_MOBILE_MIGRATION_URL` or `DATABASE_URL_DIRECT` on the web
+>   service. Run `alembic upgrade head` from an operator shell.
+> - `RENDER=true` hides `/docs`, `/redoc`, and `/openapi.json`. Configure
+>   `ORDERFIT_MOBILE_CORS_ORIGINS` for Expo Web. Set a non-empty
+>   `APPLINK_ALLOWED_SOURCE_IPS` before registering carrier callbacks.
+> - Syncing the Blueprint does **not** by itself prove `/ready`, Neon connectivity,
+>   or a deployed git SHA. See [DEPLOYMENT-RUNBOOK.md](../appquest/DEPLOYMENT-RUNBOOK.md).
 
-The Blueprint runs migrations before the API starts. Render keeps the migration
-secret on the API service so its pre-deploy command can use it; the custom API
-command removes it before starting the long-running server process. API and worker
-use separate restricted database logins.
-Documents use one private external S3-compatible bucket with separate API and worker
-credentials. Render disks are not shared between services. The Blueprint does not
-provision the bucket or its access policies, and hosted acceptance remains required.
+Sections below that still describe `backend_legacy/` are historical for the original
+web stack. Do not use them for the AppQuest mobile service.
 
-This guide covers the FastAPI API and background worker in `backend_legacy/`.
-The frontend runs on Vercel (`web/`), the database on Neon.
-See [Vercel deployment](vercel.md) for the frontend side and
-[Neon connection review](../evidence/reports/neon_connection_review.md) for database setup.
+## 0. Intended AppQuest mobile deployment (blueprint aligned 28 Nov 2026)
 
-## 0. Current AppQuest deployment (verified 24 Nov 2026)
+This table describes the **intended** git Blueprint and prior observations. It is
+**not** a fresh production acceptance: Neon connectivity, `/ready` green, and
+deployed SHA were not re-verified when the Blueprint was aligned.
 
 | Item | Value |
 |---|---|
 | Public URL | https://orderfit-api.onrender.com |
-| Liveness | https://orderfit-api.onrender.com/health (200 `{"status":"ok"}`) |
-| Readiness | https://orderfit-api.onrender.com/ready (503 by design: `database`, `schema_current`, `storage` true; `worker` false) |
-| API docs | Disabled in production (`/docs`, `/openapi.json` return 404) |
-| Render service | `orderfit-api`, Docker, Free plan, Singapore, branch `main`, auto-deploy on commit |
-| Build | `./backend_legacy/Dockerfile`, context `./backend_legacy`, image `CMD` (`python -m orderfit.api.serve`, binds `0.0.0.0:$PORT`) |
+| Liveness | `GET /health` → `{"status":"ok"}` when the process is up (free tier may cold-start) |
+| Readiness | `GET /ready` → `{"status":"ready"}` only with a working `mobile_runtime` URL and schema `mobile`; otherwise `503 {"status":"unavailable"}` |
+| API docs | Hidden when `RENDER=true` (`/docs`, `/openapi.json` → 404) |
+| Render service | `orderfit-api`, Docker, Free plan, Singapore, branch `main` |
+| Blueprint build | `./backend/Dockerfile`, context `./backend`, `uvicorn orderfit_mobile.api.main:app` on `$PORT` |
 | Health check | `/health` |
-| Database | Neon project `orderfit-appquest` (free, AWS ap-southeast-1, Postgres 17), database `orderfit`, schema `0025_admin_read_isolation` |
-| Runtime login | `orderfit_runtime` via the Neon pooler (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE`); `DATABASE_URL_DIRECT` is never set on Render |
-| Outbound IPs | Shared Render Singapore ranges `74.220.52.0/24`, `74.220.60.0/24` (not dedicated; a Render Dedicated IP is needed for a unique static IP) |
+| Database (intended) | Neon `orderfit_mobile` with `mobile_migrator` (operator) and `mobile_runtime` (API) |
+| Migration secret | `ORDERFIT_MOBILE_MIGRATION_URL` / legacy `DATABASE_URL_DIRECT` **never** on the web service |
+| Outbound IPs | Shared Render Singapore ranges unless a Dedicated IP add-on is purchased (`OPS-01` / `SD-04` still open) |
 
-Environment variables set on the service: `DATABASE_URL`, `SESSION_SECRET`, `ACCOUNT_FINGERPRINT_KEY` (secrets) and the non-secret values in `render.yaml`, including `SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (psycopg's bundled libpq otherwise fails `sslrootcert=system` verification) and `ALLOWED_ORIGINS=["http://localhost:8081"]`.
+Dashboard secrets the Blueprint expects (names only): `ORDERFIT_MOBILE_DATABASE_URL`,
+`ORDERFIT_MOBILE_CORS_ORIGINS`, Applink `APPLINK_*` credentials and endpoint URLs,
+and a non-empty `APPLINK_ALLOWED_SOURCE_IPS`. Optional: `ORDERFIT_MOBILE_AI_API_KEY`
+when AI mode is not `template`.
 
-Free-plan limits: the instance sleeps after 15 idle minutes (about 50 s cold start); there is no pre-deploy step and no worker, so background jobs (evaluations, extraction) do not run; `/tmp` document storage is lost on restart.
-
-Schema changes: before deploying a new migration, run from an operator shell with the Neon owner **direct** URL in `DATABASE_URL_DIRECT` (`postgresql+psycopg://...@<endpoint>.c-5.ap-southeast-1.aws.neon.tech/orderfit?sslmode=verify-full&sslrootcert=system`):
+Schema changes (operator shell, never on the web service):
 
 ```text
-cd backend_legacy
-uv run --frozen alembic upgrade head
-RUNTIME_LOGIN=orderfit_runtime WORKER_LOGIN=orderfit_worker_login uv run --frozen python -m orderfit.store.provision
+cd backend
+export ORDERFIT_MOBILE_MIGRATION_URL='postgresql+psycopg://mobile_migrator:...@<neon-direct>/orderfit_mobile?sslmode=verify-full&sslrootcert=system'
+uv run --locked alembic upgrade head
+unset ORDERFIT_MOBILE_MIGRATION_URL
 ```
 
-Applink callbacks: the routes in `backend_legacy/orderfit/applink/callbacks.py` are not mounted, so `/applink/callbacks/*` returns 404. They must not be registered with Applink until BE-04 mounts them with verified authentication, persistence and idempotency.
-
-Troubleshooting: `certificate verify failed` → `SSL_CERT_FILE` missing; `Remote database connections require sslmode=verify-full` → fix the URL query; `Migration credentials must not be injected into API` → remove `DATABASE_URL_DIRECT` from the service.
+Applink callbacks are mounted at `/applink/callbacks/*` on the mobile API. Register
+them with Banglalink only after allow-listed egress and non-empty source IPs are
+confirmed.
 
 ## 1. How requests flow
 

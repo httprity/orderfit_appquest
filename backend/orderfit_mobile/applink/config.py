@@ -47,7 +47,8 @@ class ApplinkSettings(BaseSettings):
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None
 
-    # Comma/JSON list of trusted Applink webhook egress IPs; empty permits mock/dev only.
+    # Trusted Applink webhook egress IPs. Empty permits local mock/dev only; on Render
+    # (RENDER=true) an empty list fails closed for every callback route.
     allowed_source_ips: list[str] = []
 
     # Commercial disclosure settings (SD-01); "TBD" disables initiation in mobile routes.
