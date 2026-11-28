@@ -117,7 +117,7 @@ export function Disclosure({ title, subtitle, children, initiallyOpen = false }:
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <View style={{ gap: 10 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
+      <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
         style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, borderRadius: 12, backgroundColor: pressed ? colors.accentSoft : 'transparent' })}>
         <View style={{ flex: 1 }}>
           <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{title}</T>
@@ -414,7 +414,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
         </Pressable>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
           <Pill tone="warn">{t(APPROVAL[approvalOf(applied)])}</Pill>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setExpanded(open ? null : key)} style={{ minHeight: 32, justifyContent: 'center', paddingHorizontal: 6, marginLeft: 'auto' }}>
+          <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setExpanded(open ? null : key)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 6, marginLeft: 'auto' }}>
             <T style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 12 }}>{t('actionDetails')} {open ? '▴' : '▾'}</T>
           </Pressable>
         </View>

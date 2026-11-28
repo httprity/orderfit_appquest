@@ -13,7 +13,8 @@
   [role="tab"]:hover { filter: brightness(0.94); }
 }
 
-[role="button"]:focus-visible, [role="tab"]:focus-visible, [role="link"]:focus-visible {
+[role="button"]:focus-visible, [role="tab"]:focus-visible, [role="link"]:focus-visible,
+[role="checkbox"]:focus-visible, [tabindex="0"]:not(input):not(textarea):focus-visible {
   outline: 2px solid Highlight;
   outline-offset: -3px;
 }

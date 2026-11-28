@@ -1167,6 +1167,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   {writable && warnings.length > 0 && hash ? (
                     <Pressable
                       accessibilityRole="checkbox"
+                      aria-checked={acknowledged === hash}
                       accessibilityState={{ checked: acknowledged === hash }}
                       onPress={() => setAcknowledged(acknowledged === hash ? null : hash)}
                       style={{ minHeight: 48, justifyContent: 'center' }}

@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Pressable, type TextInputInstance, View } from 'react-native';
 
 import { AdvancePolicyPicker, usePolicyForm } from '@/components/AdvancePolicyPicker';
 import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
+import { Icon } from '@/components/Icon';
 import { Banner, Button, Card, Field, Pill, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
@@ -22,13 +24,27 @@ export default function SignUp() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<StringKey | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const businessInput = useRef<TextInputInstance>(null);
+  const emailInput = useRef<TextInputInstance>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
   const cash = useCashSettingsForm();
   const policy = usePolicyForm({ kind: 'unspecified' });
   const policyAvailable = isFeatureAvailable('advancePolicy', config.dataMode);
-  const valid = business.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && password.length >= 12 && (!policyAvailable || !!policy.policy) && cash.valid;
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const settingsValid = (!policyAvailable || !!policy.policy) && cash.valid;
 
   async function submit() {
-    if (!valid || busy) return;
+    if (busy) return;
+    setAttempted(true);
+    if (!business.trim()) return businessInput.current?.focus();
+    if (!emailValid) return emailInput.current?.focus();
+    if (password.length < 12) return passwordInput.current?.focus();
+    if (!settingsValid) {
+      setExpanded(true);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -61,19 +77,31 @@ export default function SignUp() {
       </> : <>
         {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
         <Card style={{ gap: 12 }}>
-          <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
-          <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-          <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+          <Field ref={businessInput} label={t('businessName')} value={business} onChangeText={setBusiness}
+            error={attempted && !business.trim() ? t('invalidBusinessName') : undefined}
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailInput.current?.focus()} />
+          <Field ref={emailInput} label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+            error={attempted && !emailValid ? t('enterEmail') : undefined}
+            keyboardType="email-address" autoComplete="email" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordInput.current?.focus()} />
+          <Field ref={passwordInput} label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password"
+            error={attempted && password.length < 12 ? t('passwordLengthHint') : undefined} autoCapitalize="none" autoCorrect={false} />
         </Card>
-        <Card style={{ gap: 8 }}>
-          <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('policyTitle')}</T>
-          <T style={{ color: colors.muted, fontSize: 12 }}>{t('policySub')}</T>
-          {policyAvailable ? <AdvancePolicyPicker form={policy} allowLater /> : <Banner tone="soft">{t('policyUnavailable')}</Banner>}
-        </Card>
-        <Banner tone="soft">{t('cashSettingsOptional')}</Banner>
-        <CashSettingsFields form={cash} editable={!busy} />
+        <Pressable accessibilityRole="button" aria-expanded={expanded} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+          <T style={{ flex: 1, fontFamily: fonts.textSemi, color: colors.accentInk }}>{t('optionalBusinessSetup')}</T>
+          <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}><Icon name="chevron" color={colors.accentInk} size={18} /></View>
+        </Pressable>
+        {expanded && <>
+          <Card style={{ gap: 8 }}>
+            <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('policyTitle')}</T>
+            <T style={{ color: colors.muted, fontSize: 12 }}>{t('policySub')}</T>
+            {policyAvailable ? <AdvancePolicyPicker form={policy} allowLater /> : <Banner tone="soft">{t('policyUnavailable')}</Banner>}
+          </Card>
+          <Banner tone="soft">{t('cashSettingsOptional')}</Banner>
+          <CashSettingsFields form={cash} editable={!busy} />
+        </>}
         {error ? <Banner tone="bad">{t(error)}</Banner> : null}
-        <Button label={t('signUp')} busy={busy} disabled={!valid} onPress={() => void submit()} />
+        <Button label={t('signUp')} busy={busy} onPress={() => void submit()} />
       </>}
     </Screen>
   );
