@@ -1,8 +1,9 @@
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Platform, StyleSheet } from 'react-native';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Platform, StyleSheet } from 'react-native';
 
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { usePrefs } from '@/lib/i18n';
 
 const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
@@ -13,17 +14,8 @@ export function TabGlass({ index, slotWidth }: { index: number; slotWidth: numbe
   const dark = scheme === 'dark';
   const [position] = useState(() => new Animated.Value(index));
   const [stretch] = useState(() => new Animated.Value(1));
-  const [reduceMotion, setReduceMotion] = useState(true);
+  const reduceMotion = useReducedMotion();
   const previous = useRef(index);
-
-  useEffect(() => {
-    let active = true;
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (active) setReduceMotion(value);
-    }).catch(() => undefined);
-    return () => { active = false; subscription?.remove(); };
-  }, []);
 
   useLayoutEffect(() => {
     const changed = previous.current !== index;

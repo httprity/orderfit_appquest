@@ -2,7 +2,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 export type IconName =
   | 'home' | 'plus' | 'message' | 'wallet' | 'back' | 'check' | 'alert' | 'clock' | 'send' | 'shield' | 'chevron' | 'signal' | 'store' | 'receipt'
-  | 'list' | 'cash' | 'more' | 'order' | 'bag' | 'phone' | 'lock' | 'user' | 'info' | 'close';
+  | 'list' | 'cash' | 'more' | 'order' | 'bag' | 'phone' | 'lock' | 'user' | 'info' | 'close' | 'eye' | 'eyeOff';
 
 type Shape = { d: string } | { circle: [number, number, number] };
 
@@ -13,6 +13,8 @@ const store: Shape[] = [{ d: 'M4 10v10h16V10M3 10l2-6h14l2 6' }, { d: 'M8 20v-6h
 
 // Paths from the Figma Make prototype; the last group (list, more, phone, lock, user, info, close) is not in the prototype and is drawn in the same 24px / 1.8 stroke style.
 const shapes: Record<IconName, Shape[]> = {
+  eye: [{ d: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z' }, { circle: [12, 12, 3] }],
+  eyeOff: [{ d: 'm3 3 18 18M10 5.2q7.5-1.1 12 6.8a20 20 0 0 1-4 4.6M14.2 18.8C6.8 20 2 12 2 12a21 21 0 0 1 4.4-5.1' }],
   home,
   plus: [{ d: 'M12 5v14M5 12h14' }],
   message: [{ d: 'M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z' }, { d: 'M8 9h8M8 13h5' }],

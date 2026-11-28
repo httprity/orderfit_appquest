@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { useColorScheme } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { Platform, useColorScheme } from 'react-native';
 
 import { palettes, type Palette } from '@/constants/theme';
+import { useDevicePreference } from './use-device-preference';
 
 export type Lang = 'bn' | 'en';
 
@@ -134,6 +135,12 @@ const bn = {
   signInHeroB: 'হাতে যথেষ্ট টাকা থাকবে কি না দেখে নিন',
   email: 'ইমেইল',
   password: 'পাসওয়ার্ড',
+  showPassword: 'পাসওয়ার্ড দেখান',
+  hidePassword: 'পাসওয়ার্ড লুকান',
+  optionalBusinessSetup: 'ব্যবসার সেটিংস (ঐচ্ছিক)',
+  enterEmail: 'একটি সঠিক ইমেইল ঠিকানা দিন।',
+  enterPassword: 'আপনার পাসওয়ার্ড দিন।',
+  passwordLengthHint: 'অন্তত ১২ অক্ষরের পাসওয়ার্ড দিন।',
   newPassword: 'পাসওয়ার্ড (কমপক্ষে ১২ অক্ষর)',
   signInCta: 'প্রবেশ করুন',
   signOut: 'বের হন',
@@ -727,6 +734,12 @@ const en: Record<StringKey, string> = {
   signInHeroB: 'see if your cash holds up',
   email: 'Email',
   password: 'Password',
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  optionalBusinessSetup: 'Business settings (optional)',
+  enterEmail: 'Enter a valid email address.',
+  enterPassword: 'Enter your password.',
+  passwordLengthHint: 'Use at least 12 characters for your password.',
   newPassword: 'Password (at least 12 characters)',
   signInCta: 'Sign in securely',
   signOut: 'Sign out',
@@ -1205,18 +1218,23 @@ type PrefsValue = {
 };
 
 const PrefsContext = createContext<PrefsValue | null>(null);
+const languages = ['bn', 'en'] as const;
+const themes = ['system', 'light', 'dark'] as const;
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [lang, setLang] = useState<Lang>('bn');
-  const [themePref, setThemePref] = useState<ThemePref>('system');
+  const [lang, setLang, languageReady] = useDevicePreference('orderfit.display.language', languages);
+  const [themePref, setThemePref, themeReady] = useDevicePreference('orderfit.display.theme', themes);
+  useEffect(() => {
+    if (Platform.OS === 'web' && languageReady) document.documentElement.lang = lang;
+  }, [lang, languageReady]);
   const scheme: 'light' | 'dark' = themePref === 'system' ? (system === 'dark' ? 'dark' : 'light') : themePref;
   const t = useCallback((key: StringKey) => dictionaries[lang][key], [lang]);
   const value = useMemo(
     () => ({ lang, setLang, themePref, setThemePref, scheme, colors: palettes[scheme], t }),
-    [lang, themePref, scheme, t],
+    [lang, setLang, themePref, setThemePref, scheme, t],
   );
-  return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
+  return <PrefsContext.Provider value={value}>{languageReady && themeReady ? children : null}</PrefsContext.Provider>;
 }
 
 export function usePrefs(): PrefsValue {

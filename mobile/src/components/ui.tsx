@@ -1,13 +1,14 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { useId, useState, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { OrderFitLogo } from '@/components/OrderFitLogo';
 import { fonts, layout, radius, shadow } from '@/constants/theme';
 import { NetworkError } from '@/lib/api/client';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
@@ -65,7 +66,7 @@ export function InlineAction({ label, icon, onPress }: { label: string; icon: Ic
 export function CheckboxCard({ checked, onPress, title, subtitle }: { checked: boolean; onPress: () => void; title: string; subtitle?: string }) {
   const { colors } = usePrefs();
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={onPress} style={{
+    <Pressable accessibilityRole="checkbox" aria-checked={checked} accessibilityState={{ checked }} onPress={onPress} style={{
       minHeight: 48, borderWidth: 1, borderColor: colors.line, borderRadius: radius.field, backgroundColor: colors.surface,
       flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10,
     }}>
@@ -96,7 +97,7 @@ export function Topbar({ title, back, right }: { title: string; back?: boolean |
                 <Icon name="back" color={colors.ink} />
               </Pressable>
             ) : (
-              <Image accessible={false} source={require('../../assets/brand/orderfit-app-icon-orange.svg')} style={s.brand} />
+              <Image accessible={false} accessibilityLabel="" source={require('../../assets/brand/orderfit-app-icon-orange.svg')} style={s.brand} />
             )}
           </View>
           <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, paddingLeft: 6, color: colors.ink, fontFamily: fonts.textBold, fontSize: 20 }}>{title}</Text>
@@ -116,7 +117,7 @@ export function Screen({ title, back, right, children, bar, belowHeader, scroll 
       <Topbar title={title} back={back} right={right} />
       {belowHeader}
       {scroll ? (
-        <ScrollView contentContainerStyle={{ padding: layout.gutter, paddingBottom: 24 + (fab ? 60 : bar ? 0 : insets.bottom), gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView tabIndex={Platform.OS === 'web' ? 0 : undefined} automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: layout.gutter, paddingBottom: 24 + (fab ? 60 : bar ? 0 : insets.bottom), gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
       ) : (
@@ -167,16 +168,23 @@ export function Pill({ tone, children, symbol = true }: { tone: Tone; children: 
 export function Row({ icon, title, sub, right, onPress }: { icon: IconName | 'language'; title: string; sub?: string; right?: ReactNode; onPress?: () => void }) {
   const { colors } = usePrefs();
   const stacked = useWindowDimensions().width < 480;
-  return (
-    <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [s.row, { borderBottomColor: colors.lineSoft, backgroundColor: pressed ? colors.accentSoft : undefined }]}>
+  const content = (
+    <>
       <IconTile name={icon} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 16 }}>{title}</Text>
-        {sub ? <Text numberOfLines={3} style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 14 }}>{sub}</Text> : null}
+        <Text style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 16 }}>{title}</Text>
+        {sub ? <Text style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 14 }}>{sub}</Text> : null}
         {right && stacked ? <View style={{ marginTop: 5, alignItems: 'flex-start' }}>{right}</View> : null}
       </View>
       {right && !stacked ? <View style={{ maxWidth: '38%', alignItems: 'flex-end' }}>{right}</View> : null}
       {onPress ? <Icon name="chevron" color={colors.muted} size={17} /> : null}
+    </>
+  );
+  const rowStyle = [s.row, { borderBottomColor: colors.lineSoft }];
+  if (!onPress) return <View style={rowStyle}>{content}</View>;
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [rowStyle, pressed && { backgroundColor: colors.accentSoft }]}>
+      {content}
     </Pressable>
   );
 }
@@ -196,6 +204,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off, busy: !!busy }}
+      accessibilityLabel={label}
       disabled={off}
       onPress={onPress}
       style={({ pressed }) => [
@@ -216,16 +225,22 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
 }
 
 /* ---------- form ---------- */
-export function Field({ label, suffix, ...p }: TextInputProps & { label: string; suffix?: string }) {
-  const { colors } = usePrefs();
+export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: TextInputProps & { label: string; suffix?: string; error?: string; ref?: Ref<TextInputInstance> }) {
+  const { colors, t } = usePrefs();
+  const errorId = useId();
   const [focus, setFocus] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   return (
     <View style={{ gap: 5 }}>
       <Text style={{ color: colors.ink, fontFamily: fonts.textSemi, fontSize: 14 }}>{label}</Text>
-      <View style={[s.field, { backgroundColor: colors.surface, borderColor: focus ? colors.accent : colors.inputBorder }]}>
+      <View style={[s.field, { backgroundColor: colors.surface, borderColor: focus ? colors.accent : error ? colors.redInk : colors.inputBorder }]}>
         <TextInput
           {...p}
+          ref={ref}
+          secureTextEntry={secureTextEntry && !revealed}
           accessibilityLabel={label}
+          accessibilityHint={error ?? p.accessibilityHint}
+          {...(Platform.OS === 'web' && error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
           placeholderTextColor={colors.muted}
           underlineColorAndroid="transparent"
           onFocus={(e) => { setFocus(true); p.onFocus?.(e); }}
@@ -237,8 +252,15 @@ export function Field({ label, suffix, ...p }: TextInputProps & { label: string;
           ]}
         />
         {suffix ? <Text style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 13, paddingRight: 14 }}>{suffix}</Text> : null}
+        {secureTextEntry && (
+          <Pressable accessibilityRole="button" accessibilityLabel={t(revealed ? 'hidePassword' : 'showPassword')}
+            onPress={() => setRevealed(!revealed)} style={s.iconBtn}>
+            <Icon name={revealed ? 'eyeOff' : 'eye'} color={colors.muted} size={20} />
+          </Pressable>
+        )}
         {focus && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.field - 1, borderWidth: 1, borderColor: colors.accent }]} />}
       </View>
+      {error && <Text nativeID={errorId} style={{ fontFamily: fonts.textSemi, fontSize: 14, color: colors.redInk }}>{error}</Text>}
     </View>
   );
 }
@@ -348,11 +370,12 @@ export function SmsBubble({ label, body, incoming = false }: { label: string; bo
 export function Sheet({ open, onClose, title, children, closeLabel, icon }: { open: boolean; onClose: () => void; title: string; children: ReactNode; closeLabel: string; icon?: IconName }) {
   const { colors } = usePrefs();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'slide'} accessibilityLabel={title} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', backgroundColor: colors.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
+        <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', backgroundColor: colors.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
           contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
           <View style={{ alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: colors.line }} />
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', marginVertical: 4 }}>
@@ -381,7 +404,7 @@ export function SummaryRow({ label, value, hi, last }: { label: string; value: s
 export function Loading() {
   const { colors, t } = usePrefs();
   return (
-    <View accessibilityRole="progressbar" style={s.center}>
+    <View accessibilityRole="progressbar" accessibilityLabel={t('loading')} style={s.center}>
       <View style={{ width: '100%', gap: 10 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={{ width: '46%', height: 14, borderRadius: 7, backgroundColor: colors.trackBg }} />
         <View style={{ height: 72, borderRadius: 14, backgroundColor: colors.trackBg }} />
@@ -426,7 +449,9 @@ export function Banner({ tone, children }: { tone: 'warn' | 'bad' | 'soft' | 'go
   return (
     <Card tone={tone} style={{ borderRadius: 13, padding: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
       <Icon name={icon} size={17} color={foreground} />
-      <T style={{ flex: 1, fontSize: 13 }}>{children}</T>
+      <Text accessibilityRole={tone === 'bad' ? 'alert' : undefined}
+        aria-live={tone === 'good' ? 'polite' : tone === 'bad' ? 'assertive' : undefined}
+        style={{ flex: 1, color: colors.ink, fontFamily: fonts.text, fontSize: 13 }}>{children}</Text>
     </Card>
   );
 }
