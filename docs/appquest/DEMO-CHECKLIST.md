@@ -22,8 +22,8 @@ No step places a carrier request or a charge. If a screen is missing, say “una
 
 | Time | Step | Expected | Android | iOS | Web |
 |---|---|---|---|---|---|
-| 0:00–0:10 | Cold start in mock mode | Home shows fixture KPIs. Bengali default is fine | Keyboard and safe area not relevant yet | Same | Refresh drops any previous memory-only session |
-| 0:10–0:25 | Sign in with a known demo account | Session opens. Mock ignores the password | SecureStore can keep the session | Same | Session is memory-only; a refresh signs out |
+| 0:00–0:10 | Cold start in mock mode | Home shows fixture KPIs. Bengali default is fine | Keyboard and safe area not relevant yet | Same | A production web build reloads the hosted session for this tab |
+| 0:10–0:25 | Sign in with a known demo account | Session opens. Mock ignores the password | SecureStore can keep the session | Same | Web keeps the token in sessionStorage until the tab closes |
 | 0:25–0:45 | Open Customers, create one synthetic customer, then Orders, save one draft | The new customer and draft appear in the list. No network call to Applink | Watch the software keyboard covering the amount field | Same, plus home-indicator inset | Form submit must not navigate to a blank tab |
 | 0:45–1:10 | Open that order, run or show evaluation | A verdict, risk, and as-of figures appear from fixtures or the local mock engine | Scroll the result; no clipped poisha figures | Same | Same figures as the phone, not a second calculator |
 | 1:10–1:25 | Show counter-terms | Deposit ladder or accept/decline copy only. Do not call it a loan | | | |
@@ -34,7 +34,7 @@ No step places a carrier request or a charge. If a screen is missing, say “una
 
 - **Android:** emulator reaches the computer at `10.0.2.2`, not `127.0.0.1`. This mock script does not need that.
 - **iOS:** simulator uses `127.0.0.1`. Check the home indicator does not cover the primary button.
-- **Web:** no SecureStore. Do not demo “stay signed in” across refresh. CORS does not apply in mock mode.
+- **Web:** no SecureStore. A reload keeps the session for that tab via sessionStorage. CORS does not apply in mock mode.
 
 ### If something is unavailable
 
