@@ -127,6 +127,51 @@ def test_signup_admits_before_hashing_and_passes_peer(monkeypatch):
     assert call_order == ["admit:203.0.113.10"]
 
 
+def test_signup_skips_empty_cash_settings_and_saves_a_provided_one(monkeypatch):
+    engine, _windows = _fake_engine_with_windows(peer_limit=5, global_limit=20)
+    saved = []
+
+    def capture(_db, _business_id, update):
+        saved.append(update)
+
+    class FakePasswords:
+        def hash(self, _secret):
+            return "hashed"
+
+    monkeypatch.setattr(identity, "save_cash_settings", capture)
+    monkeypatch.setattr(identity, "PASSWORDS", FakePasswords())
+
+    created = identity.signup(
+        engine,
+        SignUp.model_validate(
+            _signup_payload(cash_settings={"opening_cash": None, "reserve_policy": None})
+        ),
+    )
+    assert created.email == "owner@example.com"
+    assert saved == []
+
+    identity.signup(
+        engine,
+        SignUp.model_validate(
+            _signup_payload(
+                email="cash@example.com",
+                cash_settings={
+                    "opening_cash": {
+                        "amount_minor": "100",
+                        "as_of_date": "2026-11-01",
+                        "source": "owner",
+                    },
+                    "reserve_policy": None,
+                },
+            )
+        ),
+    )
+    assert len(saved) == 1
+    assert saved[0].opening_cash.amount_minor == "100"
+    assert saved[0].reserve_policy is None
+    assert saved[0].expected_financial_revision == 1
+
+
 def test_signup_route_enforces_per_source_and_global_limits_and_counts_failures(monkeypatch):
     engine, windows = _fake_engine_with_windows(peer_limit=2, global_limit=3)
     monkeypatch.setattr(identity, "SIGNUP_PEER_LIMIT", 2)
