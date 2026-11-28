@@ -17,7 +17,7 @@ export function CashResult({ minimum, firstBreach, unsafe, currency, children }:
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, minHeight: 68 }}>
         <View style={{ flex: 1 }}>
           <T style={{ color: colors.muted, fontFamily: fonts.textSemi, fontSize: 12 }}>{t('minCash')}</T>
-          <T fig style={{ fontFamily: fonts.figXBold, fontSize: 31, letterSpacing: -1, color: unsafe ? colors.redInk : colors.tealDark }}>{formatMoney(minimum, currency)}</T>
+          <T fig style={{ fontFamily: fonts.figXBold, fontSize: 31, letterSpacing: -1, color: unsafe ? colors.redInk : colors.accentInk }}>{formatMoney(minimum, currency)}</T>
         </View>
         {minimum ? <Pill tone={unsafe ? 'bad' : 'good'}>{t(unsafe ? 'unsafe' : 'safe')}</Pill> : null}
       </View>
@@ -48,8 +48,8 @@ export function CalculationDetails() {
       <Sheet icon="receipt" open={open} onClose={() => setOpen(false)} title={t('calcKicker')} closeLabel={t('gotIt')}>
         {([['rule1T', 'rule1B'], ['rule2T', 'rule2B']] as const).map(([title, body], index) => (
           <View key={title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderTopWidth: 1, borderColor: colors.line, paddingTop: 12 }}>
-            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <T fig style={{ color: colors.tealDark }}>{index + 1}</T>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <T fig style={{ color: colors.accentInk }}>{index + 1}</T>
             </View>
             <View style={{ flex: 1 }}>
               <T style={{ fontFamily: fonts.textBold }}>{t(title)}</T>
@@ -67,7 +67,7 @@ export function OrderRef({ value }: { value: string }) {
   const { colors } = usePrefs();
   return (
     <View style={{ borderRadius: 17, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 10, minHeight: 34, justifyContent: 'center', maxWidth: 64 }}>
-      <T fig numberOfLines={1} style={{ fontSize: 11, fontFamily: fonts.figBold, color: colors.tealDark }}>{value}</T>
+      <T fig numberOfLines={1} style={{ fontSize: 11, fontFamily: fonts.figBold, color: colors.accentInk }}>{value}</T>
     </View>
   );
 }

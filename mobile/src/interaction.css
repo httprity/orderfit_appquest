@@ -1,0 +1,23 @@
+/* The pill stays opaque on native and on browsers without backdrop filters. */
+@supports (backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px)) {
+  #orderfit-navigation-light, #orderfit-navigation-dark {
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    backdrop-filter: blur(12px) saturate(135%);
+  }
+  #orderfit-navigation-light { background-color: rgb(255 253 250 / 82%) !important; }
+  #orderfit-navigation-dark { background-color: rgb(41 39 36 / 86%) !important; }
+}
+
+@media (hover: hover) {
+  [role="button"]:not([aria-disabled="true"]):hover,
+  [role="tab"]:hover { filter: brightness(0.94); }
+}
+
+[role="button"]:focus-visible, [role="tab"]:focus-visible, [role="link"]:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [role="button"], [role="tab"] { transition: filter 110ms ease-out, background-color 110ms ease-out; }
+}

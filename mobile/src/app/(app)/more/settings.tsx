@@ -4,7 +4,6 @@ import { View } from 'react-native';
 
 import { type IconName } from '@/components/Icon';
 import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
-import { AccountCard } from '@/components/AccountCard';
 import { AdvancePolicyPicker, policyLabel, usePolicyForm } from '@/components/AdvancePolicyPicker';
 import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -35,7 +34,6 @@ export default function Settings() {
   const { t, lang, setLang, themePref, setThemePref } = usePrefs();
   return (
     <Screen title={t('settings')} back>
-      <AccountCard />
       <Card>
         <SettingsHeading title={t('language')} subtitle={t('languageSub')} icon="language" />
         <Segmented variant="tiles" value={lang} onChange={setLang} items={[{ key: 'bn', label: 'বাংলা' }, { key: 'en', label: 'English' }]} />
@@ -44,6 +42,7 @@ export default function Settings() {
         <SettingsHeading title={t('appearance')} subtitle={t('appearanceSub')} icon="signal" />
         <Segmented variant="tiles" value={themePref} onChange={setThemePref} items={[{ key: 'system', label: t('system') }, { key: 'light', label: t('light') }, { key: 'dark', label: t('dark') }]} />
       </Card>
+      <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('businessRules')}</T>
       <CashSettingsSection />
       <PolicyCard />
     </Screen>
@@ -213,20 +212,32 @@ function MockPolicyCard() {
 function PolicyEditor({ stored }: { stored: StoredPolicy }) {
   const { t } = usePrefs();
   const role = useRole();
-  const save = useSaveAdvancePolicy();
-  const form = usePolicyForm(stored.policy.kind === 'unspecified' ? { kind: 'flexible' } : stored.policy);
-  const editable = canManagePolicy(role);
-  const changed = JSON.stringify(form.policy) !== JSON.stringify(stored.policy);
+  const [editing, setEditing] = useState(false);
+  if (editing && canManagePolicy(role)) {
+    return <EditPolicy stored={stored} onClose={() => setEditing(false)} />;
+  }
   return (
     <View style={{ gap: 10 }}>
       <Pill tone={stored.policy.kind === 'unspecified' ? 'warn' : 'neutral'}>{policyLabel(t, stored.policy)}</Pill>
-      <AdvancePolicyPicker form={form} disabled={!editable} />
-      {editable ? (
-        <>
-          {save.error ? <Banner tone="bad">{t(save.error instanceof ApiError && save.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
-          <Button label={t('policySave')} busy={save.isPending} disabled={!form.policy || !changed} onPress={() => form.policy && save.mutate({ policy: form.policy, expectedVersion: stored.version })} />
-        </>
-      ) : <Banner tone="soft">{t('policyReadOnly')}</Banner>}
+      {canManagePolicy(role)
+        ? <Button variant="outline" label={t('editPolicy')} onPress={() => setEditing(true)} />
+        : <T>{t('policyReadOnly')}</T>}
+    </View>
+  );
+}
+
+function EditPolicy({ stored, onClose }: { stored: StoredPolicy; onClose: () => void }) {
+  const { t } = usePrefs();
+  const save = useSaveAdvancePolicy();
+  const form = usePolicyForm(stored.policy);
+  const changed = JSON.stringify(form.policy) !== JSON.stringify(stored.policy);
+  return (
+    <View style={{ gap: 10 }}>
+      <AdvancePolicyPicker form={form} />
+      {save.error ? <Banner tone="bad">{t(save.error instanceof ApiError && save.error.status === 409 ? 'conflict' : 'errorGeneric')}</Banner> : null}
+      <Button label={t('policySave')} busy={save.isPending} disabled={!form.policy || !changed}
+        onPress={() => form.policy && save.mutate({ policy: form.policy, expectedVersion: stored.version }, { onSuccess: onClose })} />
+      <Button variant="outline" label={t('cancel')} disabled={save.isPending} onPress={onClose} />
     </View>
   );
 }

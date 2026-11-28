@@ -133,7 +133,7 @@ function PurchaseForm({ business, evaluation, view }: {
                 onPress={() => { if (!verify.isPending) verify.mutate(); }} />
             </>
           ) : null}
-          {charge.state === 'PAID' && download.isError ? <T>Paid · PDF pending. Retry this download.</T> : null}
+          {charge.state === 'PAID' && download.isError ? <T>Paid Â· PDF pending. Retry this download.</T> : null}
           {charge.state === 'PAID' ? (
             <Button label={download.isError ? 'Retry PDF download' : 'Download PDF'} busy={download.isPending}
               onPress={() => { if (!download.isPending) download.mutate(); }} />

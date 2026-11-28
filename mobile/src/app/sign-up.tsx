@@ -1,11 +1,9 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
-import { View } from 'react-native';
-
 import { AdvancePolicyPicker, usePolicyForm } from '@/components/AdvancePolicyPicker';
 import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
-import { Banner, Button, Card, Field, Heading, IconTile, Screen, T } from '@/components/ui';
+import { Banner, Button, Card, Field, Pill, Screen, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import { ApiError } from '@/lib/api/client';
@@ -61,10 +59,7 @@ export default function SignUp() {
         <Banner tone="good">{t('signupSaved')}</Banner>
         <Button label={t('signInCta')} onPress={() => router.replace('/sign-in')} />
       </> : <>
-        <View style={{ gap: 8, alignItems: 'center' }}>
-          <IconTile name="store" size={56} />
-          <Heading title={t('signUp')} subtitle={config.dataMode === 'mock' ? t('demoData') : undefined} centered />
-        </View>
+        {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
         <Card style={{ gap: 12 }}>
           <Field label={t('businessName')} value={business} onChangeText={setBusiness} />
           <Field label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />

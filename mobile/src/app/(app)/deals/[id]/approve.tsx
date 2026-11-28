@@ -251,7 +251,7 @@ function LiveApprove({ id, bundleId }: { id: string; bundleId?: string }) {
       {matchingBundle ? (
         <Card style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <T style={{ fontFamily: fonts.textSemi, color: colors.tealDark }}>{matchingBundle.channel.toUpperCase()}</T>
+            <T style={{ fontFamily: fonts.textSemi, color: colors.accentInk }}>{matchingBundle.channel.toUpperCase()}</T>
             <Pill tone="neutral">{t('sandboxBadge')}</Pill>
           </View>
           <SummaryRow label={t('recipientEmail')} value={matchingBundle.recipient} />
