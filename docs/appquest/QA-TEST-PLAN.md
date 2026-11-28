@@ -38,7 +38,20 @@ Use the repeatable script in [DEMO-CHECKLIST.md](DEMO-CHECKLIST.md). It covers c
 
 Physical/EAS release runs remain deferred. See [engineering ticket 17](../../.scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md).
 
-### Limited Production Applink (`QA-04`) — blocked on price + egress
+### Limited Production Applink (`QA-04`) — not started
+
+Do not run this until `/ready` is 200, the deployed SHA and migration head are recorded, the callback allow-list is non-empty in production, a real BDT price exists, static egress is allow-listed, credential rotation is confirmed, and there is a separate written approval. No row below has been executed.
+
+| Case | What | Abort |
+|---|---|---|
+| One whitelisted test MSISDN | Identity only, no second number | Any non-test number |
+| Mock subscription | Local mock only until approval | A live register call |
+| Mock OTP | Local mock only | A live OTP send or verify |
+| SMS receive/send | Mock, then one approved handset check | A broadcast or a retry loop |
+| CaaS pending OTP | Mock shows pending, not paid | Any live debit |
+| Cleanup | Revoke the test session and note the mock or carrier ids used | Leaving a pending live charge |
+
+### Still unchecked (`QA-04` / `BE-08`)
 
 - [ ] Run `ApplinkClient.base_size()` with `APP_019222` credentials → confirm `S1000` (needs allow-listed static egress; `OPS-01` / `SD-04`).
 - [ ] Link whitelisted Banglalink MSISDN → OTP → `REGISTERED` (needs confirmed BDT price; `SD-01`).
