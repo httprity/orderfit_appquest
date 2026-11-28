@@ -32,7 +32,7 @@ Use the repeatable script in [DEMO-CHECKLIST.md](DEMO-CHECKLIST.md). It covers c
 
 - [ ] **Android (emulator or device):** Complete DEMO-CHECKLIST.md steps 1–8 in mock mode; record pass/fail/blocked.
 - [ ] **iOS (simulator or device):** Same steps; note safe-area / keyboard issues if any.
-- [ ] **Expo Web (optional):** Same mock path; session is memory-only across refresh.
+- [ ] **Expo Web (optional):** Same mock path. A reload keeps the tab session; closing the tab signs out.
 
 ### Installed release acceptance (still open)
 
