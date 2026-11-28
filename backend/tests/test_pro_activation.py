@@ -74,8 +74,13 @@ def _verdicts(base, service):
 
 
 def _carrier(base, **overrides):
+    # Starlette TestClient peers as "testclient" unless client=(host, port) is set.
     return _settings_for_prefix(base).model_copy(
-        update={"subscription_amount_bdt": "30.00", **overrides},
+        update={
+            "subscription_amount_bdt": "30.00",
+            "allowed_source_ips": ["testclient"],
+            **overrides,
+        },
     )
 
 

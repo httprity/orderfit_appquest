@@ -567,7 +567,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p class="note">Each email needs 2+ days before integration. Subjects: &#x27;AppQuest 2.0 | SP account approval | [Team]&#x27; and &#x27;AppQuest 2.0 | App approval | [Team]&#x27;. Reassigned from Samprity to Sazid on 2026-11-25 (new team roles).</p>
         <details><summary>Evidence (1)</summary><ul><li>2026-11-27: Local mobile API image base-size request reached Applink and returned E1303. Target-runtime egress allowance, hosted secret injection, and callback routing remain unverified.</li></ul></details>
       </article>
-      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms both installed release runs are deferred. the standalone device checklist is recorded in engineering ticket 17.">
+      <article class="task" id="QA-03" data-owner="Sazid" data-status="in_progress" data-due="2026-11-21" data-text="qa-03 mobile checks and a device test checklist (android + ios) sazid npm run lint and npm run typecheck pass; checklist passes on both platforms mock-safe demo script is ready. installed android/ios acceptance and a recorded pass on both platforms remain external evidence for done_when.">
         <header>
           <span class="id">QA-03</span>
           <span class="pill s-in_progress">In progress</span>
@@ -576,10 +576,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Mobile checks and a device test checklist (Android + iOS)</h3>
         <p><span class="muted">Done when:</span> npm run lint and npm run typecheck pass; checklist passes on both platforms</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 2</span></div>
-        <p class="note">Both installed release runs are deferred. The standalone device checklist is recorded in engineering ticket 17.</p>
-        <details><summary>Evidence (4)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li><li>Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.</li><li>Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open.</li></ul></details>
+        <p class="note">Mock-safe demo script is ready. Installed Android/iOS acceptance and a recorded pass on both platforms remain external evidence for done_when.</p>
+        <details><summary>Evidence (5)</summary><ul><li>Integration baseline d37f331: npm run lint and npm run typecheck passed. The standalone device checklist is in .scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md.</li><li>Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.</li><li>Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.</li><li>Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open.</li><li>2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update.</li></ul></details>
       </article>
-      <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded render.yaml still points at md-sazid9089/order_fit branch deployment; update it for this repo.">
+      <article class="task" id="OPS-01" data-owner="Sazid" data-status="in_progress" data-due="2026-11-22" data-text="ops-01 deploy backend and postgresql behind public https with a static egress ip sazid deployed /health over https, migrations applied with a separate migrator login, runtime uses the restricted login; url recorded blueprint mismatch fixed in-repo. hosted readiness, migrator-vs-runtime proof, and static egress still need dashboard/operator evidence.">
         <header>
           <span class="id">OPS-01</span>
           <span class="pill s-in_progress">In progress</span>
@@ -588,10 +588,10 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <h3>Deploy backend and PostgreSQL behind public HTTPS with a static egress IP</h3>
         <p><span class="muted">Done when:</span> Deployed /health over HTTPS, migrations applied with a separate migrator login, runtime uses the restricted login; URL recorded</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 5</span></div>
-        <p class="note">render.yaml still points at md-sazid9089/Order_Fit branch deployment; update it for this repo.</p>
-        <details><summary>Evidence (1)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li></ul></details>
+        <p class="note">Blueprint mismatch fixed in-repo. Hosted readiness, migrator-vs-runtime proof, and static egress still need dashboard/operator evidence.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Render free orderfit-api live at https://orderfit-api.onrender.com (Singapore, main 4b93a95): /health 200, /ready database+schema true, worker false. Neon orderfit-appquest migrated to 0025 with owner login; runtime uses restricted orderfit_runtime. Remaining: dedicated static egress IP (Render free has shared 74.220.52.0/24, 74.220.60.0/24).</li><li>2026-11-28: render.yaml and docs/deployment/render.md aligned to backend/Dockerfile + orderfit_mobile (ORDERFIT_MOBILE_* / APPLINK_*). No redeploy performed; /ready, Neon role/schema, and deployed SHA remain unverified. Dedicated static egress still required for Applink allow-list.</li></ul></details>
       </article>
-      <article class="task" id="OPS-02" data-owner="Sazid" data-status="in_progress" data-due="2026-11-23" data-text="ops-02 environment and secret management (applink credentials server-side only) sazid all secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in expo_public_* or git ">
+      <article class="task" id="OPS-02" data-owner="Sazid" data-status="in_progress" data-due="2026-11-23" data-text="ops-02 environment and secret management (applink credentials server-side only) sazid all secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in expo_public_* or git repo contract for secret names is ready. confirm render secret store contents and that orderfit_mobile_migration_url is absent from the web service before marking done.">
         <header>
           <span class="id">OPS-02</span>
           <span class="pill s-in_progress">In progress</span>
@@ -601,6 +601,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> All secrets set in the host&#x27;s secret store; .env.example lists names only; no secret in EXPO_PUBLIC_* or git</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 2</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#OPS-01" title="In progress">OPS-01</a> <span class="waiting">waiting on OPS-01</span></div>
+        <p class="note">Repo contract for secret names is ready. Confirm Render secret store contents and that ORDERFIT_MOBILE_MIGRATION_URL is absent from the web service before marking done.</p>
+        <details><summary>Evidence (1)</summary><ul><li>2026-11-28: backend/.env.example and mobile/.env.example list secret names only; mobile example defaults to mock and warns against Applink/DB secrets in EXPO_PUBLIC_*; render.yaml declares Applink/DB secrets as sync:false. Host dashboard values and migration-credential absence on the API service were not inspected.</li></ul></details>
       </article>
       <article class="task" id="BE-05" data-owner="Sazid" data-status="in_progress" data-due="2026-11-25" data-text="be-05 subscription + otp: consent record, /applink/subscription routes, local mirror sazid link number → otp → registered works with a whitelisted number in limited production prove this api end to end first: it is the eligibility requirement. reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -652,7 +654,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-in_progress" href="#SD-04" title="In progress">SD-04</a> <span class="waiting">waiting on BE-05, SD-04</span></div>
         <p class="note">Test data only: no real subscriber data.</p>
       </article>
-      <article class="task" id="QA-05" data-owner="Sazid" data-status="review" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present ">
+      <article class="task" id="QA-05" data-owner="Sazid" data-status="review" data-due="2026-11-28" data-text="qa-05 security review of the applink and mobile paths sazid no applink secrets in the app bundle, no otp/referenceno in logs, otp and callback rate limits present code-level done_when items addressed in-repo. leave in review until production applink_allowed_source_ips is confirmed non-empty and native release bundle is scanned.">
         <header>
           <span class="id">QA-05</span>
           <span class="pill s-review">In review</span>
@@ -662,7 +664,8 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> No Applink secrets in the app bundle, no OTP/referenceNo in logs, OTP and callback rate limits present</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P1 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-in_progress" href="#BE-05" title="In progress">BE-05</a> <a class="dep s-done" href="#BE-06" title="Done">BE-06</a> <span class="waiting">waiting on BE-05</span></div>
-        <details><summary>Evidence (1)</summary><ul><li>Ticket 06 used restricted-role PostgreSQL and tested owner-only consent, billing freshness, tenant isolation, idempotency and matching settlement. The broader Applink callback rate-limit and native bundle acceptance gates remain open.</li></ul></details>
+        <p class="note">Code-level done_when items addressed in-repo. Leave in review until production APPLINK_ALLOWED_SOURCE_IPS is confirmed non-empty and native release bundle is scanned.</p>
+        <details><summary>Evidence (2)</summary><ul><li>Ticket 06 used restricted-role PostgreSQL and tested owner-only consent, billing freshness, tenant isolation, idempotency and matching settlement. The broader Applink callback rate-limit and native bundle acceptance gates remain open.</li><li>2026-11-28 repo-only: redact_payload also strips referenceNo/requestCorrelator; subscription callbacks require source allow-list (empty fails closed on Render); process-local callback rate limit ACKs without 429; unit tests cover allow-list and rate-limit gates; mobile bundle still asserted free of APPLINK_* markers. Production allow-list values, credential rotation, and native bundle scan remain unverified without host access.</li></ul></details>
       </article>
       <article class="task" id="QA-06" data-owner="Sazid" data-status="todo" data-due="2026-11-29" data-text="qa-06 record the 2-minute english demo video showing applink working sazid video under 2 minutes, english, shows at least one applink api end to end ">
         <header>
@@ -733,7 +736,7 @@ footer { margin-top:32px; font-size:12px; color:var(--muted); }
         <p><span class="muted">Done when:</span> Success, /fail-E1850/, /timeout/, malformed and duplicate callbacks covered; runs with one local command</p>
         <div class="row"><span class="muted">Owner</span> Sazid <span class="muted">· P0 · weight 3</span></div>
         <div class="row"><span class="muted">Needs</span> <a class="dep s-done" href="#BE-03" title="Done">BE-03</a> </div>
-        <details><summary>Evidence (1)</summary><ul><li>cd backend &amp;&amp; pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed &amp; duplicate callbacks in one command (90 passed suite)</li></ul></details>
+        <details><summary>Evidence (2)</summary><ul><li>cd backend &amp;&amp; pytest -q tests/test_applink.py exercises mock-applink.mjs success, /fail-E1850/, /timeout/, malformed &amp; duplicate callbacks in one command (90 passed suite)</li><li>2026-11-28: mock fixture uses repo-tracked .agents/skills/applink/scripts/mock-applink.mjs (fails hard if missing; no ~/.claude path). CI backend jobs install Node 22 so mock-server tests that use the fixture run instead of skipping.</li></ul></details>
       </article>
       <article class="task" id="BE-06" data-owner="Sazid" data-status="done" data-due="2026-11-26" data-text="be-06 caas charge ledger and /applink/charges routes sazid a charge is paid only after the charging notification; a timeout never re-runs step 1 reassigned from pantha to sazid on 2026-11-25 (new team roles).">
         <header>
@@ -795,7 +798,7 @@ python scripts/tasks.py block BE-05 --note "why"</pre>
     <p>Mark a task done only when its "Done when" is true and you can point to evidence.</p>
   </section>
 
-  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-28T00:08:28+06:00.</footer>
+  <footer>Generated by scripts/tasks.py. Last status change: 2026-11-28T15:42:00+06:00.</footer>
 </main>
 <script>
 (() => {

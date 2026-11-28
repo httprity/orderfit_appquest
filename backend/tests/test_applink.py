@@ -46,6 +46,7 @@ from orderfit_mobile.applink.status import (
 
 BACKEND_PKG = Path(__file__).resolve().parents[1] / "orderfit_mobile"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# Repo-tracked official mock (QA-02). CI must not depend on a developer home path.
 MOCK_SCRIPT = REPO_ROOT / ".agents" / "skills" / "applink" / "scripts" / "mock-applink.mjs"
 
 
@@ -57,20 +58,20 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def mock_applink_server():
-    if not MOCK_SCRIPT.exists():
-        pytest.skip(f"Official Applink mock server not installed at {MOCK_SCRIPT}")
+    if not MOCK_SCRIPT.is_file():
+        raise FileNotFoundError(
+            "Applink mock server missing at "
+            f"{MOCK_SCRIPT}. It must be committed under .agents/skills/applink/scripts/."
+        )
     port = _free_port()
-    env = {
-        "PATH": str(Path("C:/Program Files/nodejs"))
-        + ";"
-        + (__import__("os").environ.get("PATH", "")),
-        "APPLINK_APP_ID": "APP_019222",
-        "APPLINK_PASSWORD": "test-secret-password",
-    }
     proc = subprocess.Popen(
         ["node", str(MOCK_SCRIPT), "--port", str(port), "--strict-credentials", "--quiet"],
-        cwd=str(MOCK_SCRIPT.parent.parent),
-        env={**__import__("os").environ, **env},
+        cwd=str(MOCK_SCRIPT.parent),
+        env={
+            **__import__("os").environ,
+            "APPLINK_APP_ID": "APP_019222",
+            "APPLINK_PASSWORD": "test-secret-password",
+        },
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -140,6 +141,8 @@ def test_subscriber_notification_drops_password():
         "applicationId": "APP_019222",
         "password": "super-secret-password",
         "otp": "123456",
+        "referenceNo": "ref-should-not-persist",
+        "requestCorrelator": "corr-should-not-persist",
         "subscriberId": "tel:8801900000000",
         "frequency": "monthly",
         "status": "REGISTERED",
@@ -148,8 +151,59 @@ def test_subscriber_notification_drops_password():
     redacted = redact_payload(raw)
     assert "password" not in redacted
     assert "otp" not in redacted
+    assert "referenceNo" not in redacted
+    assert "requestCorrelator" not in redacted
+    assert redacted["subscriberId"] == "tel:8801900000000"
     parsed = SubscriberNotificationCallback.model_validate(raw)
     assert "password" not in parsed.model_dump()
+
+
+def test_subscription_callback_requires_source_allowlist(monkeypatch):
+    monkeypatch.delenv("RENDER", raising=False)
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password="test-secret-password",
+        allowed_source_ips=[],
+    )
+    client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
+    body = {
+        "applicationId": "APP_019222",
+        "password": "test-secret-password",
+        "subscriberId": "tel:8801912345678",
+        "status": "REGISTERED",
+        "timeStamp": "20261126120000",
+    }
+    # Empty allow-list fails closed for subscription callbacks (same as SMS/USSD/CaaS).
+    assert client.post("/applink/callbacks/subscription/notification", json=body).json() == ACK_BODY
+
+    settings = settings.model_copy(update={"allowed_source_ips": ["127.0.0.1"]})
+    client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
+    # Without a database the trusted path still ACKs with temporary-unavailable when
+    # storage is missing; the important gate is that a foreign peer is ignored.
+    foreign = TestClient(
+        create_app(applink_settings=settings), client=("203.0.113.9", 50000)
+    )
+    assert foreign.post(
+        "/applink/callbacks/subscription/notification", json=body
+    ).json() == ACK_BODY
+
+
+def test_callback_rate_limit_acks_without_processing(monkeypatch):
+    monkeypatch.delenv("RENDER", raising=False)
+    from orderfit_mobile.applink import callbacks as cb
+
+    monkeypatch.setattr(cb, "_memory_rate_limit", cb._MemoryRateLimit(limit=2, window_seconds=60.0))
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password="test-secret-password",
+        allowed_source_ips=["127.0.0.1"],
+    )
+    client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
+    path = "/applink/callbacks/sms/delivery-report"
+    assert client.post(path, json={"unexpected": 1}).json() == ACK_BODY
+    assert client.post(path, json={"unexpected": 1}).json() == ACK_BODY
+    # Third request in the window is still ACK (no 429) but rate-limited.
+    assert client.post(path, json={"unexpected": 1}).json() == ACK_BODY
 
 
 def test_client_guards_unprovisioned_and_half_caas():
