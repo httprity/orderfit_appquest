@@ -1,5 +1,9 @@
 /** Color, surface and layout tokens shared across the bilingual mobile client. */
 export type Palette = {
+  statement: string;
+  statementText: string;
+  statementMuted: string;
+  statementAccent: string;
   highlight: string;
   coolSurface: string;
   accent: string;
@@ -43,6 +47,10 @@ export type Palette = {
 };
 
 export const light: Palette = {
+  statement: '#292622',
+  statementText: '#fffaf5',
+  statementMuted: '#ddd1c5',
+  statementAccent: '#ffa263',
   highlight: '#f57b38',
   coolSurface: '#f2f7fa',
   accent: '#b5450c',
@@ -86,6 +94,10 @@ export const light: Palette = {
 };
 
 export const dark: Palette = {
+  statement: '#302c28',
+  statementText: '#fffaf5',
+  statementMuted: '#ddd1c5',
+  statementAccent: '#ffa263',
   highlight: '#ff924f',
   coolSurface: '#252b2e',
   accent: '#ff9b5c',

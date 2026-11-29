@@ -1,7 +1,8 @@
+import { LedgerRow } from '@/components/FinancialSummary';
 import { StandaloneOrders } from '@/components/StandaloneOrders';
 import { useRouter } from 'expo-router';
 
-import { Empty, Fab, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { Empty, Fab, List, Pill, QueryBoundary, Screen } from '@/components/ui';
 import { useCustomerNames } from '@/lib/api/names';
 import { canWrite, useDeals, useRole } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
@@ -32,7 +33,7 @@ function MockOrders() {
                 const st = dealStatus(d.status);
                 const who = names[d.inputs.customer_id ?? ''];
                 return (
-                  <Row key={d.id} icon="receipt" title={who ? `${d.public_ref} · ${who}` : d.public_ref} sub={formatMoney(d.order_value_minor, d.currency)} right={<Pill tone={st.tone}>{t(st.key)}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: d.id } })} />
+                  <LedgerRow key={d.id} title={d.public_ref} subtitle={who} amount={formatMoney(d.order_value_minor, d.currency)} status={<Pill tone={st.tone}>{t(st.key)}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: d.id } })} />
                 );
               })}
             </List>

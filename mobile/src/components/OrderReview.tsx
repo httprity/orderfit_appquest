@@ -7,6 +7,7 @@ import { useConfirmEvaluation, useOrderReview } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+import { ValuePanel } from '@/components/FinancialSummary';
 import { Banner, Button, Card, QueryBoundary, SummaryRow, T } from '@/components/ui';
 
 export function OrderReview({ deal, writable }: { deal: DealView; writable: boolean }) {
@@ -25,10 +26,9 @@ export function OrderReview({ deal, writable }: { deal: DealView; writable: bool
         const blocked = r.findings.some((finding) => finding.blocking);
         return (
           <>
-            <T style={{ color: colors.accentInk }}>{t('reviewInputs')}</T>
+            <ValuePanel icon="receipt" label={t('orderValue')} value={formatMoney(input.order_value_minor, deal.currency)}
+              context={`${deal.public_ref} · ${customers[input.customer_id ?? ''] ?? t('noBuyer')}`} />
             <Card style={{ padding: 0 }}>
-              <SummaryRow label={t('buyer')} value={customers[input.customer_id ?? ''] ?? t('noBuyer')} />
-              <SummaryRow label={t('orderValue')} value={formatMoney(input.order_value_minor, deal.currency)} />
               <SummaryRow label={t('dateOrder')} value={formatDay(input.order_date, lang, true)} />
               <SummaryRow label={t('deliveryDate')} value={formatDay(input.delivery_date, lang, true)} />
               <SummaryRow label={t('dueDate')} value={input.payment_days == null ? '—' : String(input.payment_days) + ' ' + t('day')} />
