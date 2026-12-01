@@ -4,6 +4,7 @@
  * through src/lib/api/hooks.ts, which shows these values exactly like live responses.
  * The `taka` helper only builds literal fixtures here, it is not used by app code.
  */
+import { formatMoney } from '../format.ts';
 import type {
   BusinessOverviewView,
   DealView,
@@ -269,6 +270,29 @@ export const mockOverview = cast<BusinessOverviewView>({
   currency_balances: [],
   data_warnings: [],
 });
+
+export function prepareDraftMessages(
+  deal: DealView, result: EvaluationResultV1, buyer?: { id: string; name: string; version: number },
+): PreparedMessage[] {
+  if (!buyer || buyer.id !== deal.inputs.customer_id || result.deal_id !== deal.id ||
+      result.id !== deal.live_evaluation_id || !result.as_is.hard_feasible ||
+      deal.inputs.payment_basis !== 'order' || deal.inputs.payment_days == null) return [];
+  const revisionKey = `demo-${deal.id}-${result.evaluated_at}`;
+  const amount = formatMoney(deal.order_value_minor, deal.currency);
+  const body = `${deal.public_ref} · ${buyer.name}: ${amount}, payable ${deal.inputs.payment_days} days from ${deal.start_date}.`;
+  return [{
+    identity: {
+      message_id: revisionKey, business_id: result.business_id, deal_id: deal.id, evaluation_id: result.id,
+      snapshot_id: result.snapshot_id, snapshot_hash: result.snapshot_hash, input_version: result.input_version,
+      financial_revision: result.financial_revision, option: result.as_is, party_id: buyer.id, party_role: 'customer',
+      party_version: buyer.version, recipient: buyer.name, channel: 'email', subject: deal.public_ref, body,
+      terms_hash: revisionKey, previous_message_id: null, revision: 1, created_by: 'mock-template',
+      created_at: result.evaluated_at, expires_at: new Date(Date.parse(result.evaluated_at) + 86_400_000).toISOString(), sandbox: true,
+    },
+    preparation_hash: revisionKey, provenance: 'template', reviewed: false, is_stale: deal.is_stale || result.is_stale,
+    blockers: [], edit_sentences: [],
+  }];
+}
 
 export const mockMessages: PreparedMessage[] = [
   cast<PreparedMessage>({

@@ -2,9 +2,10 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { CompactAction, FactGrid, LedgerRow, ValuePanel } from '@/components/FinancialSummary';
 import { ResultChart } from '@/components/CashResult';
 import { ResultSummary } from '@/components/ResultSummary';
-import { Banner, Button, Card, Field, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, Field, Heading, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
@@ -320,28 +321,49 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
           return (
             <>
-              <View style={{ gap: 6 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                  <T style={{ flex: 1, color: colors.muted }}>{[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}</T>
-                  <T fig style={{ fontFamily: fonts.figBold, fontSize: 16 }}>{formatMoney(o.order_value_minor, o.currency)}</T>
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  <Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>
-                </View>
-              </View>
+              <ValuePanel label={t('orderValue')} value={formatMoney(o.order_value_minor, o.currency)}
+                icon="receipt" context={[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}
+                badge={<Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>}
+              />
 
-              <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow label={t('dateOrder')} value={formatDay(o.order_date, lang, true)} />
-                <SummaryRow label={t('deliveryDate')} value={formatDay(o.delivery_date, lang, true)} />
-                <SummaryRow label={t('paymentDay')} value={`${o.payment_days} ${t('day')} · ${t('paymentAnchor')}`} last={!o.supplier_cost} />
-                {o.supplier_cost ? (
-                  <SummaryRow
-                    label={t('costAmount')}
-                    value={`${formatMoney(o.supplier_cost.amount_minor, o.currency)} · ${formatDay(o.supplier_cost.event_date, lang, true)}`}
-                    last
-                  />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                <Heading title={t('orderTerms')} />
+                {writable && !accepted && storedWrites && !nextStoredWrite ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    <CompactAction
+                      label={editing ? t('cancel') : t('editOrder')}
+                      onPress={() => {
+                        updateOrder.reset();
+                        reopenOrder.reset();
+                        if (editing) {
+                          setEditing(false);
+                          setEditDraft(null);
+                        } else {
+                          setEditDraft(draftFromOrder(o));
+                          setEditing(true);
+                        }
+                      }}
+                    />
+                    {isConfirmed && !editing ? (
+                      <Button
+                        variant="outline"
+                        label={t('reopenOrder')}
+                        busy={sendingWrite}
+                        onPress={() => void sendWrite({
+                          operation: 'reopen_order',
+                          body: { expected_version: r.version },
+                        })}
+                      />
+                    ) : null}
+                  </View>
                 ) : null}
-              </Card>
+              </View>
+              <FactGrid items={[
+                { label: t('dateOrder'), value: formatDay(o.order_date, lang, true) },
+                { label: t('deliveryDate'), value: formatDay(o.delivery_date, lang, true) },
+                { label: t('paymentDay'), value: `${o.payment_days} ${t('day')}`, note: t('paymentAnchor') },
+                ...(o.supplier_cost ? [{ label: t('costAmount'), value: formatMoney(o.supplier_cost.amount_minor, o.currency), note: formatDay(o.supplier_cost.event_date, lang, true) }] : []),
+              ]} />
 
               {writable && writeError ? (
                 <Banner tone={writeError === 'conflict' ? 'warn' : 'bad'}>
@@ -361,37 +383,6 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     onPress={() => void sendWrite(nextStoredWrite, nextStoredWrite)}
                   />
                 </Card>
-              ) : null}
-
-              {writable && !accepted && storedWrites && !nextStoredWrite ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <Button
-                    variant="outline"
-                    label={editing ? t('cancel') : t('editOrder')}
-                    onPress={() => {
-                      updateOrder.reset();
-                      reopenOrder.reset();
-                      if (editing) {
-                        setEditing(false);
-                        setEditDraft(null);
-                      } else {
-                        setEditDraft(draftFromOrder(o));
-                        setEditing(true);
-                      }
-                    }}
-                  />
-                  {isConfirmed && !editing ? (
-                    <Button
-                      variant="outline"
-                      label={t('reopenOrder')}
-                      busy={sendingWrite}
-                      onPress={() => void sendWrite({
-                        operation: 'reopen_order',
-                        body: { expected_version: r.version },
-                      })}
-                    />
-                  ) : null}
-                </View>
               ) : null}
 
               {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
@@ -473,27 +464,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 );
               })() : null}
 
-              <Card style={{ padding: 0, overflow: 'hidden' }}>
-                <SummaryRow
-                  label={t('openingCash')}
-                  value={r.opening_cash ? `${formatMoney(r.opening_cash.amount_minor, r.opening_cash.currency)} · ${formatDay(r.opening_cash.as_of_date, lang, true)}` : t('missing')}
-                />
-                {r.opening_balance_reconciliation ? (
-                  <SummaryRow
-                    label={lang === 'bn' ? 'মূল্যায়নের ওপেনিং ব্যালেন্স' : 'Opening balance for evaluation'}
-                    value={formatMoney(r.opening_balance_reconciliation.engine_amount_minor, o.currency)}
-                  />
-                ) : null}
-                <SummaryRow
-                  label={t('minReserve')}
-                  value={r.reserve_policy ? `${formatMoney(r.reserve_policy.min_reserve_minor, r.reserve_policy.currency)} · ${formatDay(r.reserve_policy.effective_date, lang, true)}` : t('missing')}
-                  last
-                />
-              </Card>
+              <Heading title={t('cashBaseline')} />
+              <FactGrid items={[
+                { label: t('openingCash'), value: r.opening_cash ? formatMoney(r.opening_cash.amount_minor, r.opening_cash.currency) : t('missing'),
+                  note: r.opening_cash ? formatDay(r.opening_cash.as_of_date, lang, true) : undefined },
+                { label: t('minReserve'), value: r.reserve_policy ? formatMoney(r.reserve_policy.min_reserve_minor, r.reserve_policy.currency) : t('missing'),
+                  note: r.reserve_policy ? formatDay(r.reserve_policy.effective_date, lang, true) : undefined },
+                ...(r.opening_balance_reconciliation ? [{ label: lang === 'bn' ? 'মূল্যায়নের ওপেনিং ব্যালেন্স' : 'Opening balance for evaluation',
+                  value: formatMoney(r.opening_balance_reconciliation.engine_amount_minor, o.currency) }] : []),
+              ]} />
 
               {r.obligations.length > 0 ? (
                 <View style={{ gap: 6 }}>
-                  <T style={{ color: colors.accentInk }}>{t('obligations')}</T>
+                  <Heading title={t('obligations')} />
                   {r.forecast_reference_date ? (
                     <T style={{ color: colors.muted }}>
                       {lang === 'bn' ? 'পূর্বাভাসের ভিত্তি তারিখ' : 'Forecast reference date'} · {formatDay(r.forecast_reference_date, lang, true)}
@@ -501,11 +484,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   ) : null}
                   <List>
                     {r.obligations.map((ob) => (
-                      <Row
+                      <LedgerRow
                         key={ob.id}
-                        icon={ob.direction === 'in' ? 'wallet' : 'receipt'}
                         title={ob.description}
-                        sub={[
+                        subtitle={[
                           formatDay(ob.event_date, lang, true),
                           ob.source,
                           ob.forecast_amount_minor != null && ob.forecast_date
@@ -516,7 +498,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           ob.forecast_date && ob.forecast_status !== 'original'
                             ? `${ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত তারিখ' : 'Revised date')} · ${formatDay(ob.forecast_date, lang, true)}` : null,
                         ].filter(Boolean).join(' · ')}
-                        right={<T fig>{ob.direction === 'out' ? '−' : '+'}{formatMoney(ob.amount_minor, o.currency)}</T>}
+                        amount={`${ob.direction === 'out' ? '−' : '+'}${formatMoney(ob.amount_minor, o.currency)}`}
                       />
                     ))}
                   </List>

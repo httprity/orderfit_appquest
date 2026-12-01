@@ -14,7 +14,8 @@ import { formatDay, formatMoney } from '@/lib/format';
 import { canManageCash, canManagePolicy, useAdvancePolicy, useBusinessId, useRole, useSaveAdvancePolicy, type StoredPolicy } from '@/lib/api/hooks';
 import { orderfitApi, type MobileCashSettingsUpdate, type MobileCashSettingsView } from '@/lib/api/orderfit';
 import { config } from '@/lib/config';
-import { readMockCashSettings, updateMockCashSettings } from '@/lib/mock/cash-settings';
+import { cashSettingsKey, useCashSettings } from '@/lib/api/cash-settings';
+import { updateMockCashSettings } from '@/lib/mock/cash-settings';
 import { usePrefs } from '@/lib/i18n';
 
 function SettingsHeading({ title, subtitle, icon }: { title: string; subtitle: string; icon: IconName | 'language' }) {
@@ -50,17 +51,12 @@ export default function Settings() {
 }
 
 const mockMode = config.dataMode === 'mock';
-const cashSettingsKey = (business: string) => ['cash-settings', business];
 
 function CashSettingsSection() {
   const { t } = usePrefs();
   const business = useBusinessId();
   const [savedRevision, setSavedRevision] = useState<number>();
-  const query = useQuery({
-    queryKey: cashSettingsKey(business),
-    queryFn: async () => mockMode ? readMockCashSettings(business) : orderfitApi.cashSettings(business),
-    refetchOnWindowFocus: false,
-  });
+  const query = useCashSettings();
   return (
     <>
       {mockMode ? <Banner tone="soft">{t('cashSettingsDemo')}</Banner> : null}

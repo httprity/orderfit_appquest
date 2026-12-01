@@ -15,9 +15,9 @@ export function AccountCard() {
   const email = state.status === 'signed-in' ? state.email : '';
 
   return (
-    <Card style={{ backgroundColor: colors.coolSurface, borderColor: colors.lineSoft, gap: 11, flexDirection: 'row', alignItems: 'center' }}>
-      <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="user" color={colors.accentInk} size={22} />
+    <Card style={{ backgroundColor: colors.surface, borderColor: colors.highlight, paddingVertical: 20, gap: 14, flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ width: 50, height: 50, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="user" color={colors.onAccent} size={22} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
         <T style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 16 }}>{email}</T>

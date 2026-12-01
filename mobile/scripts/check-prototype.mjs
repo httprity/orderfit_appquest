@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { light, palettes } from '../src/constants/theme.ts';
-import { mockAdvanceTerms, mockOptions, mockOverview, mockSeriesFor } from '../src/lib/mock/data.ts';
+import { mockDeals, evaluateDraft, prepareDraftMessages, mockAdvanceTerms, mockOptions, mockOverview, mockSeriesFor } from '../src/lib/mock/data.ts';
 import { asciiDigits, formatMoney } from '../src/lib/format.ts';
 
 const textPairs = [
@@ -13,6 +13,8 @@ const textPairs = [
   ['green', 'surface'], ['amber', 'surface'], ['muted', 'tipBg'],
   ['ink', 'coolSurface'], ['accentInk', 'coolSurface'], ['accent', 'surface'],
   ['muted', 'disabled'], ['muted', 'nav'], ['accent', 'accentSoft'],
+  ['statementText', 'statement'], ['statementMuted', 'statement'],
+  ['statementText', 'heroFrom'], ['statementMuted', 'heroFrom'],
   ['white', 'heroFrom'], ['white', 'heroTo'], ['white', 'profileInk'],
 ];
 
@@ -41,6 +43,22 @@ assert.equal(mockAdvanceTerms.dep_40.day, 1);
 assert.equal(mockAdvanceTerms.dep_40_day8.day, 8);
 assert.equal(formatMoney(mockOptions.find((option) => option.option_key === 'dep_40').scenarios[0].lowest_balance_minor), '৳70,000');
 assert.equal(formatMoney(mockOptions.find((option) => option.option_key === 'dep_40_day8').scenarios[0].lowest_balance_minor), '−৳30,000');
+
+// A safe newly confirmed order needs its own reviewable sandbox message.
+const draft = { ...mockDeals[0], id: 'demo-new', public_ref: 'NEW', live_evaluation_id: 'ev-demo-new',
+  inputs: { ...mockDeals[0].inputs, payment_basis: 'order', payment_days: 7 } };
+const result = evaluateDraft(draft);
+const buyer = { id: draft.inputs.customer_id, name: 'Demo buyer', version: 1 };
+const [prepared] = prepareDraftMessages(draft, result, buyer);
+assert.equal(prepared.identity.evaluation_id, result.id);
+assert.equal(prepared.identity.recipient, buyer.name);
+assert.ok(prepared.identity.body.includes(formatMoney(draft.order_value_minor, draft.currency)));
+assert.ok(prepared.identity.body.includes('7 days'));
+assert.equal(prepared.reviewed, false);
+assert.equal(prepared.identity.sandbox, true);
+assert.deepEqual(prepareDraftMessages(draft, result, undefined), []);
+assert.deepEqual(prepareDraftMessages(draft, { ...result, deal_id: 'different-order' }, buyer), []);
+assert.deepEqual(prepareDraftMessages(draft, { ...result, as_is: { ...result.as_is, hard_feasible: false } }, buyer), []);
 
 for (const option of mockOptions) {
   const points = mockSeriesFor(option.option_key, 'base').points;

@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 
-import { Banner, Button, Empty, Fab, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
+import { Banner, Button, Empty, List, Pill, QueryBoundary, Screen } from '@/components/ui';
+import { CompactAction, LedgerRow } from '@/components/FinancialSummary';
 import { canWrite, useOrders, useRole } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatMoney } from '@/lib/format';
@@ -9,38 +10,48 @@ import { usePrefs } from '@/lib/i18n';
 export function StandaloneOrders() {
   const { t } = usePrefs();
   const router = useRouter();
-  const drafts = useOrders();
-  const names = useCustomerNames();
   const role = useRole();
 
   return (
-    <Screen title={t('orders')} fab={canWrite(role) ? <Fab label={t('newCheck')} onPress={() => router.push('/deals/new')} /> : undefined}>
-      <QueryBoundary q={{ ...drafts, error: drafts.isFetchNextPageError ? null : drafts.error }}>
-        {({ pages }) => {
-          const items = pages.flatMap((page) => page.items);
-          if (items.length === 0) return <Empty title={t('emptyOrders')} sub={t('emptyOrdersSub')} />;
-          return (
-            <>
-              <List>
-                {items.map((draft) => (
-                  <Row
-                    key={draft.id}
-                    icon="receipt"
-                    title={[draft.public_ref, names[draft.customer_id]].filter(Boolean).join(' · ')}
-                    sub={formatMoney(draft.order_value_minor, draft.currency)}
-                    right={<Pill tone={draft.status === 'draft' ? 'neutral' : 'good'}>{t(draft.status === 'accepted' ? 'orderAccepted' : draft.status === 'confirmed' ? 'orderConfirmed' : 'orderDraft')}</Pill>}
-                    onPress={() => router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
-                  />
-                ))}
-              </List>
-              {drafts.isFetchNextPageError ? <Banner tone="warn">{t('errorGeneric')}</Banner> : null}
-              {drafts.hasNextPage ? (
-                <Button label={t('loadMoreOrders')} busy={drafts.isFetchingNextPage} disabled={drafts.isFetching} onPress={() => void drafts.fetchNextPage()} />
-              ) : null}
-            </>
-          );
-        }}
-      </QueryBoundary>
+    <Screen title={t('orders')} right={canWrite(role) ? <CompactAction primary icon="plus" label={t('newCheck')} onPress={() => router.push('/deals/new')} /> : undefined}>
+      <OrderRegister />
     </Screen>
+  );
+}
+
+export function OrderRegister({ preview = false }: { preview?: boolean }) {
+  const { t } = usePrefs();
+  const router = useRouter();
+  const drafts = useOrders();
+  const names = useCustomerNames();
+  const role = useRole();
+  return (
+    <QueryBoundary q={{ ...drafts, error: drafts.isFetchNextPageError ? null : drafts.error }}>
+      {({ pages }) => {
+        const items = preview ? pages[0].items.slice(0, 3) : pages.flatMap((page) => page.items);
+        if (items.length === 0) return <Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />;
+        return (
+          <>
+            <List>
+              {items.map((draft) => (
+                <LedgerRow
+                  key={draft.id}
+                  title={names[draft.customer_id] || draft.public_ref}
+                  subtitle={names[draft.customer_id] ? draft.public_ref : undefined}
+                  initial={names[draft.customer_id]}
+                  amount={formatMoney(draft.order_value_minor, draft.currency)}
+                  status={<Pill tone={draft.status === 'draft' ? 'neutral' : 'good'}>{t(draft.status === 'accepted' ? 'orderAccepted' : draft.status === 'confirmed' ? 'orderConfirmed' : 'orderDraft')}</Pill>}
+                  onPress={() => router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
+                />
+              ))}
+            </List>
+            {!preview && drafts.isFetchNextPageError ? <Banner tone="warn">{t('errorGeneric')}</Banner> : null}
+            {!preview && drafts.hasNextPage ? (
+              <Button label={t('loadMoreOrders')} busy={drafts.isFetchingNextPage} disabled={drafts.isFetching} onPress={() => void drafts.fetchNextPage()} />
+            ) : null}
+          </>
+        );
+      }}
+    </QueryBoundary>
   );
 }

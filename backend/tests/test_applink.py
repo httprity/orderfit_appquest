@@ -55,7 +55,7 @@ from orderfit_mobile.services import applink_service
 
 BACKEND_PKG = Path(__file__).resolve().parents[1] / "orderfit_mobile"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MOCK_SCRIPT = Path.home() / ".claude" / "skills" / "applink" / "scripts" / "mock-applink.mjs"
+MOCK_SCRIPT = REPO_ROOT / ".agents" / "skills" / "applink" / "scripts" / "mock-applink.mjs"
 
 
 def _free_port() -> int:
@@ -66,13 +66,8 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def mock_applink_server():
-    if not MOCK_SCRIPT.exists():
-        pytest.skip(f"Official Applink mock server not installed at {MOCK_SCRIPT}")
     port = _free_port()
     env = {
-        "PATH": str(Path("C:/Program Files/nodejs")) + ";" + (
-            __import__("os").environ.get("PATH", "")
-        ),
         "APPLINK_APP_ID": "APP_019222",
         "APPLINK_PASSWORD": "test-secret-password",
     }

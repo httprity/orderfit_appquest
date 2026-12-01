@@ -9,7 +9,7 @@ import { OrderFitLogo } from '@/components/OrderFitLogo';
 import { fonts, layout, radius, shadow } from '@/constants/theme';
 import { NetworkError } from '@/lib/api/client';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
-import { asciiDigits } from '@/lib/format';
+import { useTabKeyboard } from '@/lib/use-tab-keyboard';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 /* ---------- text ---------- */
@@ -32,7 +32,7 @@ export function Heading({ title, subtitle, centered = false }: { title: string; 
   const textAlign = centered ? 'center' : 'left';
   return (
     <View style={{ gap: 4 }}>
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 22, lineHeight: 29, textAlign }}>{title}</Text>
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 24, lineHeight: 32, textAlign }}>{title}</Text>
       {subtitle ? <Text style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 20, textAlign }}>{subtitle}</Text> : null}
     </View>
   );
@@ -41,7 +41,7 @@ export function Heading({ title, subtitle, centered = false }: { title: string; 
 export function IconTile({ name, size = 38 }: { name: IconName | 'language'; size?: number }) {
   const { colors } = usePrefs();
   return (
-    <View style={{ width: size, height: size, borderRadius: Math.round(size / 3), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft }}>
+    <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.32), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft }}>
       {name === 'language'
         ? <Text style={{ color: colors.accentInk, fontFamily: fonts.textBold, fontSize: 20 }}>অ</Text>
         : <Icon name={name} color={colors.accentInk} size={20} />}
@@ -86,18 +86,18 @@ export function Topbar({ title, back, right }: { title: string; back?: boolean |
   const { colors, t } = usePrefs();
   const router = useRouter();
   return (
-    <View style={[s.topbar, { backgroundColor: colors.topbar, borderBottomColor: colors.line }]}>
+    <View style={[s.topbar, { backgroundColor: colors.topbar, borderBottomColor: colors.lineSoft }]}>
       {!back && title === 'OrderFit' ? (
         <View style={{ flex: 1 }}><OrderFitLogo /></View>
       ) : (
         <>
-          <View style={{ width: 44 }}>
+          <View style={{ width: 48 }}>
             {back ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={s.iconBtn}>
-                <Icon name="back" color={colors.ink} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={[s.iconBtn, { borderRadius: 24, backgroundColor: colors.accentSoft }]}>
+                <Icon name="back" color={colors.accentInk} />
               </Pressable>
             ) : (
-              <Image accessible={false} accessibilityLabel="" source={require('../../assets/brand/orderfit-app-icon-orange.svg')} style={s.brand} />
+              <Image accessible={false} accessibilityLabel="" source={require('../../assets/brand/orderfit-symbol-orange.svg')} contentFit="contain" style={s.brand} />
             )}
           </View>
           <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, paddingLeft: 6, color: colors.ink, fontFamily: fonts.textBold, fontSize: 20 }}>{title}</Text>
@@ -149,8 +149,8 @@ export function Fab({ onPress, label }: { onPress: () => void; label: string }) 
 export function Card({ children, style, tone }: { children: ReactNode; style?: ViewStyle; tone?: 'soft' | 'warn' | 'bad' | 'good' | 'tip' }) {
   const { colors } = usePrefs();
   const bg = tone === 'soft' ? colors.accentSoft : tone === 'warn' ? colors.amberSoft : tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : tone === 'tip' ? colors.tipBg : colors.surface;
-  const bd = tone === 'bad' ? colors.redBorder : tone === 'tip' ? colors.tipBorder : tone ? 'transparent' : colors.line;
-  return <View style={[{ backgroundColor: bg, borderColor: bd, borderWidth: 1, borderRadius: radius.card, padding: 14 }, style]}>{children}</View>;
+  const bd = tone === 'bad' ? colors.redBorder : tone === 'tip' ? colors.tipBorder : tone ? 'transparent' : colors.lineSoft;
+  return <View style={[{ backgroundColor: bg, borderColor: bd, borderWidth: 1, borderRadius: radius.card, padding: 16 }, style]}>{children}</View>;
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
@@ -158,7 +158,7 @@ export function Pill({ tone, children, symbol = true }: { tone: Tone; children: 
   const { colors } = usePrefs();
   const m = { good: [colors.greenSoft, colors.green], warn: [colors.amberSoft, colors.amber], bad: [colors.redSoft, colors.redInk], neutral: [colors.neutralBg, colors.neutralText] }[tone];
   return (
-    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', backgroundColor: m[0], borderRadius: radius.pill, paddingVertical: 4, paddingHorizontal: 7 }}>
+    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', backgroundColor: m[0], borderRadius: radius.pill, paddingVertical: 4, paddingHorizontal: 9 }}>
       {symbol && tone !== 'neutral' ? <Icon name={tone === 'good' ? 'check' : tone === 'warn' ? 'clock' : 'alert'} size={12} color={m[1]} /> : null}
       <Text style={{ color: m[1], fontFamily: fonts.textBold, fontSize: 11, flexShrink: 1 }}>{children}</Text>
     </View>
@@ -191,7 +191,7 @@ export function Row({ icon, title, sub, right, onPress }: { icon: IconName | 'la
 
 export function List({ children }: { children: ReactNode }) {
   const { colors } = usePrefs();
-  return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }, shadow.card]}>{children}</View>;
+  return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.lineSoft, overflow: 'hidden' }, shadow.card]}>{children}</View>;
 }
 
 /* ---------- buttons ---------- */
@@ -209,7 +209,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
       onPress={onPress}
       style={({ pressed }) => [
         s.btn,
-        primary ? { backgroundColor: off ? colors.disabled : colors.accent } : { borderWidth: 1.5, borderColor: tone === 'danger' ? colors.redBorder : colors.inputBorder, backgroundColor: colors.surface },
+        primary ? { backgroundColor: off ? colors.disabled : colors.accent } : { borderWidth: 1, borderColor: tone === 'danger' ? colors.redBorder : colors.highlight, backgroundColor: colors.surface },
         primary && !off ? shadow.button : null,
         pressed && { opacity: 0.84 },
       ]}
@@ -233,7 +233,7 @@ export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: Text
   return (
     <View style={{ gap: 5 }}>
       <Text style={{ color: colors.ink, fontFamily: fonts.textSemi, fontSize: 14 }}>{label}</Text>
-      <View style={[s.field, { backgroundColor: colors.surface, borderColor: focus ? colors.accent : error ? colors.redInk : colors.inputBorder }]}>
+      <View style={[s.field, { backgroundColor: focus ? colors.surface : colors.paper, borderColor: focus ? colors.accent : error ? colors.redInk : colors.inputBorder }]}>
         <TextInput
           {...p}
           ref={ref}
@@ -274,43 +274,17 @@ export function ProgressBar({ step, of }: { step: number; of: number }) {
   );
 }
 
-export function OtpRow({ value, onChange, length = 6 }: { value: string; onChange: (v: string) => void; length?: number }) {
-  const { colors } = usePrefs();
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', gap: 7, justifyContent: 'center' }} pointerEvents="none">
-        {Array.from({ length }, (_, i) => (
-          <View key={i} style={{ width: 39, height: 49, borderRadius: 11, borderWidth: 1.5, borderColor: i === value.length ? colors.accent : colors.inputBorder, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: colors.ink, fontFamily: fonts.figBold, fontSize: 20 }}>{value[i] ?? ''}</Text>
-          </View>
-        ))}
-      </View>
-      <TextInput
-        accessibilityLabel="OTP"
-        value={value}
-        onChangeText={(v) => onChange(asciiDigits(v).replace(/[^0-9]/g, '').slice(0, length))}
-        keyboardType="number-pad"
-        maxLength={length}
-        autoComplete="one-time-code"
-        style={StyleSheet.absoluteFill}
-        caretHidden
-        selectionColor="transparent"
-        cursorColor="transparent"
-      />
-    </View>
-  );
-}
-
 /* ---------- segmented / chips / slider ---------- */
 export function Segmented<K extends string>({ value, onChange, items, variant = 'inset' }: { value: K; onChange: (k: K) => void; items: readonly { key: K; label: string; sub?: string }[]; variant?: 'inset' | 'tiles' | 'filters' }) {
   const { colors } = usePrefs();
+  const keyboard = useTabKeyboard();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: 12, padding: variant === 'inset' ? 4 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
+    <View {...keyboard.listProps} style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: radius.pill, padding: variant === 'inset' ? 4 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? variant === 'filters' ? colors.accent : colors.accentSoft : colors.paper, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
-            <Text style={{ fontSize: 13, textAlign: 'center', color: on ? variant === 'filters' ? colors.onAccent : colors.accentInk : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
+          <Pressable key={it.key} {...keyboard.itemProps(it.key, on)} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: variant === 'tiles' ? radius.card : radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? colors.accentSoft : colors.surface, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
+            <Text style={{ fontSize: 13, textAlign: 'center', color: on ? colors.accentInk : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
             {it.sub ? <Text style={{ fontSize: 10, textAlign: 'center', color: colors.muted, fontFamily: fonts.figSemi }}>{it.sub}</Text> : null}
           </Pressable>
         );
@@ -375,7 +349,7 @@ export function Sheet({ open, onClose, title, children, closeLabel, icon }: { op
     <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'slide'} accessibilityLabel={title} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
         <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', backgroundColor: colors.paper, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
+        <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
           contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
           <View style={{ alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: colors.line }} />
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', marginVertical: 4 }}>
@@ -467,10 +441,10 @@ export const labelOf = (t: (k: StringKey) => string, k: StringKey) => t(k);
 
 const s = StyleSheet.create({
   topbar: { minHeight: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
-  brand: { width: 36, height: 36 },
+  brand: { width: 27, height: 27, marginLeft: 6 },
   iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   fab: { position: 'absolute', right: 18, bottom: layout.fabBottom, height: 48, borderRadius: 24, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  row: { minHeight: 76, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1 },
+  row: { minHeight: 68, paddingVertical: 13, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1 },
   tile: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   btn: { minHeight: 50, borderRadius: radius.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 17 },
   field: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.field, borderWidth: 1 },

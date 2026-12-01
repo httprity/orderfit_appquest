@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
+import { CashBaseline, CompactAction, ObligationDetails, ValuePanel } from '@/components/FinancialSummary';
 import { CashEntrySheet, type CashEntryTarget } from '@/components/CashEntrySheet';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { ChequeSection } from '@/components/ChequeSection';
-import { Banner, Button, Card, Empty, Field, IconTile, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
+import { Banner, Button, Card, Empty, Field, Heading, IconTile, Pill, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { useCashObligationHistory } from '@/lib/api/cash-entries';
 import { isFeatureAvailable } from '@/lib/api/availability';
@@ -69,6 +70,7 @@ function LiveCash() {
   const [unallocOpen, setUnallocOpen] = useState(false);
   const [entryTarget, setEntryTarget] = useState<CashEntryTarget | null>(null);
   const cashManager = canManageCash(role);
+  const twoColumns = useWindowDimensions().width >= 700;
   const historyById = new Map(history.data?.map((entry) => [entry.id, entry]));
   const superseded = history.data?.filter((entry) => entry.superseded_by_id);
   const reversed = new Set(postings.data?.filter((posting) => posting.kind === 'cash_entry')
@@ -76,22 +78,25 @@ function LiveCash() {
   const today = bangladeshToday();
 
   return (
-    <Screen title={t('cash')}>
-      <Button variant="outline" label={t('openCashSettings')} onPress={() => router.push('/more/settings')} />
-
+    <Screen title={t('cash')} right={<CompactAction label={t('cashSettingsLabel')} onPress={() => router.push('/more/settings')} />}>
+      <CashBaseline />
       {cashManager ? (
-        <View style={{ gap: 6 }}>
-          <Button variant="outline" label={t('recordExpected')} onPress={() => setEntryTarget({ kind: 'expected' })} />
-          <Button variant="outline" label={t('recordPostedCash')} onPress={() => setEntryTarget({ kind: 'posted' })} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexGrow: 1, flexBasis: 126 }}>
+            <CompactAction stretch primary icon="plus" label={t('recordPostedCash')} onPress={() => setEntryTarget({ kind: 'posted' })} />
+          </View>
+          <View style={{ flexGrow: 1, flexBasis: 136 }}>
+            <CompactAction stretch filled icon="receipt" label={t('recordExpected')} onPress={() => setEntryTarget({ kind: 'expected' })} />
+          </View>
         </View>
       ) : null}
-      <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('obligationsTitle')}</T>
+      <Heading title={t('obligationsTitle')} />
       <QueryBoundary q={obligations}>
         {(items) =>
           items.length === 0 ? (
             <Empty title={t('noObligations')} icon="cash" />
           ) : (
-            <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: '2%', rowGap: 10 }}>
               {items.map((ob) => {
                 const incoming = ob.direction === 'in';
                 const statusLabel =
@@ -107,27 +112,19 @@ function LiveCash() {
                 const standalone = historyById.get(ob.id);
                 const originals = ob.settlements.filter((s) => !s.corrects_settlement_id);
                 return (
-                  <Card key={ob.id} style={{ padding: 12, gap: 6 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <T style={{ fontFamily: fonts.textBold, fontSize: 14, flex: 1 }}>{ob.description}</T>
-                      <T style={{ fontSize: 11, color: ob.status === 'settled' ? colors.green : ob.status === 'cancelled' || ob.status === 'avoided' ? colors.muted : colors.accentInk }}>
-                        {statusLabel}
+                  <Card key={ob.id} style={{ width: twoColumns ? '49%' : '100%', padding: 14, paddingBottom: 4, gap: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <T style={{ flex: 1, fontFamily: fonts.textBold, fontSize: 16 }}>{ob.description}</T>
+                      <Pill symbol={false} tone={ob.status === 'settled' ? 'good' : ob.status === 'partial' ? 'warn' : 'neutral'}>{statusLabel}</Pill>
+                    </View>
+                    <View style={{ gap: 2 }}>
+                      <T style={{ color: colors.muted, fontSize: 13 }}>{t('remainingBalance')}</T>
+                      <T fig style={{ fontSize: 25, fontFamily: fonts.figBold, color: incoming ? colors.green : colors.ink }}>
+                        {formatMoney(ob.remaining_minor, 'BDT')}
                       </T>
                     </View>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                      <T style={{ color: colors.muted, fontSize: 12 }}>
-                        {t(incoming ? 'inflow' : 'outflow')} · {t('dueDateLabel')} {formatDay(ob.due_date, lang, true)}
-                      </T>
-                      <T fig style={{ fontFamily: fonts.figXBold, fontSize: 15, color: incoming ? colors.green : colors.redInk }}>
-                        {t('remainingBalance')} {formatMoney(ob.remaining_minor, 'BDT')}
-                      </T>
-                    </View>
-                    <T style={{ color: colors.muted, fontSize: 12 }}>
-                      {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
-                      {formatMoney(ob.settled_minor, 'BDT')}
-                      {ob.cancelled_minor && ob.cancelled_minor !== '0'
-                        ? ` · ${lang === 'bn' ? 'বাতিল' : 'Cancelled'} ${formatMoney(ob.cancelled_minor, 'BDT')}`
-                        : ''}
+                    <T style={{ color: colors.muted }}>
+                      {t(incoming ? 'inflow' : 'outflow')} · {t('dueDateLabel')} {formatDay(ob.due_date, lang, true)}
                     </T>
                     {ob.cancellation_status === 'committed' ? (
                       <T style={{ color: colors.amber, fontSize: 12 }}>
@@ -138,46 +135,54 @@ function LiveCash() {
                     {ob.forecast_date && ob.forecast_status !== 'original' ? (
                       <T>{ob.forecast_status === 'immediate' ? (lang === 'bn' ? 'এখনই পরিশোধযোগ্য' : 'Due immediately') : (lang === 'bn' ? 'সংশোধিত প্রত্যাশিত তারিখ' : 'Revised expected date')} · {formatDay(ob.forecast_date, lang, true)}</T>
                     ) : null}
-                    {cashManager && ob.remaining_minor !== '0' ? (
-                      <Button variant="outline" label={lang === 'bn' ? 'প্রত্যাশিত তারিখ সংশোধন' : 'Revise expected date'} onPress={() => setDateTarget(ob)} />
-                    ) : null}
-                    {standalone ? (
-                      <>
-                        <T style={{ color: colors.muted, fontSize: 12 }}>
-                          {t('expectedCash')} · {standalone.source}
-                          {standalone.correction_reason ? ` · ${standalone.correction_reason}` : ''}
-                        </T>
-                        {cashManager && !standalone.superseded_by_id && ob.settlements.length === 0 ? (
-                          <Button variant="outline" label={t('correctObligation')}
-                            onPress={() => setEntryTarget({ kind: 'correct', entry: standalone })} />
-                        ) : null}
-                      </>
-                    ) : null}
-                    {originals.length > 0 ? (
-                      <View style={{ gap: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.line }}>
-                        {originals.map((s) => (
-                          <View
-                            key={s.id}
-                            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
-                          >
-                            <T style={{ fontSize: 12, color: colors.muted }}>
-                              {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
-                              {s.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
-                            </T>
-                            {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
-                              <Button
-                                variant="outline"
-                                label={t('correctSettlement')}
-                                onPress={() => setCorrectTarget({ obligation: ob, settlement: s })}
-                              />
-                            ) : null}
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
-                    {canManageCash(role) && ob.remaining_minor !== '0' ? (
-                      <Button variant="outline" label={t('recordSettlement')} onPress={() => setSettleTarget(ob)} />
-                    ) : null}
+                    <ObligationDetails primary={cashManager && ob.remaining_minor !== '0'
+                      ? <CompactAction label={t('recordSettlement')} onPress={() => setSettleTarget(ob)} />
+                      : undefined}>
+                      <T style={{ color: colors.muted, fontSize: 12 }}>
+                        {t('originalAmount')} {formatMoney(ob.original_amount_minor, 'BDT')} · {t('settledLabel')}{' '}
+                        {formatMoney(ob.settled_minor, 'BDT')}
+                        {ob.cancelled_minor && ob.cancelled_minor !== '0'
+                          ? ` · ${lang === 'bn' ? 'বাতিল' : 'Cancelled'} ${formatMoney(ob.cancelled_minor, 'BDT')}`
+                          : ''}
+                      </T>
+                      {standalone ? (
+                        <>
+                          <T style={{ color: colors.muted, fontSize: 12 }}>
+                            {t('expectedCash')} · {standalone.source}
+                            {standalone.correction_reason ? ` · ${standalone.correction_reason}` : ''}
+                          </T>
+                          {cashManager && !standalone.superseded_by_id && ob.settlements.length === 0 ? (
+                            <CompactAction filled label={t('correctObligation')}
+                              onPress={() => setEntryTarget({ kind: 'correct', entry: standalone })} />
+                          ) : null}
+                        </>
+                      ) : null}
+                      {originals.length > 0 ? (
+                        <View style={{ gap: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.line }}>
+                          {originals.map((s) => (
+                            <View
+                              key={s.id}
+                              style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}
+                            >
+                              <T style={{ fontSize: 12, color: colors.muted }}>
+                                {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
+                                {s.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
+                              </T>
+                              {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
+                                <Button
+                                  variant="outline"
+                                  label={t('correctSettlement')}
+                                  onPress={() => setCorrectTarget({ obligation: ob, settlement: s })}
+                                />
+                              ) : null}
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                      {cashManager && ob.remaining_minor !== '0' ? (
+                        <CompactAction filled label={lang === 'bn' ? 'প্রত্যাশিত তারিখ সংশোধন' : 'Revise expected date'} onPress={() => setDateTarget(ob)} />
+                      ) : null}
+                    </ObligationDetails>
                   </Card>
                 );
               })}
@@ -541,18 +546,15 @@ function MockCash() {
     <Screen title={t('cash')}>
       <QueryBoundary q={ov}>
         {(o) => (
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Card style={{ flex: 1, gap: 4, minWidth: 0, backgroundColor: colors.heroTo, borderColor: colors.heroTo }}>
-              <T style={{ color: '#fff', fontSize: 12 }}>{t('cashNow')}</T>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: '#fff' }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</T>
-              <T style={{ color: '#fff', fontSize: 11 }}>{t('lastUpdated')} · {formatDay(o.as_of, lang)}</T>
-            </Card>
-            <Card style={{ flex: 1, gap: 4, minWidth: 0, borderStyle: 'dashed' }}>
-              <T style={{ color: colors.muted, fontSize: 12 }}>{t('netCashFlow')}</T>
-              <T fig style={{ fontFamily: fonts.figXBold, fontSize: 20, color: colors.accentInk }}>{formatMoney(o.cashflow.total_net_minor, o.primary_currency)}</T>
-              <T style={{ color: colors.muted, fontSize: 11 }}>{t('events30')} · {o.primary_currency}</T>
-            </Card>
-          </View>
+          <ValuePanel icon="wallet" label={t('cashNow')} value={formatMoney(o.kpis.total_balance_minor, o.primary_currency)}
+            context={`${t('lastUpdated')} · ${formatDay(o.as_of, lang, true)}`}
+            badge={<Pill tone="neutral">{t('demoData')}</Pill>}
+            footer={<View style={{ paddingVertical: 12, paddingHorizontal: 18, gap: 3 }}>
+              <T style={{ color: colors.accentInk }}>{t('netCashFlow')}</T>
+              <T fig style={{ fontSize: 20 }}>{formatMoney(o.cashflow.total_net_minor, o.primary_currency)}</T>
+              <T style={{ color: colors.muted, fontSize: 13 }}>{t('events30')} · {o.primary_currency}</T>
+            </View>}
+          />
         )}
       </QueryBoundary>
 

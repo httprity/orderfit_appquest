@@ -1,5 +1,9 @@
 /** Color, surface and layout tokens shared across the bilingual mobile client. */
 export type Palette = {
+  statement: string;
+  statementText: string;
+  statementMuted: string;
+  statementAccent: string;
   highlight: string;
   coolSurface: string;
   accent: string;
@@ -43,17 +47,21 @@ export type Palette = {
 };
 
 export const light: Palette = {
+  statement: '#b9460b',
+  statementText: '#fffaf5',
+  statementMuted: '#fff7ee',
+  statementAccent: '#fff3e6',
   highlight: '#f57b38',
-  coolSurface: '#f2f7fa',
+  coolSurface: '#fff6ed',
   accent: '#b5450c',
   accentInk: '#913506',
   accentSoft: '#fff0e5',
-  paper: '#fbfaf8',
+  paper: '#fffcf8',
   surface: '#ffffff',
   ink: '#232323',
   muted: '#5d5b57',
   line: '#e4dfd9',
-  lineSoft: '#ede9e4',
+  lineSoft: '#eee8e2',
   red: '#a82720',
   redSoft: '#fcebe8',
   redBorder: '#f2ccc7',
@@ -66,7 +74,7 @@ export const light: Palette = {
   neutralBg: '#f1efec',
   neutralText: '#514d48',
   nav: '#fffdfb',
-  topbar: '#fffdfb',
+  topbar: '#fff8f1',
   navInactive: '#524d47',
   scrim: 'rgba(28,24,20,0.52)',
   onAccent: '#ffffff',
@@ -77,7 +85,7 @@ export const light: Palette = {
   smsOut: '#fff0e5',
   reserve: '#896018',
   trackBg: '#e7e2dd',
-  heroFrom: '#913506',
+  heroFrom: '#ae340f',
   heroTo: '#703420',
   signInFrom: '#fff1e6',
   brandFill: '#b5450c',
@@ -86,6 +94,10 @@ export const light: Palette = {
 };
 
 export const dark: Palette = {
+  statement: '#89360e',
+  statementText: '#fffaf5',
+  statementMuted: '#fff7ee',
+  statementAccent: '#fff3e6',
   highlight: '#ff924f',
   coolSurface: '#252b2e',
   accent: '#ff9b5c',
@@ -130,7 +142,7 @@ export const dark: Palette = {
 
 export const palettes = { light, dark } as const;
 
-export const radius = { field: 12, card: 16, cardLg: 18, pill: 12, button: 12, sheet: 22, chip: 10 } as const;
+export const radius = { field: 15, card: 18, cardLg: 24, pill: 24, button: 16, sheet: 26, chip: 20 } as const;
 
 export const fonts = {
   text: 'HindSiliguri_400Regular',

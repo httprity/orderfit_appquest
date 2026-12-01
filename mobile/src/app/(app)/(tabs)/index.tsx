@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
+import { OrderRegister } from '@/components/StandaloneOrders';
+import { CashBaseline, CompactAction, ValuePanel } from '@/components/FinancialSummary';
 import { Icon } from '@/components/Icon';
-import { Banner, Button, Card, Empty, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
-import { fonts, radius, shadow } from '@/constants/theme';
+import { Banner, Card, Empty, Heading, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { fonts, radius } from '@/constants/theme';
 import { canWrite, useDeals, useOverview, useRole } from '@/lib/api/hooks';
 import { NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
@@ -29,26 +31,19 @@ export default function Overview() {
         {(o) => (
           <>
             {q.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
-            <View style={[{ borderRadius: radius.cardLg, backgroundColor: colors.surface, borderColor: colors.highlight, borderWidth: 1.5, overflow: 'hidden' }, shadow.card]}>
-              <View style={{ padding: 18, gap: 6 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <T style={{ fontFamily: fonts.textSemi, fontSize: 16 }}>{t('cashNow')}</T>
-                  {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
-                </View>
-                <T fig style={{ color: colors.ink, fontFamily: fonts.figXBold, fontSize: 34 }}>{formatMoney(o.kpis.total_balance_minor, o.primary_currency)}</T>
-                <T style={{ color: colors.muted }}>{t('asOf')}: {formatDay(o.as_of, lang, true)} · {o.primary_currency}</T>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingHorizontal: 18, paddingVertical: 12, backgroundColor: colors.coolSurface }}>
-                <Icon name="shield" size={18} color={colors.accentInk} />
-                <T style={{ flexGrow: 1 }}>{t('reserveHeadroom')}</T>
-                <T fig>{formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}</T>
-              </View>
-            </View>
+            <ValuePanel label={t('cashNow')} value={formatMoney(o.kpis.total_balance_minor, o.primary_currency)}
+              icon="wallet" context={`${t('asOf')} · ${formatDay(o.as_of, lang, true)} · ${o.primary_currency}`}
+              badge={<Pill tone="neutral">{t('demoData')}</Pill>}
+              footer={<View style={{ paddingVertical: 12, paddingHorizontal: 18, gap: 4 }}>
+                <T style={{ color: colors.accentInk }}>{t('reserveHeadroom')}</T>
+                <T fig style={{ fontSize: 19 }}>{formatMoney(o.kpis.protected_headroom_minor, o.primary_currency)}</T>
+              </View>}
+            />
 
-            <T style={{ fontFamily: fonts.textBold, fontSize: 19 }}>{t('shortcuts')}</T>
+            <OrderShortcut writer={writer} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {([
-                { icon: writer ? 'plus' : 'order', label: writer ? 'newCheck' : 'orders', route: writer ? '/deals/new' : '/orders' },
+                { icon: 'wallet', label: 'cash', route: '/cash' },
                 { icon: 'message', label: 'messages', route: '/more/messages' },
                 { icon: 'phone', label: 'yourPlan', route: '/plan' },
               ] as const).map((item) => (
@@ -94,10 +89,33 @@ export default function Overview() {
         )}
       </QueryBoundary> : (
         <>
-          <Banner tone="soft">{t('overviewUnavailable')}</Banner>
-          <Button label={t('orders')} onPress={() => router.navigate('/orders')} />
+          <CashBaseline />
+          {writer ? <OrderShortcut writer /> : null}
+          <CompactAction stretch filled label={t('openCashLedger')} icon="wallet" onPress={() => router.navigate('/cash')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <Heading title={t('orders')} />
+            <CompactAction label={t('seeAll')} onPress={() => router.navigate('/orders')} />
+          </View>
+          <OrderRegister preview />
         </>
       )}
     </Screen>
+  );
+}
+
+function OrderShortcut({ writer }: { writer: boolean }) {
+  const { colors, t } = usePrefs();
+  const router = useRouter();
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.push(writer ? '/deals/new' : '/orders')}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 62,
+        paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: colors.highlight,
+        borderRadius: radius.card, backgroundColor: pressed ? colors.accentSoft : colors.surface })}>
+      <View style={{ padding: 8, borderRadius: 20, backgroundColor: colors.accent }}>
+        <Icon name={writer ? 'plus' : 'order'} size={19} color={colors.onAccent} />
+      </View>
+      <T style={{ flex: 1, fontFamily: fonts.textBold, fontSize: 17 }}>{t(writer ? 'newCheck' : 'orders')}</T>
+      <Icon name="chevron" size={16} color={colors.accentInk} />
+    </Pressable>
   );
 }

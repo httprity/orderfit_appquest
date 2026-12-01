@@ -1091,14 +1091,15 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     def fail_limit(_payload):
         raise EvaluationNonVerdictError("analysis_limit", "ANALYSIS_LIMIT", "Budget exceeded")
 
-    monkeypatch.setattr(
-        "orderfit_mobile.services.evaluations.compute_order_evaluation", fail_limit
-    )
-    limit_op = client.post(
-        eval_path,
-        headers=owner_headers | {"Idempotency-Key": str(uuid4())},
-        json=eval_body,
-    ).json()
+    with monkeypatch.context() as limited:
+        limited.setattr(
+            "orderfit_mobile.services.evaluations.compute_order_evaluation", fail_limit
+        )
+        limit_op = client.post(
+            eval_path,
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json=eval_body,
+        ).json()
     assert limit_op["status"] == "failed"
     assert limit_op["evaluation_id"] is None
     assert limit_op["error_code"] == "ANALYSIS_LIMIT"
@@ -1106,7 +1107,6 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     assert restarted["latest_evaluation_id"] == eval_id
 
     # Input change DURING work prevents superseded result from becoming current
-    monkeypatch.undo()
     orig_compute = eval_svc.compute_order_evaluation
 
     def mutate_during_compute(payload):

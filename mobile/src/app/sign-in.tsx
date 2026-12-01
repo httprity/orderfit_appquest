@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, type TextInputInstance, useWindowDimensions, View } from 'react-native';
@@ -65,8 +64,8 @@ export default function SignIn() {
           </View>
           <View style={[styles.panels, wide && styles.panelsWide]}>
             {(wide || height >= 560) && <View style={[styles.cover, { backgroundColor: colors.heroTo }, compact && styles.coverCompact, wide && styles.coverWide]}>
-              <Image source={require('../../assets/images/trading-workshop.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} accessibilityLabel="" />
-              <LinearGradient colors={['transparent', 'rgba(26,16,10,0.63)', 'rgba(26,16,10,0.97)']} locations={[0, 0.36, 1]} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={[colors.statement, colors.heroFrom]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <View pointerEvents="none" style={styles.arc} />
               <Text style={[styles.coverTitle, wide && styles.coverTitleWide]}>
                 {t('signInHeroA')} {t('signInHeroB')}
               </Text>
@@ -99,10 +98,11 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 1080, alignSelf: 'center', paddingHorizontal: 16 },
   header: { minHeight: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 12 },
   language: { flexDirection: 'row', borderRadius: 24, borderWidth: 1, padding: 2 },
-  languageButton: { minHeight: 44, minWidth: 48, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  languageButton: { minHeight: 48, minWidth: 48, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   panels: { width: '100%', maxWidth: 580, alignSelf: 'center', paddingTop: 16, gap: 16 },
   panelsWide: { flexDirection: 'row', maxWidth: '100%', paddingTop: 40, gap: 24 },
   cover: { minHeight: 174, borderRadius: radius.cardLg, overflow: 'hidden', justifyContent: 'flex-end', padding: 20 },
+  arc: { position: 'absolute', right: -65, top: -130, width: 240, height: 240, borderRadius: 120, borderWidth: 30, borderColor: 'rgba(255,190,110,0.12)' },
   coverCompact: { minHeight: 96, padding: 14 },
   coverWide: { flex: 1.12, padding: 32, minHeight: 430 },
   coverTitle: { color: 'white', fontFamily: fonts.textBold, fontSize: 25, lineHeight: 32, maxWidth: 440 },

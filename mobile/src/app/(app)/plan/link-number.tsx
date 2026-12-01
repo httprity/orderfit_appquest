@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, Card, CheckboxCard, ErrorView, Field, Heading, IconTile, Loading, OtpRow, Pill, Screen, SummaryRow, T } from '@/components/ui';
+import { Banner, Button, Card, CheckboxCard, ErrorView, Field, Heading, IconTile, Loading, Pill, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import { newIdempotencyKey } from '@/lib/api/client';
@@ -80,8 +80,8 @@ function MockLinkNumber() {
       ) : (
         <>
           <Banner tone="good">{t('otpSent')}</Banner>
-          <T style={{ fontFamily: fonts.textBold }}>{t('enterOtp')}</T>
-          <OtpRow value={otp} onChange={setOtp} />
+          <Field label={t('enterOtp')} value={otp} keyboardType="number-pad" autoComplete="one-time-code"
+            onChangeText={(value) => setOtp(asciiDigits(value).replace(/[^0-9]/g, '').slice(0, 6))} />
           {ver.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
           <Button label={t('confirmOtp')} busy={ver.isPending} disabled={otp.length < 6} onPress={() => ver.mutate({ attemptId: attempt, otp }, { onSuccess: () => router.replace('/plan') })} />
         </>

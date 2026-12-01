@@ -44,7 +44,7 @@ const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const mockDrafts = new Map<string, DealView>();
-const mockCreatedCustomers = new Map<string, MobileCustomerView>();
+const mockCreatedCustomers = new Map<string, MobileCustomerView & { version: number }>();
 const mockRecordedEvents = new Map<string, CashEventView>();
 const mockDispatches = new Map<string, string>();
 const mockResults = new Map<string, EvaluationResultV1>();
@@ -626,12 +626,24 @@ export const useCashEvents = () => {
   return useQuery({ queryKey: ['cash-events', b], enabled: isMock, queryFn: () => wait(page([...mockRecordedEvents.values(), ...mock.mockCashEvents.items])) });
 };
 
+function demoMessagesFor(id: string): PreparedMessage[] {
+  const result = mockResults.get(id);
+  if (!result) return mock.mockMessages.filter((message) => message.identity.deal_id === id);
+  const deal = mockDrafts.get(id);
+  const partyId = deal?.inputs.customer_id;
+  if (!deal || !partyId) return [];
+  const buyer = mockCreatedCustomers.get(partyId) ?? mock.mockCustomers.items
+    .map(({ id, customer, version }) => ({ id, name: customer.name, version }))
+    .find((customer) => customer.id === partyId);
+  return mock.prepareDraftMessages(deal, result, buyer);
+}
+
 export const useMessages = (dealId: string) => {
   const b = useBusinessId();
   return useQuery({
     queryKey: ['messages', b, dealId],
     enabled: isMock && !!dealId,
-    queryFn: () => wait(page<PreparedMessage>(mock.mockMessages.filter((m) => m.identity.deal_id === dealId))),
+    queryFn: () => wait(page<PreparedMessage>(demoMessagesFor(dealId))),
   });
 };
 
@@ -640,7 +652,7 @@ export function usePreparation(id: string) {
   return useQuery({
     queryKey: ['preparation', b, id],
     enabled: isMock && !!id,
-    queryFn: () => wait<PreparationState>({ deal_id: id, messages: mock.mockMessages.filter((m) => m.identity.deal_id === id), replies: [], acceptances: [], forks: [], operations: [], has_more: false }),
+    queryFn: () => wait<PreparationState>({ deal_id: id, messages: demoMessagesFor(id), replies: [], acceptances: [], forks: [], operations: [], has_more: false }),
   });
 }
 
@@ -699,7 +711,7 @@ export function useCreateCustomer() {
           ? { id: key, name }
           : await orderfitApi.createCustomer(b, { name }, { idempotencyKey: key });
         if (!customer?.id) throw new NetworkError();
-        if (isMock) mockCreatedCustomers.set(key, customer);
+        if (isMock) mockCreatedCustomers.set(key, { ...customer, version: 1 });
         await qc.cancelQueries({ queryKey });
         // Logout clears the attempt with the rest of the authenticated cache.
         if (qc.getQueryData(attemptKey) === key) {
@@ -876,6 +888,12 @@ export function useConfirmEvaluation(deal: DealView | undefined) {
       const operation = await orderfitApi.evaluate(b, deal.id, { ...orderVersions(confirmed), snapshot_id: confirmed.snapshot_id }, { idempotencyKey: evaluateKey });
       const done = await pollOperation(b, operation);
       if (done.status !== 'succeeded' || done.result?.kind !== 'completed') throw new ApiError('Evaluation was not completed', 'EVALUATION_NOT_COMPLETED', 0);
+    },
+    onSuccess: () => {
+      if (isMock) {
+        void qc.invalidateQueries({ queryKey: ['messages', b, deal?.id] });
+        void qc.invalidateQueries({ queryKey: ['preparation', b, deal?.id] });
+      }
     },
     onSettled: () => { void qc.invalidateQueries({ queryKey: ['deal', b, deal?.id] }); void qc.invalidateQueries({ queryKey: ['deals', b] }); void qc.invalidateQueries({ queryKey: ['overview', b] }); },
   });
