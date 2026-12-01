@@ -7,7 +7,8 @@ import { featureAvailability, isFeatureAvailable } from '../src/lib/api/availabi
 const live = featureAvailability('live');
 const mock = featureAvailability('mock');
 
-for (const feature of ['orders', 'customers', 'cashSettings', 'orderReview', 'orderEvaluation', 'orderAcceptance', 'bundleApproval']) {
+// Live mode can read the mounted Applink plan; the API response gates carrier writes.
+for (const feature of ['orders', 'customers', 'cashSettings', 'orderReview', 'orderEvaluation', 'orderAcceptance', 'bundleApproval', 'applinkPlan']) {
   assert.equal(live[feature], true, `live should support ${feature}`);
   assert.equal(isFeatureAvailable(feature, 'live'), true, `isFeatureAvailable(${feature}, live)`);
 }
@@ -26,7 +27,6 @@ for (const feature of [
   'members',
   'audit',
   'notifications',
-  'applinkPlan',
 ]) {
   assert.equal(live[feature], false, `live should mark ${feature} unavailable`);
   assert.equal(isFeatureAvailable(feature, 'live'), false, `isFeatureAvailable(${feature}, live)`);
@@ -59,8 +59,6 @@ const mustGate = [
   'more/messages.tsx',
   'more/[kind].tsx',
   'deals/[id]/thread.tsx',
-  'plan/index.tsx',
-  'plan/link-number.tsx',
 ];
 
 for (const rel of mustGate) {

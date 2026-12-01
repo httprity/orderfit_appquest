@@ -1,146 +1,105 @@
-# Render Blueprint — Legacy OrderFit Web Backend
+# Render Blueprint — OrderFit Mobile API (AppQuest 2.0)
 # https://docs.render.com/blueprint-spec
 #
-# Only the FastAPI backend is deployed here (not mobile/ or web/).
-# The database is Neon PostgreSQL (see docs/deployment/neon.md).
+# Deploys the standalone mobile FastAPI service from backend/Dockerfile.
+# Database is Neon PostgreSQL (dedicated orderfit_mobile DB; see docs/deployment/neon.md
+# and docs/appquest/DEPLOYMENT-RUNBOOK.md).
 #
-# Current AppQuest deployment: one Free web service, no worker, no S3.
-#   - Free web services have no pre-deploy step: run `alembic upgrade head` and
-#     `python -m orderfit.store.provision` from an operator shell with
-#     DATABASE_URL_DIRECT before deploying a new schema (docs/deployment/render.md).
-#   - DATABASE_URL_DIRECT is never set on the Render service.
-#   - Without the worker /ready returns 503 (worker=false) and background jobs
-#     (order evaluation, document extraction) do not run. /health is liveness.
-#   - Filesystem document storage under /tmp is lost on restart.
-# To restore the full setup: plan starter, preDeployCommand `alembic upgrade head`,
-# S3 storage, and re-enable the worker block below.
+# Current AppQuest deployment intent: one Free web service, no worker.
+#   - Free web services have no pre-deploy step: run
+#     `uv run --locked alembic upgrade head` from an operator shell with
+#     ORDERFIT_MOBILE_MIGRATION_URL before deploying a new schema.
+#   - ORDERFIT_MOBILE_MIGRATION_URL must never be set on the Render service.
+#   - /health is liveness. /ready is 200 only when the restricted mobile_runtime
+#     login can see schema `mobile` with least-privilege checks.
+#   - This file is the intended git blueprint. Syncing it does not by itself
+#     prove Neon connectivity, a green /ready, or a deployed SHA.
+#
+# Legacy web API (backend_legacy/) is not deployed by this blueprint.
 
 services:
-  # ── API (Web Service) ──────────────────────────────────────────────────
   - type: web
     name: orderfit-api
     runtime: docker
     repo: https://github.com/md-sazid9089/orderfit_appquest
     branch: main
-    dockerfilePath: ./backend_legacy/Dockerfile
-    dockerContext: ./backend_legacy
-    plan: free               # $0; sleeps after 15 min idle, ~1 min cold start
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free               # sleeps after ~15 min idle; dedicated static IP needs a paid add-on
     region: singapore        # same AWS region as the Neon project (ap-southeast-1)
     healthCheckPath: /health
 
-    # Never pass the migration credential into the long-running API process.
-    dockerCommand: /bin/sh -ec 'unset DATABASE_URL_DIRECT; exec python -m orderfit.api.serve'
+    # Dockerfile CMD already runs uvicorn on $PORT. Explicit override keeps the
+    # blueprint self-describing if the image entrypoint changes.
+    dockerCommand: /bin/sh -ec 'unset ORDERFIT_MOBILE_MIGRATION_URL DATABASE_URL_DIRECT; exec uvicorn orderfit_mobile.api.main:app --host 0.0.0.0 --port ${PORT:-8000}'
 
     envVars:
-      # Account mail remains off until schema/frontend/provider staging gates pass.
-      - key: ACCOUNT_EMAIL_MODE
-        value: "off"
-      - key: ACCOUNT_EMAIL_ENVIRONMENT
-        value: "production"
-      - key: EMAIL_VERIFICATION_ENABLED
-        value: "false"
-      - key: PASSWORD_RECOVERY_ENABLED
-        value: "false"
-      - key: INVITATION_EMAIL_ENABLED
-        value: "false"
-      # Set PUBLIC_APP_ORIGIN, ACCOUNT_EMAIL_FROM, ACCOUNT_EMAIL_ACTIVE_KEY_ID,
-      # ACCOUNT_EMAIL_ENCRYPTION_KEYS and RESEND_WEBHOOK_SECRET as dashboard secrets
-      # before enabling; never inject RESEND_API_KEY into the API service.
-      # ── Neon database (runtime restricted login) ──
-      - key: DATABASE_URL
-        sync: false          # set manually in dashboard — secret
-      # ── Application secrets ──
-      - key: SESSION_SECRET
-        sync: false          # ≥32 chars, generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
-      - key: ACCOUNT_FINGERPRINT_KEY
-        sync: false          # ≥32 chars, must differ from SESSION_SECRET
-      - key: ACCOUNT_FINGERPRINT_KEY_VERSION
-        value: "1"
-      # ── Document storage: ephemeral filesystem until an S3 bucket exists ──
-      - key: DOCUMENT_DIR
-        value: /tmp/orderfit/documents
-      - key: DOCUMENT_STORAGE_BACKEND
-        value: "filesystem"
-      # ── OpenAI / LLM ──
-      - key: LLM_MODE
-        value: "off"         # change to "live" after model evaluation
-      # ── Cookie and CORS ──
-      - key: COOKIE_SECURE
+      # Hide OpenAPI surfaces on the public host.
+      - key: RENDER
         value: "true"
-      - key: ALLOWED_ORIGINS
-        sync: false          # JSON list, e.g. ["https://orderfit.vercel.app"]
-      # psycopg's bundled libpq needs the system CA bundle for sslrootcert=system.
+      # Preferred runtime URL (restricted mobile_runtime). DATABASE_URL is accepted
+      # only when it targets database name orderfit_mobile (see orderfit_mobile.config).
+      - key: ORDERFIT_MOBILE_DATABASE_URL
+        sync: false
+      - key: ORDERFIT_MOBILE_DATABASE_NAME
+        value: orderfit_mobile
+      # Exact Expo Web origins as a JSON list. Native clients do not use CORS.
+      - key: ORDERFIT_MOBILE_CORS_ORIGINS
+        sync: false
+      # psycopg bundled libpq needs the system CA bundle for sslrootcert=system.
       - key: SSL_CERT_FILE
         value: /etc/ssl/certs/ca-certificates.crt
-      # ── Python performance ──
       - key: PYTHONDONTWRITEBYTECODE
         value: "1"
       - key: PYTHONUNBUFFERED
         value: "1"
 
-  # ── Background Worker (disabled: Render has no free worker plan)
-  # - type: worker
-  #   name: orderfit-worker
-  #   runtime: docker
-  #   repo: https://github.com/md-sazid9089/orderfit_appquest
-  #   branch: main
-  #   dockerfilePath: ./backend_legacy/Dockerfile
-  #   dockerContext: ./backend_legacy
-  #   plan: starter
-  #   region: oregon
+      # ---- Banglalink Applink (server-side only; never EXPO_PUBLIC_*) ----
+      - key: APPLINK_APP_ID
+        sync: false
+      - key: APPLINK_PASSWORD
+        sync: false
+      - key: APPLINK_SMS_SEND_URL
+        sync: false
+      - key: APPLINK_USSD_SEND_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_SEND_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_QUERY_BASE_URL
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_CHARGING_INFO_URL
+        sync: false
+      - key: APPLINK_OTP_REQUEST_URL
+        sync: false
+      - key: APPLINK_OTP_VERIFY_URL
+        sync: false
+      - key: APPLINK_OTP_REPLAY_KEY
+        sync: false
+      - key: APPLINK_CAAS_DEBIT_URL
+        sync: false
+      - key: APPLINK_CAAS_OTP_VERIFY_URL
+        sync: false
+      - key: APPLINK_CAAS_BALANCE_URL
+        sync: false
+      # Non-empty list required in production; empty allow-list fails closed on Render.
+      - key: APPLINK_ALLOWED_SOURCE_IPS
+        sync: false
+      - key: APPLINK_SUBSCRIPTION_PLAN_NAME
+        value: OrderFit Pro
+      - key: APPLINK_SUBSCRIPTION_AMOUNT_BDT
+        value: TBD
+      - key: APPLINK_SUBSCRIPTION_FREQUENCY
+        value: monthly
+      - key: APPLINK_CAAS_REPORT_AMOUNT_BDT
+        value: TBD
 
-  #   # Override the Dockerfile CMD to run the worker instead of uvicorn.
-  #   dockerCommand: python -m orderfit.workflow.worker
-
-  #   envVars:
-  #     - key: ACCOUNT_EMAIL_MODE
-  #       value: "off"
-  #     - key: ACCOUNT_EMAIL_ENVIRONMENT
-  #       value: "production"
-  #     - key: EMAIL_VERIFICATION_ENABLED
-  #       value: "false"
-  #     - key: PASSWORD_RECOVERY_ENABLED
-  #       value: "false"
-  #     - key: INVITATION_EMAIL_ENABLED
-  #       value: "false"
-  #     - key: ACCOUNT_EMAIL_WORKER_ENABLED
-  #       value: "false"
-  #     # Same origin/sender/versioned keyring as API; RESEND_API_KEY is worker-only.
-  #     # See docs/deployment/account-access.md for the complete settings and gates.
-  #     # Worker uses its own restricted database login.
-  #     - key: DATABASE_URL
-  #       sync: false          # set to the WORKER_DATABASE_URL value (worker login)
-  #     - key: DOCUMENT_DIR
-  #       value: /tmp/orderfit/documents
-  #     - key: DOCUMENT_STORAGE_BACKEND
-  #       value: "s3"
-  #     - key: DOCUMENT_S3_BUCKET
-  #       sync: false
-  #     - key: DOCUMENT_S3_REGION
-  #       sync: false
-  #     - key: DOCUMENT_S3_ENDPOINT_URL
-  #       sync: false
-  #     - key: DOCUMENT_S3_ACCESS_KEY_ID
-  #       sync: false
-  #     - key: DOCUMENT_S3_SECRET_ACCESS_KEY
-  #       sync: false
-  #     - key: LLM_MODE
-  #       value: "off"
-  #     - key: OPENAI_API_KEY
-  #       sync: false
-  #     - key: OPENAI_MODEL
-  #       value: ""
-  #     - key: SESSION_SECRET
-  #       sync: false
-  #     - key: ACCOUNT_FINGERPRINT_KEY
-  #       sync: false
-  #     - key: ACCOUNT_FINGERPRINT_KEY_VERSION
-  #       value: "1"
-  #     - key: COOKIE_SECURE
-  #       value: "true"
-  #     - key: ALLOWED_ORIGINS
-  #       sync: false
-  #     - key: PYTHONDONTWRITEBYTECODE
-  #       value: "1"
-  #     - key: PYTHONUNBUFFERED
-  #       value: "1"
+      # What-if calls OpenAI only after ORDERFIT_MOBILE_AI_API_KEY is set.
+      # Until then, live mode falls back to the local template.
+      - key: ORDERFIT_MOBILE_AI_MODE
+        value: live
+      - key: ORDERFIT_MOBILE_AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: ORDERFIT_MOBILE_AI_MODEL
+        value: gpt-4.1-mini
+      - key: ORDERFIT_MOBILE_AI_API_KEY
+        sync: false

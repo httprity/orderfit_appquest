@@ -146,7 +146,9 @@ const server = http.createServer((req, res) => {
     }
     if (scenario.startsWith("fail")) return send(res, 200, failureFor(service, scenario.split("-")[1]));
     if (scenario === "variant") return send(res, 200, variantFor(service));
-    return send(res, 200, service.sampleResponse);
+    const response = { ...service.sampleResponse };
+    if (service.id === "caas-otp-generation") response.externalTrxId = body.externalTrxId;
+    return send(res, 200, response);
   });
 });
 

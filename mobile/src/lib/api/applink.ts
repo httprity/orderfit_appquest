@@ -4,11 +4,11 @@
  *
  * FINALIZED SD-02 CONTRACT (with SD-01 pricing/purpose codes explicitly gated as "TBD" until
  * confirmed), owned by System Design + Backend (tasks SD-02, BE-05..BE-07).
- * - Writes require `owner` or `risk_officer` role and an `Idempotency-Key` UUID.
+ * - Signup writes require the selected business's owner and an `Idempotency-Key` UUID.
  * - Reads use OrderFit's local PostgreSQL mirror (`subscription` / `charges/{id}`).
  * - Keep this file and `docs/appquest/APPLINK-INTEGRATION.md` in sync.
  */
-import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import { get, getPdf, mutate } from '@/lib/api/client';
 
 export type SubscriptionState =
   | 'NOT_LINKED'
@@ -17,18 +17,28 @@ export type SubscriptionState =
   | 'REGISTERED'
   | 'TRIAL'
   | 'TEMPORARY_BLOCKED'
-  | 'UNREGISTERED';
+  | 'UNREGISTERED'
+  | 'CANCEL_PENDING';
 
+export type Plan = { readonly name: string; readonly amount_bdt: string; readonly frequency: string };
 export type SubscriptionView = {
   readonly state: SubscriptionState;
   /** Masked for display, e.g. "88019•••••376". */
   readonly msisdn_display: string | null;
-  readonly plan: { readonly name: string; readonly amount_bdt: string; readonly frequency: string };
+  readonly plan: Plan;
   readonly confirmed_at: string | null;
+  readonly cancel_available: boolean;
+  readonly signup_available: boolean;
+  readonly signup_terms: { readonly version: string; readonly consent_text: string; readonly plan: Plan } | null;
+  readonly otp_attempt: OtpAttempt | null;
 };
 
 /** The backend keeps the Applink referenceNo server-side and returns only an opaque attempt id. */
-export type OtpAttempt = { readonly attempt_id: string; readonly expires_at: string };
+export type OtpAttempt = {
+  readonly attempt_id: string;
+  readonly expires_at: string;
+  readonly status: 'REQUESTING' | 'READY';
+};
 
 export type ChargeState = 'PENDING_OTP' | 'SUBMITTED' | 'PAID' | 'FAILED' | 'UNKNOWN';
 export type ChargeView = {
@@ -38,20 +48,47 @@ export type ChargeView = {
   readonly purpose: string;
 };
 
+export type ReportQuote = {
+  readonly amount_bdt: string;
+  readonly currency: 'BDT';
+  readonly msisdn_display: string;
+  readonly consent_version: string;
+};
+export type ReportPurchase = { readonly charge: ChargeView | null; readonly quote: ReportQuote | null };
+export type ReportPurchaseSummary = ChargeView & { readonly evaluation_id: string; readonly evaluated_at: string };
+
+const scope = (businessId: string) => ({ 'X-Business-Id': businessId });
+const reportPath = (evaluationId: string) => '/applink/reports/' + encodeURIComponent(evaluationId);
+
 export const applinkApi = {
-  subscription: () => get<SubscriptionView>('/applink/subscription'),
+  subscription: (businessId: string, signal?: AbortSignal) =>
+    get<SubscriptionView>('/applink/subscription', signal, { 'X-Business-Id': businessId }),
 
   /** Consent: the screen must show plan, amount (BDT) and frequency before calling this. */
-  requestSubscriptionOtp: (msisdn: string, consentText: string, opts?: WriteOptions) =>
-    mutate<OtpAttempt>('/applink/subscription/otp', 'POST', { msisdn, consent_text: consentText }, opts),
-  verifySubscriptionOtp: (attemptId: string, otp: string, opts?: WriteOptions) =>
-    mutate<SubscriptionView>('/applink/subscription/otp/verify', 'POST', { attempt_id: attemptId, otp }, opts),
-  unsubscribe: (opts?: WriteOptions) => mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, opts),
+  requestSubscriptionOtp: (businessId: string, msisdn: string, termsVersion: string, key: string) =>
+    mutate<OtpAttempt>('/applink/subscription/otp', 'POST', { msisdn, terms_version: termsVersion }, {
+      idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
+  verifySubscriptionOtp: (businessId: string, attemptId: string, otp: string, key: string) =>
+    mutate<SubscriptionView>('/applink/subscription/otp/verify', 'POST', { attempt_id: attemptId, otp }, {
+      idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
+  unsubscribe: (businessId: string, key: string) =>
+    mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, {
+      idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
 
-  /** CaaS step 1. Nothing is charged until the user enters the OTP and step 2 succeeds. */
-  startCharge: (purpose: string, opts?: WriteOptions) =>
-    mutate<ChargeView>('/applink/charges', 'POST', { purpose }, opts),
-  confirmCharge: (chargeId: string, otp: string, opts?: WriteOptions) =>
-    mutate<ChargeView>(`/applink/charges/${chargeId}/otp`, 'POST', { otp }, opts),
-  charge: (chargeId: string) => get<ChargeView>(`/applink/charges/${chargeId}`),
+  reports: (businessId: string, signal?: AbortSignal) =>
+    get<ReportPurchaseSummary[]>('/applink/reports', signal, scope(businessId)),
+  report: (businessId: string, evaluationId: string, signal?: AbortSignal) =>
+    get<ReportPurchase>(reportPath(evaluationId), signal, scope(businessId)),
+  reportPdf: (businessId: string, evaluationId: string) =>
+    getPdf(reportPath(evaluationId) + '/pdf', scope(businessId)),
+  startCharge: (businessId: string, evaluationId: string, quote: ReportQuote, key: string) =>
+    mutate<ChargeView>('/applink/charges', 'POST', {
+      purpose: 'decision_report_export', evaluation_id: evaluationId, consent_version: quote.consent_version,
+    }, { headers: scope(businessId), idempotencyKey: key }),
+  confirmCharge: (businessId: string, chargeId: string, otp: string, key: string) =>
+    mutate<ChargeView>('/applink/charges/' + encodeURIComponent(chargeId) + '/otp', 'POST', { otp },
+      { headers: scope(businessId), idempotencyKey: key }),
 };

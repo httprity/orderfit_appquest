@@ -104,11 +104,15 @@ def signup(engine: Engine, body: SignUp, peer: str = "unknown") -> SessionView:
             """),
                 {"user": user_id, "business": business_id},
             )
-            if body.cash_settings is not None:
+            cash = body.cash_settings
+            has_cash = cash is not None and (
+                cash.opening_cash is not None or cash.reserve_policy is not None
+            )
+            if has_cash:
                 save_cash_settings(
                     db, business_id,
                     CashSettingsUpdate(
-                        **body.cash_settings.model_dump(), expected_financial_revision=1
+                        **cash.model_dump(), expected_financial_revision=1
                     ),
                 )
             return session_view(db, user_id)

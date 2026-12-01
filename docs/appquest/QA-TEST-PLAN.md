@@ -26,11 +26,35 @@ Mapped to the Banglalink AppQuest 2.0 booklet requirements and team task ownersh
 
 ## 3. Manual & Device Acceptance Checklist (`QA-03` / `QA-04`)
 
-- [ ] **Android Device / Emulator:** Cold start, sign-in (`BE-01`), create customer & order, view cash breach chart, toggle English/Bengali, submit counter-proposal, password step-up approval.
-- [ ] **iOS Simulator / Device:** Repeat core navigation, scroll charts without overflow, verify safe-area headers & keyboard avoidance.
-- [ ] **Limited Production Applink (`QA-04`):**
-  - Run `ApplinkClient.base_size()` with `APP_019222` credentials -> confirm `S1000`.
-  - Link whitelisted Banglalink MSISDN -> receive OTP -> verify -> mirror transitions to `REGISTERED`.
-  - Send reserve-breach SMS alert -> verify receipt on whitelisted handset.
-  - Text `STOP` to `21213` with keyword `orderfit` -> verify `/applink/callbacks/sms/mo` unsubscribes and updates mirror to `UNREGISTERED`.
-  - **USSD Exception:** Documented as blocked on Banglalink NOC shortcode `213` subcode allocation; verified against mock server until subcode is assigned.
+### Mock-safe mentor/judge demo (`QA-03`)
+
+Use the repeatable script in [DEMO-CHECKLIST.md](DEMO-CHECKLIST.md). It covers cold start, mock sign-in, seeded order verdict, language toggle, and the spoken Applink-not-live disclaimer. It does **not** claim an installed-device acceptance run.
+
+- [ ] **Android (emulator or device):** Complete DEMO-CHECKLIST.md steps 1–8 in mock mode; record pass/fail/blocked.
+- [ ] **iOS (simulator or device):** Same steps; note safe-area / keyboard issues if any.
+- [ ] **Expo Web (optional):** Same mock path. A reload keeps the tab session; closing the tab signs out.
+
+### Installed release acceptance (still open)
+
+Physical/EAS release runs remain deferred. See [engineering ticket 17](../../.scratch/orderfit-mobile-backend/issues/17-verify-standalone-release-on-android-and-ios.md).
+
+### Limited Production Applink (`QA-04`) — not started
+
+Do not run this until `/ready` is 200, the deployed SHA and migration head are recorded, the callback allow-list is non-empty in production, a real BDT price exists, static egress is allow-listed, credential rotation is confirmed, and there is a separate written approval. No row below has been executed.
+
+| Case | What | Abort |
+|---|---|---|
+| One whitelisted test MSISDN | Identity only, no second number | Any non-test number |
+| Mock subscription | Local mock only until approval | A live register call |
+| Mock OTP | Local mock only | A live OTP send or verify |
+| SMS receive/send | Mock, then one approved handset check | A broadcast or a retry loop |
+| CaaS pending OTP | Mock shows pending, not paid | Any live debit |
+| Cleanup | Revoke the test session and note the mock or carrier ids used | Leaving a pending live charge |
+
+### Still unchecked (`QA-04` / `BE-08`)
+
+- [ ] Run `ApplinkClient.base_size()` with `APP_019222` credentials → confirm `S1000` (needs allow-listed static egress; `OPS-01` / `SD-04`).
+- [ ] Link whitelisted Banglalink MSISDN → OTP → `REGISTERED` (needs confirmed BDT price; `SD-01`).
+- [ ] Send reserve-breach SMS alert → receipt on whitelisted handset.
+- [ ] Text `STOP` to the approved shortcode with keyword `orderfit` → MO unsubscribes.
+- [ ] **USSD:** Blocked on Banglalink shortcode `213` until a subcode is assigned (`BE-08`).
