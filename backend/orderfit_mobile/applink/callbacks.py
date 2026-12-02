@@ -138,8 +138,20 @@ def _is_allowed_source(
     peer = request.client.host if request.client else ""
     if not settings.allowed_source_ips:
         # Local mock/dev may omit the list. Render and explicit callers fail closed.
-        return not (require_allowlist or _production_host())
-    return peer in settings.allowed_source_ips
+        allowed = not (require_allowlist or _production_host())
+        reason = "allowlist_empty"
+    else:
+        allowed = peer in settings.allowed_source_ips
+        reason = "source_not_allowed"
+    if not allowed:
+        # Still ACKed by callers (S1000); log so a silently dropped delivery is diagnosable.
+        logger.warning(
+            "applink_callback_rejected path=%s peer=%s reason=%s",
+            request.url.path,
+            peer or "unknown",
+            reason,
+        )
+    return allowed
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -489,6 +501,7 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
         or not isinstance(source, str)
         or not is_reply_address(source)
     ):
+        logger.info("applink_sms_mo_ignored request_id=%s reason=unsupported_command", key)
         return _ack()
     try:
         claimed = await run_in_threadpool(

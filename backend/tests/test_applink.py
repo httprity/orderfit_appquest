@@ -158,7 +158,7 @@ def test_subscriber_notification_drops_password():
     assert "password" not in parsed.model_dump()
 
 
-def test_subscription_callback_requires_source_allowlist(monkeypatch):
+def test_subscription_callback_requires_source_allowlist(monkeypatch, caplog):
     monkeypatch.delenv("RENDER", raising=False)
     settings = ApplinkSettings(
         app_id="APP_019222",
@@ -175,8 +175,9 @@ def test_subscription_callback_requires_source_allowlist(monkeypatch):
     }
     # Empty allow-list fails closed for subscription callbacks (same as SMS/USSD/CaaS).
     assert client.post("/applink/callbacks/subscription/notification", json=body).json() == ACK_BODY
-
-    settings = settings.model_copy(update={"allowed_source_ips": ["127.0.0.1"]})
+    assert "applink_callback_rejected" in caplog.text
+    assert "reason=allowlist_empty" in caplog.text
+    assert "test-secret-password" not in caplog.text
     client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
     # Without a database the trusted path still ACKs with temporary-unavailable when
     # storage is missing; the important gate is that a foreign peer is ignored.
