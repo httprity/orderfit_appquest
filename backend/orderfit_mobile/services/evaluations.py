@@ -26,6 +26,7 @@ from orderfit_mobile.engine.integration import FinancialSummary
 from orderfit_mobile.engine.models import (
     AdvanceTerm,
     BaselineCoverage,
+    BusinessPolicy,
     Cancellation,
     Candidate,
     Cost,
@@ -182,7 +183,9 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
     ]
 
     complete_through = (snapshot_payload.get("records_coverage") or {}).get("complete_through")
+    policy = snapshot_payload.get("policy")
     return EngineInput(
+        policy=BusinessPolicy.model_validate(policy) if policy is not None else None,
         baseline_coverage=(
             BaselineCoverage(complete_through=complete_through) if complete_through else None
         ),

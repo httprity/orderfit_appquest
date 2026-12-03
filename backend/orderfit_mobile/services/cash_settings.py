@@ -23,7 +23,8 @@ def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
         db.execute(
             text("""
             SELECT b.financial_revision, b.opening_cash_minor, b.opening_cash_date,
-                   b.opening_cash_source, b.records_complete_through,
+                   b.opening_cash_source, b.max_advance_bps, b.reserve_buffer_minor,
+                   b.records_complete_through,
                    b.records_coverage_recorded_by,
                    b.records_coverage_recorded_at, r.min_reserve_minor, r.effective_date, r.source
             FROM mobile.business AS b
@@ -57,6 +58,10 @@ def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
         )
     return CashSettingsView(
         financial_revision=row["financial_revision"],
+        max_advance_bps=row["max_advance_bps"],
+        reserve_buffer_minor=(
+            str(row["reserve_buffer_minor"]) if row["reserve_buffer_minor"] is not None else None
+        ),
         opening_cash=opening,
         reserve_policy=reserve,
         records_coverage=RecordsCoverageView(
@@ -158,6 +163,35 @@ def save_cash_settings(
                 "amount": int(reserve.min_reserve_minor),
                 "day": reserve.effective_date,
                 "source": reserve.source,
+            },
+        )
+    policy_fields = ("max_advance_bps", "reserve_buffer_minor")
+    previous_policy = {field: current[field] for field in policy_fields}
+    policy = {
+        field: getattr(settings, field) if field in settings.model_fields_set else current[field]
+        for field in policy_fields
+    }
+    if policy != previous_policy:
+        db.execute(
+            text("""
+                WITH changed AS (
+                    UPDATE mobile.business
+                    SET max_advance_bps = :max_advance_bps,
+                        reserve_buffer_minor = CAST(:reserve_buffer_minor AS bigint)
+                    WHERE id = :business
+                    RETURNING id
+                )
+                INSERT INTO mobile.audit_log (
+                    id, business_id, actor_id, action, payload, created_at
+                )
+                SELECT :id, changed.id, :actor, 'business_policy_changed',
+                       CAST(:payload AS jsonb), now()
+                FROM changed
+            """),
+            params | policy | {
+                "id": uuid4(),
+                "actor": actor,
+                "payload": json.dumps({"previous": previous_policy, "current": policy}),
             },
         )
     previous = current["records_coverage"]["complete_through"]

@@ -1643,6 +1643,10 @@ export interface components {
         CashSettingsUpdate: {
             opening_cash?: components["schemas"]["OpeningCashInput"] | null;
             reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+            /** Max Advance Bps */
+            max_advance_bps?: number | null;
+            /** Reserve Buffer Minor */
+            reserve_buffer_minor?: string | null;
             records_coverage?: components["schemas"]["RecordsCoverageInput"];
             /** Opening Reconciliation */
             opening_reconciliation?: components["schemas"]["OpeningReconciliationDecision"][] | null;
@@ -1651,6 +1655,10 @@ export interface components {
         };
         /** CashSettingsView */
         CashSettingsView: {
+            /** Max Advance Bps */
+            max_advance_bps: number | null;
+            /** Reserve Buffer Minor */
+            reserve_buffer_minor: string | null;
             /** Financial Revision */
             financial_revision: number;
             opening_cash: components["schemas"]["OpeningCash"] | null;

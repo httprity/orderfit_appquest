@@ -938,7 +938,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <QueryBoundary q={evaluation}>
                       {(ev) => {
                         const savedPlan = ev.summary?.current_plan;
-                        const headlineScenario = savedPlan?.target_scenario ?? 'base';
+                        const scenarioLabels = {
+                          base: 'scenarioBase', downside: 'scenarioDownside', severe: 'scenarioSevere',
+                        } as const;
+                        const headlineScenario = savedPlan?.headline.scenario ?? 'base';
                         const savedPlanScenario = ev.as_is.scenarios.find((s) => s.scenario === headlineScenario) ?? ev.as_is.scenarios[0];
                         const verdictKeys = {
                           accept_as_is: 'verdictAcceptAsIs',
@@ -947,7 +950,8 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           needs_input: 'verdictWithheld',
                         } as const;
                         const withheld = ev.summary?.verdict === 'withheld' || ev.decision === 'needs_input';
-                        const canAccept = !o.payment_terms && !withheld && canApprove(role) && ev.decision === 'accept_as_is' &&
+                        const canAccept = !o.payment_terms && !withheld && canApprove(role) &&
+                          savedPlan?.eligible_to_accept !== false && ev.decision === 'accept_as_is' &&
                           ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
                           ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
@@ -983,18 +987,18 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <T style={{ fontFamily: fonts.textBold }}>
                                 {!ev.summary ? t('historicalFigures') : t('savedPlanResult')}
                               </T>
-                              <T>{t(headlineScenario === 'downside' ? 'scenarioDownside' : headlineScenario === 'severe' ? 'scenarioSevere' : 'scenarioBase')}</T>
+                              <T>{t(scenarioLabels[headlineScenario])}</T>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
                                 <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
                               </View>
                               <SummaryRow
                                 label={t('minCash')}
-                                value={formatMoney(savedPlanScenario.lowest_balance_minor, ev.currency)}
+                                value={formatMoney(savedPlan ? String(savedPlan.headline.lowest_cash_minor) : savedPlanScenario.lowest_balance_minor, ev.currency)}
                               />
                               <SummaryRow
                                 label={t('fundingGap')}
-                                value={formatMoney(savedPlanScenario.max_funding_gap_minor, ev.currency)}
+                                value={formatMoney(savedPlan ? String(savedPlan.headline.extra_cash_needed_minor) : savedPlanScenario.max_funding_gap_minor, ev.currency)}
                                 last={!savedPlanScenario.first_reserve_shortfall_date && !savedPlanScenario.first_order_caused_breach_date}
                               />
                               {savedPlanScenario.first_reserve_shortfall_date ? (
@@ -1012,6 +1016,21 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 />
                               ) : null}
                             </Card>
+
+                            {savedPlan?.policy_violations.map((violation) => (
+                              <Banner key={String(violation.rule)} tone="warn">
+                                {violation.rule === 'MAX_ADVANCE' ? t('cashAdvanceCapExceeded')
+                                  : violation.rule === 'RESERVE_BUFFER' ? t('cashReserveBufferBreached')
+                                  : String(violation.message ?? violation.rule)}
+                              </Banner>
+                            ))}
+                            {savedPlan?.scenarios.filter((scenario) => scenario.scenario !== headlineScenario).map((scenario) => (
+                              <Card key={scenario.scenario} style={{ gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold }}>{t(scenarioLabels[scenario.scenario])}</T>
+                                <SummaryRow label={t('minCash')} value={formatMoney(String(scenario.lowest_cash_minor), ev.currency)} />
+                                <SummaryRow label={t('fundingGap')} value={formatMoney(String(scenario.extra_cash_needed_minor), ev.currency)} last />
+                              </Card>
+                            ))}
 
                             {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
                               <Card style={{ gap: 8 }}>

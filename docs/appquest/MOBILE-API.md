@@ -27,7 +27,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/obligations/{obligation_id}/cheques` | `RecordCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record a cheque received against an incoming obligation. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/transitions` | `TransitionCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record deposit, clearance or dishonour. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/replacement-payments` | `RecordSettlement`, UUID idempotency key | `201 ReplacementPaymentView` | Owner or risk officer | Preserve the actual credit and flag any amount above outstanding principal. |
-| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `records_coverage`, `financial_revision`) | Current member of `business_id` | Safe read. |
+| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `records_coverage`, `max_advance_bps`, `reserve_buffer_minor`, `financial_revision`) | Current member of `business_id` | Safe read. |
 | `PATCH /businesses/{business_id}/cash-settings` | `CashSettingsUpdate` with optional `opening_reconciliation` posting decisions | `200 CashSettingsView` | `owner` or `risk_officer`; coverage requires `owner` | Financial revision and any submitted pre-cutoff posting set must match. |
 | `GET /businesses/{business_id}/cash-settings/opening-reconciliation` | `cutoff` calendar date | `200 OpeningCashReconciliationView` | Current member of `business_id` | Lists actual postings before the start-of-day cutoff and any saved dispositions. |
 | `GET /businesses/{business_id}/obligations/{obligation_id}/date-revisions` | — | `200 ObligationDateRevisionView[]` | Current member of `business_id` | Returns immutable expected-date evidence in revision order. |
@@ -333,6 +333,13 @@ Signup accepts optional `cash_settings` with either or both of these records:
 For example, `{"opening_cash":{"amount_minor":"1250000","as_of_date":"2026-11-25","source":"Cash ledger"},"reserve_policy":{"min_reserve_minor":"500000","effective_date":"2026-11-25","source":"Owner policy"}}` records BDT 12,500.00 and BDT 5,000.00. Signup persists the provided records in the account creation transaction.
 
 `GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one setting. Omitted or null opening cash and reserve records leave those settings unchanged.
+
+The order policy fields are `max_advance_bps` (integer from 0 to 10,000) and `reserve_buffer_minor`
+(nonnegative BDT minor units as a decimal string). Omission preserves the saved value. Explicit
+`null` clears the limit, while a zero advance cap permits only a zero advance. Changes are audited,
+advance the financial revision and invalidate prior confirmations. A confirmed order stores a copy of
+the policy for assessment. Downside governs the headline and eligibility, and the cash schedule
+retains the Normal scenario's contractual dates.
 An owner may also send `"records_coverage":{"complete_through":"2027-01-27"}`.
 Use a valid calendar date from 2000 through 2100. Sending `complete_through:null`
 clears the statement. Omitting `records_coverage` preserves it. A change records

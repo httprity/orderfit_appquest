@@ -29,6 +29,7 @@ from orderfit_mobile.engine.models import (
     MAX_BUSINESS_DATE,
     MAX_PAYMENT_DAYS,
     MIN_BUSINESS_DATE,
+    BusinessPolicy,
     Cancellation,
     CancellationFlow,
     Dishonour,
@@ -217,6 +218,7 @@ class _SnapshotCandidate(BaseModel):
     opening_cash: OpeningCashView
     opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView
+    policy: BusinessPolicy | None = Field(default=None, exclude_if=lambda value: value is None)
     records_coverage: RecordsCoverageView
     obligations: list[ObligationView]
     cash_postings: list[CashPostingView] = []
@@ -258,7 +260,8 @@ def _resolve_review(
             text("""
             SELECT financial_revision, currency, opening_cash_minor,
                    opening_cash_date, opening_cash_source, records_complete_through,
-                   records_coverage_recorded_by, records_coverage_recorded_at
+                   records_coverage_recorded_by, records_coverage_recorded_at,
+                   max_advance_bps, reserve_buffer_minor
             FROM mobile.business WHERE id = :business
         """),
             {"business": business_id},
@@ -831,6 +834,14 @@ def _resolve_review(
             opening_cash=opening_cash,
             opening_balance_reconciliation=opening_reconciliation,
             reserve_policy=reserve_policy,
+            policy=(
+                BusinessPolicy(
+                    max_advance_bps=biz["max_advance_bps"],
+                    reserve_buffer_minor=biz["reserve_buffer_minor"],
+                )
+                if biz["max_advance_bps"] is not None or biz["reserve_buffer_minor"] is not None
+                else None
+            ),
             records_coverage=RecordsCoverageView(
                 complete_through=biz["records_complete_through"],
                 recorded_by=biz["records_coverage_recorded_by"],

@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from orderfit_mobile.engine.models import business_date
+from orderfit_mobile.engine.models import MAX_MONEY_ABS, business_date
 
 Money = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 Source = Annotated[
@@ -103,7 +103,15 @@ class RecordsCoverageView(RecordsCoverageInput):
     recorded_at: datetime | None = None
 
 
+def validate_reserve_buffer(value: str) -> str:
+    if int(value) > MAX_MONEY_ABS:
+        raise ValueError(f"Reserve buffer must be at most {MAX_MONEY_ABS} minor units")
+    return value
+
+
 class CashSettingsUpdate(CashSettingsInput):
+    max_advance_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] | None = None
+    reserve_buffer_minor: Annotated[Money, AfterValidator(validate_reserve_buffer)] | None = None
     records_coverage: RecordsCoverageInput = Field(
         default_factory=lambda: RecordsCoverageInput(complete_through=None)
     )
@@ -115,7 +123,9 @@ class CashSettingsUpdate(CashSettingsInput):
         if (
             self.opening_cash is None
             and self.reserve_policy is None
-            and "records_coverage" not in self.model_fields_set
+            and not self.model_fields_set.intersection(
+                {"records_coverage", "max_advance_bps", "reserve_buffer_minor"}
+            )
         ):
             raise ValueError("Provide at least one cash setting")
         if self.opening_reconciliation is not None and self.opening_cash is None:
@@ -124,6 +134,8 @@ class CashSettingsUpdate(CashSettingsInput):
 
 
 class CashSettingsView(BaseModel):
+    max_advance_bps: int | None
+    reserve_buffer_minor: Money | None
     financial_revision: int
     opening_cash: OpeningCash | None
     reserve_policy: CashReserve | None

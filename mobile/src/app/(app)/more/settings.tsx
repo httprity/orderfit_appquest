@@ -45,7 +45,7 @@ export default function Settings() {
       </Card>
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('businessRules')}</T>
       <CashSettingsSection />
-      <PolicyCard />
+      {mockMode ? <PolicyCard /> : null}
     </Screen>
   );
 }
@@ -99,6 +99,25 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     coverageDay.toISOString().slice(0, 10) === coverage
   );
   const changedCoverage = coverageEditable && coverage !== savedCoverage;
+  const [advanceDraft, setAdvanceDraft] = useState(
+    stored.max_advance_bps === null ? '' : String(stored.max_advance_bps / 100),
+  );
+  const [bufferDraft, setBufferDraft] = useState(() => {
+    const digits = stored.reserve_buffer_minor?.padStart(3, '0');
+    return digits ? digits.slice(0, -2) + '.' + digits.slice(-2) : '';
+  });
+  const advance = asciiDigits(advanceDraft.trim());
+  const advanceParts = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(advance);
+  const cap = advanceParts ? Number(advanceParts[1] + (advanceParts[2] ?? '').padEnd(2, '0')) : null;
+  const buffer = asciiDigits(bufferDraft.trim());
+  const bufferParts = /^(\d{1,14})(?:\.(\d{1,2}))?$/.exec(buffer);
+  const bufferMinor = bufferParts
+    ? (bufferParts[1] + (bufferParts[2] ?? '').padEnd(2, '0')).replace(/^0+(?=\d)/, '')
+    : null;
+  const validPolicy = (!advance || (cap !== null && cap <= 10000)) &&
+    (!buffer || (bufferMinor !== null && Number(bufferMinor) <= 9_000_000_000_000_000));
+  const changedCap = !mockMode && cap !== stored.max_advance_bps;
+  const changedBuffer = !mockMode && bufferMinor !== stored.reserve_buffer_minor;
   const form = useCashSettingsForm(stored);
   const opening = form.value.opening_cash;
   const reserve = form.value.reserve_policy;
@@ -118,9 +137,9 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     ? selection.values : {};
   const postings = preview.data?.postings ?? [];
   const reconciliationNeeded = postings.some((row) => row.disposition === null || (values[row.id] && values[row.id] !== row.disposition));
-  const coverageOnly = changedCoverage && !changedOpening && !changedReserve &&
+  const independentChange = (changedCoverage || changedCap || changedBuffer) && !changedOpening && !changedReserve &&
     Object.keys(values).length === 0;
-  const reconcile = !mockMode && !coverageOnly && !!opening &&
+  const reconcile = !mockMode && !independentChange && !!opening &&
     (changedOpening || reconciliationNeeded);
   const stalePreview = !!preview.data && preview.data.financial_revision !== stored.financial_revision;
   const waitingForReconciliation = reconcile && (
@@ -143,6 +162,16 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   return (
     <>
       <CashSettingsFields form={form} editable={editable && !save.isPending} />
+      {!mockMode ? (
+        <Card style={{ gap: 10 }}>
+          <T style={{ fontFamily: fonts.textBold }}>{t('orderPolicy')}</T>
+          <Field label={t('cashAdvanceCap')} placeholder={t('cashNoAdvanceCap')} keyboardType="decimal-pad"
+            value={advanceDraft} editable={editable && !save.isPending} onChangeText={setAdvanceDraft} />
+          <Field label={t('cashReserveBuffer')} keyboardType="decimal-pad"
+            value={bufferDraft} editable={editable && !save.isPending} onChangeText={setBufferDraft} />
+          {!validPolicy ? <Banner tone="warn">{t('cashBusinessPolicyInvalid')}</Banner> : null}
+        </Card>
+      ) : null}
       {!mockMode ? (
         <Card style={{ gap: 10 }}>
           <T style={{ fontFamily: fonts.textBold }}>{t('recordsCoverage')}</T>
@@ -194,13 +223,13 @@ function CashSettingsEditor({ stored, reload, onSave }: {
       {!editable ? <Banner tone="soft">{t('cashSettingsReadOnly')}</Banner> : null}
       {editable ? <>
         {save.error ? <Banner tone="bad">{t(conflict ? 'cashSettingsConflict' : 'errorGeneric')}</Banner> : null}
-        {stalePreview && !coverageOnly && !conflict ? <Banner tone="bad">{t('cashSettingsConflict')}</Banner> : null}
-        {conflict || (stalePreview && !coverageOnly) ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
+        {stalePreview && !independentChange && !conflict ? <Banner tone="bad">{t('cashSettingsConflict')}</Banner> : null}
+        {conflict || (stalePreview && !independentChange) ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
         <Button
           label={t('cashSettingsSave')}
           busy={save.isPending}
-          disabled={!form.valid || !validCoverage ||
-            (!changedOpening && !changedReserve && !changedCoverage && !reconciliationNeeded) ||
+          disabled={!form.valid || !validCoverage || !validPolicy ||
+            (!changedOpening && !changedReserve && !changedCoverage && !changedCap && !changedBuffer && !reconciliationNeeded) ||
             conflict || waitingForReconciliation}
           onPress={() => save.mutate({
             expected_financial_revision: stored.financial_revision,
@@ -210,6 +239,8 @@ function CashSettingsEditor({ stored, reload, onSave }: {
               return disposition ? [{ posting_id: row.id, disposition }] : [];
             }) : undefined,
             reserve_policy: changedReserve ? reserve : null,
+            max_advance_bps: changedCap ? cap : undefined,
+            reserve_buffer_minor: changedBuffer ? bufferMinor : undefined,
             records_coverage: changedCoverage ? { complete_through: coverage } : undefined,
           })}
         />

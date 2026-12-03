@@ -107,3 +107,11 @@ def test_legacy_coverage_states():
 
 def test_fixture_directory_has_a_readme():
     assert (Path(OUT) / "README.md").is_file()
+
+
+def test_nahar_forty_percent_violates_thirty_percent_fixture_policy():
+    preview = fit_order(order("OF-2839"), FitRequest.model_validate({"advance": {"bps": 4000}}))
+    plan = preview.result.current_plan
+    assert plan.advance_bps == 4000
+    assert [violation["rule"] for violation in plan.policy_violations] == ["MAX_ADVANCE"]
+    assert not plan.eligible_to_accept

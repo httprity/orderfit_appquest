@@ -6899,7 +6899,7 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
     ]
 
 
-def test_explicit_payment_terms_survive_a_legacy_draft_edit_and_evaluation(provisioned):
+def test_explicit_payment_terms_survive_a_legacy_draft_edit_and_evaluation(database, provisioned):
     client, data = provisioned
     headers = signin(client, data)
     base = f"/api/v1/businesses/{data['business']}"
@@ -7073,3 +7073,59 @@ def test_explicit_payment_terms_survive_a_legacy_draft_edit_and_evaluation(provi
     assert (
         client.get(path, headers=headers).json()["payment_terms"]["remaining_date"] == "2026-12-23"
     )
+
+    policy_update = {
+        "expected_financial_revision": snapshot["financial_revision"],
+        "max_advance_bps": 1000,
+        "reserve_buffer_minor": "100",
+        "records_coverage": {"complete_through": "2027-04-01"},
+    }
+    viewer = signin(client, data, viewer=True)
+    denied = client.patch(f"{base}/cash-settings", headers=viewer, json=policy_update)
+    assert denied.status_code == 403
+    saved_policy = client.patch(f"{base}/cash-settings", headers=headers, json=policy_update)
+    assert saved_policy.status_code == 200, saved_policy.text
+    saved_settings = saved_policy.json()
+    assert saved_settings["financial_revision"] == snapshot["financial_revision"] + 2
+    assert saved_settings["max_advance_bps"] == 1000
+    assert saved_settings["reserve_buffer_minor"] == "100"
+    assert saved_settings["records_coverage"]["complete_through"] == "2027-04-01"
+    admin, _ = database
+    with admin.connect() as db:
+        policy_audit = db.execute(
+            text("""
+                SELECT actor_id, payload FROM mobile.audit_log
+                WHERE business_id = :business AND action = 'business_policy_changed'
+            """),
+            {"business": data["business"]},
+        ).one()
+    assert policy_audit.actor_id is not None
+    assert policy_audit.payload == {
+        "previous": {"max_advance_bps": None, "reserve_buffer_minor": None},
+        "current": {"max_advance_bps": 1000, "reserve_buffer_minor": "100"},
+    }
+    stale = client.patch(f"{base}/cash-settings", headers=headers, json=policy_update)
+    assert stale.status_code == 409
+    old_evaluation = client.get(f"{base}/evaluations/{ready['id']}", headers=headers).json()
+    assert old_evaluation["is_stale"]
+    assert old_evaluation["summary"]["current_plan"]["policy_violations"] == []
+    current_review = client.get(f"{path}/review", headers=headers).json()
+    assert current_review["confirmed_snapshot"] is None
+
+    updated = evaluate(current_review)
+    assert [item["rule"] for item in updated["summary"]["current_plan"]["policy_violations"]] == [
+        "MAX_ADVANCE"
+    ]
+    assert not updated["summary"]["current_plan"]["eligible_to_accept"]
+
+    clear_policy = client.patch(
+        f"{base}/cash-settings",
+        headers=headers,
+        json={
+            "expected_financial_revision": saved_settings["financial_revision"],
+            "max_advance_bps": None,
+        },
+    )
+    assert clear_policy.status_code == 200, clear_policy.text
+    assert clear_policy.json()["max_advance_bps"] is None
+    assert clear_policy.json()["reserve_buffer_minor"] == "100"
