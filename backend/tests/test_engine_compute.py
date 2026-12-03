@@ -61,6 +61,7 @@ def _load_of01_snapshot_payload() -> dict:
         "order_version": 1,
         "input_version": 1,
         "financial_revision": 1,
+        "records_coverage": {"complete_through": "2027-01-27"},
         "order": {
             "id": str(uuid4()),
             "business_id": str(uuid4()),

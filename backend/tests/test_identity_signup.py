@@ -131,8 +131,8 @@ def test_signup_skips_empty_cash_settings_and_saves_a_provided_one(monkeypatch):
     engine, _windows = _fake_engine_with_windows(peer_limit=5, global_limit=20)
     saved = []
 
-    def capture(_db, _business_id, update):
-        saved.append(update)
+    def capture(_db, _business_id, update, *, actor):
+        saved.append((update, actor))
 
     class FakePasswords:
         def hash(self, _secret):
@@ -150,7 +150,7 @@ def test_signup_skips_empty_cash_settings_and_saves_a_provided_one(monkeypatch):
     assert created.email == "owner@example.com"
     assert saved == []
 
-    identity.signup(
+    cash_owner = identity.signup(
         engine,
         SignUp.model_validate(
             _signup_payload(
@@ -167,9 +167,11 @@ def test_signup_skips_empty_cash_settings_and_saves_a_provided_one(monkeypatch):
         ),
     )
     assert len(saved) == 1
-    assert saved[0].opening_cash.amount_minor == "100"
-    assert saved[0].reserve_policy is None
-    assert saved[0].expected_financial_revision == 1
+    update, actor = saved[0]
+    assert update.opening_cash.amount_minor == "100"
+    assert update.reserve_policy is None
+    assert update.expected_financial_revision == 1
+    assert actor == cash_owner.user_id
 
 
 def test_signup_route_enforces_per_source_and_global_limits_and_counts_failures(monkeypatch):
