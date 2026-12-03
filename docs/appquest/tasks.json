@@ -488,10 +488,11 @@
         "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open.",
         "Expo Web mock verified buyer creation from More > Customers and from the order wizard, with automatic selection and existing order fields preserved. Mobile lint and typecheck passed. The disposable PostgreSQL suite passed buyer creation, replay, access control and order linkage checks. Hosted rollout and native-device acceptance remain open.",
         "Adding explicit acceptance of original terms and projection of accepted orders into the mobile cash baseline.",
-        "Implemented live-mode acceptance of safe original terms. Disposable PostgreSQL verified one acceptance under concurrent retries and proved that a subsequent order evaluation includes the dated payable and receivable. Mobile lint and typecheck passed. Native-device and hosted acceptance remain open."
+        "Implemented live-mode acceptance of safe original terms. Disposable PostgreSQL verified one acceptance under concurrent retries and proved that a subsequent order evaluation includes the dated payable and receivable. Mobile lint and typecheck passed. Native-device and hosted acceptance remain open.",
+        "Financial AI tickets 01–03 integrated through 24eec42: owner-recorded coverage, explicit payment dates and typed costs, stored saved-plan summaries, and frozen business policy. Mobile lint and typecheck passed in ticket worktrees. Exact schedule acceptance and installed-device acceptance remain open."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-26T19:55:44+06:00",
+      "updated_at": "2026-12-04T04:09:53+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -676,10 +677,11 @@
         "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.",
         "Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.",
         "Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open.",
-        "2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update."
+        "2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update.",
+        "Financial AI local verification: full backend suite on 6e48316 passed 838 tests with ORDERFIT_MOBILE_TEST_DOCKER=1. Policy ticket 03 passed 11 focused engine/adapter tests and two disposable PostgreSQL API tests on 24eec42. Installed Android/iOS, hosted, and live-provider checks have separate open gates."
       ],
       "notes": "Mock-safe demo script is ready. Installed Android/iOS acceptance and a recorded pass on both platforms remain external evidence for done_when.",
-      "updated_at": "2026-11-28T15:42:00+06:00",
+      "updated_at": "2026-12-04T04:09:53+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [
