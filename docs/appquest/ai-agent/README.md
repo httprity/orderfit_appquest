@@ -4,6 +4,9 @@
 **Status:** standalone agent implemented and tested; not yet connected to an API route, the
 app or a deployed provider key. See [STATUS.md](STATUS.md) and [HANDOFF.md](HANDOFF.md).
 
+> **Ask OrderFit v2** (order-specific, exact plans, English / Bangla / Banglish) is described in
+> [ASK-V2.md](ASK-V2.md). This page describes v1 (`run_what_if`), which is unchanged.
+
 ## What it does
 
 The owner asks a what-if question about one confirmed order ("What if my customer pays

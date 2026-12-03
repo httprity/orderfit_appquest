@@ -1,5 +1,21 @@
 # AI agent feature status (2026-11-27)
 
+## Ask OrderFit v2 (2026-12-04)
+
+| Feature | Status |
+|---|---|
+| `ask_orderfit` and `agent.ask.v2` contract | Implemented and tested; **pending backend route** (Pantha) and **chat screen** (Tayeb) |
+| Exact-plan evaluation of the saved terms and the changed terms | Implemented and tested |
+| Arbitrary advance (% or amount, with date), payment dates, supplier cost and date, existing v1 what-ifs, combined changes | Implemented and tested |
+| English / Bangla / Banglish, Bangla numerals; both prototype questions in all three | Implemented and tested |
+| Multi-turn clarification (client-held `pending`), stale and cross-order rejection | Implemented and tested |
+| Policy, coverage and missing-cost warnings; no verdict when withheld | Implemented and tested |
+| Numeric grounding, no mutation of saved terms, live/template provenance | Implemented and tested (live model simulated) |
+| Financing questions | Deferred (refused) |
+| Verdicts on real backend data | **Blocked by P-06 M1**: without a records-coverage date every evaluation is withheld |
+
+v1 status below.
+
 Implementation and integration are tracked separately. "Implemented and tested" means
 the standalone agent works locally with automated tests; it does **not** mean the app can
 use it yet. Test evidence: `uv run --locked pytest tests/agent -q` (126 passed) and the

@@ -137,6 +137,8 @@ Not touched:
 
 `engine-0.7.0` (2026-12-03, `dev/financial-ai`, not merged) adds the exact minimum advance, policy-aware alternatives, supplier adjustments, P-08, hypothetical financing and the sourced cash schedule. Legacy inputs keep identical figures and hashes (see the [engine-0.7.0 handoff](ENGINE-0.7.0-HANDOFF.md)).
 
+`engine-0.8.0` (2026-12-04, `dev/financial-ai`, not merged) adds the business ledger (opening-cash semantics, posted transactions, settlement, reversals), event identity and provenance, the business-wide baseline and confirmed-order re-evaluation inputs, the baseline-only forecast, evaluation freshness, per-cost overrun exposure and bounded combined-plan discovery. Legacy inputs keep identical figures and hashes; costs of category `other` are now stressed by a cost overrun unless declared fixed (see the [engine-0.8.0 handoff](ENGINE-0.8.0-HANDOFF.md)).
+
 ## Next phase
 
 1. Tayeb and Pantha review the [EN-08 proposal](proposals/EN-08-financial-result-contract.md).
