@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import date
 
 from orderfit_mobile.engine import coverage
@@ -39,6 +37,7 @@ from orderfit_mobile.engine.rank import (
     prune_dominated,
     summarize,
 )
+from orderfit_mobile.engine.revision import canonical_sha
 from orderfit_mobile.engine.status import build_assessment, missing_costs, without_plan
 from orderfit_mobile.engine.timeline import scenario_metrics
 from orderfit_mobile.engine.tolerance import delay_scan, minimum_deposit_pct, ranking_by_delay
@@ -51,7 +50,7 @@ from orderfit_mobile.engine.validation import (
     validate_case,
 )
 
-ENGINE_VERSION = "engine-0.7.0"
+ENGINE_VERSION = "engine-0.8.0"
 
 
 VERDICTS = {"accept_as_is", "accept_with_changes", "decline_or_renegotiate"}
@@ -466,9 +465,7 @@ def analyse(engine_input: EngineInput) -> Result:
     # Revalidate even model_copy/model_construct values at this public boundary.
     engine_input = EngineInput.model_validate(engine_input.model_dump(mode="python"))
     payload = engine_input.model_dump(mode="json", exclude_none=True)
-    digest = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    digest = canonical_sha(payload)
     budget = Budget(engine_input.max_work_units)
     payload["_budget"] = budget
     try:

@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from orderfit_mobile.engine.cancellation import apply_cancellations, scenario_cancellations
 from orderfit_mobile.engine.dishonour import scenario_dishonours
+from orderfit_mobile.engine.exposure import paid_total, stressed_cost_ids
 from orderfit_mobile.engine.financing import financing_events, hypothetical_financing_events
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.models import Strategy
@@ -99,7 +100,12 @@ def cost_events(case: dict, st: Strategy):
             continue
         if not c.get("amount"):
             continue  # a missing (absent or None) or explicitly zero cost has no cash event
-        amt = c["amount"]
+        # engine-0.8.0: money already paid (in the opening balance or a posted transaction of
+        # the baseline) is history. Only the unpaid part is a future payment, and only that part
+        # can move with an extension, carry its surcharge or be stressed.
+        amt = c["amount"] - paid_total(c)
+        if amt <= 0:
+            continue
         dt = d(c["date"]) + shift
         sur = 0
         if st.ext_days and c.get("deferrable"):
@@ -155,7 +161,9 @@ def build_events(case: dict, st: Strategy, sc: dict):
         all_events, cancelled = apply_cancellations(all_events, cancellations, dishonours)
         if cancellations:
             meta["cancellations"] = cancelled
-        shifted, effects = apply_scenario_with_effects(all_events, sc, dishonours)
+        shifted, effects = apply_scenario_with_effects(
+            all_events, sc, dishonours, stressed_cost_ids(case)
+        )
         if dishonours:
             meta["dishonours"] = effects
         return shifted + fin, meta

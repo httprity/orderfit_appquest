@@ -54,8 +54,14 @@ def required_through(case: dict, rows: list[dict]) -> tuple[date, str]:
 
 def assess(case: dict, rows: list[dict]) -> dict:
     """Coverage status for the verdict built from ``rows`` (as offered and recommended)."""
-    as_of = d(case["as_of"])
     required, required_by = required_through(case, rows)
+    return assess_through(case, required, required_by)
+
+
+def assess_through(case: dict, required: date, required_by: str) -> dict:
+    """Coverage status for a result that depends on cash records through ``required``
+    (engine-0.8.0: shared by the order verdict and the baseline forecast)."""
+    as_of = d(case["as_of"])
     stated = case.get("baseline_coverage") or {}
     confirmed = d(stated["complete_through"]) if stated.get("complete_through") else None
     acknowledged = (

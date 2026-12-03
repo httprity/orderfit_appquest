@@ -51,6 +51,15 @@ class Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+EventOrigin = Literal[
+    "actual_transaction",
+    "expected_receipt",
+    "expected_payment",
+    "order_commitment",
+    "financing_disbursement",
+    "financing_repayment",
+]
+
 class EventInput(Frozen):
     id: str
     date: Date
@@ -81,12 +90,42 @@ class EventInput(Frozen):
     certainty: Literal["confirmed", "expected", "assumed"] = "confirmed"
     ccy: Literal["BDT", "USD", "EUR", "GBP"] | None = None
     invoice_ref: str | None = None
+    # engine-0.8.0 provenance, set by ``compose.with_business_baseline`` (or supplied by the
+    # backend). ``origin``: what the event is. ``source_id``: the ledger record it comes from
+    # (an obligation or a posted transaction). ``order_id``: the confirmed order it belongs to.
+    # ``reverses_event_id``: this posted transaction reverses that baseline event (a returned
+    # cheque already on the bank statement). Never inferred from amounts, dates or names.
+    origin: EventOrigin | None = None
+    source_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    order_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    reverses_event_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+
+
+
+class LinkedPayment(Frozen):
+    """Money already received or paid for an order, linked explicitly to one posted transaction
+    (engine-0.8.0). ``amount_minor`` is the part of that transaction allocated here.
+
+    Where the money is counted is decided by dates alone: posted before ``as_of`` it is in the
+    opening balance; posted on or after ``as_of`` it is the baseline event whose ``source_id``
+    is ``transaction_id`` (origin ``actual_transaction``). It is never counted again as a
+    future receipt or payment of the order."""
+
+    transaction_id: Annotated[str, Field(min_length=1, max_length=100)]
+    amount_minor: Positive
+    posted_date: Date
 
 
 class Cost(Frozen):
     """One order cost. ``amount`` None means the amount is not known yet (missing): the order
     cannot get a final verdict until it is entered. ``0`` means the owner stated there is no
-    such cost. A zero or missing cost produces no cash event (engine-0.6.0)."""
+    such cost. A zero or missing cost produces no cash event (engine-0.6.0).
+
+    engine-0.8.0: ``overrun_exposure`` says whether a cost-overrun stress can raise the amount
+    (``variable``), cannot (``fixed``) or nobody knows (``unknown``, stressed conservatively);
+    absent, the category default applies (see ``exposure.py``). ``paid`` lists money already
+    paid towards this cost: profit uses the full amount, cash only the unpaid part."""
 
     id: str
     date: Date
@@ -107,6 +146,25 @@ class Cost(Frozen):
     deferrable: bool
     ccy: Literal["BDT", "USD", "EUR", "GBP"] | None = None
     invoice_ref: str | None = None
+    overrun_exposure: Literal["variable", "fixed", "unknown"] | None = None
+    paid: Annotated[list[LinkedPayment], Field(min_length=1, max_length=50)] | None = None
+
+    @model_validator(mode="after")
+    def exposure_and_payments(self):
+        if self.kind == "supplier_charge" and self.overrun_exposure in ("variable", "unknown"):
+            raise ValueError(
+                "a separately agreed supplier charge is fixed; it cannot be exposed to a cost "
+                "overrun (P-08)"
+            )
+        if self.paid is not None:
+            if self.amount is None:
+                raise ValueError("a cost with payments needs its amount")
+            if sum(p.amount_minor for p in self.paid) > self.amount:
+                raise ValueError("payments towards a cost exceed its amount")
+            ids = [p.transaction_id for p in self.paid]
+            if len(ids) != len(set(ids)):
+                raise ValueError("a transaction is linked to the same cost twice")
+        return self
 
 
 class Terms(Frozen):
@@ -160,11 +218,33 @@ class RemainingTerm(Frozen):
 
 class PaymentPlan(Frozen):
     """Explicit customer payment terms. ``discount_minor`` is an agreed discount only: the engine
-    never derives a discount from the advance."""
+    never derives a discount from the advance.
+
+    engine-0.8.0: ``received`` lists customer money already received for this order, each linked
+    to one posted transaction (full or partial settlement). The planned ``advance`` (if any) and
+    the remaining payment are what is still to come:
+    remaining = net value - received - planned advance, exactly. With ``received`` the advance
+    must be ``planned``: the legacy ``status: received`` shorthand cannot be reconciled with a
+    transaction and keeps its conditional warning."""
 
     advance: AdvanceTerm
     remaining: RemainingTerm
     discount_minor: Nonnegative = 0
+    received: Annotated[list[LinkedPayment], Field(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def linked_receipts(self):
+        if self.received is None:
+            return self
+        if self.advance.status == "received":
+            raise ValueError(
+                "give money already received either as linked received payments or as a "
+                "received advance, not both"
+            )
+        ids = [p.transaction_id for p in self.received]
+        if len(ids) != len(set(ids)):
+            raise ValueError("a transaction is linked to this order's receipts twice")
+        return self
 
 
 class Order(Frozen):
@@ -193,8 +273,18 @@ class Order(Frozen):
         net = self.revenue - plan.discount_minor
         if net <= 0:
             raise ValueError("the agreed discount must be smaller than the order value")
-        if plan.advance.amount_minor is not None and plan.advance.amount_minor > net:
-            raise ValueError("the advance cannot exceed the net order value")
+        received = sum(p.amount_minor for p in plan.received or [])
+        if received > net:
+            raise ValueError(
+                "money received for the order exceeds its net value (overpayment); reconcile "
+                "the excess before evaluating"
+            )
+        if plan.advance.amount_minor is not None and plan.advance.amount_minor > net - received:
+            raise ValueError("the advance cannot exceed the net order value still to be paid")
+        if plan.advance.bps is not None and received and plan.advance.bps:
+            raise ValueError(
+                "after a payment has been received the further advance is an exact amount_minor"
+            )
         return self
 
 
@@ -588,6 +678,22 @@ class EngineInput(Frozen):
     # Exploratory financing with explicit terms, part of every plan with the order
     # (engine-0.7.0). Not combined with the financing-offer search.
     hypothetical_financing: HypotheticalFinancing | None = None
+    # engine-0.8.0: the id of the order under evaluation. When given, no baseline event may
+    # belong to it (``order_id``): its commitments are counted once, as the order's own events.
+    order_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    # engine-0.8.0: opaque revision identifiers supplied by the backend (for example the ledger,
+    # order and policy revisions the input was built from). Part of the input hash, so a change
+    # to any of them makes an earlier result stale. Never used in a calculation.
+    source_revisions: (
+        Annotated[
+            dict[
+                Annotated[str, Field(min_length=1, max_length=40)],
+                Annotated[str, Field(min_length=1, max_length=128)],
+            ],
+            Field(max_length=12),
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def dimensions(self):
@@ -993,6 +1099,13 @@ class MinimumAdvance(Frozen):
     monotonic: bool
     monotonicity_notes: list[str]
     proven_minimum: bool
+    # engine-0.8.0: what ``financial_minimum`` is. ``exact_minimum``: proven smallest amount
+    # (monotone, one minor unit below verified to fail). ``smallest_found_in_scan``: smallest
+    # feasible amount among the scanned amounts only. ``none``: no feasible amount found.
+    result_kind: Literal["exact_minimum", "smallest_found_in_scan", "none"] = "none"
+    # engine-0.8.0: customer money already received (linked payments); the advance solved for is
+    # in [0, net_value_minor - received_minor].
+    received_minor: int = 0
     target_scenario: ScenarioName
     net_value_minor: int
     advance_date: Date | None
@@ -1073,7 +1186,11 @@ class Assessment(Frozen):
     search_space: SearchSpace | None
     # engine-0.7.0: where ``alternative`` comes from, and the exact minimum advance for the
     # current plan (computed when the current plan is not Safe).
-    alternative_source: Literal["exact_minimum_advance", "search_space"] | None = None
+    # engine-0.8.0: ``advance_scan``: the smallest advance found by a bounded scan where
+    # monotonicity is not established; it is not proven minimal.
+    alternative_source: (
+        Literal["exact_minimum_advance", "advance_scan", "search_space"] | None
+    ) = None
     minimum_advance: MinimumAdvance | None = None
 
 

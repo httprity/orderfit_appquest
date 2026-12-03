@@ -104,7 +104,7 @@ def schedule(result):
 
 def test_explicit_amount_advance_and_remaining_on_delivery():
     r = run(raw_input(plan=plan({"amount_minor": 30, "date": START})))
-    assert r.calculator_version == ENGINE_VERSION == "engine-0.7.0"
+    assert r.calculator_version == ENGINE_VERSION == "engine-0.8.0"
     assert schedule(r) == [
         ("order_deposit", START, 30, "in"),
         ("cost", START + DAY, 20, "out"),

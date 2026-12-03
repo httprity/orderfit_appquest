@@ -1,0 +1,102 @@
+{
+ "as_of": "2026-12-16",
+ "baseline_coverage": {
+  "complete_through": "2027-01-31"
+ },
+ "baseline_events": [
+  {
+   "amount": 98000000,
+   "certainty": "confirmed",
+   "date": "2026-12-17",
+   "direction": "out",
+   "id": "existing_payments",
+   "kind": "ap_payment",
+   "origin": "expected_payment",
+   "source_id": "existing_payments"
+  }
+ ],
+ "currency": "BDT",
+ "financing_offers": [],
+ "opening_balance": 189000000,
+ "order": {
+  "anchor_dates": {
+   "delivery": "2026-12-18",
+   "invoice": "2026-12-18",
+   "order": "2026-12-16"
+  },
+  "costs": [
+   {
+    "amount": 18000000,
+    "date": "2026-12-17",
+    "deferrable": false,
+    "id": "production",
+    "incremental": true,
+    "kind": "production",
+    "overrun_exposure": "variable"
+   },
+   {
+    "amount": 10000000,
+    "date": "2026-12-18",
+    "deferrable": false,
+    "id": "supplier",
+    "incremental": true,
+    "kind": "supplier_payment",
+    "overrun_exposure": "variable"
+   },
+   {
+    "amount": 2000000,
+    "date": "2026-12-18",
+    "deferrable": false,
+    "id": "other",
+    "incremental": true,
+    "kind": "other",
+    "overrun_exposure": "fixed"
+   }
+  ],
+  "payment_plan": {
+   "advance": {
+    "bps": 2500,
+    "date": "2026-12-16"
+   },
+   "remaining": {
+    "date": "2027-01-02"
+   }
+  },
+  "revenue": 48000000
+ },
+ "order_id": "OF-2841",
+ "owner": {
+  "close_call_bps": 200,
+  "max_financing_cost": null,
+  "min_order_profit": 0,
+  "priorities": [
+   "profit",
+   "independence_any",
+   "simplicity"
+  ],
+  "target_scenario": "base"
+ },
+ "policy": {
+  "max_advance_bps": 3000
+ },
+ "reserve": 65000000,
+ "scan_days": 30,
+ "scenarios": {
+  "downside": {},
+  "severe": {}
+ },
+ "strategy_space": {
+  "deposit_lead_days": 0,
+  "deposit_pcts": [
+   0,
+   100
+  ],
+  "extensions": [
+   {
+    "days": 0,
+    "surcharge_bps": 0
+   }
+  ],
+  "offer_ids": []
+ }
+}

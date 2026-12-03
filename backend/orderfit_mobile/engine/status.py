@@ -27,6 +27,7 @@ Rules (approved product decisions Q1-Q4):
 
 from __future__ import annotations
 
+from orderfit_mobile.engine.exposure import assumed_exposure_costs
 from orderfit_mobile.engine.rank import priority_key
 from orderfit_mobile.engine.terms import (
     deposit_levers,
@@ -501,9 +502,13 @@ def base_conditions(case: dict, coverage: dict) -> list[str]:
         conditions.append("COVERAGE_GAP_ACKNOWLEDGED")
     plan = payment_plan(case)
     if plan is not None and plan["advance"].get("status") == "received":
-        # The received advance is taken as already in the opening balance; no ledger event
-        # confirms it until event provenance exists (Phase 3).
+        # The legacy received-advance shorthand is taken as already in the opening balance; no
+        # transaction confirms it. engine-0.8.0: linked ``received`` payments are reconciled
+        # (opening balance or a baseline posted transaction) and carry no such condition.
         conditions.append("RECEIVED_ADVANCE_IN_OPENING_BALANCE")
+    if assumed_exposure_costs(case):
+        # engine-0.8.0: a cost whose overrun exposure is unknown was stressed as variable.
+        conditions.append("COST_OVERRUN_EXPOSURE_ASSUMED")
     return conditions
 
 
@@ -592,7 +597,10 @@ def build_assessment(case: dict, out: dict, results: list[dict]) -> dict:
     outside, below = [], []
     if negotiable and fit["status"] == "feasible_within_policy" and fit["policy_minimum"]:
         result["alternative"] = fit["policy_minimum"]["plan"]
-        result["alternative_source"] = "exact_minimum_advance"
+        # A scanned amount is the smallest found, not a proven minimum (engine-0.8.0).
+        result["alternative_source"] = (
+            "exact_minimum_advance" if fit["result_kind"] == "exact_minimum" else "advance_scan"
+        )
     elif negotiable and fit["status"] == "feasible_outside_policy" and fit["financial_minimum"]:
         outside.append(fit["financial_minimum"]["plan"]["plan_id"])
     if result["alternative"] is None:

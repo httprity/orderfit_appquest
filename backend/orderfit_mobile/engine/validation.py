@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from orderfit_mobile.engine.cancellation import all_cancellations, validate_cancellations
 from orderfit_mobile.engine.dishonour import all_dishonours, validate_dishonours
 from orderfit_mobile.engine.horizon import AnalysisLimit, horizon_end
+from orderfit_mobile.engine.provenance import provenance_blocks
 from orderfit_mobile.engine.terms import (
     deposit_levers,
     final_receipt_date,
     lever_deposit_date,
     payment_plan,
+    received_total,
     saved_advance,
 )
 from orderfit_mobile.engine.utilities import d
@@ -61,6 +63,7 @@ def validate_case(case):
     keys = [e["id"] for e in case["baseline_events"] + o["costs"]]
     if len(set(keys)) != len(keys):
         blocks.append({"code": "E-DUPLICATE-OBLIGATION", "message": "Duplicate event identity."})
+    blocks += provenance_blocks(case)
     if payment_plan(case) is None:
         anchor = o["terms"].get("anchor")
         if anchor in (None, "unknown"):
@@ -113,7 +116,7 @@ def plan_date_problems(case, receipt, as_of):
     o = case["order"]
     amount, advance_date, status = saved_advance(case)
     net = o["revenue"] - payment_plan(case).get("discount_minor", 0)
-    remaining = net - amount
+    remaining = net - received_total(case) - amount
     if remaining > 0 and receipt < as_of:
         blocks.append(
             {

@@ -26,11 +26,39 @@ conjunction across scenarios. Profit, financing cost and the extension do not de
 explicit payment plan (no discount is derived from the advance).
 
 This argument fails when a cheque dishonour targets an order receipt (removing the advance makes
-a larger advance worse) and is not established for cancellations (refunds can depend on the
-advance received). Then the amounts are scanned on a bounded set and minimality is not claimed.
+a larger advance worse) and is not established for a cancellation of the order under evaluation
+(refunds can depend on the advance received). Then the amounts are scanned on a bounded set,
+the result is labelled ``smallest_found_in_scan`` and neither minimality nor infeasibility is
+claimed.
+
+Audit (engine-0.8.0), each item checked against the formula above:
+
+- Same-day advance and remaining payment (D_s = R_s): both count from the next day; the sum
+  ``A + received(net - A)`` is non-decreasing. Holds.
+- Intraday ordering: outflows before inflows on every day, independent of A. Holds.
+- Opening balance and cash on hand: constants in C_t. Holds.
+- Received and partially received payments (linked ``received``): a constant already in the
+  opening balance or in the baseline; the advance is solved on [0, net - received] and the
+  remaining payment is ``net - received - A``. Holds with ``net`` replaced by the open amount.
+  The legacy received-advance status makes the advance not applicable.
+- Stress-adjusted dates: the remaining payment moves by the customer delay; the advance moves
+  too when it follows the delay, so D_s <= R_s is kept either way. Confirmed events never move.
+  Holds.
+- Remaining-payment haircut: applies to the remaining payment only and ``x - received(x)`` is
+  non-decreasing. Holds.
+- Reserve and buffer floors: ``min(reserve, baseline trough)`` and the buffer do not depend on
+  A. Holds.
+- Financing: offer draws and hypothetical financing have fixed amounts and dates. Holds.
+- Coverage: the complete horizon is computed once and used for every amount; coverage status
+  decides publication, not feasibility. Holds.
+- Cancellation of a baseline (accepted) order and dishonour of a baseline receipt: they change
+  only baseline events, which do not depend on A. Holds.
+- Cancellation of the order under evaluation and dishonour of an order receipt: not
+  established; bounded scan.
 
 When bisection is used, the result is re-evaluated independently (fresh caches and its own
-complete horizon) at the minimum and one minor unit below it.
+complete horizon) at the minimum and one minor unit below it; a feasible amount one unit below
+would contradict the proof and raises instead of being reported.
 """
 
 from __future__ import annotations
@@ -50,7 +78,7 @@ from orderfit_mobile.engine.status import (
     plan_assessment,
     policy_violations,
 )
-from orderfit_mobile.engine.terms import final_receipt_date, payment_plan
+from orderfit_mobile.engine.terms import final_receipt_date, payment_plan, received_total
 from orderfit_mobile.engine.utilities import d
 from orderfit_mobile.engine.validation import plan_date_problems
 
@@ -122,7 +150,7 @@ def monotonicity_notes(case: dict) -> list[str]:
     notes = []
     if any(x.get("target_scope") == "order" for _, _, x in all_dishonours(case)):
         notes.append("ORDER_RECEIPT_DISHONOUR")
-    if all_cancellations(case):
+    if any(x["target_scope"] == "order" for _, _, x in all_cancellations(case)):
         notes.append("CANCELLATION_SCENARIO")
     return notes
 
@@ -183,17 +211,22 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
     if plan["advance"].get("status") == "received":
         return _result("not_applicable", "ADVANCE_ALREADY_RECEIVED", **common)
     net = plan_case["order"]["revenue"] - plan.get("discount_minor", 0)
+    received = received_total(plan_case)
+    open_net = net - received  # what is still to be paid: advance + remaining
     when, source = advance_date(plan_case, requested_date)
-    common.update(net_value_minor=net, advance_date=when, advance_date_source=source)
+    common.update(net_value_minor=net, advance_date=when, advance_date_source=source,
+                  received_minor=received)
+    if open_net == 0:
+        return _result("not_applicable", "NOTHING_LEFT_TO_PAY", **common)
     if when is None:
         return _result("review", "E-MISSING-ADVANCE-DATE", **common)
-    probe = with_advance(plan_case, 1 if net > 1 else net, when)
+    probe = with_advance(plan_case, 1, when)
     problems = plan_date_problems(probe, final_receipt_date(probe), d(case["as_of"]))
     if problems:
         return _result("review", problems[0]["code"], **common)
 
     sim = relaxed(plan_case)
-    horizon = horizon_end(with_advance(sim, 1 if net > 1 else net, when))
+    horizon = horizon_end(with_advance(sim, 1, when))
     cache: dict = {}
     rows: dict[int, dict | None] = {}
 
@@ -237,18 +270,21 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
         method = "monotone_bisection"
         if financial_ok(0):
             fin_min = 0
-        elif financial_ok(net):
-            fin_min = lowest(financial_ok, 1, net)
+        elif financial_ok(open_net):
+            fin_min = lowest(financial_ok, 1, open_net)
         if fin_min is not None:
             both = lambda a: financial_ok(a) and buffer_ok(a)  # noqa: E731
             if both(fin_min):
                 pol_min = fin_min
-            elif both(net):
-                pol_min = lowest(both, fin_min + 1, net)
+            elif both(open_net):
+                pol_min = lowest(both, fin_min + 1, open_net)
         evaluated = []
     else:
         method = "bounded_scan"
-        evaluated = sorted({apply_bps(net, pct * 100) for pct in BOUNDED_SCAN_PCTS} | {net})
+        evaluated = sorted(
+            {a for a in (apply_bps(net, pct * 100) for pct in BOUNDED_SCAN_PCTS) if a <= open_net}
+            | {open_net}
+        )
         feasible = [a for a in evaluated if financial_ok(a)]
         fin_min = feasible[0] if feasible else None
         pol_min = next((a for a in feasible if buffer_ok(a)), None)
@@ -283,7 +319,8 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
             row,
             baseline_row,
             {
-                "plan_id": f"exact_advance_{amount}",
+                # A scanned amount is not called exact (engine-0.8.0).
+                "plan_id": f"{'exact' if monotonic else 'scanned'}_advance_{amount}",
                 "requires": (["CUSTOMER_TERMS_CHANGE"] if changed else [])
                 + list(more.get("requires", [])),
                 "blockers": list(more.get("blockers", [])),
@@ -298,8 +335,8 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
             "display_bps": bps,
             "display_bps_amount_minor": bps_amount,
             "date": when if amount else None,
-            "remaining_minor": net - amount,
-            "remaining_date": final_receipt_date(policy_case) if net - amount else None,
+            "remaining_minor": open_net - amount,
+            "remaining_date": final_receipt_date(policy_case) if open_net - amount else None,
             "plan": assessed,
         }
 
@@ -309,6 +346,8 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
         below_fin = verify_feasible(sim, when, fin_min - 1, strategy, need) if fin_min else None
         if not verify_feasible(sim, when, fin_min, strategy, need):
             raise RuntimeError("the minimum advance was not reproduced by an independent run")
+        if below_fin:
+            raise RuntimeError("an advance one unit below the bisected minimum is feasible")
         proven = fin_min == 0 or below_fin is False
         if pol_min is not None and pol_min > 0:
             below_pol = financial_ok(pol_min - 1) and buffer_ok(pol_min - 1)
@@ -319,6 +358,11 @@ def minimum_advance_case(case: dict, strategy: Strategy | None = None, requested
         monotonic=monotonic,
         monotonicity_notes=notes,
         proven_minimum=proven,
+        result_kind=(
+            "none" if fin_min is None
+            else "exact_minimum" if proven
+            else "smallest_found_in_scan"
+        ),
         policy_limit_minor=limit,
         policy_blockers=blockers,
         financial_minimum=option(fin_min) if fin_min is not None else None,

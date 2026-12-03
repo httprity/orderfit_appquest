@@ -128,7 +128,7 @@ def test_reference_fixture(case_id):
 
 
 def test_version_is_engine_0_5_0():
-    assert ENGINE_VERSION == "engine-0.7.0"
+    assert ENGINE_VERSION == "engine-0.8.0"
 
 
 def test_empty_cancellation_lists_keep_the_input_hash():

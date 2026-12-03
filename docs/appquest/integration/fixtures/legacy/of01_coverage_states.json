@@ -1,0 +1,876 @@
+{
+ "confirmed_exactly": {
+  "baseline_coverage": {
+   "complete_through": "2027-01-27"
+  },
+  "required_coverage": {
+   "acknowledged_through": null,
+   "blocking": false,
+   "calculator_version": "engine-0.8.0",
+   "covered_through": "2027-01-27",
+   "estimated_through": "2027-03-30",
+   "gap_days": 0,
+   "input_hash": "17d757d0125ef116fd51de530fba4ee0d3e50f67f61b4b239d2ddea027f729fd",
+   "reason": null,
+   "required_by": "order_final_receipt (accept_as_is, severe)",
+   "required_through": "2027-01-27",
+   "scope": "order_evaluation",
+   "status": "complete"
+  },
+  "summary": {
+   "calculator_version": "engine-0.8.0",
+   "conditions": [],
+   "coverage": {
+    "acknowledged_through": null,
+    "blocking": false,
+    "covered_through": "2027-01-27",
+    "gap_days": 0,
+    "required_by": "order_final_receipt (accept_as_is, severe)",
+    "required_through": "2027-01-27",
+    "status": "complete"
+   },
+   "current_plan": {
+    "acceptance_blockers": [],
+    "advance_bps": 0,
+    "advance_date": null,
+    "advance_minor": 0,
+    "cash_schedule": [
+     {
+      "amount_minor": 20000000,
+      "basis": "saved_terms",
+      "certainty": "confirmed",
+      "date": "2026-11-05",
+      "direction": "out",
+      "id": "supplier_cost",
+      "kind": "supplier_payment",
+      "provenance": "order_plan",
+      "source_id": "supplier_cost"
+     },
+     {
+      "amount_minor": 80000000,
+      "basis": "saved_terms",
+      "certainty": "expected",
+      "date": "2026-12-13",
+      "direction": "in",
+      "id": "order_receipt_1",
+      "kind": "order_final_receipt",
+      "provenance": "order_plan",
+      "source_id": "order.terms"
+     }
+    ],
+    "discount_minor": 0,
+    "eligibility_reasons": [],
+    "eligible_to_accept": true,
+    "financial_risk": "safe",
+    "financially_eligible": true,
+    "financing_cost_minor": 0,
+    "financing_kind": "none",
+    "financing_minor": 0,
+    "headline": {
+     "above_reserve_minor": 49000000,
+     "days_below_reserve": 0,
+     "extra_cash_needed_minor": 0,
+     "final_cash_minor": 208000000,
+     "first_shortfall_date": null,
+     "label": "Downside",
+     "lowest_cash_date": "2026-12-25",
+     "lowest_cash_minor": 109000000,
+     "order_feasible": true,
+     "pre_existing_shortfall": false,
+     "reserve_protected": true,
+     "scenario": "downside"
+    },
+    "net_profit_minor": 60000000,
+    "net_value_minor": 80000000,
+    "order_value_minor": 80000000,
+    "plan_id": "accept_as_is",
+    "policy_compliant": true,
+    "policy_violations": [],
+    "remaining_date": "2026-12-13",
+    "remaining_minor": 80000000,
+    "repayment_date": null,
+    "requires": [],
+    "role": "current",
+    "scenarios": [
+     {
+      "above_reserve_minor": 64000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Normal",
+      "lowest_cash_date": "2026-12-10",
+      "lowest_cash_minor": 124000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "base"
+     },
+     {
+      "above_reserve_minor": 49000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Downside",
+      "lowest_cash_date": "2026-12-25",
+      "lowest_cash_minor": 109000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "downside"
+     },
+     {
+      "above_reserve_minor": 3400000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 207400000,
+      "first_shortfall_date": null,
+      "label": "Severe",
+      "lowest_cash_date": "2026-12-30",
+      "lowest_cash_minor": 63400000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "severe"
+     }
+    ],
+    "supplier_charges_minor": 0,
+    "supplier_extension_days": 0,
+    "supplier_surcharge_minor": 0,
+    "target_scenario": "downside",
+    "total_repayment_minor": 0
+   },
+   "data_completeness": "complete",
+   "eligibility_reasons": [],
+   "eligible_to_apply": true,
+   "evaluation_status": "verdict",
+   "input_hash": "17d757d0125ef116fd51de530fba4ee0d3e50f67f61b4b239d2ddea027f729fd",
+   "kind": "order_evaluation",
+   "known_shortfall": false,
+   "legacy": {
+    "consistent": true,
+    "decision": "accept_as_is",
+    "differences": [],
+    "recommended_plan_id": "accept_as_is"
+   },
+   "messages": [],
+   "minimum_advance": null,
+   "missing_inputs": [],
+   "outside_policy_plan_ids": [],
+   "qualified": false,
+   "recommendation_source": null,
+   "recommended_plan": null,
+   "schema_version": "orderfit.summary.v1",
+   "shortfall_is_lower_bound": false,
+   "status": "safe",
+   "status_reason": "current_plan_safe",
+   "verdict": "final"
+  }
+ },
+ "confirmed_one_day_short": {
+  "baseline_coverage": {
+   "complete_through": "2027-01-26"
+  },
+  "required_coverage": {
+   "acknowledged_through": null,
+   "blocking": true,
+   "calculator_version": "engine-0.8.0",
+   "covered_through": "2027-01-26",
+   "estimated_through": "2027-03-30",
+   "gap_days": 1,
+   "input_hash": "b8f7aaef61f981ecf5842421537a337fb30c203099881924d09bea938cf0f403",
+   "reason": null,
+   "required_by": "order_final_receipt (accept_as_is, severe)",
+   "required_through": "2027-01-27",
+   "scope": "order_evaluation",
+   "status": "incomplete"
+  },
+  "summary": {
+   "calculator_version": "engine-0.8.0",
+   "conditions": [],
+   "coverage": {
+    "acknowledged_through": null,
+    "blocking": true,
+    "covered_through": "2027-01-26",
+    "gap_days": 1,
+    "required_by": "order_final_receipt (accept_as_is, severe)",
+    "required_through": "2027-01-27",
+    "status": "incomplete"
+   },
+   "current_plan": {
+    "acceptance_blockers": [],
+    "advance_bps": 0,
+    "advance_date": null,
+    "advance_minor": 0,
+    "cash_schedule": [
+     {
+      "amount_minor": 20000000,
+      "basis": "saved_terms",
+      "certainty": "confirmed",
+      "date": "2026-11-05",
+      "direction": "out",
+      "id": "supplier_cost",
+      "kind": "supplier_payment",
+      "provenance": "order_plan",
+      "source_id": "supplier_cost"
+     },
+     {
+      "amount_minor": 80000000,
+      "basis": "saved_terms",
+      "certainty": "expected",
+      "date": "2026-12-13",
+      "direction": "in",
+      "id": "order_receipt_1",
+      "kind": "order_final_receipt",
+      "provenance": "order_plan",
+      "source_id": "order.terms"
+     }
+    ],
+    "discount_minor": 0,
+    "eligibility_reasons": [],
+    "eligible_to_accept": true,
+    "financial_risk": "safe",
+    "financially_eligible": true,
+    "financing_cost_minor": 0,
+    "financing_kind": "none",
+    "financing_minor": 0,
+    "headline": {
+     "above_reserve_minor": 49000000,
+     "days_below_reserve": 0,
+     "extra_cash_needed_minor": 0,
+     "final_cash_minor": 208000000,
+     "first_shortfall_date": null,
+     "label": "Downside",
+     "lowest_cash_date": "2026-12-25",
+     "lowest_cash_minor": 109000000,
+     "order_feasible": true,
+     "pre_existing_shortfall": false,
+     "reserve_protected": true,
+     "scenario": "downside"
+    },
+    "net_profit_minor": 60000000,
+    "net_value_minor": 80000000,
+    "order_value_minor": 80000000,
+    "plan_id": "accept_as_is",
+    "policy_compliant": true,
+    "policy_violations": [],
+    "remaining_date": "2026-12-13",
+    "remaining_minor": 80000000,
+    "repayment_date": null,
+    "requires": [],
+    "role": "current",
+    "scenarios": [
+     {
+      "above_reserve_minor": 64000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Normal",
+      "lowest_cash_date": "2026-12-10",
+      "lowest_cash_minor": 124000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "base"
+     },
+     {
+      "above_reserve_minor": 49000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Downside",
+      "lowest_cash_date": "2026-12-25",
+      "lowest_cash_minor": 109000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "downside"
+     },
+     {
+      "above_reserve_minor": 3400000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 207400000,
+      "first_shortfall_date": null,
+      "label": "Severe",
+      "lowest_cash_date": "2026-12-30",
+      "lowest_cash_minor": 63400000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "severe"
+     }
+    ],
+    "supplier_charges_minor": 0,
+    "supplier_extension_days": 0,
+    "supplier_surcharge_minor": 0,
+    "target_scenario": "downside",
+    "total_repayment_minor": 0
+   },
+   "data_completeness": "complete",
+   "eligibility_reasons": [
+    "COVERAGE_WITHHELD",
+    "EVALUATION_NOT_FINAL"
+   ],
+   "eligible_to_apply": false,
+   "evaluation_status": "withheld",
+   "input_hash": "b8f7aaef61f981ecf5842421537a337fb30c203099881924d09bea938cf0f403",
+   "kind": "order_evaluation",
+   "known_shortfall": false,
+   "legacy": {
+    "consistent": true,
+    "decision": "needs_input",
+    "differences": [],
+    "recommended_plan_id": null
+   },
+   "messages": [
+    {
+     "code": "E-BASELINE-COVERAGE",
+     "message": "Cash records are confirmed only through 2027-01-26. The result depends on cash movements through 2027-01-27 (1 days not covered). Add the missing records, extend the confirmation, or acknowledge the gap."
+    }
+   ],
+   "minimum_advance": null,
+   "missing_inputs": [],
+   "outside_policy_plan_ids": [],
+   "qualified": false,
+   "recommendation_source": null,
+   "recommended_plan": null,
+   "schema_version": "orderfit.summary.v1",
+   "shortfall_is_lower_bound": false,
+   "status": "review",
+   "status_reason": "coverage_withheld",
+   "verdict": "withheld"
+  }
+ },
+ "confirmed_too_short": {
+  "baseline_coverage": {
+   "complete_through": "2026-11-02"
+  },
+  "required_coverage": {
+   "acknowledged_through": null,
+   "blocking": true,
+   "calculator_version": "engine-0.8.0",
+   "covered_through": "2026-11-02",
+   "estimated_through": "2027-03-30",
+   "gap_days": 86,
+   "input_hash": "65a89308ba25ee576a5cde22a91ab8e04beaf1b8cd7f614a49b6cc44ccfde318",
+   "reason": null,
+   "required_by": "order_final_receipt (accept_as_is, severe)",
+   "required_through": "2027-01-27",
+   "scope": "order_evaluation",
+   "status": "incomplete"
+  },
+  "summary": {
+   "calculator_version": "engine-0.8.0",
+   "conditions": [],
+   "coverage": {
+    "acknowledged_through": null,
+    "blocking": true,
+    "covered_through": "2026-11-02",
+    "gap_days": 86,
+    "required_by": "order_final_receipt (accept_as_is, severe)",
+    "required_through": "2027-01-27",
+    "status": "incomplete"
+   },
+   "current_plan": {
+    "acceptance_blockers": [],
+    "advance_bps": 0,
+    "advance_date": null,
+    "advance_minor": 0,
+    "cash_schedule": [
+     {
+      "amount_minor": 20000000,
+      "basis": "saved_terms",
+      "certainty": "confirmed",
+      "date": "2026-11-05",
+      "direction": "out",
+      "id": "supplier_cost",
+      "kind": "supplier_payment",
+      "provenance": "order_plan",
+      "source_id": "supplier_cost"
+     },
+     {
+      "amount_minor": 80000000,
+      "basis": "saved_terms",
+      "certainty": "expected",
+      "date": "2026-12-13",
+      "direction": "in",
+      "id": "order_receipt_1",
+      "kind": "order_final_receipt",
+      "provenance": "order_plan",
+      "source_id": "order.terms"
+     }
+    ],
+    "discount_minor": 0,
+    "eligibility_reasons": [],
+    "eligible_to_accept": true,
+    "financial_risk": "safe",
+    "financially_eligible": true,
+    "financing_cost_minor": 0,
+    "financing_kind": "none",
+    "financing_minor": 0,
+    "headline": {
+     "above_reserve_minor": 49000000,
+     "days_below_reserve": 0,
+     "extra_cash_needed_minor": 0,
+     "final_cash_minor": 208000000,
+     "first_shortfall_date": null,
+     "label": "Downside",
+     "lowest_cash_date": "2026-12-25",
+     "lowest_cash_minor": 109000000,
+     "order_feasible": true,
+     "pre_existing_shortfall": false,
+     "reserve_protected": true,
+     "scenario": "downside"
+    },
+    "net_profit_minor": 60000000,
+    "net_value_minor": 80000000,
+    "order_value_minor": 80000000,
+    "plan_id": "accept_as_is",
+    "policy_compliant": true,
+    "policy_violations": [],
+    "remaining_date": "2026-12-13",
+    "remaining_minor": 80000000,
+    "repayment_date": null,
+    "requires": [],
+    "role": "current",
+    "scenarios": [
+     {
+      "above_reserve_minor": 64000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Normal",
+      "lowest_cash_date": "2026-12-10",
+      "lowest_cash_minor": 124000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "base"
+     },
+     {
+      "above_reserve_minor": 49000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Downside",
+      "lowest_cash_date": "2026-12-25",
+      "lowest_cash_minor": 109000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "downside"
+     },
+     {
+      "above_reserve_minor": 3400000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 207400000,
+      "first_shortfall_date": null,
+      "label": "Severe",
+      "lowest_cash_date": "2026-12-30",
+      "lowest_cash_minor": 63400000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "severe"
+     }
+    ],
+    "supplier_charges_minor": 0,
+    "supplier_extension_days": 0,
+    "supplier_surcharge_minor": 0,
+    "target_scenario": "downside",
+    "total_repayment_minor": 0
+   },
+   "data_completeness": "complete",
+   "eligibility_reasons": [
+    "COVERAGE_WITHHELD",
+    "EVALUATION_NOT_FINAL"
+   ],
+   "eligible_to_apply": false,
+   "evaluation_status": "withheld",
+   "input_hash": "65a89308ba25ee576a5cde22a91ab8e04beaf1b8cd7f614a49b6cc44ccfde318",
+   "kind": "order_evaluation",
+   "known_shortfall": false,
+   "legacy": {
+    "consistent": true,
+    "decision": "needs_input",
+    "differences": [],
+    "recommended_plan_id": null
+   },
+   "messages": [
+    {
+     "code": "E-BASELINE-COVERAGE",
+     "message": "Cash records are confirmed only through 2026-11-02. The result depends on cash movements through 2027-01-27 (86 days not covered). Add the missing records, extend the confirmation, or acknowledge the gap."
+    }
+   ],
+   "minimum_advance": null,
+   "missing_inputs": [],
+   "outside_policy_plan_ids": [],
+   "qualified": false,
+   "recommendation_source": null,
+   "recommended_plan": null,
+   "schema_version": "orderfit.summary.v1",
+   "shortfall_is_lower_bound": false,
+   "status": "review",
+   "status_reason": "coverage_withheld",
+   "verdict": "withheld"
+  }
+ },
+ "gap_acknowledged": {
+  "baseline_coverage": {
+   "gap_acknowledged_through": "2027-01-27"
+  },
+  "required_coverage": {
+   "acknowledged_through": "2027-01-27",
+   "blocking": false,
+   "calculator_version": "engine-0.8.0",
+   "covered_through": null,
+   "estimated_through": "2027-03-30",
+   "gap_days": 86,
+   "input_hash": "0e99363c82f6490926005880374e7ac39ca90a8cda264d68408534d6981ed7bd",
+   "reason": null,
+   "required_by": "order_final_receipt (accept_as_is, severe)",
+   "required_through": "2027-01-27",
+   "scope": "order_evaluation",
+   "status": "acknowledged_gap"
+  },
+  "summary": {
+   "calculator_version": "engine-0.8.0",
+   "conditions": [
+    "COVERAGE_GAP_ACKNOWLEDGED"
+   ],
+   "coverage": {
+    "acknowledged_through": "2027-01-27",
+    "blocking": false,
+    "covered_through": null,
+    "gap_days": 86,
+    "required_by": "order_final_receipt (accept_as_is, severe)",
+    "required_through": "2027-01-27",
+    "status": "acknowledged_gap"
+   },
+   "current_plan": {
+    "acceptance_blockers": [],
+    "advance_bps": 0,
+    "advance_date": null,
+    "advance_minor": 0,
+    "cash_schedule": [
+     {
+      "amount_minor": 20000000,
+      "basis": "saved_terms",
+      "certainty": "confirmed",
+      "date": "2026-11-05",
+      "direction": "out",
+      "id": "supplier_cost",
+      "kind": "supplier_payment",
+      "provenance": "order_plan",
+      "source_id": "supplier_cost"
+     },
+     {
+      "amount_minor": 80000000,
+      "basis": "saved_terms",
+      "certainty": "expected",
+      "date": "2026-12-13",
+      "direction": "in",
+      "id": "order_receipt_1",
+      "kind": "order_final_receipt",
+      "provenance": "order_plan",
+      "source_id": "order.terms"
+     }
+    ],
+    "discount_minor": 0,
+    "eligibility_reasons": [],
+    "eligible_to_accept": true,
+    "financial_risk": "safe",
+    "financially_eligible": true,
+    "financing_cost_minor": 0,
+    "financing_kind": "none",
+    "financing_minor": 0,
+    "headline": {
+     "above_reserve_minor": 49000000,
+     "days_below_reserve": 0,
+     "extra_cash_needed_minor": 0,
+     "final_cash_minor": 208000000,
+     "first_shortfall_date": null,
+     "label": "Downside",
+     "lowest_cash_date": "2026-12-25",
+     "lowest_cash_minor": 109000000,
+     "order_feasible": true,
+     "pre_existing_shortfall": false,
+     "reserve_protected": true,
+     "scenario": "downside"
+    },
+    "net_profit_minor": 60000000,
+    "net_value_minor": 80000000,
+    "order_value_minor": 80000000,
+    "plan_id": "accept_as_is",
+    "policy_compliant": true,
+    "policy_violations": [],
+    "remaining_date": "2026-12-13",
+    "remaining_minor": 80000000,
+    "repayment_date": null,
+    "requires": [],
+    "role": "current",
+    "scenarios": [
+     {
+      "above_reserve_minor": 64000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Normal",
+      "lowest_cash_date": "2026-12-10",
+      "lowest_cash_minor": 124000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "base"
+     },
+     {
+      "above_reserve_minor": 49000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Downside",
+      "lowest_cash_date": "2026-12-25",
+      "lowest_cash_minor": 109000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "downside"
+     },
+     {
+      "above_reserve_minor": 3400000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 207400000,
+      "first_shortfall_date": null,
+      "label": "Severe",
+      "lowest_cash_date": "2026-12-30",
+      "lowest_cash_minor": 63400000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "severe"
+     }
+    ],
+    "supplier_charges_minor": 0,
+    "supplier_extension_days": 0,
+    "supplier_surcharge_minor": 0,
+    "target_scenario": "downside",
+    "total_repayment_minor": 0
+   },
+   "data_completeness": "complete",
+   "eligibility_reasons": [],
+   "eligible_to_apply": true,
+   "evaluation_status": "verdict",
+   "input_hash": "0e99363c82f6490926005880374e7ac39ca90a8cda264d68408534d6981ed7bd",
+   "kind": "order_evaluation",
+   "known_shortfall": false,
+   "legacy": {
+    "consistent": true,
+    "decision": "accept_as_is",
+    "differences": [],
+    "recommended_plan_id": "accept_as_is"
+   },
+   "messages": [
+    {
+     "code": "E-COVERAGE-ACKNOWLEDGED",
+     "message": "Result based on incomplete cash records: confirmed through no date, needed through 2027-01-27. The owner acknowledged the gap through 2027-01-27. This is not a guarantee of safety."
+    }
+   ],
+   "minimum_advance": null,
+   "missing_inputs": [],
+   "outside_policy_plan_ids": [],
+   "qualified": true,
+   "recommendation_source": null,
+   "recommended_plan": null,
+   "schema_version": "orderfit.summary.v1",
+   "shortfall_is_lower_bound": false,
+   "status": "safe",
+   "status_reason": "current_plan_safe",
+   "verdict": "qualified"
+  }
+ },
+ "not_stated": {
+  "baseline_coverage": null,
+  "required_coverage": {
+   "acknowledged_through": null,
+   "blocking": true,
+   "calculator_version": "engine-0.8.0",
+   "covered_through": null,
+   "estimated_through": "2027-03-30",
+   "gap_days": 86,
+   "input_hash": "56fe05f176cbcd90d04af297b5815b57b8444b179d1c587242af2cb99a71f615",
+   "reason": null,
+   "required_by": "order_final_receipt (accept_as_is, severe)",
+   "required_through": "2027-01-27",
+   "scope": "order_evaluation",
+   "status": "unverified"
+  },
+  "summary": {
+   "calculator_version": "engine-0.8.0",
+   "conditions": [],
+   "coverage": {
+    "acknowledged_through": null,
+    "blocking": true,
+    "covered_through": null,
+    "gap_days": 86,
+    "required_by": "order_final_receipt (accept_as_is, severe)",
+    "required_through": "2027-01-27",
+    "status": "unverified"
+   },
+   "current_plan": {
+    "acceptance_blockers": [],
+    "advance_bps": 0,
+    "advance_date": null,
+    "advance_minor": 0,
+    "cash_schedule": [
+     {
+      "amount_minor": 20000000,
+      "basis": "saved_terms",
+      "certainty": "confirmed",
+      "date": "2026-11-05",
+      "direction": "out",
+      "id": "supplier_cost",
+      "kind": "supplier_payment",
+      "provenance": "order_plan",
+      "source_id": "supplier_cost"
+     },
+     {
+      "amount_minor": 80000000,
+      "basis": "saved_terms",
+      "certainty": "expected",
+      "date": "2026-12-13",
+      "direction": "in",
+      "id": "order_receipt_1",
+      "kind": "order_final_receipt",
+      "provenance": "order_plan",
+      "source_id": "order.terms"
+     }
+    ],
+    "discount_minor": 0,
+    "eligibility_reasons": [],
+    "eligible_to_accept": true,
+    "financial_risk": "safe",
+    "financially_eligible": true,
+    "financing_cost_minor": 0,
+    "financing_kind": "none",
+    "financing_minor": 0,
+    "headline": {
+     "above_reserve_minor": 49000000,
+     "days_below_reserve": 0,
+     "extra_cash_needed_minor": 0,
+     "final_cash_minor": 208000000,
+     "first_shortfall_date": null,
+     "label": "Downside",
+     "lowest_cash_date": "2026-12-25",
+     "lowest_cash_minor": 109000000,
+     "order_feasible": true,
+     "pre_existing_shortfall": false,
+     "reserve_protected": true,
+     "scenario": "downside"
+    },
+    "net_profit_minor": 60000000,
+    "net_value_minor": 80000000,
+    "order_value_minor": 80000000,
+    "plan_id": "accept_as_is",
+    "policy_compliant": true,
+    "policy_violations": [],
+    "remaining_date": "2026-12-13",
+    "remaining_minor": 80000000,
+    "repayment_date": null,
+    "requires": [],
+    "role": "current",
+    "scenarios": [
+     {
+      "above_reserve_minor": 64000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Normal",
+      "lowest_cash_date": "2026-12-10",
+      "lowest_cash_minor": 124000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "base"
+     },
+     {
+      "above_reserve_minor": 49000000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 208000000,
+      "first_shortfall_date": null,
+      "label": "Downside",
+      "lowest_cash_date": "2026-12-25",
+      "lowest_cash_minor": 109000000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "downside"
+     },
+     {
+      "above_reserve_minor": 3400000,
+      "days_below_reserve": 0,
+      "extra_cash_needed_minor": 0,
+      "final_cash_minor": 207400000,
+      "first_shortfall_date": null,
+      "label": "Severe",
+      "lowest_cash_date": "2026-12-30",
+      "lowest_cash_minor": 63400000,
+      "order_feasible": true,
+      "pre_existing_shortfall": false,
+      "reserve_protected": true,
+      "scenario": "severe"
+     }
+    ],
+    "supplier_charges_minor": 0,
+    "supplier_extension_days": 0,
+    "supplier_surcharge_minor": 0,
+    "target_scenario": "downside",
+    "total_repayment_minor": 0
+   },
+   "data_completeness": "complete",
+   "eligibility_reasons": [
+    "COVERAGE_WITHHELD",
+    "EVALUATION_NOT_FINAL"
+   ],
+   "eligible_to_apply": false,
+   "evaluation_status": "withheld",
+   "input_hash": "56fe05f176cbcd90d04af297b5815b57b8444b179d1c587242af2cb99a71f615",
+   "kind": "order_evaluation",
+   "known_shortfall": false,
+   "legacy": {
+    "consistent": true,
+    "decision": "needs_input",
+    "differences": [],
+    "recommended_plan_id": null
+   },
+   "messages": [
+    {
+     "code": "E-COVERAGE-UNVERIFIED",
+     "message": "Cash records are not confirmed as complete. The result depends on cash movements through 2027-01-27; the latest entry is on 2027-03-30 (an estimate, not a confirmation). Confirm the records are complete, add the missing ones, or acknowledge the gap."
+    }
+   ],
+   "minimum_advance": null,
+   "missing_inputs": [],
+   "outside_policy_plan_ids": [],
+   "qualified": false,
+   "recommendation_source": null,
+   "recommended_plan": null,
+   "schema_version": "orderfit.summary.v1",
+   "shortfall_is_lower_bound": false,
+   "status": "review",
+   "status_reason": "coverage_withheld",
+   "verdict": "withheld"
+  }
+ }
+}

@@ -60,10 +60,19 @@ def lever_deposit_date(case: dict) -> date | None:
     return d(order_date) + timedelta(days=case["strategy_space"]["deposit_lead_days"])
 
 
+def received_total(case: dict) -> int:
+    """Customer money already received for the order through linked transactions
+    (engine-0.8.0). Counted in the opening balance or as baseline actual events, never again."""
+    plan = payment_plan(case)
+    return sum(p["amount_minor"] for p in (plan or {}).get("received") or [])
+
+
 def deposit_levers(case: dict) -> list[int]:
-    """Advance levers the search may use. A received advance cannot be renegotiated."""
+    """Advance levers the search may use. A received advance cannot be renegotiated, and after
+    a linked receipt (partial settlement) a percentage of the net value no longer says what is
+    still to be paid, so the grid is not used (the exact minimum advance still is)."""
     pcts = case["strategy_space"].get("deposit_pcts", [0])
-    return [0] if advance_received(case) else list(pcts)
+    return [0] if advance_received(case) or received_total(case) else list(pcts)
 
 
 def net_value(case: dict) -> tuple[int, int]:
@@ -92,7 +101,7 @@ def plan_receipts(case: dict, deposit_pct: int, shift: timedelta):
     out = []
     if amount > 0 and status == "planned":
         out.append(("order_deposit", "order_deposit", when + shift, amount))
-    remaining = net - amount
+    remaining = net - received_total(case) - amount
     if remaining > 0:
         out.append(
             ("order_receipt_1", "order_final_receipt", final_receipt_date(case) + shift, remaining)

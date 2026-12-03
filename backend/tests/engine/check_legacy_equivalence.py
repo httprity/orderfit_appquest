@@ -13,7 +13,7 @@ candidate, series, event and diagnostic.
 
 Two metadata differences are expected and removed explicitly before the comparison, and
 nothing else: ``calculator_version`` (engine-0.2.1 -> engine-0.7.0, EN-07, EN-06, P-06 and the
-product assessment), the engine-0.6.0/0.7.0 ``assessment`` (a new output beside the legacy figures), and
+product assessment), the engine-0.6.0+ ``assessment`` (a new output beside the legacy figures), and
 the new ``ScenarioMetrics.dishonours`` and ``ScenarioMetrics.cancellations`` fields, which
 must be ``null`` when no dishonour or cancellation is given.
 
@@ -39,7 +39,7 @@ from orderfit_mobile.engine import analyse as mobile_analyse
 from orderfit_mobile.engine.models import EngineInput as MobileInput
 
 HERE = Path(__file__).resolve().parent
-EXPECTED_VERSIONS = ("engine-0.2.1", "engine-0.7.0")
+EXPECTED_VERSIONS = ("engine-0.2.1", "engine-0.8.0")
 
 
 PACKAGE = "mobile_engine_tests"
@@ -138,11 +138,20 @@ def legacy_shape(raw: dict) -> dict:
     # engine-0.6.0/0.7.0 optional inputs: absent in every legacy-shaped case.
     assert raw.pop("policy", None) is None
     assert raw.pop("hypothetical_financing", None) is None
+    # engine-0.8.0 optional inputs: absent in every legacy-shaped case.
+    assert raw.pop("order_id", None) is None
+    assert raw.pop("source_revisions", None) is None
+    for event in raw["baseline_events"]:
+        for key in ("origin", "source_id", "order_id", "reverses_event_id"):
+            assert event.pop(key, None) is None
+    for cost in raw["order"]["costs"]:
+        assert cost.pop("overrun_exposure", None) is None
+        assert cost.pop("paid", None) is None
     for offer in raw["financing_offers"]:
         assert offer.pop("funding_confirmed", None) is None
     for extension in raw["strategy_space"]["extensions"]:
         assert extension.pop("agreed", None) is None
-    assert raw["order"].pop("payment_plan", None) is None
+    assert raw["order"].pop("payment_plan", None) is None  # (and with it ``received``)
     return raw
 
 
@@ -169,7 +178,7 @@ def main() -> int:
               f"candidates={len(mobile.catalogue)} bytes={len(canonical(mobile, strip=True))}")
     print(f"\n{len(cases) - failures} of {len(cases)} results identical apart from the "
           "calculator version, the null dishonours and cancellations fields, the P-06 "
-          "coverage gate and the engine-0.6.0/0.7.0 assessment")
+          "coverage gate and the engine-0.6.0+ assessment")
     return 1 if failures else 0
 
 
