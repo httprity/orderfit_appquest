@@ -6,6 +6,8 @@ from pathlib import Path
 
 from orderfit_mobile.engine.models import EngineInput
 
+from .coverage_assumption import COVERAGE_KEYS, RECORDS_CONFIRMED
+
 ROOT = Path(__file__).resolve().parents[3] / "docs/architecture/orderfit/fixtures"
 
 
@@ -13,7 +15,8 @@ def load(label):
     return json.loads((ROOT / "cases" / f"{label}.json").read_text(encoding="utf-8"))
 
 
-def fixture_input(original):
+def fixture_input(original, *, coverage=True):
+    """``coverage=False`` leaves out the P-06 test assumption (see coverage_assumption)."""
     raw = deepcopy(original)
     issues = []
     order = raw["order"]
@@ -66,12 +69,18 @@ def fixture_input(original):
         uncertainty.pop("description", None)
     for key in ("case_id", "title", "documents", "named_strategies", "intent"):
         raw.pop(key, None)
+    if coverage:
+        raw.setdefault("baseline_coverage", dict(RECORDS_CONFIRMED))
     return EngineInput.model_validate(raw)
+
+
+# engine-0.6.0 adds the product assessment beside the legacy summary; goldens predate it.
+ASSESSMENT_KEYS = ("assessment",)
 
 
 def comparable(summary):
     raw = deepcopy(summary)
-    for key in ("case_id", "calc_version", "input_hash", "named"):
+    for key in ("case_id", "calc_version", "input_hash", "named", *COVERAGE_KEYS, *ASSESSMENT_KEYS):
         raw.pop(key, None)
     raw["flags"] = [f for f in raw.get("flags", []) if f["code"] != "F-INJECTION"]
     if "delay_scan_top" in raw:

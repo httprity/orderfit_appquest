@@ -19,7 +19,8 @@ def evaluate(case: dict, st: Strategy, cache: dict, check_bruteforce: bool = Fal
         if name == "base":
             meta = m["_meta"]
     o = case["order"]
-    cost_total = sum(c["amount"] for c in o["costs"] if c.get("incremental", True))
+    # A missing cost (None) is excluded here; the verdict is withheld until it is entered.
+    cost_total = sum(c.get("amount") or 0 for c in o["costs"] if c.get("incremental", True))
     revenue_net = meta["revenue_net"] if st.kind != "decline" else 0
     profit_before_fin = (
         (revenue_net - cost_total - meta["surcharge"]) if st.kind != "decline" else 0

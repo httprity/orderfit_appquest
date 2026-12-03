@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from orderfit_mobile.engine.cancellation import all_cancellations, validate_cancellations
 from orderfit_mobile.engine.dishonour import all_dishonours, validate_dishonours
 from orderfit_mobile.engine.horizon import AnalysisLimit, horizon_end
+from orderfit_mobile.engine.terms import (
+    deposit_levers,
+    final_receipt_date,
+    lever_deposit_date,
+    payment_plan,
+    saved_advance,
+)
 from orderfit_mobile.engine.utilities import d
 
 
@@ -54,24 +61,39 @@ def validate_case(case):
     keys = [e["id"] for e in case["baseline_events"] + o["costs"]]
     if len(set(keys)) != len(keys):
         blocks.append({"code": "E-DUPLICATE-OBLIGATION", "message": "Duplicate event identity."})
-    anchor = o["terms"].get("anchor")
-    if anchor in (None, "unknown"):
-        raise NeedsInput("E-MISSING-ANCHOR", "payment-term anchor event is unknown; ask the owner")
-    if not o["anchor_dates"].get(anchor):
+    if payment_plan(case) is None:
+        anchor = o["terms"].get("anchor")
+        if anchor in (None, "unknown"):
+            raise NeedsInput(
+                "E-MISSING-ANCHOR", "payment-term anchor event is unknown; ask the owner"
+            )
+    else:
+        anchor = payment_plan(case)["remaining"].get("anchor")
+    if anchor and not o["anchor_dates"].get(anchor):
         raise NeedsInput("E-MISSING-ANCHOR-DATE", f"no date for anchor '{anchor}'")
-    if any(case["strategy_space"]["deposit_pcts"]) and not o["anchor_dates"].get("order"):
+    levers = any(deposit_levers(case))
+    if levers and lever_deposit_date(case) is None:
         raise NeedsInput("E-MISSING-ANCHOR-DATE", "no date for anchor 'order'")
-    from datetime import timedelta
-
-    if d(o["anchor_dates"][anchor]) + timedelta(days=o["terms"]["days"]) < d(case["as_of"]):
-        blocks.append(
-            {"code": "E-DATE-IN-PAST", "message": "Receipt precedes reconciled opening balance."}
-        )
-    if any(case["strategy_space"]["deposit_pcts"]) and d(o["anchor_dates"]["order"]) + timedelta(
-        days=case["strategy_space"]["deposit_lead_days"]
-    ) < d(case["as_of"]):
+    as_of = d(case["as_of"])
+    receipt = final_receipt_date(case)
+    if payment_plan(case) is None:
+        if receipt < as_of:
+            blocks.append(
+                {"code": "E-DATE-IN-PAST", "message": "Receipt precedes reconciled opening balance."}
+            )
+    else:
+        blocks += plan_date_problems(case, receipt, as_of)
+    if levers and lever_deposit_date(case) < as_of:
         blocks.append(
             {"code": "E-DATE-IN-PAST", "message": "Deposit precedes reconciled opening balance."}
+        )
+    hyp = case.get("hypothetical_financing")
+    if hyp and d(hyp["disbursement_date"]) < as_of:
+        blocks.append(
+            {
+                "code": "E-DATE-IN-PAST",
+                "message": "The hypothetical financing is disbursed before the opening balance date.",
+            }
         )
     dishonour_flags, dishonour_blocks = validate_dishonours(case)
     cancel_flags, cancel_blocks, cancel_needs = validate_cancellations(case)
@@ -83,6 +105,56 @@ def validate_case(case):
         flags + dishonour_flags + cancel_flags,
         blocks + dishonour_blocks + cancel_blocks,
     )
+
+
+def plan_date_problems(case, receipt, as_of):
+    """Date conflicts of an explicit payment plan (engine-0.6.0). Field errors, not verdicts."""
+    blocks = []
+    o = case["order"]
+    amount, advance_date, status = saved_advance(case)
+    net = o["revenue"] - payment_plan(case).get("discount_minor", 0)
+    remaining = net - amount
+    if remaining > 0 and receipt < as_of:
+        blocks.append(
+            {
+                "code": "E-DATE-IN-PAST",
+                "message": "The remaining payment is dated before the opening balance date.",
+            }
+        )
+    if status == "received":
+        if advance_date > as_of:
+            blocks.append(
+                {
+                    "code": "E-ADVANCE-RECEIVED-IN-FUTURE",
+                    "message": "An advance marked as received is dated after the opening balance date.",
+                }
+            )
+        return blocks
+    if amount > 0:
+        if advance_date < as_of:
+            blocks.append(
+                {
+                    "code": "E-DATE-IN-PAST",
+                    "message": "A planned advance is dated before the opening balance date; "
+                    "record money already received as received.",
+                }
+            )
+        if remaining > 0 and advance_date > receipt:
+            blocks.append(
+                {
+                    "code": "E-ADVANCE-AFTER-REMAINING",
+                    "message": "The advance is dated after the remaining payment.",
+                }
+            )
+        delivery = o["anchor_dates"].get("delivery")
+        if delivery and advance_date > d(delivery):
+            blocks.append(
+                {
+                    "code": "E-ADVANCE-AFTER-DELIVERY",
+                    "message": "The advance is dated after delivery.",
+                }
+            )
+    return blocks
 
 
 def admit(case):
@@ -117,8 +189,13 @@ def admit(case):
     ):
         raise Unsupported("E-POLICY-GRID", "Extension grid exceeds the pinned policy.")
     total = abs(case["opening_balance"]) + case["reserve"] + order["revenue"] * 2
-    total += sum(e["amount"] * 4 for e in case["baseline_events"] + order["costs"])
+    total += sum((e.get("amount") or 0) * 4 for e in case["baseline_events"] + order["costs"])
     total += sum(o["max"] * 4 + o["fee_flat"] for o in case["financing_offers"])
+    if case.get("hypothetical_financing"):
+        hyp = case["hypothetical_financing"]
+        total += hyp["principal_minor"] * 4 + (hyp.get("fee_minor") or 0) + (
+            hyp.get("interest_minor") or 0
+        )
     for _, _, x in all_dishonours(case):
         total += (x.get("reversed_amount") or 0) * 4
         total += sum((r.get("amount") or 0) * 4 for r in x["recoveries"])

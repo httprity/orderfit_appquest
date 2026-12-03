@@ -18,6 +18,8 @@ def test_all_reference_goldens(label):
     result = analyse(fixture_input(load(label)))
     expected = json.loads((ROOT / "expected" / f"{label}.json").read_text(encoding="utf-8"))
     assert result.decision != "analysis_limit", result.diagnostics
+    # Records are confirmed (coverage_assumption), so the published verdict must be final.
+    assert result.diagnostics.get("decision_status", "final") == "final"
     assert comparable(result.diagnostics) == comparable(expected)
 
 

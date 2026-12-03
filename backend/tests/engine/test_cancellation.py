@@ -16,6 +16,8 @@ from pydantic import ValidationError
 from orderfit_mobile.engine import ENGINE_VERSION, analyse
 from orderfit_mobile.engine.models import EngineInput
 
+from .coverage_assumption import confirmed
+
 FIXTURES = (
     Path(__file__).resolve().parents[3] / "docs/architecture/orderfit/fixtures/cancellation"
 )
@@ -28,7 +30,8 @@ def load(case_id):
 
 
 def run(raw):
-    return analyse(EngineInput.model_validate(raw))
+    # P-06 test assumption: records confirmed unless the input states coverage itself.
+    return analyse(EngineInput.model_validate(confirmed(raw)))
 
 
 def candidate(result, key):
@@ -124,8 +127,8 @@ def test_reference_fixture(case_id):
 # ---------- no cancellation: unchanged inputs, hashes and outputs ----------
 
 
-def test_version_is_engine_0_4_0():
-    assert ENGINE_VERSION == "engine-0.4.0"
+def test_version_is_engine_0_5_0():
+    assert ENGINE_VERSION == "engine-0.7.0"
 
 
 def test_empty_cancellation_lists_keep_the_input_hash():

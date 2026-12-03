@@ -12,7 +12,9 @@ OUT = "out"
 SHIFTED_BY_ORDER_DELAY = {"order_final_receipt", "order_stage_receipt"}
 SHIFTED_BY_AR_DELAY = {"ar_collection"}
 HAIRCUT_KINDS = SHIFTED_BY_ORDER_DELAY
-COST_KINDS = {"supplier_payment", "labour", "freight", "subcontract"}
+# Variable order costs a cost-overrun stress applies to. Fixed charges (supplier_surcharge,
+# supplier_charge), existing inventory and "other" costs are never inflated (P-08, Q9).
+COST_KINDS = {"supplier_payment", "labour", "freight", "subcontract", "production"}
 
 
 def apply_scenario(events: list[Ev], sc: dict, dishonours=()) -> list[Ev]:

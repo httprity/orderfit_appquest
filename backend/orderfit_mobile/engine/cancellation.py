@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from orderfit_mobile.engine.dishonour import recovery_amounts
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.money import apply_bps
+from orderfit_mobile.engine.terms import deposit_dates, final_receipt_date
 from orderfit_mobile.engine.utilities import d
 
 OUT, IN = "out", "in"
@@ -160,7 +161,8 @@ def apply_cancellations(events: list[Ev], cancellations, dishonours=()):
         replace_with: dict[tuple[str, str], Ev | None] = {}
         settled_in: list[Ev] = []
         for e in targets:
-            st = status.get(e.id)
+            # A fixed extension surcharge (P-08) shares its supplier cost's status.
+            st = status.get(e.id, status.get(e.id.removesuffix(":surcharge")))
             if e.direction == IN:
                 happened = (
                     (e.date < cday and st != "unpaid")
@@ -256,13 +258,12 @@ def _order_targets(case: dict) -> dict[str, tuple[str, set[date]]]:
     """Every order event a cancellation can name: id -> (direction, possible dates)."""
     o, space = case["order"], case["strategy_space"]
     out: dict[str, tuple[str, set[date]]] = {}
-    if any(space["deposit_pcts"]) and o["anchor_dates"].get("order"):
-        out[ORDER_DEPOSIT] = (
-            IN, {d(o["anchor_dates"]["order"]) + timedelta(days=space["deposit_lead_days"])}
-        )
-    anchor = o["anchor_dates"].get(o["terms"]["anchor"])
-    if anchor:
-        out[ORDER_RECEIPT] = (IN, {d(anchor) + timedelta(days=o["terms"]["days"])})
+    deposits = deposit_dates(case)
+    if deposits:
+        out[ORDER_DEPOSIT] = (IN, deposits)
+    receipt = final_receipt_date(case)
+    if receipt:
+        out[ORDER_RECEIPT] = (IN, {receipt})
     for c in o["costs"]:
         if not c.get("incremental", True):
             continue
