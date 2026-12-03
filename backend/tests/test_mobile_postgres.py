@@ -8,7 +8,7 @@ from ipaddress import IPv6Address
 from pathlib import Path
 from secrets import token_hex
 from threading import Barrier
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -166,9 +166,14 @@ def provisioned(database):
         )
         db.execute(
             text("""
-            INSERT INTO mobile.business (id, name) VALUES (:business, 'Test'), (:other, 'Other')
+            INSERT INTO mobile.business (
+                id, name, records_complete_through,
+                records_coverage_recorded_by, records_coverage_recorded_at
+            ) VALUES
+                (:business, 'Test', DATE '2099-12-31', :owner, now()),
+                (:other, 'Other', NULL, NULL, NULL)
         """),
-            {"business": business, "other": other_business},
+            {"business": business, "other": other_business, "owner": owner},
         )
         db.execute(
             text("""
@@ -1150,8 +1155,9 @@ def test_evaluate_confirmed_order_persists_verdict_and_handles_recovery_and_stal
     assert stale_retry.json() == op
 
 
+@pytest.mark.parametrize("coverage", ["2027-01-27", "2027-01-26", None])
 def test_evaluate_order_matches_of01_reference_case_over_public_api(
-    database, provisioned, business_calendar
+    database, provisioned, business_calendar, coverage
 ):
     admin, _runtime_url = database
     client, data = provisioned
@@ -1255,6 +1261,23 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
         },
     ).json()
     order_id = order["id"]
+    case_base = f"/api/v1/businesses/{data['business']}"
+    settings_path = f"{case_base}/cash-settings"
+    settings = client.get(settings_path, headers=owner_headers).json()
+    updated = client.patch(settings_path, headers=owner_headers, json={
+        "expected_financial_revision": settings["financial_revision"],
+        "records_coverage": {"complete_through": coverage},
+    })
+    assert updated.status_code == 200, updated.text
+    requirement = client.get(
+        f"{case_base}/orders/{order_id}/coverage-requirement", headers=owner_headers,
+    )
+    assert requirement.status_code == 200, requirement.text
+    assert requirement.json()["input_version"] == order["input_version"]
+    assert requirement.json()["financial_revision"] == updated.json()["financial_revision"]
+    assert requirement.json()["requirement"]["required_through"] == "2027-01-27"
+    assert requirement.json()["requirement"]["required_by"]
+    assert requirement.json()["requirement"]["blocking"] == (coverage != "2027-01-27")
 
     review = client.get(
         f"/api/v1/businesses/{data['business']}/orders/{order_id}/review",
@@ -1296,8 +1319,26 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
         f"/api/v1/businesses/{data['business']}/evaluations/{op['evaluation_id']}",
         headers=owner_headers,
     ).json()
-    assert ev["decision"] == expected["decision"]
-    assert ev["recommended_option_key"] == expected["recommended"]
+    if coverage == "2027-01-27":
+        assert ev["summary"]["verdict"] == "final"
+        assert ev["decision"] == expected["decision"]
+        assert ev["recommended_option_key"] == expected["recommended"]
+    else:
+        assert ev["summary"]["verdict"] == "withheld"
+        assert ev["summary"]["status"] == "review"
+        assert ev["summary"]["coverage"]["covered_through"] == coverage
+        assert ev["decision"] == "needs_input"
+        assert ev["risk_level"] == "review"
+        assert not ev["as_is"]["meets_target"]
+        assert ev["recommended_option_key"] is None
+        assert ev["summary"]["current_plan"] is not None
+        accept = client.post(
+            f"{case_base}/orders/{order_id}/accept",
+            headers=owner_headers | {"Idempotency-Key": str(uuid4())},
+            json={"evaluation_id": ev["id"]},
+        )
+        assert accept.status_code == 409
+        assert accept.json()["error"]["code"] == "ORDER_TERMS_INELIGIBLE"
     assert ev["target_resilience_level"] == 2
     assert ev["minimum_change"] is None
 
@@ -1309,7 +1350,8 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
     assert as_is_base["max_funding_gap_minor"] == "0"
     assert as_is_base["shortage_days"] == 0
     assert as_is_base["final_balance_minor"] == str(exp_base["final_balance"])
-    assert ev["as_is"]["resilience_level"] == 3
+    if coverage == "2027-01-27":
+        assert ev["as_is"]["resilience_level"] == 3
     assert len(ev["as_is"]["cash_terms"]) > 0
 
     series = client.get(
@@ -1318,6 +1360,20 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
         headers=owner_headers,
     ).json()
     assert len(series["points"]) > 0
+    polled = client.get(f"{case_base}/operations/{op['operation_id']}", headers=owner_headers)
+    assert polled.status_code == 200
+    assert polled.json()["evaluation_id"] == op["evaluation_id"]
+    if coverage == "2027-01-27":
+        cleared = client.patch(settings_path, headers=owner_headers, json={
+            "expected_financial_revision": updated.json()["financial_revision"],
+            "records_coverage": {"complete_through": None},
+        })
+        assert cleared.status_code == 200, cleared.text
+        stale = client.get(
+            f"{case_base}/evaluations/{op['evaluation_id']}", headers=owner_headers,
+        ).json()
+        assert stale["is_stale"]
+        assert stale["summary"]["coverage"]["covered_through"] == "2027-01-27"
 
 
 def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000):
@@ -2611,6 +2667,22 @@ def test_cash_settings_signup_and_versioned_updates(database):
         assert current["opening_cash"] == opening
         assert current["reserve_policy"] == reserve
         revision = current["financial_revision"]
+        assert current["records_coverage"]["complete_through"] is None
+        coverage = {"records_coverage": {"complete_through": "2027-01-27"}}
+        saved_coverage = client.patch(path, headers=headers, json={
+            "expected_financial_revision": revision, **coverage,
+        })
+        assert saved_coverage.status_code == 200, saved_coverage.text
+        current = saved_coverage.json()
+        assert current["records_coverage"]["complete_through"] == "2027-01-27"
+        assert current["records_coverage"]["recorded_by"]
+        assert current["records_coverage"]["recorded_at"]
+        assert current["financial_revision"] == revision + 1
+        revision = current["financial_revision"]
+        identical = client.patch(path, headers=headers, json={
+            "expected_financial_revision": revision, **coverage,
+        })
+        assert identical.json() == current
 
         unchanged = {"expected_financial_revision": revision, "opening_cash": opening}
         repeated = client.patch(path, headers=headers, json=unchanged)
@@ -2636,6 +2708,31 @@ def test_cash_settings_signup_and_versioned_updates(database):
         assert saved.json()["financial_revision"] > revision
         assert client.patch(path, headers=headers, json=update).status_code == 409
         assert client.get(path, headers=headers).json() == saved.json()
+        assert saved.json()["records_coverage"] == current["records_coverage"]
+        clear_coverage = {
+            "expected_financial_revision": saved.json()["financial_revision"],
+            "records_coverage": {"complete_through": None},
+        }
+        with admin.begin() as db:
+            db.execute(text("""
+                UPDATE mobile.membership SET role = 'risk_officer' WHERE business_id = :business
+            """), {"business": business})
+        unauthorized = client.patch(path, headers=headers, json=clear_coverage | {
+            "reserve_policy": reserve,
+        })
+        assert unauthorized.status_code == 403
+        assert client.get(path, headers=headers).json() == saved.json()
+        with admin.begin() as db:
+            db.execute(text("""
+                UPDATE mobile.membership SET role = 'owner' WHERE business_id = :business
+            """), {"business": business})
+        cleared = client.patch(path, headers=headers, json=clear_coverage)
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["records_coverage"]["complete_through"] is None
+        assert cleared.json()["financial_revision"] == saved.json()["financial_revision"] + 1
+        assert cleared.json()["records_coverage"]["recorded_by"] == current["records_coverage"][
+            "recorded_by"
+        ]
         assert client.get(
             f"/api/v1/businesses/{uuid4()}/cash-settings", headers=headers,
         ).status_code == 403
@@ -2646,6 +2743,16 @@ def test_cash_settings_signup_and_versioned_updates(database):
                 FROM mobile.reserve_policy WHERE business_id = :business ORDER BY revision
             """), {"business": business}).all()
             assert policies == [(1, 500000, False), (2, 0, True)]
+            coverage_audit = db.execute(text("""
+                SELECT actor_id, payload FROM mobile.audit_log
+                WHERE business_id = :business AND action = 'records_coverage_changed'
+                ORDER BY created_at
+            """), {"business": business}).all()
+            actor = UUID(current["records_coverage"]["recorded_by"])
+            assert coverage_audit == [
+                (actor, {"old_complete_through": None, "new_complete_through": "2027-01-27"}),
+                (actor, {"old_complete_through": "2027-01-27", "new_complete_through": None}),
+            ]
             db.execute(text("""
                 UPDATE mobile.membership SET role = 'viewer' WHERE business_id = :business
             """), {"business": business})

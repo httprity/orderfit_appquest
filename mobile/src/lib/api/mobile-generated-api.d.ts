@@ -283,6 +283,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/coverage-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Coverage Requirement */
+        get: operations["read_coverage_requirement_api_v1_businesses__business_id__orders__order_id__coverage_requirement_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/businesses/{business_id}/orders/{order_id}/review": {
         parameters: {
             query?: never;
@@ -328,6 +345,75 @@ export interface paths {
         put?: never;
         /** Record Acceptance */
         post: operations["record_acceptance_api_v1_businesses__business_id__orders__order_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/cancellations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Order Cancellations */
+        get: operations["get_order_cancellations_api_v1_businesses__business_id__orders__order_id__cancellations_get"];
+        put?: never;
+        /** Post Order Cancellation */
+        post: operations["post_order_cancellation_api_v1_businesses__business_id__orders__order_id__cancellations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/cancellations/{cancellation_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Order Cancellation Correction */
+        post: operations["post_order_cancellation_correction_api_v1_businesses__business_id__orders__order_id__cancellations__cancellation_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/cancellation-flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cancellation Flows */
+        get: operations["get_cancellation_flows_api_v1_businesses__business_id__cancellation_flows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/cancellation-flows/{flow_id}/postings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Cancellation Flow Posting */
+        post: operations["post_cancellation_flow_posting_api_v1_businesses__business_id__cancellation_flows__flow_id__postings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -430,6 +516,23 @@ export interface paths {
         get: operations["read_evaluation_series_api_v1_businesses__business_id__evaluations__evaluation_id__series_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/whatifs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview What If */
+        post: operations["preview_what_if_api_v1_businesses__business_id__orders__order_id__whatifs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -652,6 +755,23 @@ export interface paths {
         put?: never;
         /** Post Replacement Payment */
         post: operations["post_replacement_payment_api_v1_businesses__business_id__cheques__cheque_id__replacement_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/cheques/{cheque_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Reconcile Cheque */
+        post: operations["post_reconcile_cheque_api_v1_businesses__business_id__cheques__cheque_id__reconcile_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -976,6 +1096,19 @@ export interface components {
              */
             evaluation_id: string;
         };
+        /**
+         * AgentContext
+         * @description Optional identifiers the backend passes through for logs. Not verified here:
+         *     authentication and tenant checks belong to the API layer that calls the agent.
+         */
+        AgentContext: {
+            /** Business Id */
+            business_id?: string | null;
+            /** Order Id */
+            order_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** ApprovalView */
         ApprovalView: {
             /**
@@ -1042,6 +1175,47 @@ export interface components {
             expected_input_version: number;
             /** Expected Financial Revision */
             expected_financial_revision: number;
+        };
+        /**
+         * AssessmentView
+         * @description One engine evaluation, in EN-08 field names.
+         */
+        AssessmentView: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept_as_is" | "accept_with_changes" | "decline_or_renegotiate";
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "safe" | "conditional" | "unsafe";
+            /** Target Resilience Level */
+            target_resilience_level: number;
+            /** Reason Codes */
+            reason_codes: string[];
+            /** Recommended Option Key */
+            recommended_option_key?: string | null;
+            minimum_change?: components["schemas"]["MinimumChangeView"] | null;
+            /** Baseline */
+            baseline: components["schemas"]["ScenarioSummaryView"][];
+            as_is: components["schemas"]["CounterTermOptionView"];
+            /** Counter Terms */
+            counter_terms: components["schemas"]["CounterTermOptionView"][];
+            /** Focus Option Key */
+            focus_option_key: string;
+            /**
+             * Focus Series
+             * @default {}
+             */
+            focus_series: {
+                [key: string]: components["schemas"]["CashSeriesPointView"][];
+            };
+            /** Alerts */
+            alerts: components["schemas"]["ReviewFinding"][];
+            /** Assumptions */
+            assumptions: string[];
         };
         /** BundleView */
         BundleView: {
@@ -1127,6 +1301,173 @@ export interface components {
             approval?: components["schemas"]["ApprovalView"] | null;
             execution?: components["schemas"]["ExecutionRunView"] | null;
         };
+        /** CancelSubscriptionRequest */
+        CancelSubscriptionRequest: Record<string, never>;
+        /** CancellationCostStatus */
+        CancellationCostStatus: {
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "committed" | "avoided";
+        };
+        /** CancellationEffectView */
+        CancellationEffectView: {
+            /** Cancellation Id */
+            cancellation_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "recorded" | "what_if";
+            /**
+             * Target Scope
+             * @enum {string}
+             */
+            target_scope: "order" | "baseline";
+            /** Applicable */
+            applicable: boolean;
+            /** Receipts Removed Minor */
+            receipts_removed_minor: string;
+            /** Received Minor */
+            received_minor: string;
+            /** Refundable Received Minor */
+            refundable_received_minor: string;
+            /** Refunded Minor */
+            refunded_minor: string;
+            /** Retained Minor */
+            retained_minor: string;
+            /** Costs Paid Minor */
+            costs_paid_minor: string;
+            /** Costs Committed Minor */
+            costs_committed_minor: string;
+            /** Costs Avoided Minor */
+            costs_avoided_minor: string;
+            /**
+             * Supplier Charges Minor
+             * @default 0
+             */
+            supplier_charges_minor: string;
+            /**
+             * Compensation Received Minor
+             * @default 0
+             */
+            compensation_received_minor: string;
+            /**
+             * Salvage Proceeds Minor
+             * @default 0
+             */
+            salvage_proceeds_minor: string;
+            /** Cash Effect Minor */
+            cash_effect_minor: string;
+            /** Net Order Cash Minor */
+            net_order_cash_minor: string;
+            /** Unrecovered Spend Minor */
+            unrecovered_spend_minor: string;
+            /** Confirmed Loss Minor */
+            confirmed_loss_minor: string;
+            /** Still Unrecovered Minor */
+            still_unrecovered_minor: string;
+        };
+        /** CancellationFlowPostingReceiptView */
+        CancellationFlowPostingReceiptView: {
+            flow: components["schemas"]["CancellationFlowView"];
+            cash_posting: components["schemas"]["CashPostingView"];
+            /** Financial Revision */
+            financial_revision: number;
+        };
+        /** CancellationFlowView */
+        CancellationFlowView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /**
+             * Cancellation Id
+             * Format: uuid
+             */
+            cancellation_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /** Amount Minor */
+            amount_minor: string;
+            /** Settled Minor */
+            settled_minor: string;
+            /** Remaining Minor */
+            remaining_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "confirmed" | "expected";
+            /** Note */
+            note?: string | null;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CancellationObligationStatusView */
+        CancellationObligationStatusView: {
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "settled" | "unpaid" | "committed" | "avoided";
+            /** Original Amount Minor */
+            original_amount_minor: string;
+            /** Settled Minor */
+            settled_minor: string;
+            /** Cancelled Minor */
+            cancelled_minor: string;
+            /** Remaining Minor */
+            remaining_minor: string;
+        };
         /** CashObligationView */
         CashObligationView: {
             /**
@@ -1188,7 +1529,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "settlement" | "unallocated" | "cash_entry" | "cheque_clearance" | "cheque_return" | "cheque_fee";
+            kind: "settlement" | "unallocated" | "cash_entry" | "cheque_clearance" | "cheque_return" | "cheque_fee" | "cancellation_flow";
             /**
              * Direction
              * @enum {string}
@@ -1211,6 +1552,8 @@ export interface components {
             correction_reason?: string | null;
             /** Replacement Cheque Id */
             replacement_cheque_id?: string | null;
+            /** Cancellation Flow Id */
+            cancellation_flow_id?: string | null;
             /** Reconciliation Minor */
             reconciliation_minor?: string | null;
             /**
@@ -1300,6 +1643,7 @@ export interface components {
         CashSettingsUpdate: {
             opening_cash?: components["schemas"]["OpeningCashInput"] | null;
             reserve_policy?: components["schemas"]["CashReserveInput"] | null;
+            records_coverage?: components["schemas"]["RecordsCoverageInput"];
             /** Opening Reconciliation */
             opening_reconciliation?: components["schemas"]["OpeningReconciliationDecision"][] | null;
             /** Expected Financial Revision */
@@ -1311,56 +1655,14 @@ export interface components {
             financial_revision: number;
             opening_cash: components["schemas"]["OpeningCash"] | null;
             reserve_policy: components["schemas"]["CashReserve"] | null;
+            records_coverage: components["schemas"]["RecordsCoverageView"];
         };
-        /** CancelSubscriptionRequest */
-        CancelSubscriptionRequest: Record<string, never>;
         /** ChargeOtpRequest */
         ChargeOtpRequest: {
             /** Otp */
             otp: string;
         };
         /** ChargeStartRequest */
-        ReportPurchaseSummary: {
-            /** Charge Id */
-            charge_id: string;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "PENDING_OTP" | "SUBMITTED" | "PAID" | "FAILED" | "UNKNOWN";
-            /** Amount Bdt */
-            amount_bdt: string;
-            /** Purpose */
-            purpose: string;
-            /**
-             * Evaluation Id
-             * Format: uuid
-             */
-            evaluation_id: string;
-            /**
-             * Evaluated At
-             * Format: date-time
-             */
-            evaluated_at: string;
-        };
-        ReportPurchaseView: {
-            charge?: components["schemas"]["ChargeView"] | null;
-            quote?: components["schemas"]["ReportQuote"] | null;
-        };
-        ReportQuote: {
-            /** Amount Bdt */
-            amount_bdt: string;
-            /**
-             * Currency
-             * @default BDT
-             * @constant
-             */
-            currency: "BDT";
-            /** Msisdn Display */
-            msisdn_display: string;
-            /** Consent Version */
-            consent_version: string;
-        };
         ChargeStartRequest: {
             /**
              * Purpose
@@ -1428,8 +1730,11 @@ export interface components {
             allocated_minor: string;
             /** Reconciliation Minor */
             reconciliation_minor: string;
-            /** Post Cancellation Reconciliation Required */
-            post_cancellation_reconciliation_required?: boolean;
+            /**
+             * Post Cancellation Reconciliation Required
+             * @default false
+             */
+            post_cancellation_reconciliation_required: boolean;
             /** Reconciled At */
             reconciled_at?: string | null;
             /** Reconciled By */
@@ -1468,8 +1773,11 @@ export interface components {
              * @enum {string}
              */
             status: "received" | "deposited" | "cleared" | "dishonoured";
-            /** Reconciliation Required */
-            reconciliation_required?: boolean;
+            /**
+             * Reconciliation Required
+             * @default false
+             */
+            reconciliation_required: boolean;
             /** Reconciled At */
             reconciled_at?: string | null;
             /** Reconciled By */
@@ -1479,10 +1787,26 @@ export interface components {
             /** History */
             history: components["schemas"]["ChequeTransitionView"][];
         };
-        /** ReconcileCheque */
-        ReconcileCheque: {
-            /** Note */
-            note?: string | null;
+        /** ComparisonView */
+        ComparisonView: {
+            /** Original Option Key */
+            original_option_key: string;
+            /** Updated Option Key */
+            updated_option_key: string;
+            /** Original Risk Level */
+            original_risk_level: string;
+            /** Updated Risk Level */
+            updated_risk_level: string;
+            /** Original Decision */
+            original_decision: string;
+            /** Updated Decision */
+            updated_decision: string;
+            /** Original Profit Minor */
+            original_profit_minor: string;
+            /** Updated Profit Minor */
+            updated_profit_minor: string;
+            /** Scenarios */
+            scenarios: components["schemas"]["ScenarioComparison"][];
         };
         /** ConfirmOrderInputs */
         ConfirmOrderInputs: {
@@ -1551,6 +1875,34 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CorrectOrderCancellation */
+        CorrectOrderCancellation: {
+            /** Expected Version */
+            expected_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+            /**
+             * Cancellation Date
+             * Format: date
+             */
+            cancellation_date: string;
+            /** Evidence */
+            evidence: string;
+            /** Cost Statuses */
+            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
+            /** Flows */
+            flows?: components["schemas"]["RecordCancellationFlow"][];
+            /**
+             * Unrecovered Spend
+             * @default open
+             * @enum {string}
+             */
+            unrecovered_spend: "open" | "partly_written_off" | "written_off";
+            /** Written Off Amount Minor */
+            written_off_amount_minor?: string | null;
+            /** Reason */
+            reason: string;
+        };
         /** CorrectSettlement */
         CorrectSettlement: {
             /** Corrected Amount Minor */
@@ -1585,7 +1937,7 @@ export interface components {
             /** Extension Surcharge Bps */
             extension_surcharge_bps: number;
             /** Resilience Level */
-            resilience_level: number;
+            resilience_level: number | null;
             /** Net Revenue Minor */
             net_revenue_minor: string;
             /** Concession Minor */
@@ -1612,6 +1964,62 @@ export interface components {
             meets_target: boolean;
             /** Scenarios */
             scenarios: components["schemas"]["ScenarioSummaryView"][];
+        };
+        /**
+         * CoverageRequirement
+         * @description What the verdict needs from the owner's cash-records statement.
+         *
+         *     ``status``: the P-06 coverage status of the stated coverage (``complete``,
+         *     ``acknowledged_gap``, ``incomplete``, ``unverified``, ``missing``), or ``not_determined``
+         *     when the evaluation stopped before coverage could be assessed (``reason``).
+         *     ``required_through`` is the same date the gate uses; stating coverage never changes it,
+         *     because coverage only decides whether the calculated verdict is published.
+         */
+        CoverageRequirement: {
+            /** Status */
+            status: string;
+            /** Reason */
+            reason: string | null;
+            /** Required Through */
+            required_through: string | null;
+            /** Required By */
+            required_by: string | null;
+            /** Covered Through */
+            covered_through: string | null;
+            /** Acknowledged Through */
+            acknowledged_through: string | null;
+            /** Estimated Through */
+            estimated_through: string | null;
+            /** Gap Days */
+            gap_days: number | null;
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "order_evaluation" | "plan";
+            /** Calculator Version */
+            calculator_version: string;
+            /** Input Hash */
+            input_hash: string;
+        };
+        /** CoverageView */
+        CoverageView: {
+            /** Status */
+            status: string | null;
+            /** Blocking */
+            blocking: boolean;
+            /** Required Through */
+            required_through: string | null;
+            /** Required By */
+            required_by: string | null;
+            /** Covered Through */
+            covered_through: string | null;
+            /** Acknowledged Through */
+            acknowledged_through: string | null;
+            /** Gap Days */
+            gap_days: number | null;
         };
         /** CreateCustomer */
         CreateCustomer: {
@@ -1756,12 +2164,13 @@ export interface components {
              * Decision
              * @enum {string}
              */
-            decision: "accept_as_is" | "accept_with_changes" | "decline_or_renegotiate";
+            decision: "accept_as_is" | "accept_with_changes" | "decline_or_renegotiate" | "needs_input";
+            summary?: components["schemas"]["FinancialSummary"] | null;
             /**
              * Risk Level
              * @enum {string}
              */
-            risk_level: "safe" | "conditional" | "unsafe";
+            risk_level: "safe" | "conditional" | "unsafe" | "review";
             /** Target Resilience Level */
             target_resilience_level: number;
             /** Reason Codes */
@@ -1871,6 +2280,98 @@ export interface components {
              */
             executed_at: string;
         };
+        /** FinancialSummary */
+        FinancialSummary: {
+            /**
+             * Schema Version
+             * @default orderfit.summary.v1
+             * @constant
+             */
+            schema_version: "orderfit.summary.v1";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "order_evaluation" | "plan_evaluation";
+            /** Calculator Version */
+            calculator_version: string;
+            /** Input Hash */
+            input_hash: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "safe" | "adjust" | "review" | "unsafe" | "not_safe";
+            /** Status Reason */
+            status_reason: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "final" | "qualified" | "withheld" | "none";
+            /** Qualified */
+            qualified: boolean;
+            /** Conditions */
+            conditions: string[];
+            /** Evaluation Status */
+            evaluation_status: string;
+            /**
+             * Data Completeness
+             * @enum {string}
+             */
+            data_completeness: "complete" | "incomplete";
+            /** Missing Inputs */
+            missing_inputs: string[];
+            coverage: components["schemas"]["CoverageView"];
+            /** Known Shortfall */
+            known_shortfall: boolean;
+            /** Shortfall Is Lower Bound */
+            shortfall_is_lower_bound: boolean;
+            /** Eligible To Apply */
+            eligible_to_apply: boolean;
+            /** Eligibility Reasons */
+            eligibility_reasons: string[];
+            current_plan: components["schemas"]["PlanFigures"] | null;
+            recommended_plan: components["schemas"]["PlanFigures"] | null;
+            /** Recommendation Source */
+            recommendation_source: string | null;
+            /** Outside Policy Plan Ids */
+            outside_policy_plan_ids: string[];
+            minimum_advance: components["schemas"]["MinimumAdvanceView"] | null;
+            /** Messages */
+            messages: components["schemas"]["orderfit_mobile__engine__integration__Notice"][];
+            legacy: components["schemas"]["LegacyView"] | null;
+        };
+        /**
+         * LanguageInfo
+         * @description Where the interpretation came from. ``fallback_code`` explains a template answer
+         *     when live or recorded was configured (for example ``TIMEOUT`` or ``NOT_CONFIGURED``).
+         */
+        LanguageInfo: {
+            /** Prompt Version */
+            prompt_version: string;
+            /** Model */
+            model?: string | null;
+            /** Response Id */
+            response_id?: string | null;
+            /** Fallback Code */
+            fallback_code?: string | null;
+        };
+        /**
+         * LegacyView
+         * @description The pre-0.6.0 fields, for clients that still read them. Never a second conclusion:
+         *     ``consistent`` is False when they say something else, with the differences named.
+         */
+        LegacyView: {
+            /** Decision */
+            decision: string | null;
+            /** Recommended Plan Id */
+            recommended_plan_id: string | null;
+            /** Consistent */
+            consistent: boolean;
+            /** Differences */
+            differences: string[];
+        };
         /** Liveness */
         Liveness: {
             /**
@@ -1892,6 +2393,39 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "risk_officer" | "commercial_lead" | "auditor" | "viewer";
+        };
+        /** MinimumAdvanceView */
+        MinimumAdvanceView: {
+            /** Status */
+            status: string;
+            /** Result Kind */
+            result_kind: string;
+            /** Proven Minimum */
+            proven_minimum: boolean;
+            /** Minimum Is Lower Bound */
+            minimum_is_lower_bound: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Advance Date */
+            advance_date: string | null;
+            /** Advance Date Source */
+            advance_date_source: string | null;
+            /** Policy Limit Minor */
+            policy_limit_minor: number | null;
+            /** Policy Blockers */
+            policy_blockers: string[];
+            /** Within Policy Minor */
+            within_policy_minor: number | null;
+            /** Within Policy Display Bps */
+            within_policy_display_bps: number | null;
+            /** Financial Minor */
+            financial_minor: number | null;
+            /** Financial Display Bps */
+            financial_display_bps: number | null;
+            /** Net Value Minor */
+            net_value_minor: number;
+            /** Received Minor */
+            received_minor: number;
         };
         /** MinimumChangeView */
         MinimumChangeView: {
@@ -1974,10 +2508,13 @@ export interface components {
              * @enum {string}
              */
             status: "open" | "partial" | "settled" | "cancelled" | "avoided";
-            /** Cancelled Minor */
-            cancelled_minor?: string;
+            /**
+             * Cancelled Minor
+             * @default 0
+             */
+            cancelled_minor: string;
             /** Cancellation Status */
-            cancellation_status?: "cancelled" | "committed" | "avoided" | null;
+            cancellation_status?: ("cancelled" | "committed" | "avoided") | null;
             /** Settlements */
             settlements: components["schemas"]["SettlementView"][];
             /** Expected Date */
@@ -2204,6 +2741,79 @@ export interface components {
              */
             accepted_at: string;
         };
+        /** OrderCancellationView */
+        OrderCancellationView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Id
+             * Format: uuid
+             */
+            business_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Revision */
+            revision: number;
+            /** Corrects Cancellation Id */
+            corrects_cancellation_id?: string | null;
+            /**
+             * Cancellation Date
+             * Format: date
+             */
+            cancellation_date: string;
+            /** Evidence */
+            evidence: string;
+            /** Correction Reason */
+            correction_reason?: string | null;
+            /**
+             * Advance Outcome
+             * @enum {string}
+             */
+            advance_outcome: "retained" | "refunded";
+            /**
+             * Unrecovered Spend
+             * @enum {string}
+             */
+            unrecovered_spend: "open" | "partly_written_off" | "written_off";
+            /** Written Off Amount Minor */
+            written_off_amount_minor?: string | null;
+            /** Statuses */
+            statuses: components["schemas"]["CancellationObligationStatusView"][];
+            /** Pending Cheques */
+            pending_cheques?: components["schemas"]["PendingCancellationChequeView"][];
+            /** Flows */
+            flows?: components["schemas"]["CancellationFlowView"][];
+            /**
+             * Recorded By
+             * Format: uuid
+             */
+            recorded_by: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+            /** Financial Revision */
+            financial_revision: number;
+            /** Order Version */
+            order_version: number;
+        };
+        /** OrderCoverageRequirementView */
+        OrderCoverageRequirementView: {
+            /** Input Version */
+            input_version: number;
+            /** Financial Revision */
+            financial_revision: number;
+            requirement?: components["schemas"]["CoverageRequirement"] | null;
+            /** Findings */
+            findings: components["schemas"]["ReviewFinding"][];
+        };
         /** OrderPage */
         OrderPage: {
             /** Items */
@@ -2329,6 +2939,113 @@ export interface components {
              */
             status: "REQUESTING" | "READY";
         };
+        /** PendingCancellationChequeView */
+        PendingCancellationChequeView: {
+            /**
+             * Cheque Id
+             * Format: uuid
+             */
+            cheque_id: string;
+            /**
+             * Obligation Id
+             * Format: uuid
+             */
+            obligation_id: string;
+            /** Reference */
+            reference: string;
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "received" | "deposited";
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+        };
+        /** PlanFigures */
+        PlanFigures: {
+            /** Plan Id */
+            plan_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "current" | "recommended" | "plan" | "minimum_advance" | "outside_policy";
+            /**
+             * Financial Risk
+             * @enum {string}
+             */
+            financial_risk: "safe" | "existing_shortfall" | "unsafe";
+            /**
+             * Target Scenario
+             * @enum {string}
+             */
+            target_scenario: "base" | "downside" | "severe";
+            headline: components["schemas"]["ScenarioFigures"];
+            /** Scenarios */
+            scenarios: components["schemas"]["ScenarioFigures"][];
+            /** Order Value Minor */
+            order_value_minor: number;
+            /** Discount Minor */
+            discount_minor: number;
+            /** Net Value Minor */
+            net_value_minor: number;
+            /** Advance Minor */
+            advance_minor: number;
+            /** Advance Bps */
+            advance_bps: number | null;
+            /** Advance Date */
+            advance_date: string | null;
+            /** Remaining Minor */
+            remaining_minor: number;
+            /** Remaining Date */
+            remaining_date: string | null;
+            /** Supplier Extension Days */
+            supplier_extension_days: number;
+            /** Supplier Charges Minor */
+            supplier_charges_minor: number;
+            /** Supplier Surcharge Minor */
+            supplier_surcharge_minor: number;
+            /**
+             * Financing Kind
+             * @enum {string}
+             */
+            financing_kind: "none" | "offer" | "hypothetical";
+            /** Financing Minor */
+            financing_minor: number;
+            /** Total Repayment Minor */
+            total_repayment_minor: number;
+            /** Repayment Date */
+            repayment_date: string | null;
+            /** Net Profit Minor */
+            net_profit_minor: number;
+            /** Financing Cost Minor */
+            financing_cost_minor: number;
+            /** Policy Compliant */
+            policy_compliant: boolean;
+            /** Policy Violations */
+            policy_violations: {
+                [key: string]: unknown;
+            }[];
+            /** Financially Eligible */
+            financially_eligible: boolean;
+            /** Eligibility Reasons */
+            eligibility_reasons: string[];
+            /** Requires */
+            requires: string[];
+            /** Acceptance Blockers */
+            acceptance_blockers: string[];
+            /** Eligible To Accept */
+            eligible_to_accept: boolean;
+            /** Cash Schedule */
+            cash_schedule: {
+                [key: string]: unknown;
+            }[];
+        };
         /** PlanView */
         PlanView: {
             /** Name */
@@ -2365,6 +3082,48 @@ export interface components {
              * @enum {string}
              */
             status: "ready" | "unavailable";
+        };
+        /** ReconcileCheque */
+        ReconcileCheque: {
+            /** Note */
+            note?: string | null;
+        };
+        /** RecordCancellationFlow */
+        RecordCancellationFlow: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Certainty
+             * @default confirmed
+             * @enum {string}
+             */
+            certainty: "confirmed" | "expected";
+            /** Note */
+            note?: string | null;
+        };
+        /** RecordCancellationFlowPosting */
+        RecordCancellationFlowPosting: {
+            /** Amount Minor */
+            amount_minor: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Reference */
+            reference?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /** RecordCashObligation */
         RecordCashObligation: {
@@ -2428,6 +3187,32 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** RecordOrderCancellation */
+        RecordOrderCancellation: {
+            /** Expected Version */
+            expected_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+            /**
+             * Cancellation Date
+             * Format: date
+             */
+            cancellation_date: string;
+            /** Evidence */
+            evidence: string;
+            /** Cost Statuses */
+            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
+            /** Flows */
+            flows?: components["schemas"]["RecordCancellationFlow"][];
+            /**
+             * Unrecovered Spend
+             * @default open
+             * @enum {string}
+             */
+            unrecovered_spend: "open" | "partly_written_off" | "written_off";
+            /** Written Off Amount Minor */
+            written_off_amount_minor?: string | null;
+        };
         /** RecordSettlement */
         RecordSettlement: {
             /** Amount Minor */
@@ -2461,6 +3246,20 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** RecordsCoverageInput */
+        RecordsCoverageInput: {
+            /** Complete Through */
+            complete_through: string | null;
+        };
+        /** RecordsCoverageView */
+        RecordsCoverageView: {
+            /** Complete Through */
+            complete_through: string | null;
+            /** Recorded By */
+            recorded_by?: string | null;
+            /** Recorded At */
+            recorded_at?: string | null;
+        };
         /** ReopenOrder */
         ReopenOrder: {
             /** Expected Version */
@@ -2472,6 +3271,50 @@ export interface components {
             cash_posting: components["schemas"]["CashPostingView"];
             /** Reconciliation Minor */
             reconciliation_minor: string;
+        };
+        /** ReportPurchaseSummary */
+        ReportPurchaseSummary: {
+            /** Charge Id */
+            charge_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING_OTP" | "SUBMITTED" | "PAID" | "FAILED" | "UNKNOWN";
+            /** Amount Bdt */
+            amount_bdt: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+        };
+        /** ReportPurchaseView */
+        ReportPurchaseView: {
+            charge?: components["schemas"]["ChargeView"] | null;
+            quote?: components["schemas"]["ReportQuote"] | null;
+        };
+        /** ReportQuote */
+        ReportQuote: {
+            /** Amount Bdt */
+            amount_bdt: string;
+            /**
+             * Currency
+             * @default BDT
+             * @constant
+             */
+            currency: "BDT";
+            /** Msisdn Display */
+            msisdn_display: string;
+            /** Consent Version */
+            consent_version: string;
         };
         /** ReservePolicyView */
         ReservePolicyView: {
@@ -2569,133 +3412,75 @@ export interface components {
              */
             recorded_at: string;
         };
+        /** ScenarioComparison */
+        ScenarioComparison: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /** Original Lowest Balance Minor */
+            original_lowest_balance_minor: string;
+            /** Updated Lowest Balance Minor */
+            updated_lowest_balance_minor: string;
+            /** Lowest Balance Change Minor */
+            lowest_balance_change_minor: string;
+            /** Original Max Funding Gap Minor */
+            original_max_funding_gap_minor: string;
+            /** Updated Max Funding Gap Minor */
+            updated_max_funding_gap_minor: string;
+            /** Original Shortage Days */
+            original_shortage_days: number;
+            /** Updated Shortage Days */
+            updated_shortage_days: number;
+            /** Original Hard Feasible */
+            original_hard_feasible: boolean;
+            /** Updated Hard Feasible */
+            updated_hard_feasible: boolean;
+        };
+        /**
+         * ScenarioFigures
+         * @description One scenario of one plan, in the prototype's terms. Copied from ``ScenarioView``.
+         */
+        ScenarioFigures: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /** Label */
+            label: string;
+            /** Lowest Cash Minor */
+            lowest_cash_minor: number;
+            /**
+             * Lowest Cash Date
+             * Format: date
+             */
+            lowest_cash_date: string;
+            /** Above Reserve Minor */
+            above_reserve_minor: number;
+            /** Extra Cash Needed Minor */
+            extra_cash_needed_minor: number;
+            /** First Shortfall Date */
+            first_shortfall_date: string | null;
+            /** Days Below Reserve */
+            days_below_reserve: number;
+            /** Reserve Protected */
+            reserve_protected: boolean;
+            /** Order Feasible */
+            order_feasible: boolean;
+            /** Pre Existing Shortfall */
+            pre_existing_shortfall: boolean;
+            /** Final Cash Minor */
+            final_cash_minor: number;
+        };
         /** ScenarioSummaryView */
-        CancellationCostStatus: {
-            obligation_id: string;
-            status: "committed" | "avoided";
-        };
-        RecordCancellationFlow: {
-            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
-            amount_minor: string;
-            effective_date: string;
-            certainty?: "confirmed" | "expected";
-            note?: string | null;
-        };
-        RecordOrderCancellation: {
-            expected_version: number;
-            expected_financial_revision: number;
-            cancellation_date: string;
-            evidence: string;
-            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
-            flows?: components["schemas"]["RecordCancellationFlow"][];
-            unrecovered_spend?: "open" | "partly_written_off" | "written_off";
-            written_off_amount_minor?: string | null;
-        };
-        CorrectOrderCancellation: {
-            expected_version: number;
-            expected_financial_revision: number;
-            cancellation_date: string;
-            evidence: string;
-            reason: string;
-            cost_statuses?: components["schemas"]["CancellationCostStatus"][];
-            flows?: components["schemas"]["RecordCancellationFlow"][];
-            unrecovered_spend?: "open" | "partly_written_off" | "written_off";
-            written_off_amount_minor?: string | null;
-        };
-        CancellationFlowView: {
-            id: string;
-            business_id: string;
-            cancellation_id: string;
-            order_id: string;
-            kind: "advance_refund" | "customer_compensation" | "supplier_cancellation_charge" | "salvage_proceeds";
-            direction: "in" | "out";
-            amount_minor: string;
-            settled_minor: string;
-            remaining_minor: string;
-            effective_date: string;
-            certainty: "confirmed" | "expected";
-            note?: string | null;
-            created_by: string;
-            created_at: string;
-        };
-        RecordCancellationFlowPosting: {
-            amount_minor: string;
-            effective_date: string;
-            reference?: string | null;
-            note?: string | null;
-        };
-        CancellationFlowPostingReceiptView: {
-            flow: components["schemas"]["CancellationFlowView"];
-            cash_posting: components["schemas"]["CashPostingView"];
-            financial_revision: number;
-        };
-        CancellationObligationStatusView: {
-            obligation_id: string;
-            direction: "in" | "out";
-            status: "settled" | "unpaid" | "committed" | "avoided";
-            original_amount_minor: string;
-            settled_minor: string;
-            cancelled_minor: string;
-            remaining_minor: string;
-        };
-        PendingCancellationChequeView: {
-            cheque_id: string;
-            obligation_id: string;
-            reference: string;
-            amount_minor: string;
-            status: "received" | "deposited";
-            effective_date: string;
-        };
-        OrderCancellationView: {
-            id: string;
-            business_id: string;
-            order_id: string;
-            revision: number;
-            corrects_cancellation_id?: string | null;
-            cancellation_date: string;
-            evidence: string;
-            correction_reason?: string | null;
-            advance_outcome: "retained" | "refunded";
-            unrecovered_spend: "open" | "partly_written_off" | "written_off";
-            written_off_amount_minor?: string | null;
-            statuses: components["schemas"]["CancellationObligationStatusView"][];
-            pending_cheques?: components["schemas"]["PendingCancellationChequeView"][];
-            flows?: components["schemas"]["CancellationFlowView"][];
-            recorded_by: string;
-            recorded_at: string;
-            financial_revision: number;
-            order_version: number;
-        };
-        CancellationEffectView: {
-            cancellation_id: string;
-            source: "recorded" | "what_if";
-            target_scope: "order" | "baseline";
-            applicable: boolean;
-            receipts_removed_minor: string;
-            received_minor: string;
-            refundable_received_minor: string;
-            refunded_minor: string;
-            retained_minor: string;
-            costs_paid_minor: string;
-            costs_committed_minor: string;
-            costs_avoided_minor: string;
-            supplier_charges_minor?: string;
-            compensation_received_minor?: string;
-            salvage_proceeds_minor?: string;
-            cash_effect_minor: string;
-            net_order_cash_minor: string;
-            unrecovered_spend_minor: string;
-            confirmed_loss_minor: string;
-            still_unrecovered_minor: string;
-        };
         ScenarioSummaryView: {
             /**
              * Scenario
              * @enum {string}
              */
             scenario: "base" | "downside" | "severe";
-            /** Cancellations */
-            cancellations?: components["schemas"]["CancellationEffectView"][] | null;
             /** Lowest Balance Minor */
             lowest_balance_minor: string;
             /** Lowest Headroom Minor */
@@ -2730,6 +3515,8 @@ export interface components {
             hard_feasible: boolean;
             /** Meets Target */
             meets_target: boolean;
+            /** Cancellations */
+            cancellations?: components["schemas"]["CancellationEffectView"][] | null;
         };
         /** SessionView */
         SessionView: {
@@ -2916,16 +3703,16 @@ export interface components {
              * @enum {string}
              */
             state: "NOT_LINKED" | "INITIAL" | "REG_PENDING" | "REGISTERED" | "TRIAL" | "TEMPORARY_BLOCKED" | "UNREGISTERED" | "CANCEL_PENDING";
-            /**
-             * Cancel Available
-             * @default false
-             */
-            cancel_available: boolean;
             /** Msisdn Display */
             msisdn_display?: string | null;
             plan: components["schemas"]["PlanView"];
             /** Confirmed At */
             confirmed_at?: string | null;
+            /**
+             * Cancel Available
+             * @default false
+             */
+            cancel_available: boolean;
             /**
              * Signup Available
              * @default false
@@ -2986,6 +3773,115 @@ export interface components {
             supplier_cost?: components["schemas"]["SupplierCost"] | null;
             /** Expected Version */
             expected_version: number;
+        };
+        /**
+         * WhatIfChange
+         * @description A validated change in engine units: days, signed basis points or minor units.
+         */
+        WhatIfChange: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "customer_delay_days" | "payment_days" | "deposit_pct" | "cost_change_bps" | "supplier_cost_minor" | "supplier_extension_days" | "reserve_minor" | "reserve_change_bps" | "order_value_minor" | "order_value_change_bps" | "receivables_delay_days";
+            /** Value */
+            value: number;
+            /** Description */
+            description: string;
+        };
+        /**
+         * WhatIfRequest
+         * @description Proposed HTTP body for the mobile what-if route (Pantha owns the route).
+         */
+        WhatIfRequest: {
+            /** Question */
+            question: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Expected Input Version */
+            expected_input_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+        };
+        /** WhatIfResponse */
+        WhatIfResponse: {
+            /**
+             * Schema Version
+             * @default agent.whatif.v1
+             * @constant
+             */
+            schema_version: "agent.whatif.v1";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "needs_clarification" | "unsupported" | "rejected" | "failed";
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "live" | "recorded" | "template" | "mock";
+            language: components["schemas"]["LanguageInfo"];
+            /**
+             * Interpretation
+             * @default []
+             */
+            interpretation: string[];
+            /**
+             * Applied Changes
+             * @default []
+             */
+            applied_changes: components["schemas"]["WhatIfChange"][];
+            /** Clarification */
+            clarification?: string | null;
+            /** Unsupported Reason */
+            unsupported_reason?: string | null;
+            error?: components["schemas"]["orderfit_mobile__agent__contracts__Notice"] | null;
+            /** Engine Version */
+            engine_version?: string | null;
+            /** Original Snapshot Sha256 */
+            original_snapshot_sha256?: string | null;
+            /** Scenario Snapshot Sha256 */
+            scenario_snapshot_sha256?: string | null;
+            original?: components["schemas"]["AssessmentView"] | null;
+            updated?: components["schemas"]["AssessmentView"] | null;
+            comparison?: components["schemas"]["ComparisonView"] | null;
+            /**
+             * Explanation
+             * @default []
+             */
+            explanation: string[];
+            /**
+             * Explanation Provenance
+             * @default template
+             * @constant
+             */
+            explanation_provenance: "template";
+            /** Short Summary */
+            short_summary?: string | null;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["orderfit_mobile__agent__contracts__Notice"][];
+            context?: components["schemas"]["AgentContext"] | null;
+        };
+        /** Notice */
+        orderfit_mobile__agent__contracts__Notice: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** Notice */
+        orderfit_mobile__engine__integration__Notice: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
     };
     responses: never;
@@ -5020,6 +5916,92 @@ export interface operations {
             };
         };
     };
+    read_coverage_requirement_api_v1_businesses__business_id__orders__order_id__coverage_requirement_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCoverageRequirementView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     read_review_api_v1_businesses__business_id__orders__order_id__review_get: {
         parameters: {
             query?: never;
@@ -5223,6 +6205,454 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderAcceptanceView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_order_cancellations_api_v1_businesses__business_id__orders__order_id__cancellations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCancellationView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_order_cancellation_api_v1_businesses__business_id__orders__order_id__cancellations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                order_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordOrderCancellation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCancellationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_order_cancellation_correction_api_v1_businesses__business_id__orders__order_id__cancellations__cancellation_id__corrections_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                order_id: string;
+                cancellation_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectOrderCancellation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCancellationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_cancellation_flows_api_v1_businesses__business_id__cancellation_flows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationFlowView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_cancellation_flow_posting_api_v1_businesses__business_id__cancellation_flows__flow_id__postings_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                flow_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCancellationFlowPosting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancellationFlowPostingReceiptView"];
                 };
             };
             /** @description Unauthorized */
@@ -5748,6 +7178,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashSeriesView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    preview_what_if_api_v1_businesses__business_id__orders__order_id__whatifs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -7003,6 +8523,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplacementPaymentView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    post_reconcile_cheque_api_v1_businesses__business_id__cheques__cheque_id__reconcile_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                cheque_id: string;
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileCheque"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChequeView"];
                 };
             };
             /** @description Unauthorized */

@@ -24,6 +24,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get", "patch"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/coverage-requirement": {"get"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/reopen-for-review": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/accept": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/cancellations": {"get", "post"},

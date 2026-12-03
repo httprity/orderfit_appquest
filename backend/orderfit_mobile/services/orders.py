@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Connection, RowMapping, text
 
+from orderfit_mobile.contracts.cash_settings import RecordsCoverageView
 from orderfit_mobile.contracts.orders import (
     CalendarDate,
     ConfirmedSnapshotView,
@@ -195,6 +196,7 @@ class _SnapshotCandidate(BaseModel):
     opening_cash: OpeningCashView
     opening_balance_reconciliation: OpeningBalanceReconciliationView | None = None
     reserve_policy: ReservePolicyView
+    records_coverage: RecordsCoverageView
     obligations: list[ObligationView]
     cash_postings: list[CashPostingView] = []
     cheque_events: list[EventInput] = []
@@ -234,7 +236,8 @@ def _resolve_review(
         db.execute(
             text("""
             SELECT financial_revision, currency, opening_cash_minor,
-                   opening_cash_date, opening_cash_source
+                   opening_cash_date, opening_cash_source, records_complete_through,
+                   records_coverage_recorded_by, records_coverage_recorded_at
             FROM mobile.business WHERE id = :business
         """),
             {"business": business_id},
@@ -789,6 +792,11 @@ def _resolve_review(
             opening_cash=opening_cash,
             opening_balance_reconciliation=opening_reconciliation,
             reserve_policy=reserve_policy,
+            records_coverage=RecordsCoverageView(
+                complete_through=biz["records_complete_through"],
+                recorded_by=biz["records_coverage_recorded_by"],
+                recorded_at=biz["records_coverage_recorded_at"],
+            ),
             obligations=obligations,
             cash_postings=cash_postings,
             cheque_events=cheque_events,

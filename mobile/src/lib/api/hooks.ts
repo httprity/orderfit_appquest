@@ -117,6 +117,17 @@ export const useStandaloneOrderReview = (id: string) => {
   });
 };
 
+export function useOrderCoverageRequirement(
+  id: string, inputVersion?: number, financialRevision?: number,
+) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['order-coverage', b, id, inputVersion, financialRevision],
+    enabled: !isMock && !!b && !!id && inputVersion !== undefined && financialRevision !== undefined,
+    queryFn: () => orderfitApi.orderCoverageRequirement(b, id),
+  });
+}
+
 export function useOrderCancellations(orderId: string, enabled = true) {
   const b = useBusinessId();
   return useQuery({

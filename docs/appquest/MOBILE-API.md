@@ -27,8 +27,8 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/obligations/{obligation_id}/cheques` | `RecordCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record a cheque received against an incoming obligation. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/transitions` | `TransitionCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record deposit, clearance or dishonour. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/replacement-payments` | `RecordSettlement`, UUID idempotency key | `201 ReplacementPaymentView` | Owner or risk officer | Preserve the actual credit and flag any amount above outstanding principal. |
-| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `financial_revision`) | Current member of `business_id` | Safe read. |
-| `PATCH /businesses/{business_id}/cash-settings` | `CashSettingsUpdate` with optional `opening_reconciliation` posting decisions | `200 CashSettingsView` | `owner` or `risk_officer` | Financial revision and the exact pre-cutoff posting set must match. |
+| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `records_coverage`, `financial_revision`) | Current member of `business_id` | Safe read. |
+| `PATCH /businesses/{business_id}/cash-settings` | `CashSettingsUpdate` with optional `opening_reconciliation` posting decisions | `200 CashSettingsView` | `owner` or `risk_officer`; coverage requires `owner` | Financial revision and any submitted pre-cutoff posting set must match. |
 | `GET /businesses/{business_id}/cash-settings/opening-reconciliation` | `cutoff` calendar date | `200 OpeningCashReconciliationView` | Current member of `business_id` | Lists actual postings before the start-of-day cutoff and any saved dispositions. |
 | `GET /businesses/{business_id}/obligations/{obligation_id}/date-revisions` | — | `200 ObligationDateRevisionView[]` | Current member of `business_id` | Returns immutable expected-date evidence in revision order. |
 | `POST /businesses/{business_id}/obligations/{obligation_id}/date-revisions` | `RecordObligationDateRevision`, UUID idempotency key | `201 ObligationDateRevisionView` | Owner or risk officer | Exact retry recovers the same revision. A stale revision returns `409`. |
@@ -46,7 +46,8 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `GET /businesses/{business_id}/orders/{order_id}/operations` | — | `200 list[OperationView]` | Current member of `business_id` | Safe read. Lists durable evaluation operations for the order so interrupted evaluations can be discovered after restart. |
 | `GET /businesses/{business_id}/operations/{operation_id}` | — | `200 OperationView` | Current member of `business_id` | Safe read. Recovers durable operation status, lease/retry state, and `evaluation_id`. |
 | `POST /businesses/{business_id}/operations/{operation_id}/resume` | — | `202 OperationView` | `owner`, `risk_officer`, or `commercial_lead` | Claims/resumes an interrupted evaluation operation via expiring leases and guarded finalization without overwriting `live_evaluation_id` with stale results. |
-| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Safe read. Returns persisted verdict, risk level, as-is summary (`first_reserve_shortfall_date` separate from `first_order_caused_breach_date`), and counter-terms. |
+| `GET /businesses/{business_id}/orders/{order_id}/coverage-requirement` | — | `200 OrderCoverageRequirementView` | Current member of `business_id` | Computes the required records date and basis against the current review candidate. Returns versions and any blocking input findings. |
+| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Returns stored figures, risk and `summary` when present. A withheld result has `decision=needs_input`, `risk_level=review` and no recommended legacy option. |
 | `GET /businesses/{business_id}/evaluations/{evaluation_id}/series` | Optional `option_key`, `scenario` | `200 CashSeriesView` | Current member of `business_id` | Safe read. Returns dated cash timeline points for the requested option and scenario. |
 | `GET /businesses/{business_id}/orders/{order_id}/bundles` | — | `200 list[BundleView]` | Current member of `business_id` | Safe read. Lists active and historical/superseded bundles and execution receipts for order-scoped approver handoff and receipt discovery. |
 | `POST /businesses/{business_id}/orders/{order_id}/bundles` | `PrepareBundleRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 BundleView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry returns original `201 BundleView`. Same key with different payload returns `409`. |
@@ -240,8 +241,14 @@ obligations, and a reserve policy revision from the business. Confirmation binds
 the order revision and those exact inputs. Changes to terms, opening cash,
 obligations, or reserve require fresh review. An exact confirmation retry
 still returns its original receipt after the inputs change.
-If a required input or coverage is missing, return a finding for the user to
-resolve before evaluation. The engine owns the persisted verdict and cash series.
+The coverage requirement read returns `input_version`, `financial_revision`,
+and a `requirement` with the engine's `required_through`, `required_by`,
+`covered_through`, `status` and `blocking`. If the order cannot be assessed,
+check its `findings`. The confirmed snapshot freezes the records statement and
+its attribution. Missing coverage still permits an evaluation and the operation
+succeeds if figures are available. Inspect `summary.status`, `summary.verdict`
+and `summary.coverage`. A withheld result cannot be accepted. Historical
+evaluations may have a null `summary`.
 An exact evaluation retry returns the same operation and resumes work if it
 was interrupted. Review blocks confirmation for payment terms beyond 365 days
 and engine dates outside 2000–2100. Supplier payments stay on their confirmed
@@ -287,7 +294,12 @@ Signup accepts optional `cash_settings` with either or both of these records:
 
 For example, `{"opening_cash":{"amount_minor":"1250000","as_of_date":"2026-11-25","source":"Cash ledger"},"reserve_policy":{"min_reserve_minor":"500000","effective_date":"2026-11-25","source":"Owner policy"}}` records BDT 12,500.00 and BDT 5,000.00. Signup persists the provided records in the account creation transaction.
 
-`GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one complete record. Omitted or null records leave that input unchanged. A stale revision returns 409. An identical save at the current revision has no financial side effects. After an uncertain response, reload the saved settings before retrying.
+`GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one setting. Omitted or null opening cash and reserve records leave those settings unchanged.
+An owner may also send `"records_coverage":{"complete_through":"2027-01-27"}`.
+Use a valid calendar date from 2000 through 2100. Sending `complete_through:null`
+clears the statement. Omitting `records_coverage` preserves it. A change records
+the owner and timestamp, advances the financial revision, and invalidates active
+decisions. A risk officer's mixed request containing coverage fails as a whole. A stale revision returns 409. An identical save at the current revision has no financial side effects. After an uncertain response, reload the saved settings before retrying.
 
 Use `opening-reconciliation?cutoff=YYYY-MM-DD` before replacing opening cash. For every posting strictly before the cutoff, send its ID and either `included` (already reflected in the reported balance) or `apply` (add its signed movement to the balance used by the engine). The reported amount stays unchanged. Cutoff-day postings remain dated movements. A newly recorded backdated posting blocks confirmation until reviewed. Outstanding principal is independent of these posting dispositions.
 

@@ -5,12 +5,12 @@ import { View } from 'react-native';
 import { type IconName } from '@/components/Icon';
 import { CashSettingsFields, useCashSettingsForm } from '@/components/CashSettingsFields';
 import { AdvancePolicyPicker, policyLabel, usePolicyForm } from '@/components/AdvancePolicyPicker';
-import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
+import { Banner, Button, Card, Field, IconTile, Pill, QueryBoundary, Screen, Segmented, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import { ApiError, get } from '@/lib/api/client';
 import type { components } from '@/lib/api/mobile-generated-api';
-import { formatDay, formatMoney } from '@/lib/format';
+import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { canManageCash, canManagePolicy, useAdvancePolicy, useBusinessId, useRole, useSaveAdvancePolicy, type StoredPolicy } from '@/lib/api/hooks';
 import { orderfitApi, type MobileCashSettingsUpdate, type MobileCashSettingsView } from '@/lib/api/orderfit';
 import { config } from '@/lib/config';
@@ -85,7 +85,20 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   const { t, lang } = usePrefs();
   const client = useQueryClient();
   const business = useBusinessId();
-  const editable = canManageCash(useRole());
+  const role = useRole();
+  const editable = canManageCash(role);
+  const coverageEditable = role === 'owner' && !mockMode;
+  const savedCoverage = stored.records_coverage?.complete_through ?? null;
+  const [coverageDraft, setCoverageDraft] = useState(savedCoverage ?? '');
+  const coverage = asciiDigits(coverageDraft.trim()) || null;
+  const coverageDay = coverage ? new Date(coverage + 'T00:00:00Z') : null;
+  const validCoverage = coverage === null || (
+    /^\d{4}-\d{2}-\d{2}$/.test(coverage) &&
+    coverage >= '2000-01-01' && coverage <= '2100-12-31' &&
+    coverageDay !== null && !Number.isNaN(coverageDay.getTime()) &&
+    coverageDay.toISOString().slice(0, 10) === coverage
+  );
+  const changedCoverage = coverageEditable && coverage !== savedCoverage;
   const form = useCashSettingsForm(stored);
   const opening = form.value.opening_cash;
   const reserve = form.value.reserve_policy;
@@ -105,7 +118,10 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     ? selection.values : {};
   const postings = preview.data?.postings ?? [];
   const reconciliationNeeded = postings.some((row) => row.disposition === null || (values[row.id] && values[row.id] !== row.disposition));
-  const reconcile = !mockMode && !!opening && (changedOpening || reconciliationNeeded);
+  const coverageOnly = changedCoverage && !changedOpening && !changedReserve &&
+    Object.keys(values).length === 0;
+  const reconcile = !mockMode && !coverageOnly && !!opening &&
+    (changedOpening || reconciliationNeeded);
   const stalePreview = !!preview.data && preview.data.financial_revision !== stored.financial_revision;
   const waitingForReconciliation = reconcile && (
     preview.data?.financial_revision !== stored.financial_revision
@@ -118,7 +134,7 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     onSuccess: (saved) => {
       client.setQueryData(cashSettingsKey(business), saved);
       onSave(saved.financial_revision);
-      for (const key of ['orders', 'order', 'order-review', 'mobile-bundle', 'mobile-evaluation', 'overview']) {
+      for (const key of ['orders', 'order', 'order-review', 'order-coverage', 'mobile-bundle', 'mobile-evaluation', 'overview']) {
         void client.invalidateQueries({ queryKey: [key, business] });
       }
     },
@@ -127,6 +143,27 @@ function CashSettingsEditor({ stored, reload, onSave }: {
   return (
     <>
       <CashSettingsFields form={form} editable={editable && !save.isPending} />
+      {!mockMode ? (
+        <Card style={{ gap: 10 }}>
+          <T style={{ fontFamily: fonts.textBold }}>{t('recordsCoverage')}</T>
+          <T>{t('recordsCoverageHelp')}</T>
+          {coverageEditable ? (
+            <>
+              <Field
+                label={t('recordsCoverageDate')}
+                placeholder="YYYY-MM-DD"
+                value={coverageDraft}
+                onChangeText={setCoverageDraft}
+                maxLength={10}
+                editable={!save.isPending}
+              />
+              {!validCoverage ? <Banner tone="warn">{t('recordsCoverageInvalid')}</Banner> : null}
+            </>
+          ) : (
+            <T>{savedCoverage ? formatDay(savedCoverage, lang, true) : t('recordsCoverageUnknown')}</T>
+          )}
+        </Card>
+      ) : null}
       {editable && !mockMode && preview.isError ? (
         <Button variant="outline" label={t('cashSettingsReload')} onPress={() => void preview.refetch()} />
       ) : null}
@@ -157,12 +194,14 @@ function CashSettingsEditor({ stored, reload, onSave }: {
       {!editable ? <Banner tone="soft">{t('cashSettingsReadOnly')}</Banner> : null}
       {editable ? <>
         {save.error ? <Banner tone="bad">{t(conflict ? 'cashSettingsConflict' : 'errorGeneric')}</Banner> : null}
-        {stalePreview && !conflict ? <Banner tone="bad">{t('cashSettingsConflict')}</Banner> : null}
-        {conflict || stalePreview ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
+        {stalePreview && !coverageOnly && !conflict ? <Banner tone="bad">{t('cashSettingsConflict')}</Banner> : null}
+        {conflict || (stalePreview && !coverageOnly) ? <Button label={t('cashSettingsReload')} variant="outline" onPress={reload} /> : null}
         <Button
           label={t('cashSettingsSave')}
           busy={save.isPending}
-          disabled={!form.valid || (!changedOpening && !changedReserve && !reconciliationNeeded) || conflict || waitingForReconciliation}
+          disabled={!form.valid || !validCoverage ||
+            (!changedOpening && !changedReserve && !changedCoverage && !reconciliationNeeded) ||
+            conflict || waitingForReconciliation}
           onPress={() => save.mutate({
             expected_financial_revision: stored.financial_revision,
             opening_cash: changedOpening || reconcile ? opening : null,
@@ -171,6 +210,7 @@ function CashSettingsEditor({ stored, reload, onSave }: {
               return disposition ? [{ posting_id: row.id, disposition }] : [];
             }) : undefined,
             reserve_policy: changedReserve ? reserve : null,
+            records_coverage: changedCoverage ? { complete_through: coverage } : undefined,
           })}
         />
       </> : null}

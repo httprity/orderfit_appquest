@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -10,6 +11,8 @@ from pydantic import (
     StringConstraints,
     model_validator,
 )
+
+from orderfit_mobile.engine.models import business_date
 
 Money = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 Source = Annotated[
@@ -90,13 +93,30 @@ class OpeningCashReconciliationView(BaseModel):
     postings: list[OpeningReconciliationPosting]
 
 
+class RecordsCoverageInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    complete_through: Annotated[Day, AfterValidator(business_date)] | None
+
+
+class RecordsCoverageView(RecordsCoverageInput):
+    recorded_by: UUID | None = None
+    recorded_at: datetime | None = None
+
+
 class CashSettingsUpdate(CashSettingsInput):
+    records_coverage: RecordsCoverageInput = Field(
+        default_factory=lambda: RecordsCoverageInput(complete_through=None)
+    )
     opening_reconciliation: list[OpeningReconciliationDecision] | None = None
     expected_financial_revision: Annotated[int, Field(strict=True, ge=1, le=2147483647)]
 
     @model_validator(mode="after")
     def require_input(self) -> "CashSettingsUpdate":
-        if self.opening_cash is None and self.reserve_policy is None:
+        if (
+            self.opening_cash is None
+            and self.reserve_policy is None
+            and "records_coverage" not in self.model_fields_set
+        ):
             raise ValueError("Provide at least one cash setting")
         if self.opening_reconciliation is not None and self.opening_cash is None:
             raise ValueError("Provide the opening cash reviewed against these postings")
@@ -107,3 +127,4 @@ class CashSettingsView(BaseModel):
     financial_revision: int
     opening_cash: OpeningCash | None
     reserve_policy: CashReserve | None
+    records_coverage: RecordsCoverageView

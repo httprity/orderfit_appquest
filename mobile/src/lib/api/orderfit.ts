@@ -255,6 +255,8 @@ export const orderfitApi = {
     body: MobileRecordCancellationFlowPosting,
     o?: WriteOptions,
   ) => mutate<MobileCancellationFlowPostingReceiptView>(`/businesses/${b}/cancellation-flows/${flowId}/postings`, 'POST', body, o),
+  orderCoverageRequirement: (b: string, id: string) =>
+    get<MobileSchema['OrderCoverageRequirementView']>(`/businesses/${b}/orders/${id}/coverage-requirement`),
   orderReview: (b: string, id: string) => get<MobileOrderReviewView>(`/businesses/${b}/orders/${id}/review`),
   confirmOrder: (b: string, id: string, body: MobileConfirmOrderInputs, o?: WriteOptions) =>
     mutate<MobileConfirmedSnapshotView>(`/businesses/${b}/orders/${id}/confirm`, 'POST', body, o),

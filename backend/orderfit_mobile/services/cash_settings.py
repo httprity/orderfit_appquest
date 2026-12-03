@@ -8,6 +8,7 @@ from orderfit_mobile.contracts.cash_settings import (
     CashSettingsUpdate,
     CashSettingsView,
     OpeningCash,
+    RecordsCoverageView,
 )
 from orderfit_mobile.engine.models import MAX_MONEY_ABS
 from orderfit_mobile.errors import ApiError
@@ -22,7 +23,9 @@ def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
         db.execute(
             text("""
             SELECT b.financial_revision, b.opening_cash_minor, b.opening_cash_date,
-                   b.opening_cash_source, r.min_reserve_minor, r.effective_date, r.source
+                   b.opening_cash_source, b.records_complete_through,
+                   b.records_coverage_recorded_by,
+                   b.records_coverage_recorded_at, r.min_reserve_minor, r.effective_date, r.source
             FROM mobile.business AS b
             LEFT JOIN mobile.reserve_policy AS r ON r.business_id = b.id AND r.is_active
             WHERE b.id = :business
@@ -53,12 +56,19 @@ def read_cash_settings(db: Connection, business_id: UUID) -> CashSettingsView:
             source=row["source"],
         )
     return CashSettingsView(
-        financial_revision=row["financial_revision"], opening_cash=opening, reserve_policy=reserve
+        financial_revision=row["financial_revision"],
+        opening_cash=opening,
+        reserve_policy=reserve,
+        records_coverage=RecordsCoverageView(
+            complete_through=row["records_complete_through"],
+            recorded_by=row["records_coverage_recorded_by"],
+            recorded_at=row["records_coverage_recorded_at"],
+        ),
     )
 
 
 def save_cash_settings(
-    db: Connection, business_id: UUID, settings: CashSettingsUpdate
+    db: Connection, business_id: UUID, settings: CashSettingsUpdate, *, actor: UUID
 ) -> CashSettingsView:
     params = {"business": business_id}
     revision = db.execute(
@@ -148,6 +158,36 @@ def save_cash_settings(
                 "amount": int(reserve.min_reserve_minor),
                 "day": reserve.effective_date,
                 "source": reserve.source,
+            },
+        )
+    previous = current["records_coverage"]["complete_through"]
+    through = settings.records_coverage.complete_through
+    if "records_coverage" in settings.model_fields_set and through != previous:
+        db.execute(
+            text("""
+                WITH changed AS (
+                    UPDATE mobile.business
+                    SET records_complete_through = :through,
+                        records_coverage_recorded_by = :actor,
+                        records_coverage_recorded_at = now()
+                    WHERE id = :business
+                    RETURNING records_coverage_recorded_at
+                )
+                INSERT INTO mobile.audit_log (
+                    id, business_id, actor_id, action, payload, created_at
+                )
+                SELECT :id, :business, :actor, 'records_coverage_changed',
+                       CAST(:payload AS jsonb), records_coverage_recorded_at
+                FROM changed
+            """),
+            params | {
+                "id": uuid4(),
+                "actor": actor,
+                "through": through,
+                "payload": json.dumps({
+                    "old_complete_through": previous.isoformat() if previous else None,
+                    "new_complete_through": through.isoformat() if through else None,
+                }),
             },
         )
     return read_cash_settings(db, business_id)

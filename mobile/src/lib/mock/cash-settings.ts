@@ -10,6 +10,7 @@ export function startMockCashSettings(business: string, input?: MobileCashSettin
     financial_revision: 1,
     opening_cash: input?.opening_cash ?? null,
     reserve_policy: input?.reserve_policy ?? null,
+    records_coverage: { complete_through: null },
   });
 }
 
@@ -17,6 +18,7 @@ export function readMockCashSettings(business: string): MobileCashSettingsView {
   return settings.get(business) ?? {
     financial_revision: 1,
     opening_cash: { amount_minor: mockBaseline.opening_cash_minor, as_of_date: mockBaseline.opening_date, source: 'Demo cash ledger' },
+    records_coverage: { complete_through: null },
     reserve_policy: { min_reserve_minor: mockConstraints[0].reserve_minor, effective_date: mockBaseline.opening_date, source: 'Demo reserve policy' },
   };
 }
@@ -30,6 +32,7 @@ export function updateMockCashSettings(business: string, update: MobileCashSetti
     financial_revision: current.financial_revision + 1,
     opening_cash: update.opening_cash ?? current.opening_cash,
     reserve_policy: update.reserve_policy ?? current.reserve_policy,
+    records_coverage: current.records_coverage,
   };
   settings.set(business, saved);
   return saved;

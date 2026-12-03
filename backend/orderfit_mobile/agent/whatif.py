@@ -51,9 +51,23 @@ def _sha(data: dict) -> str:
 
 def _default_evaluate():
     # Imported lazily: the single compute boundary lives in Pantha's evaluation service.
-    from orderfit_mobile.services.evaluations import compute_order_evaluation
+    from orderfit_mobile.services.evaluations import (
+        EvaluationNonVerdictError,
+        compute_order_evaluation,
+    )
 
-    return compute_order_evaluation
+    def evaluate(snapshot):
+        computed = compute_order_evaluation(snapshot)
+        if computed.risk_level == "review":
+            message = (
+                computed.summary.messages[0].message
+                if computed.summary and computed.summary.messages
+                else "The order needs more input before it can be compared."
+            )
+            raise EvaluationNonVerdictError("needs_input", "NEEDS_INPUT", message)
+        return computed
+
+    return evaluate
 
 
 def run_what_if(

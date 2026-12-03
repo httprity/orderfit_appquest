@@ -23,6 +23,7 @@ import {
   useMobileObligations,
   useMobileSeries,
   useOrderCancellations,
+  useOrderCoverageRequirement,
   useOrderOperations,
   useRecordOrderCancellation,
   useCorrectOrderCancellation,
@@ -107,6 +108,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const userScope = sessionState.status === 'signed-in' ? sessionState.userId : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
+  const reviewable = review.data?.order.status !== 'accepted';
+  const coverage = useOrderCoverageRequirement(
+    id, reviewable ? review.data?.input_version : undefined, review.data?.financial_revision,
+  );
   const orderBundles = useMobileOrderBundles(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
@@ -807,7 +812,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         (entry) => entry.id === correctingCancellationId,
                       );
                       const baseBody = {
-                        unrecovered_spend: previousCancellation?.unrecovered_spend,
+                        unrecovered_spend: previousCancellation?.unrecovered_spend ?? "open",
                         written_off_amount_minor: previousCancellation?.written_off_amount_minor,
                         expected_version: r.version,
                         expected_financial_revision: r.financial_revision,
@@ -856,6 +861,26 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 <Banner key={`${finding.code}-${idx}`} tone={finding.blocking ? 'bad' : 'warn'}>{finding.message}</Banner>
               ))}
 
+              {!accepted && coverage.data?.input_version === r.input_version &&
+              coverage.data.financial_revision === r.financial_revision ? (
+                <>
+                  {coverage.data.requirement?.required_through ? (
+                    <Banner tone={coverage.data.requirement.blocking ? 'warn' : 'soft'}>
+                      {t('recordsRequiredThrough')} {formatDay(coverage.data.requirement.required_through, lang, true)}
+                      {coverage.data.requirement.required_by ? ` · ${coverage.data.requirement.required_by}` : ''}
+                    </Banner>
+                  ) : (
+                    coverage.data.findings.filter((finding) => !r.findings.some((item) => item.code === finding.code))
+                      .map((finding) => <Banner key={finding.code} tone="warn">{finding.message}</Banner>)
+                  )}
+                </>
+              ) : null}
+              {!accepted && coverage.isError ? (
+                <Button variant="outline" label={t('cashSettingsReload')} onPress={() => {
+                  void review.refetch();
+                  void coverage.refetch();
+                }} />
+              ) : null}
               {accepted ? null : r.confirmed_snapshot ? (
                 <>
                   <Banner tone="good">
@@ -931,14 +956,17 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           accept_as_is: 'verdictAcceptAsIs',
                           accept_with_changes: 'verdictAcceptWithChanges',
                           decline_or_renegotiate: 'verdictDecline',
+                          needs_input: 'verdictWithheld',
                         } as const;
-                        const canAccept = canApprove(role) && ev.decision === 'accept_as_is' &&
+                        const withheld = ev.summary?.verdict === 'withheld' || ev.decision === 'needs_input';
+                        const canAccept = !withheld && canApprove(role) && ev.decision === 'accept_as_is' &&
                           ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
                           ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
                           safe: { tone: 'good' as const, key: 'safe' as const },
                           conditional: { tone: 'warn' as const, key: 'conditionalRisk' as const },
                           unsafe: { tone: 'bad' as const, key: 'unsafe' as const },
+                          review: { tone: 'warn' as const, key: 'verdictWithheld' as const },
                         }[ev.risk_level];
                         const activeOption =
                           activeOptionKey === 'accept_as_is'
@@ -954,6 +982,15 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <Banner tone="warn">{t('stale')}</Banner>
                             ) : null}
 
+                            {withheld ? (
+                              <Banner tone="warn">
+                                {ev.summary?.coverage.blocking && ev.summary.coverage.required_through
+                                  ? `${t('recordsRequiredThrough')} ${formatDay(ev.summary.coverage.required_through, lang, true)}. ${ev.summary.coverage.covered_through
+                                    ? `${t('recordsCoverageDate')} ${formatDay(ev.summary.coverage.covered_through, lang, true)}.`
+                                    : t('recordsCoverageUnknown')}`
+                                  : ev.summary?.messages[0]?.message ?? t('verdictWithheld')}
+                              </Banner>
+                            ) : null}
                             <Card style={{ gap: 8 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
@@ -1023,7 +1060,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                     points={chart.points}
                                     firstBreach={activeBase.first_breach_date}
                                     minimum={activeBase.lowest_balance_minor}
-                                    unsafe={!activeBase.hard_feasible}
+                                    unsafe={!withheld && !activeBase.hard_feasible}
                                     currency={ev.currency}
                                     markers={[]}
                                     showBaseline
