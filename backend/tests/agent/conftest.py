@@ -51,3 +51,23 @@ def intent(*changes, status="changes", **extra):
         "clarification": None,
         "unsupported_reason": None,
     } | extra
+
+
+@pytest.fixture
+def records_confirmed(monkeypatch):
+    """Simulates the mandatory P-06 backend change (integration guide, M1): the mapper passes
+    the business's confirmed-records date as ``baseline_coverage``. Until Pantha's mapper does
+    this, every real evaluation without a coverage statement is withheld (``NEEDS_INPUT``);
+    ``test_coverage_boundaries.py`` pins that.
+    Only the coverage statement is added; nothing else in the mapped input changes."""
+    from orderfit_mobile.services import evaluations
+
+    original = evaluations._to_engine_input
+
+    def mapped(snapshot):
+        ei = original(snapshot)
+        raw = ei.model_dump(mode="python")
+        raw["baseline_coverage"] = {"complete_through": "2027-03-31"}
+        return type(ei).model_validate(raw)
+
+    monkeypatch.setattr(evaluations, "_to_engine_input", mapped)

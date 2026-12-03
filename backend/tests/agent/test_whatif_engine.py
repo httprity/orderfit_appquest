@@ -21,6 +21,10 @@ from orderfit_mobile.services.evaluations import (
 
 from .conftest import intent
 
+# P-06: these tests need a records-coverage statement, which the backend mapper does not pass
+# yet (integration guide, M1). The fixture simulates exactly that change.
+pytestmark = pytest.mark.usefixtures("records_confirmed")
+
 T = 100
 
 
@@ -283,3 +287,4 @@ def test_the_response_is_plain_json(snapshot):
     body = json.loads(r.model_dump_json())
     assert body["schema_version"] == "agent.whatif.v1"
     assert {"status", "provenance", "updated", "comparison", "explanation"} <= set(body)
+

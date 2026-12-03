@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -36,27 +37,39 @@ Provenance = Literal["live", "recorded", "template", "mock"]
 
 @dataclass(frozen=True)
 class Proposal:
-    intent: ModelIntent
+    intent: Any  # ModelIntent (what-if v1) or AskIntent (Ask OrderFit v2)
     provenance: Provenance
     fallback_code: str | None = None  # why template answered when another mode was asked
     model: str | None = None
     response_id: str | None = None
 
 
-def system_prompt() -> str:
-    return (PROMPTS / "whatif.system.md").read_text(encoding="utf-8")
+@dataclass(frozen=True)
+class PromptSpec:
+    """One prompt: its version (part of every recording key), system prompt file, the check
+    that turns a provider's JSON into a valid intent (or None), and the template fallback."""
+
+    version: str
+    file: str
+    check: Callable[[Any], Any]
+    template: Callable[[str], Any]
 
 
-def question_key(question: str) -> str:
-    return hashlib.sha256(f"{PROMPT_VERSION}\n{question.strip().lower()}".encode()).hexdigest()
+def system_prompt(spec: PromptSpec | None = None) -> str:
+    return (PROMPTS / (spec or WHATIF).file).read_text(encoding="utf-8")
 
 
-def recording_path(directory: Path, question: str) -> Path:
-    return directory / f"{PROMPT_VERSION}__{question_key(question)}.json"
+def question_key(question: str, version: str = PROMPT_VERSION) -> str:
+    return hashlib.sha256(f"{version}\n{question.strip().lower()}".encode()).hexdigest()
 
 
-def _template(question: str, code: str | None) -> Proposal:
-    return Proposal(intent=templates.parse(question), provenance="template", fallback_code=code)
+def recording_path(directory: Path, question: str, version: str = PROMPT_VERSION) -> Path:
+    return directory / f"{version}__{question_key(question, version)}.json"
+
+
+def _template(question: str, code: str | None, spec: PromptSpec | None = None) -> Proposal:
+    return Proposal(intent=(spec or WHATIF).template(question), provenance="template",
+                    fallback_code=code)
 
 
 def _checked(data: dict) -> ModelIntent | None:
@@ -79,15 +92,27 @@ def _checked(data: dict) -> ModelIntent | None:
     return intent
 
 
-def propose(question: str, settings: AgentSettings, provider: Provider | None = None) -> Proposal:
-    """Where the proposal comes from depends on mode; failures fall back to template."""
+WHATIF = PromptSpec(PROMPT_VERSION, "whatif.system.md", _checked, templates.parse)
+
+
+def propose(
+    question: str,
+    settings: AgentSettings,
+    provider: Provider | None = None,
+    spec: PromptSpec = WHATIF,
+    context: dict | None = None,
+) -> Proposal:
+    """Where the proposal comes from depends on mode; failures fall back to template.
+
+    ``context``: extra JSON fields sent to the model with the question (never figures from
+    the order: only what the question itself contains and the supported change kinds)."""
     if provider is None and settings.mode == "template":
-        return _template(question, None)
+        return _template(question, None, spec)
     if provider is None and settings.mode == "recorded":
-        return _recorded(question, settings)
+        return _recorded(question, settings, spec)
     if provider is None:
         if not settings.live_ready:
-            return _template(question, "NOT_CONFIGURED")
+            return _template(question, "NOT_CONFIGURED", spec)
         provider = OpenAICompatibleProvider(
             api_key=settings.api_key.get_secret_value(),  # type: ignore[union-attr]
             base_url=settings.base_url,  # type: ignore[arg-type]
@@ -96,14 +121,16 @@ def propose(question: str, settings: AgentSettings, provider: Provider | None = 
             max_attempts=settings.max_attempts,
             max_output_tokens=settings.max_output_tokens,
         )
-    reply = provider.complete_json(system_prompt(), json.dumps({"question": question}))
+    user = json.dumps({"question": question} | (context or {}), ensure_ascii=False)
+    reply = provider.complete_json(system_prompt(spec), user)
     if isinstance(reply, ProviderFailure):
-        return _template(question, reply.code)
-    intent = _checked(reply.data)
+        return _template(question, reply.code, spec)
+    intent = spec.check(reply.data)
     if intent is None:
-        return _template(question, "INVALID_OUTPUT")
+        return _template(question, "INVALID_OUTPUT", spec)
     if provider.provenance == "live" and settings.capture_dir is not None:
-        _capture(settings.capture_dir, question, reply.data, reply.model, reply.response_id)
+        _capture(settings.capture_dir, question, reply.data, reply.model, reply.response_id,
+                 spec.version)
     return Proposal(
         intent=intent,
         provenance=provider.provenance,
@@ -112,41 +139,46 @@ def propose(question: str, settings: AgentSettings, provider: Provider | None = 
     )
 
 
-def _capture(directory: Path, question: str, data: dict, model: str, response_id: str) -> None:
+def _capture(
+    directory: Path, question: str, data: dict, model: str, response_id: str,
+    version: str = PROMPT_VERSION,
+) -> None:
     """Store a genuine provider answer for later replay. The question itself is not stored."""
     directory.mkdir(parents=True, exist_ok=True)
     record = {
         "origin": "provider_capture",
-        "prompt_version": PROMPT_VERSION,
-        "question_sha256": question_key(question),
+        "prompt_version": version,
+        "question_sha256": question_key(question, version),
         "model": model,
         "response_id": response_id,
         "captured_at": datetime.now(UTC).isoformat(),
         "intent": data,
     }
-    recording_path(directory, question).write_text(json.dumps(record, indent=1), encoding="utf-8")
+    recording_path(directory, question, version).write_text(
+        json.dumps(record, indent=1), encoding="utf-8"
+    )
 
 
-def _recorded(question: str, settings: AgentSettings) -> Proposal:
+def _recorded(question: str, settings: AgentSettings, spec: PromptSpec = WHATIF) -> Proposal:
     if settings.recordings_dir is None:
-        return _template(question, "RECORDING_NOT_FOUND")
-    path = recording_path(settings.recordings_dir, question)
+        return _template(question, "RECORDING_NOT_FOUND", spec)
+    path = recording_path(settings.recordings_dir, question, spec.version)
     if not path.is_file():  # never fall through to live
-        return _template(question, "RECORDING_NOT_FOUND")
+        return _template(question, "RECORDING_NOT_FOUND", spec)
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except (ValueError, UnicodeDecodeError):
-        return _template(question, "INVALID_RECORDING")
+        return _template(question, "INVALID_RECORDING", spec)
     if (
         not isinstance(record, dict)
         or record.get("origin") != "provider_capture"
-        or record.get("question_sha256") != question_key(question)
+        or record.get("question_sha256") != question_key(question, spec.version)
     ):
         # Hand-written or mismatched files are never presented as recorded AI output.
-        return _template(question, "RECORDING_NOT_GENUINE")
-    intent = _checked(record.get("intent"))
+        return _template(question, "RECORDING_NOT_GENUINE", spec)
+    intent = spec.check(record.get("intent"))
     if intent is None:
-        return _template(question, "INVALID_RECORDING")
+        return _template(question, "INVALID_RECORDING", spec)
     return Proposal(
         intent=intent,
         provenance="recorded",
