@@ -823,7 +823,7 @@ export function useCreateOrder() {
         invoice_date: null,
         delivery_date: body.delivery_date,
         payment_basis: 'order',
-        payment_days: body.payment_days,
+        payment_days: body.payment_days ?? null,
         customer_id: body.customer_id,
         constraints_id: cons.id,
         costs: body.supplier_cost

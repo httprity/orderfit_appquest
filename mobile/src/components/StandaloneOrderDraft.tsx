@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { CompactAction, FactGrid, LedgerRow, ValuePanel } from '@/components/FinancialSummary';
+import { explicitDraftFromOrder, minorToTakaInput, OrderTermsFields, orderTermsPayload, orderCostLabel, takaToMinor, validDate, type OrderTermsDraft } from '@/components/OrderTermsFields';
 import { ResultChart } from '@/components/CashResult';
 import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, Heading, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
@@ -51,35 +52,18 @@ function isTerminalClientError(error: unknown): boolean {
   );
 }
 
-function minorToTakaInput(minor: string): string {
-  const padded = minor.padStart(3, '0');
-  const whole = padded.slice(0, -2);
-  const frac = padded.slice(-2);
-  return frac === '00' ? whole : `${whole}.${frac}`;
-}
-
 function positiveTakaToMinor(value: string): string | null {
-  if (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(value)) return null;
-  const [whole, fraction = ''] = value.replace(/,/g, '').split('.');
-  const minor = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
-  return minor.length >= 1 && minor.length <= 18 ? minor : null;
-}
-
-function validDate(value: string) {
-  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(value + 'T00:00:00Z');
-  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  const minor = takaToMinor(value);
+  return minor === '0' ? null : minor;
 }
 
 type EditDraft = {
   ref: string;
   customerId: string;
   orderValueTaka: string;
-  paymentDays: string;
+  terms: OrderTermsDraft;
   orderDate: string;
   deliveryDate: string;
-  costTaka: string;
-  costDate: string;
 };
 
 type RecoverableWrite =
@@ -93,11 +77,9 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
     ref: o.public_ref,
     customerId: o.customer_id,
     orderValueTaka: minorToTakaInput(o.order_value_minor),
-    paymentDays: String(o.payment_days),
+    terms: explicitDraftFromOrder(o),
     orderDate: o.order_date,
     deliveryDate: o.delivery_date,
-    costTaka: o.supplier_cost ? minorToTakaInput(o.supplier_cost.amount_minor) : '',
-    costDate: o.supplier_cost ? o.supplier_cost.event_date : '',
   };
 }
 
@@ -366,8 +348,26 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               <FactGrid items={[
                 { label: t('dateOrder'), value: formatDay(o.order_date, lang, true) },
                 { label: t('deliveryDate'), value: formatDay(o.delivery_date, lang, true) },
-                { label: t('paymentDay'), value: `${o.payment_days} ${t('day')}`, note: t('paymentAnchor') },
-                ...(o.supplier_cost ? [{ label: t('costAmount'), value: formatMoney(o.supplier_cost.amount_minor, o.currency), note: formatDay(o.supplier_cost.event_date, lang, true) }] : []),
+                ...(o.payment_terms ? [
+                  {
+                    label: lang === 'bn' ? '\u0985\u0997\u09cd\u09b0\u09bf\u09ae' : 'Advance',
+                    value: o.payment_terms.advance_bps != null ? (o.payment_terms.advance_bps / 100) + '%'
+                      : formatMoney(o.payment_terms.advance_amount_minor ?? '0', 'BDT'),
+                    note: o.payment_terms.advance_date ? formatDay(o.payment_terms.advance_date, lang, true) : undefined,
+                  },
+                  {
+                    label: t('dueDate'),
+                    value: o.payment_terms.remaining_date ? formatDay(o.payment_terms.remaining_date, lang, true) : '\u2014',
+                  },
+                  ...(o.costs ?? []).map((line) => ({
+                    label: orderCostLabel(line.kind, lang),
+                    value: line.amount_minor == null ? t('missing') : formatMoney(line.amount_minor, 'BDT'),
+                    note: formatDay(line.date, lang, true),
+                  })),
+                ] : [
+                  { label: t('paymentDay'), value: String(o.payment_days) + ' ' + t('day'), note: t('paymentAnchor') },
+                  ...(o.supplier_cost ? [{ label: t('costAmount'), value: formatMoney(o.supplier_cost.amount_minor, o.currency), note: formatDay(o.supplier_cost.event_date, lang, true) }] : []),
+                ]),
               ]} />
 
               {writable && writeError ? (
@@ -391,33 +391,21 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ) : null}
 
               {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
-                const setField = (k: keyof EditDraft) => (v: string) =>
+                const setField = (k: Exclude<keyof EditDraft, 'terms'>) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
-                const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
+                const setNum = (k: Exclude<keyof EditDraft, 'terms'>) => (v: string) => setField(k)(asciiDigits(v));
+                const setTerms = (terms: OrderTermsDraft) =>
+                  setEditDraft((prev) => prev ? { ...prev, terms } : prev);
                 const ref = editDraft.ref.trim();
                 const orderMinor = positiveTakaToMinor(editDraft.orderValueTaka);
-                const costMinor = positiveTakaToMinor(editDraft.costTaka);
-                const paymentDays = Number(editDraft.paymentDays);
-                const validPaymentDays = /^\d{1,3}$/.test(editDraft.paymentDays);
-                const validOrderDate = validDate(editDraft.orderDate);
-                const paymentDateOutOfRange =
-                  validOrderDate &&
-                  validPaymentDays &&
-                  Date.parse(editDraft.orderDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
-                const validDetails =
-                  !!ref &&
+                const explicit = orderTermsPayload(editDraft.terms, editDraft.orderDate);
+                const canSubmitEdit = !!ref &&
                   !/[\u0000-\u001f\u007f]/.test(ref) &&
-                  !!editDraft.customerId &&
-                  !!orderMinor &&
-                  validPaymentDays &&
-                  validOrderDate &&
-                  !paymentDateOutOfRange &&
+                  !!editDraft.customerId && !!orderMinor &&
+                  validDate(editDraft.orderDate) &&
                   validDate(editDraft.deliveryDate) &&
-                  editDraft.deliveryDate >= editDraft.orderDate;
-                const noCost = !editDraft.costTaka.trim() && !editDraft.costDate.trim();
-                const validCost =
-                  noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
-                const canSubmitEdit = validDetails && validCost && !sendingWrite;
+                  editDraft.deliveryDate >= editDraft.orderDate &&
+                  !!explicit && !sendingWrite;
 
                 return (
                   <Card style={{ gap: 10 }}>
@@ -426,8 +414,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
                     <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
-                    <Field label={t('paymentDay')} value={editDraft.paymentDays} onChangeText={setNum('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
-                    {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+                    <OrderTermsFields section="payments" value={editDraft.terms} onChange={setTerms} prefilled={!o.payment_terms} />
                     <QueryBoundary q={customersQuery}>
                       {({ items }) => (
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -442,24 +429,23 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         </View>
                       )}
                     </QueryBoundary>
-                    <Field label={t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix="৳" />
-                    <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
+                    <OrderTermsFields section="costs" value={editDraft.terms} onChange={setTerms} />
+                    {updateOrder.error instanceof ApiError && updateOrder.error.status === 422 ? (
+                      <Banner tone="bad">{updateOrder.error.message}</Banner>
+                    ) : null}
                     <Button
                       label={t('saveOrderChanges')}
                       busy={sendingWrite}
                       disabled={!canSubmitEdit}
                       onPress={() => {
-                        if (!orderMinor) return;
+                        if (!orderMinor || !explicit) return;
                         const body = {
                           public_ref: ref,
                           customer_id: editDraft.customerId,
                           order_date: editDraft.orderDate,
                           delivery_date: editDraft.deliveryDate,
-                          payment_days: paymentDays,
                           order_value_minor: orderMinor,
-                          supplier_cost: costMinor
-                            ? { amount_minor: costMinor, event_date: editDraft.costDate }
-                            : null,
+                          ...explicit,
                           expected_version: r.version,
                         };
                         void sendWrite({ operation: 'update_order', body });
@@ -951,7 +937,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   {evalId ? (
                     <QueryBoundary q={evaluation}>
                       {(ev) => {
-                        const asIsBase = ev.as_is.scenarios.find((s) => s.scenario === 'base') ?? ev.as_is.scenarios[0];
+                        const savedPlan = ev.summary?.current_plan;
+                        const headlineScenario = savedPlan?.target_scenario ?? 'base';
+                        const savedPlanScenario = ev.as_is.scenarios.find((s) => s.scenario === headlineScenario) ?? ev.as_is.scenarios[0];
                         const verdictKeys = {
                           accept_as_is: 'verdictAcceptAsIs',
                           accept_with_changes: 'verdictAcceptWithChanges',
@@ -959,7 +947,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           needs_input: 'verdictWithheld',
                         } as const;
                         const withheld = ev.summary?.verdict === 'withheld' || ev.decision === 'needs_input';
-                        const canAccept = !withheld && canApprove(role) && ev.decision === 'accept_as_is' &&
+                        const canAccept = !o.payment_terms && !withheld && canApprove(role) && ev.decision === 'accept_as_is' &&
                           ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
                           ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
@@ -992,30 +980,34 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               </Banner>
                             ) : null}
                             <Card style={{ gap: 8 }}>
+                              <T style={{ fontFamily: fonts.textBold }}>
+                                {!ev.summary ? t('historicalFigures') : t('savedPlanResult')}
+                              </T>
+                              <T>{t(headlineScenario === 'downside' ? 'scenarioDownside' : headlineScenario === 'severe' ? 'scenarioSevere' : 'scenarioBase')}</T>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
                                 <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
                               </View>
                               <SummaryRow
                                 label={t('minCash')}
-                                value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
+                                value={formatMoney(savedPlanScenario.lowest_balance_minor, ev.currency)}
                               />
                               <SummaryRow
                                 label={t('fundingGap')}
-                                value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
-                                last={!asIsBase.first_reserve_shortfall_date && !asIsBase.first_order_caused_breach_date}
+                                value={formatMoney(savedPlanScenario.max_funding_gap_minor, ev.currency)}
+                                last={!savedPlanScenario.first_reserve_shortfall_date && !savedPlanScenario.first_order_caused_breach_date}
                               />
-                              {asIsBase.first_reserve_shortfall_date ? (
+                              {savedPlanScenario.first_reserve_shortfall_date ? (
                                 <SummaryRow
                                   label={t('firstReserveShortfall')}
-                                  value={formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}
-                                  last={!asIsBase.first_order_caused_breach_date}
+                                  value={formatDay(savedPlanScenario.first_reserve_shortfall_date, lang, true)}
+                                  last={!savedPlanScenario.first_order_caused_breach_date}
                                 />
                               ) : null}
-                              {asIsBase.first_order_caused_breach_date ? (
+                              {savedPlanScenario.first_order_caused_breach_date ? (
                                 <SummaryRow
                                   label={t('firstOrderBreach')}
-                                  value={formatDay(asIsBase.first_order_caused_breach_date, lang, true)}
+                                  value={formatDay(savedPlanScenario.first_order_caused_breach_date, lang, true)}
                                   last
                                 />
                               ) : null}
@@ -1112,13 +1104,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
                                 `${t('currencyLabel')}: ${ev.currency}`,
                                 `${t('savedAt')}: ${ev.evaluated_at}`,
-                                `${t('minCash')}: ${formatMoney(asIsBase.lowest_balance_minor, ev.currency)}`,
-                                `${t('fundingGap')}: ${formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}`,
-                                asIsBase.first_reserve_shortfall_date
-                                  ? `${t('firstReserveShortfall')}: ${formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}`
+                                `${t('minCash')}: ${formatMoney(savedPlanScenario.lowest_balance_minor, ev.currency)}`,
+                                `${t('fundingGap')}: ${formatMoney(savedPlanScenario.max_funding_gap_minor, ev.currency)}`,
+                                savedPlanScenario.first_reserve_shortfall_date
+                                  ? `${t('firstReserveShortfall')}: ${formatDay(savedPlanScenario.first_reserve_shortfall_date, lang, true)}`
                                   : null,
-                                asIsBase.first_order_caused_breach_date
-                                  ? `${t('firstOrderBreach')}: ${formatDay(asIsBase.first_order_caused_breach_date, lang, true)}`
+                                savedPlanScenario.first_order_caused_breach_date
+                                  ? `${t('firstOrderBreach')}: ${formatDay(savedPlanScenario.first_order_caused_breach_date, lang, true)}`
                                   : null,
                               ]
                                 .filter(Boolean)

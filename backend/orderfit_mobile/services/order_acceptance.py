@@ -103,6 +103,10 @@ def accept_order(
         )
 
     terms = OrderView.model_validate(evaluated["payload"]["order"])
+    if terms.payment_terms is not None:
+        raise ApiError(
+            409, "ORDER_TERMS_INELIGIBLE", "Acceptance for explicit payment terms is unavailable."
+        )
     receipt = (
         db.execute(
             text("""

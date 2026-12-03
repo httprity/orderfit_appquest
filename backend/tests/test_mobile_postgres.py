@@ -6897,3 +6897,179 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
         ("OK", "sample"),
         ("OK", "timeout"),
     ]
+
+
+def test_explicit_payment_terms_survive_a_legacy_draft_edit_and_evaluation(provisioned):
+    client, data = provisioned
+    headers = signin(client, data)
+    base = f"/api/v1/businesses/{data['business']}"
+    settings = client.get(f"{base}/cash-settings", headers=headers).json()
+    result = client.patch(
+        f"{base}/cash-settings",
+        headers=headers,
+        json={
+            "expected_financial_revision": settings["financial_revision"],
+            "records_coverage": {"complete_through": "2027-03-31"},
+            "opening_cash": {
+                "amount_minor": "400000000",
+                "as_of_date": "2026-11-25",
+                "source": "Test ledger",
+            },
+            "reserve_policy": {
+                "min_reserve_minor": "1000000",
+                "effective_date": "2026-11-25",
+                "source": "Owner",
+            },
+        },
+    )
+    assert result.status_code == 200, result.text
+    legacy = draft(data)
+    original = post_draft(client, f"{base}/orders", headers, legacy).json()
+    path = f"{base}/orders/{original['id']}"
+    previous = client.get(f"{path}/review", headers=headers).json()
+    invalid = post_draft(
+        client,
+        f"{base}/orders",
+        headers,
+        legacy
+        | {
+            "payment_terms": {"advance_amount_minor": "0", "advance_bps": 0},
+        },
+    )
+    assert invalid.status_code == 422
+    assert "advance_amount_minor" in invalid.json()["error"]["message"]
+
+    def revise(expected_version, amount):
+        body = {
+            key: value
+            for key, value in legacy.items()
+            if key not in ["payment_days", "supplier_cost"]
+        }
+        body.update(
+            {
+                "expected_version": expected_version,
+                "payment_terms": {
+                    "advance_bps": 1250,
+                    "advance_date": "2026-11-27",
+                    "remaining_date": "2026-12-23",
+                },
+                "costs": [
+                    {
+                        "id": "supplier",
+                        "kind": "supplier_payment",
+                        "date": "2026-12-04",
+                        "amount_minor": amount,
+                    },
+                    {
+                        "id": "delivery",
+                        "kind": "freight",
+                        "date": "2026-12-14",
+                        "amount_minor": "0",
+                    },
+                ],
+            }
+        )
+        key = {"Idempotency-Key": str(uuid4())}
+        saved = client.patch(path, headers=headers | key, json=body)
+        assert saved.status_code == 200, saved.text
+        assert client.patch(path, headers=headers | key, json=body).json() == saved.json()
+        return saved.json()
+
+    def evaluate(review):
+        receipt = client.post(
+            f"{path}/confirm",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "expected_version": review["version"],
+                "expected_input_version": review["input_version"],
+                "expected_financial_revision": review["financial_revision"],
+                "snapshot_hash": review["snapshot_hash"],
+                "acknowledged_warning_codes": [
+                    f["code"] for f in review["findings"] if not f["blocking"]
+                ],
+            },
+        )
+        assert receipt.status_code == 200, receipt.text
+        snapshot = receipt.json()
+        confirmed = client.get(f"{path}/review", headers=headers).json()
+        op = client.post(
+            f"{path}/evaluations",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "snapshot_id": snapshot["snapshot_id"],
+                "expected_version": confirmed["version"],
+                "expected_input_version": confirmed["input_version"],
+                "expected_financial_revision": confirmed["financial_revision"],
+            },
+        )
+        assert op.status_code == 202, op.text
+        assert op.json()["status"] == "succeeded", op.text
+        return client.get(
+            f"{base}/evaluations/{op.json()['evaluation_id']}", headers=headers
+        ).json()
+
+    saved = revise(original["version"], None)
+    assert saved["input_version"] == original["input_version"] + 1
+    assert "payment_days" not in saved
+    review = client.get(f"{path}/review", headers=headers).json()
+    assert review["snapshot_hash"] != previous["snapshot_hash"]
+    assert "MISSING_ORDER_COST" in [f["code"] for f in review["findings"] if not f["blocking"]]
+    withheld = evaluate(review)
+    assert withheld["summary"]["verdict"] == "withheld"
+    assert "cost:supplier" in withheld["summary"]["missing_inputs"]
+    listing = client.get(f"{base}/orders", headers=headers).json()["items"]
+    assert (
+        next(item for item in listing if item["id"] == original["id"])["assessment_status"]
+        == "review"
+    )
+
+    confirmed = client.get(f"{path}/review", headers=headers).json()
+    revise(confirmed["version"], "90000000")
+    ready = evaluate(client.get(f"{path}/review", headers=headers).json())
+    assert ready["summary"]["verdict"] == "final"
+    normal = ready["summary"]["current_plan"]
+    assert normal["target_scenario"] == "downside"
+    assert normal["discount_minor"] == 0
+    assert normal["advance_minor"] == 45000000
+    assert normal["advance_date"] == "2026-11-27"
+    assert normal["remaining_minor"] == 315000000
+    assert normal["remaining_date"] == "2026-12-23"
+    assert sorted(event["amount_minor"] for event in ready["as_is"]["cash_terms"]) == [
+        "315000000",
+        "45000000",
+        "90000000",
+    ]
+    stored = client.get(f"{base}/evaluations/{withheld['id']}", headers=headers).json()
+    assert stored["summary"]["verdict"] == "withheld"
+
+    confirmed = client.get(f"{path}/review", headers=headers).json()
+    snapshot = confirmed["confirmed_snapshot"]
+    preview = client.post(
+        f"{path}/whatifs",
+        headers=headers,
+        json={
+            "question": "What if the customer pays 15 days late?",
+            "snapshot_id": snapshot["snapshot_id"],
+            "expected_input_version": snapshot["input_version"],
+            "expected_financial_revision": snapshot["financial_revision"],
+        },
+    )
+    assert preview.status_code == 200, preview.text
+    scenario = preview.json()
+    assert scenario["schema_version"] == "agent.whatif.v1"
+    assert scenario["status"] == "completed", scenario
+    original_receipt = next(
+        row
+        for row in scenario["original"]["as_is"]["cash_terms"]
+        if row["kind"] == "order_final_receipt"
+    )
+    updated_receipt = next(
+        row
+        for row in scenario["updated"]["as_is"]["cash_terms"]
+        if row["kind"] == "order_final_receipt"
+    )
+    assert original_receipt["event_date"] == "2026-12-23"
+    assert updated_receipt["event_date"] == "2027-01-07"
+    assert (
+        client.get(path, headers=headers).json()["payment_terms"]["remaining_date"] == "2026-12-23"
+    )

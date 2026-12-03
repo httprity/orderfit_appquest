@@ -117,6 +117,20 @@ class LinkedPayment(Frozen):
     posted_date: Date
 
 
+CostKind = Literal[
+    "supplier_payment",
+    "labour",
+    "freight",
+    "subcontract",
+    "existing_inventory",
+    "production",
+    "other",
+    # A separately agreed fixed supplier charge (engine-0.7.0): never stressed by a
+    # cost overrun (P-08).
+    "supplier_charge",
+]
+
+
 class Cost(Frozen):
     """One order cost. ``amount`` None means the amount is not known yet (missing): the order
     cannot get a final verdict until it is entered. ``0`` means the owner stated there is no
@@ -130,18 +144,7 @@ class Cost(Frozen):
     id: str
     date: Date
     amount: Nonnegative | None
-    kind: Literal[
-        "supplier_payment",
-        "labour",
-        "freight",
-        "subcontract",
-        "existing_inventory",
-        "production",
-        "other",
-        # A separately agreed fixed supplier charge (engine-0.7.0): never stressed by a
-        # cost overrun (P-08).
-        "supplier_charge",
-    ]
+    kind: CostKind
     incremental: bool
     deferrable: bool
     ccy: Literal["BDT", "USD", "EUR", "GBP"] | None = None

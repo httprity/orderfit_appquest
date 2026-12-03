@@ -56,7 +56,7 @@ from orderfit_mobile.services.opening_reconciliation import (
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
     payment_days, order_value_minor, cost_date, cost_minor, request_digest,
-    version, input_version, status, confirmed_snapshot_id, live_evaluation_id
+    version, input_version, status, confirmed_snapshot_id, live_evaluation_id, explicit_terms
 """
 PAGE_SIZE = 25
 
@@ -70,6 +70,7 @@ def canonical_bytes(value: BaseModel) -> bytes:
 
 
 def order_view(row: RowMapping) -> OrderView:
+    explicit = row.get("explicit_terms")
     return OrderView(
         id=row["id"],
         business_id=row["business_id"],
@@ -77,7 +78,9 @@ def order_view(row: RowMapping) -> OrderView:
         customer_id=row["customer_id"],
         order_date=row["order_date"],
         delivery_date=row["delivery_date"],
-        payment_days=row["payment_days"],
+        payment_days=None if explicit else row["payment_days"],
+        assessment_status=row.get("assessment_status"),
+        **(explicit or {}),
         order_value_minor=str(row["order_value_minor"]),
         supplier_cost=SupplierCost(event_date=row["cost_date"], amount_minor=str(row["cost_minor"]))
         if row["cost_date"] is not None
@@ -88,6 +91,12 @@ def order_view(row: RowMapping) -> OrderView:
         confirmed_snapshot_id=row["confirmed_snapshot_id"],
         live_evaluation_id=row["live_evaluation_id"],
     )
+
+
+def _explicit_terms_json(body: CreateOrder) -> str | None:
+    if body.payment_terms is None:
+        return None
+    return json.dumps(body.model_dump(mode="json", include={"payment_terms", "costs"}))
 
 
 def create_order(
@@ -104,7 +113,8 @@ def create_order(
         "reference": body.public_ref,
         "order_date": body.order_date,
         "delivery_date": body.delivery_date,
-        "payment_days": body.payment_days,
+        "payment_days": body.payment_days or 0,
+        "explicit": _explicit_terms_json(body),
         "amount": int(body.order_value_minor),
         "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
         "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,
@@ -114,10 +124,12 @@ def create_order(
             text(f"""
         INSERT INTO mobile.order_draft (
             id, business_id, created_by, command_key, request_digest, customer_id, public_ref,
-            order_date, delivery_date, payment_days, order_value_minor, cost_date, cost_minor
+            order_date, delivery_date, payment_days, order_value_minor, cost_date, cost_minor,
+            explicit_terms
         ) SELECT
             :id, :business, :actor, :key, :digest, :customer, :reference,
-            :order_date, :delivery_date, :payment_days, :amount, :cost_date, :cost
+            :order_date, :delivery_date, :payment_days, :amount, :cost_date, :cost,
+            CAST(:explicit AS jsonb)
         FROM mobile.customer WHERE business_id = :business AND id = :customer
         ON CONFLICT (business_id, created_by, command_key) DO NOTHING
         RETURNING {ORDER_COLUMNS}
@@ -166,13 +178,22 @@ def get_order(db: Connection, business_id: UUID, order_id: UUID) -> OrderView:
 def list_orders(db: Connection, business_id: UUID, cursor: UUID | None) -> OrderPage:
     anchor = get_order(db, business_id, cursor) if cursor is not None else None
     boundary = "AND (order_date, id) < (:order_date, :cursor)" if anchor else ""
-    params = {"business": business_id, "limit": PAGE_SIZE + 1}
+    params = {"business": business_id, "limit": PAGE_SIZE + 1, "today": cash_reference_date()}
     if anchor:
         params.update(order_date=anchor.order_date, cursor=anchor.id)
     rows = (
         db.execute(
             text(f"""
-        SELECT {ORDER_COLUMNS} FROM mobile.order_draft
+        SELECT {ORDER_COLUMNS}, (
+            SELECT e.payload->'summary'->>'status'
+            FROM mobile.evaluation e
+            JOIN mobile.business b ON b.id = e.business_id
+            JOIN mobile.input_snapshot s ON s.id = e.snapshot_id AND s.business_id = e.business_id
+            WHERE e.id = o.live_evaluation_id AND e.business_id = o.business_id
+              AND e.input_version = o.input_version AND e.financial_revision = b.financial_revision
+              AND s.payload->>'forecast_reference_date' = GREATEST(o.order_date, :today)::text
+        ) AS assessment_status
+        FROM mobile.order_draft o
         WHERE business_id = :business {boundary}
         ORDER BY order_date DESC, id DESC LIMIT :limit
     """),
@@ -684,7 +705,7 @@ def _resolve_review(
             )
         )
 
-    if order.payment_days > MAX_PAYMENT_DAYS:
+    if order.payment_days is not None and order.payment_days > MAX_PAYMENT_DAYS:
         findings.append(
             ReviewFinding(
                 code="UNSUPPORTED_PAYMENT_TERM",
@@ -713,6 +734,22 @@ def _resolve_review(
         evaluation_dates.append(("opening_cash", opening_cash.as_of_date))
     if order.supplier_cost is not None:
         evaluation_dates.append(("supplier_cost.event_date", order.supplier_cost.event_date))
+    if order.payment_terms is not None:
+        for key in ("advance_date", "remaining_date"):
+            day = getattr(order.payment_terms, key)
+            if day is not None:
+                evaluation_dates.append((f"payment_terms.{key}", day))
+        missing = [cost.id for cost in order.costs if cost.amount_minor is None]
+        evaluation_dates.extend((f"costs.{cost.id}.date", cost.date) for cost in order.costs)
+        if missing:
+            findings.append(ReviewFinding(
+                code="MISSING_ORDER_COST",
+                field="costs",
+                message="Assessment will be withheld until amounts are recorded for: "
+                        + ", ".join(missing) + ". Enter zero when a cost does not apply.",
+                blocking=False,
+                resolution="correct_input",
+            ))
     for field, event_date in evaluation_dates:
         if not MIN_BUSINESS_DATE <= event_date <= MAX_BUSINESS_DATE:
             findings.append(
@@ -739,6 +776,8 @@ def _resolve_review(
         (
             f"Payment terms of {order.payment_days} days are counted from "
             f"order date {order.order_date.isoformat()}."
+            if order.payment_terms is None else
+            "Customer receipts follow the saved payment dates and advance."
         ),
         f"All monetary figures are evaluated in {biz['currency']} minor units.",
     ]
@@ -1057,7 +1096,7 @@ def _lock_editable_order(
     row = (
         db.execute(
             text("""
-            SELECT version, input_version, status
+            SELECT version, input_version, status, explicit_terms
             FROM mobile.order_draft
             WHERE business_id = :business AND id = :order_id
             FOR UPDATE
@@ -1227,6 +1266,10 @@ def update_order(
     )
     if isinstance(current, OrderView):
         return current
+    if current.get("explicit_terms") is not None and body.payment_terms is None:
+        raise ApiError(
+            422, "EXPLICIT_TERMS_REQUIRED", "Keep the saved payment terms and cost lines."
+        )
     customer_exists = db.execute(
         text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
         {"business": business_id, "customer": body.customer_id},
@@ -1246,6 +1289,7 @@ def update_order(
             order_value_minor = :amount,
             cost_date = :cost_date,
             cost_minor = :cost,
+            explicit_terms = CAST(:explicit AS jsonb),
             status = 'draft',
             confirmed_snapshot_id = NULL,
             live_evaluation_id = NULL,
@@ -1261,7 +1305,8 @@ def update_order(
                 "reference": body.public_ref,
                 "order_date": body.order_date,
                 "delivery_date": body.delivery_date,
-                "payment_days": body.payment_days,
+                "payment_days": body.payment_days or 0,
+                "explicit": _explicit_terms_json(body),
                 "amount": int(body.order_value_minor),
                 "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
                 "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,

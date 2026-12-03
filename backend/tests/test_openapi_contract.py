@@ -158,5 +158,10 @@ def test_openapi_schema_is_deterministic_and_complete():
     create_order = schemas["CreateOrder"]
     assert create_order["additionalProperties"] is False
     assert create_order["properties"]["order_value_minor"]["pattern"] == "^[1-9][0-9]{0,17}$"
-    assert create_order["properties"]["payment_days"]["minimum"] == 0
-    assert create_order["properties"]["payment_days"]["maximum"] == 999
+    payment_days = create_order["properties"]["payment_days"]["anyOf"]
+    assert payment_days == [{"type": "integer", "minimum": 0, "maximum": 999}, {"type": "null"}]
+    assert "payment_days" not in create_order["required"]
+    assert schemas["ExplicitPaymentTerms"]["properties"]["advance_amount_minor"]["anyOf"][0][
+        "pattern"
+    ] == "^(0|[1-9][0-9]{0,17})$"
+    assert "amount_minor" in schemas["OrderCostLine"]["required"]

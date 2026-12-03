@@ -2046,10 +2046,13 @@ export interface components {
              */
             delivery_date: string;
             /** Payment Days */
-            payment_days: number;
+            payment_days?: number | null;
             /** Order Value Minor */
             order_value_minor: string;
             supplier_cost?: components["schemas"]["SupplierCost"] | null;
+            payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
+            /** Costs */
+            costs?: components["schemas"]["OrderCostLine"][] | null;
         };
         /** CustomerView */
         CustomerView: {
@@ -2279,6 +2282,17 @@ export interface components {
              * Format: date-time
              */
             executed_at: string;
+        };
+        /** ExplicitPaymentTerms */
+        ExplicitPaymentTerms: {
+            /** Advance Amount Minor */
+            advance_amount_minor?: string | null;
+            /** Advance Bps */
+            advance_bps?: number | null;
+            /** Advance Date */
+            advance_date?: string | null;
+            /** Remaining Date */
+            remaining_date?: string | null;
         };
         /** FinancialSummary */
         FinancialSummary: {
@@ -2804,6 +2818,23 @@ export interface components {
             /** Order Version */
             order_version: number;
         };
+        /** OrderCostLine */
+        OrderCostLine: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "supplier_payment" | "labour" | "freight" | "subcontract" | "existing_inventory" | "production" | "other" | "supplier_charge";
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Amount Minor */
+            amount_minor: string | null;
+        };
         /** OrderCoverageRequirementView */
         OrderCoverageRequirementView: {
             /** Input Version */
@@ -2880,10 +2911,13 @@ export interface components {
              */
             delivery_date: string;
             /** Payment Days */
-            payment_days: number;
+            payment_days?: number | null;
             /** Order Value Minor */
             order_value_minor: string;
             supplier_cost?: components["schemas"]["SupplierCost"] | null;
+            payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
+            /** Costs */
+            costs?: components["schemas"]["OrderCostLine"][] | null;
             /**
              * Id
              * Format: uuid
@@ -2920,6 +2954,8 @@ export interface components {
             confirmed_snapshot_id?: string | null;
             /** Live Evaluation Id */
             live_evaluation_id?: string | null;
+            /** Assessment Status */
+            assessment_status?: ("safe" | "adjust" | "review" | "unsafe" | "not_safe") | null;
         };
         /** OtpAttemptView */
         OtpAttemptView: {
@@ -3767,10 +3803,13 @@ export interface components {
              */
             delivery_date: string;
             /** Payment Days */
-            payment_days: number;
+            payment_days?: number | null;
             /** Order Value Minor */
             order_value_minor: string;
             supplier_cost?: components["schemas"]["SupplierCost"] | null;
+            payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
+            /** Costs */
+            costs?: components["schemas"]["OrderCostLine"][] | null;
             /** Expected Version */
             expected_version: number;
         };

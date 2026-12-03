@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { emptyOrderTerms, OrderTermsFields, orderTermsPayload, validDate } from '@/components/OrderTermsFields';
 import { AddBuyer } from '@/components/AddBuyer';
 import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -20,12 +21,6 @@ function positiveTakaToMinor(value: string): string | null {
   return minor.length >= 1 && minor.length <= 18 ? minor : null;
 }
 
-function validDate(value: string) {
-  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(value + 'T00:00:00Z');
-  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 export default function NewOrder() {
   const { t, colors } = usePrefs();
   const router = useRouter();
@@ -37,6 +32,7 @@ export default function NewOrder() {
   const [step, setStep] = useState(1);
   const [addingBuyer, setAddingBuyer] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [terms, setTerms] = useState(emptyOrderTerms);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
@@ -56,6 +52,7 @@ export default function NewOrder() {
     if (!validOrderDate) return 'needOrderDate';
     if (!validDate(d.deliveryDate) || d.deliveryDate < d.startDate) return 'needDeliveryDate';
     if (!customer) return 'needBuyer';
+    if (!isMock) return;
     if (!validPaymentDays) return 'needPaymentDays';
     if (paymentDateOutOfRange) return 'paymentDateRange';
   }
@@ -65,7 +62,8 @@ export default function NewOrder() {
     if (!validDate(d.costDate) || d.costDate < d.startDate) return 'needCostDate';
   }
   const detailsIssue = detailIssue();
-  const costIssue = supplierCostIssue();
+  const explicit = orderTermsPayload(terms, d.startDate);
+  const costIssue = isMock ? supplierCostIssue() : explicit ? undefined : 'needCostDate';
   const issue = step === 1 ? detailsIssue : costIssue;
   const canSave = !detailsIssue && !costIssue && canWrite(role) && (!isMock || !!ov.data);
   const goToStep = (next: number) => {
@@ -74,7 +72,7 @@ export default function NewOrder() {
   };
 
   const submit = () => {
-    if (!canSave || create.isPending || !customer || !orderMinor) return;
+    if (!canSave || create.isPending || !customer || !orderMinor || (!isMock && !explicit)) return;
     create.mutate(
       {
         body: {
@@ -82,9 +80,11 @@ export default function NewOrder() {
           customer_id: customer.id,
           order_date: d.startDate,
           delivery_date: d.deliveryDate,
-          payment_days: paymentDays,
           order_value_minor: orderMinor,
-          supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
+          ...(isMock ? {
+            payment_days: paymentDays,
+            supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
+          } : explicit),
         },
         mockCash: isMock && ov.data
           ? { reserveMinor: ov.data.reserve_floor_minor, openingMinor: ov.data.kpis.total_balance_minor }
@@ -135,16 +135,24 @@ export default function NewOrder() {
           {canWrite(role) ? (
             <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} onCreated={set('customerId')} />
           ) : null}
-          <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
-          <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
-          {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+          {isMock ? (
+            <>
+              <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
+              <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
+              {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+            </>
+          ) : <OrderTermsFields section="payments" value={terms} onChange={setTerms} />}
         </>
       ) : null}
       {step === 2 ? (
         <>
           <Heading title={t('costQ')} subtitle={t('costQSub')} />
-          <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="decimal-pad" suffix="৳" />
-          <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
+          {isMock ? (
+            <>
+              <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="decimal-pad" suffix="৳" />
+              <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
+            </>
+          ) : <OrderTermsFields section="costs" value={terms} onChange={setTerms} />}
         </>
       ) : null}
       {step === 3 ? (

@@ -87,6 +87,44 @@ Example `CreateOrder` request body:
 }
 ```
 
+### Explicit order terms and costs
+
+New drafts and corrections can supply `payment_terms` and `costs` in place of the legacy
+`payment_days` and `supplier_cost` fields. Legacy drafts remain readable. Editing a legacy draft in
+mobile pre-fills the old receipt date and supplier cost for review before saving explicit terms.
+Saving changes increments the input version. Confirm and evaluate the new snapshot to assess it.
+
+- Use either `advance_amount_minor` (a BDT minor-unit string) or `advance_bps` (an integer from 0 to
+  10,000). If neither is supplied, the advance is zero. Enter `advance_date` for a positive advance
+  and `remaining_date` for a positive remaining balance. Dates are ISO calendar days in order.
+- Each cost has an `id` unique within the order, `kind`, `date` and `amount_minor`. Keep a
+  `supplier_payment` line, even if its amount is unknown. Specify `null` for unknown or `"0"`
+  for no cost. An unknown amount withholds the verdict. A zero amount creates no cash movement.
+- The evaluation summary's `current_plan` describes the saved plan. Its headline uses Downside
+  and its contractual cash schedule uses Normal. Order listings expose the applicable
+  `assessment_status`. Read older assessments through their original evaluation IDs.
+- The v1 what-if route uses the order snapshot's format. On explicit terms, a customer delay
+  changes the remaining receipt date. A supplier-specific change needs one supplier payment
+  line to identify its target.
+
+```json
+{
+  "public_ref": "PO-841",
+  "customer_id": "a63f6905-187b-4cc8-9297-a4a57b6a9d48",
+  "order_date": "2026-12-05",
+  "delivery_date": "2026-12-10",
+  "order_value_minor": "1000000",
+  "payment_terms": {
+    "advance_bps": 1000,
+    "advance_date": "2026-12-07",
+    "remaining_date": "2026-12-24"
+  },
+  "costs": [
+    {"id": "supplier", "kind": "supplier_payment", "date": "2026-12-08", "amount_minor": "400000"}
+  ]
+}
+```
+
 ## Mobile client inventory
 
 Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,

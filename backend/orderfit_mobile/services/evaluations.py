@@ -20,10 +20,11 @@ from orderfit_mobile.contracts.evaluations import (
     OrderCoverageRequirementView,
     ScenarioSummaryView,
 )
-from orderfit_mobile.contracts.orders import ReviewFinding
+from orderfit_mobile.contracts.orders import ExplicitPaymentTerms, OrderCostLine, ReviewFinding
 from orderfit_mobile.engine import analyse, required_coverage, summarize
 from orderfit_mobile.engine.integration import FinancialSummary
 from orderfit_mobile.engine.models import (
+    AdvanceTerm,
     BaselineCoverage,
     Cancellation,
     Candidate,
@@ -34,6 +35,8 @@ from orderfit_mobile.engine.models import (
     Extension,
     Order,
     Owner,
+    PaymentPlan,
+    RemainingTerm,
     Result,
     Space,
     Stress,
@@ -78,19 +81,52 @@ class ComputedEvaluation:
     summary: FinancialSummary | None = None
 
 
+def _explicit_payment_plan(terms: ExplicitPaymentTerms, revenue: int) -> PaymentPlan:
+    if terms.advance_bps is not None and (terms.advance_date or terms.advance_minor(revenue)):
+        advance = AdvanceTerm(bps=terms.advance_bps, date=terms.advance_date)
+    else:
+        # A percentage that rounds down to zero needs no advance date. The
+        # chosen basis points remain on the immutable saved input.
+        advance = AdvanceTerm(
+            amount_minor=int(terms.advance_amount_minor or "0"), date=terms.advance_date
+        )
+    return PaymentPlan(
+        advance=advance,
+        # A fully advanced plan still needs an engine anchor. No remaining
+        # amount is emitted in the schedule or displayed in its summary.
+        remaining=RemainingTerm(date=terms.remaining_date or terms.advance_date),
+    )
+
+
 def _to_engine_input(snapshot_payload: dict) -> EngineInput:
     order = snapshot_payload["order"]
     opening = snapshot_payload["opening_cash"]
     reserve = snapshot_payload["reserve_policy"]
     obligations = snapshot_payload.get("obligations", [])
 
+    revenue = int(order["order_value_minor"])
     order_date = date.fromisoformat(order["order_date"])
     delivery_date = date.fromisoformat(order["delivery_date"])
     as_of_date = date.fromisoformat(opening["as_of_date"])
 
     costs: list[Cost] = []
+    terms = (
+        ExplicitPaymentTerms.model_validate(order["payment_terms"])
+        if order.get("payment_terms") is not None else None
+    )
     supplier_cost = order.get("supplier_cost")
-    if supplier_cost is not None:
+    if terms is not None:
+        for raw_line in order["costs"]:
+            line = OrderCostLine.model_validate(raw_line)
+            costs.append(Cost(
+                id=line.id,
+                date=line.date,
+                amount=int(line.amount_minor) if line.amount_minor is not None else None,
+                kind=line.kind,
+                incremental=True,
+                deferrable=False,
+            ))
+    elif supplier_cost is not None:
         costs.append(
             Cost(
                 id="supplier_cost",
@@ -162,11 +198,12 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         exponent=2,
         baseline_events=baseline_events,
         order=Order(
-            revenue=int(order["order_value_minor"]),
+            revenue=revenue,
             anchor_dates={"order": order_date, "delivery": delivery_date, "invoice": delivery_date},
-            terms=Terms(anchor="order", days=int(order["payment_days"])),
+            terms=Terms(anchor="order", days=int(order["payment_days"])) if terms is None else None,
+            payment_plan=_explicit_payment_plan(terms, revenue) if terms else None,
             costs=costs,
-            deposit_discount_bps_per_10pct=50,
+            deposit_discount_bps_per_10pct=50 if terms is None else 0,
         ),
         financing_offers=[],
         owner=Owner(
@@ -177,8 +214,9 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             close_call_bps=200,
         ),
         strategy_space=Space(
-            deposit_pcts=[0, 10, 20, 25, 30, 40, 50],
-            deposit_lead_days=7,
+            deposit_pcts=[0, 10, 20, 25, 30, 40, 50]
+            if terms is None or terms.remaining_date else [0],
+            deposit_lead_days=7 if terms is None else 0,
             extensions=[Extension(days=0, surcharge_bps=0)],
             offer_ids=[],
         ),
@@ -513,11 +551,11 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
         alerts=alerts,
         assumptions=[
             *snapshot_payload.get("assumptions", []),
-            (
-                f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
+            *(
+                [f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
                 f"from the order date and a discount of "
                 f"{engine_input.order.deposit_discount_bps_per_10pct} basis points "
-                "per 10% deposited."
+                "per 10% deposited."] if engine_input.order.payment_plan is None else []
             ),
             "Supplier payment dates are fixed. Financing is excluded.",
             *(

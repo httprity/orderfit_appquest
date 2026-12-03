@@ -8,6 +8,11 @@ export type Lang = 'bn' | 'en';
 
 /** Copy ported from the prototype (Bengali first). Keys are stable; both languages must define every key. */
 const bn = {
+  savedPlanResult: 'সংরক্ষিত শর্তের ফলাফল',
+  historicalFigures: 'আগের হিসাব',
+  scenarioBase: 'স্বাভাবিক পরিস্থিতি',
+  scenarioDownside: 'প্রতিকূল পরিস্থিতি',
+  scenarioSevere: 'গুরুতর প্রতিকূল পরিস্থিতি',
   orders: 'অর্ডার',
   demoData: 'নমুনা হিসাব',
   orderEvidence: 'অর্ডার যাচাইয়ের উদাহরণ',
@@ -625,6 +630,11 @@ const bn = {
 export type StringKey = keyof typeof bn;
 
 const en: Record<StringKey, string> = {
+  savedPlanResult: 'Saved plan assessment',
+  historicalFigures: 'Historical assessment',
+  scenarioBase: 'Normal',
+  scenarioDownside: 'Downside',
+  scenarioSevere: 'Severe',
   orders: 'Orders',
   demoData: 'Synthetic demo',
   orderEvidence: 'Order evidence',

@@ -27,8 +27,9 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from orderfit_mobile.contracts.orders import CreateOrder
 from orderfit_mobile.engine.models import MAX_PAYMENT_DAYS
 from orderfit_mobile.engine.money import apply_bps
 
@@ -217,6 +218,30 @@ def _scaled(amount: int, bps: int) -> int:
     return amount + apply_bps(amount, bps) if bps > 0 else amount - apply_bps(amount, -bps)
 
 
+
+def _change_explicit_receipt(order: dict, change: WhatIfChange) -> None:
+    terms = order["payment_terms"]
+    if not terms.get("remaining_date"):
+        raise ChangeProblem("NOT_APPLICABLE", "This order has no remaining payment.")
+    anchor = (
+        terms["remaining_date"] if change.kind == "customer_delay_days" else order["order_date"]
+    )
+    terms["remaining_date"] = _shift(anchor, change.value)
+
+
+def _supplier_line(order: dict) -> tuple[dict, str]:
+    if order.get("payment_terms") is None:
+        if cost := order.get("supplier_cost"):
+            return cost, "event_date"
+    else:
+        suppliers = [line for line in order["costs"] if line["kind"] == "supplier_payment"]
+        if len(suppliers) == 1:
+            return suppliers[0], "date"
+        if suppliers:
+            raise ChangeProblem("NOT_APPLICABLE", "Specify which supplier payment to change.")
+    raise ChangeProblem("NOT_APPLICABLE", "This order has no supplier cost to change.")
+
+
 def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None]:
     """Return (modified deep copy, selected deposit %). The input is never touched."""
     data = copy.deepcopy(snapshot)
@@ -225,6 +250,8 @@ def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None
     for c in changes:
         if c.kind == "deposit_pct":
             deposit = c.value
+        elif c.kind in ("customer_delay_days", "payment_days") and order.get("payment_terms"):
+            _change_explicit_receipt(order, c)
         elif c.kind in ("customer_delay_days", "payment_days"):
             days = order["payment_days"] + c.value if c.kind == "customer_delay_days" else c.value
             if days > MAX_PAYMENT_DAYS:
@@ -234,12 +261,14 @@ def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None
                 )
             order["payment_days"] = days
         elif c.kind in ("cost_change_bps", "supplier_cost_minor", "supplier_extension_days"):
-            cost = order.get("supplier_cost")
-            if not cost:
-                raise ChangeProblem("NOT_APPLICABLE", "This order has no supplier cost to change.")
+            cost, date_key = _supplier_line(order)
             if c.kind == "supplier_extension_days":
-                cost["event_date"] = _shift(cost["event_date"], c.value)
+                cost[date_key] = _shift(cost[date_key], c.value)
             else:
+                if c.kind == "cost_change_bps" and cost["amount_minor"] is None:
+                    raise ChangeProblem(
+                        "NOT_APPLICABLE", "Enter the supplier cost before scaling it."
+                    )
                 amount = (
                     c.value
                     if c.kind == "supplier_cost_minor"
@@ -278,6 +307,15 @@ def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None
                 raise ChangeProblem(
                     "NOT_APPLICABLE", "There are no other customer payments to delay."
                 )
+    if order.get("payment_terms") is not None:
+        try:
+            CreateOrder.model_validate({
+                key: value for key, value in order.items() if key in CreateOrder.model_fields
+            })
+        except ValidationError as exc:
+            raise ChangeProblem(
+                "OUT_OF_RANGE", str(exc.errors()[0]["msg"])
+            ) from exc
     return data, deposit
 
 

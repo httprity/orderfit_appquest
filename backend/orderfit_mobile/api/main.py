@@ -133,8 +133,17 @@ def create_app(
         )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request: Request, _error: RequestValidationError) -> JSONResponse:
-        return await api_error(request, ApiError(422, "INVALID_INPUT", "Invalid request fields."))
+    async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+        message = "Invalid request fields."
+        if request.scope.get("endpoint") in (orders.save_draft, orders.correct_draft):
+            first = error.errors()[0]
+            location = first["loc"]
+            # Keep client-controlled field names and submitted input out of the error envelope.
+            if location[:1] == ("body",) and first["type"] != "extra_forbidden":
+                field = ".".join(str(part) for part in location[1:])
+                reason = first["msg"].removeprefix("Value error, ")
+                message = f"{field}: {reason}" if field else reason
+        return await api_error(request, ApiError(422, "INVALID_INPUT", message))
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, _error: SQLAlchemyError) -> JSONResponse:

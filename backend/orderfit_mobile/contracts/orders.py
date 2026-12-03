@@ -13,6 +13,14 @@ from pydantic import (
     model_validator,
 )
 
+from orderfit_mobile.engine.models import (
+    MAX_BUSINESS_DATE,
+    MAX_MONEY_ABS,
+    MIN_BUSINESS_DATE,
+    CostKind,
+)
+from orderfit_mobile.engine.money import apply_bps
+
 MinorUnits = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,17}$")]
 NonnegativeMinorUnits = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 HashHex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -36,6 +44,37 @@ class SupplierCost(BaseModel):
     event_date: CalendarDate
 
 
+class ExplicitPaymentTerms(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    advance_amount_minor: NonnegativeMinorUnits | None = None
+    advance_bps: Annotated[int, Field(strict=True, ge=0, le=10000)] | None = None
+    advance_date: CalendarDate | None = None
+    remaining_date: CalendarDate | None = None
+
+    def advance_minor(self, revenue: int) -> int:
+        if self.advance_amount_minor is not None:
+            return int(self.advance_amount_minor)
+        return apply_bps(revenue, self.advance_bps or 0)
+
+    @model_validator(mode="after")
+    def validate_advance(self) -> "ExplicitPaymentTerms":
+        if self.advance_amount_minor is not None and self.advance_bps is not None:
+            raise ValueError("Use either advance_amount_minor or advance_bps.")
+        if self.advance_date and self.remaining_date and self.remaining_date < self.advance_date:
+            raise ValueError("remaining_date precedes advance_date.")
+        return self
+
+
+class OrderCostLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
+    kind: CostKind
+    date: CalendarDate
+    amount_minor: NonnegativeMinorUnits | None
+
+
 class CreateOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -48,19 +87,66 @@ class CreateOrder(BaseModel):
     customer_id: UUID
     order_date: CalendarDate
     delivery_date: CalendarDate
-    payment_days: Annotated[int, Field(strict=True, ge=0, le=999)]
+    payment_days: Annotated[int, Field(strict=True, ge=0, le=999)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     order_value_minor: MinorUnits
     supplier_cost: SupplierCost | None = None
+    payment_terms: ExplicitPaymentTerms | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    costs: Annotated[list[OrderCostLine], Field(max_length=100)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def validate_timeline(self) -> "CreateOrder":
         if self.delivery_date < self.order_date:
             raise ValueError("Delivery precedes the order")
+        if self.payment_terms is not None:
+            self.validate_explicit_terms(self.payment_terms)
+            return self
+        if self.payment_days is None:
+            raise ValueError("Enter payment_terms or legacy payment_days.")
+        if self.costs is not None:
+            raise ValueError("Typed costs require payment_terms.")
         if self.supplier_cost is not None and self.supplier_cost.event_date < self.order_date:
             raise ValueError("Supplier cost precedes the order")
         if self.order_date > date.max - timedelta(days=self.payment_days):
             raise ValueError("Payment date is outside the supported range")
         return self
+
+    def validate_explicit_terms(self, terms: ExplicitPaymentTerms) -> None:
+        if self.payment_days is not None or self.supplier_cost is not None:
+            raise ValueError("Use either explicit payment_terms and costs or the legacy fields.")
+        if not self.costs or not any(cost.kind == "supplier_payment" for cost in self.costs):
+            raise ValueError("Include a supplier payment line with an amount, zero or null.")
+        if len({cost.id for cost in self.costs}) != len(self.costs):
+            raise ValueError("Cost line IDs must be unique.")
+        revenue = int(self.order_value_minor)
+        if revenue > MAX_MONEY_ABS:
+            raise ValueError(f"order_value_minor must be at most {MAX_MONEY_ABS}.")
+        advance = terms.advance_minor(revenue)
+        if advance > revenue:
+            raise ValueError("The advance exceeds order_value_minor.")
+        if advance > 0 and terms.advance_date is None:
+            raise ValueError("Enter advance_date for a positive advance.")
+        for cost in self.costs:
+            if cost.amount_minor is not None and int(cost.amount_minor) > MAX_MONEY_ABS:
+                raise ValueError(f"Each costs.amount_minor must be at most {MAX_MONEY_ABS}.")
+        if advance < revenue and terms.remaining_date is None:
+            raise ValueError("Enter remaining_date for the unpaid balance.")
+        dates = [
+            ("order_date", self.order_date),
+            ("delivery_date", self.delivery_date),
+            ("advance_date", terms.advance_date),
+            ("remaining_date", terms.remaining_date),
+            *(("costs.date", cost.date) for cost in self.costs),
+        ]
+        for field, day in dates:
+            earliest = max(MIN_BUSINESS_DATE, self.order_date)
+            if day is not None and not earliest <= day <= MAX_BUSINESS_DATE:
+                raise ValueError(f"{field} must fall between {earliest} and {MAX_BUSINESS_DATE}.")
 
 
 class OrderView(CreateOrder):
@@ -72,6 +158,9 @@ class OrderView(CreateOrder):
     input_version: int = 1
     confirmed_snapshot_id: UUID | None = None
     live_evaluation_id: UUID | None = None
+    assessment_status: Literal["safe", "adjust", "review", "unsafe", "not_safe"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class UpdateOrder(CreateOrder):
