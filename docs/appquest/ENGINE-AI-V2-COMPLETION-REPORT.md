@@ -97,7 +97,7 @@ backend passes the engine input it maps itself.
 - **N1:** explicit payment terms (advance, advance date, remaining date). This removes the
   implicit discount and the hardcoded 7-day lead.
 - **N2:** missing vs zero costs.
-- **N3:** policy as a business setting; headline scenario `base`.
+- **N3:** policy as a business setting; target scenario Downside by default (approved), with Normal, Downside and Severe returned separately.
 - **N4:** accepted orders store their exact cash schedule as obligations.
 - **N5:** return `summarize` with evaluations.
 - **N6:** live order-fitting route and screen (replace the mock).

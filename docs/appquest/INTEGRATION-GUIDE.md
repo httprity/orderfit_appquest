@@ -2,16 +2,33 @@
 
 **Audience:** Pantha (backend), Tayeb (mobile), Sazid (deployment).
 **Owner:** Samprity (Financial Engine & AI).
-**Status:** draft for review. Nothing here has been merged into `services/`, `api/`,
-migrations, the mobile app or the deployment.
+
+**Status: integration handover, not a production release.**
+- The Financial Engine (`engine-0.8.0`) and Ask OrderFit v2 (`agent.ask.v2`) are finished
+  deliverables within the engine/AI scope.
+- They are committed on `dev/financial-ai`, with handover branch `release/financial-ai`, in
+  `github.com/httprity/orderfit_appquest` (commit `6f519c3` and later documentation commits).
+- They are **not yet integrated**. No API route, migration, mobile screen or deployment uses
+  the new helpers. Every real evaluation stays withheld until the mandatory P-06 step (M1) is
+  done; that withholding is deliberate and must not be bypassed.
 
 This is the one document to integrate from. It replaces day-to-day use of the version-specific
 handoffs (`P-06-COVERAGE-HANDOFF.md`, `ENGINE-0.6.0/0.7.0/0.8.0-HANDOFF.md`,
-`INTEGRATION-IMPACT-v0.4-v0.8.md`). Those remain the record of why each rule exists.
+`INTEGRATION-IMPACT-v0.4-v0.8.md`), which remain the record of why each rule exists.
+Everything new is **additive**.
 
-Everything new is **additive**. Today's backend keeps working unchanged, except that every
-evaluation is withheld until step M1 (P-06) is done. That withholding is deliberate and must
-not be bypassed.
+Contents:
+1. Ownership and boundary
+2. Work by category
+3. Product audit
+4. Pantha: implementation checklist
+5. Tayeb: screen-by-screen integration
+6. Engine and AI helper reference
+7. Routes: existing and proposed
+8. Fixtures
+9. Acceptance
+10. Test status
+11. Open items for the product owner
 
 ---
 
@@ -22,300 +39,549 @@ not be bypassed.
 | Cash postings, obligations, settlements, opening balance, revisions, order lifecycle, acceptance | Backend (Pantha) | `mobile.*` tables and `services/` |
 | Which records go into an evaluation (the confirmed snapshot) | Backend | `_resolve_review` → confirmed snapshot |
 | Mapping a snapshot to `EngineInput` | Backend | `services/evaluations._to_engine_input` |
-| Every financial figure, verdict, coverage rule, plan evaluation, minimum advance | Engine | `orderfit_mobile/engine` (pure, no I/O) |
+| Every financial figure, verdict, coverage rule, plan evaluation, minimum advance, forecast | Engine | `orderfit_mobile/engine` (pure, no I/O) |
 | Reading a question, validating its values, rendering answers | AI | `orderfit_mobile/agent` |
 | Screens | Mobile (Tayeb) | renders engine/AI responses; computes nothing |
 
-The engine 0.8.0 ledger (`engine/ledger.py`) is a **reference and test tool only**. Do not run it
-in production beside Pantha's ledger. There is exactly one production ledger.
+**One production ledger: Pantha's.** The engine's `engine/ledger.py` is a reference model. The
+engine computes from an input built per request from Pantha's rows. It never stores, settles
+or allocates anything.
 
-### Exactly-once rule for actuals and settlements
+### Exactly-once rule for actuals and settlements (existing behaviour, keep it)
 
-The backend already does this correctly (verified in the impact assessment, section 3). Keep it:
-
-1. A posting dated **before** the evaluation date is already in the opening balance. It is
-   never also a baseline event.
+1. A posting dated **before** the evaluation date is in the opening balance, never also a
+   baseline event.
 2. A posting dated **on or after** the evaluation date is one baseline event
    (`id = "cp:<posting id>"`).
-3. A settlement reduces its obligation's outstanding amount (`amount − SUM(settlement.delta)`).
-   Only the outstanding part of an obligation becomes an expected event.
-4. Overdue obligations follow the existing conservative rule (overdue outflow is immediate,
-   overdue inflow is unscheduled).
-5. An accepted order's cash flows enter future evaluations only as obligations the acceptance
-   created (step N4), never again from the order itself (`ORDER_ALREADY_ACCEPTED` stays).
+3. A settlement reduces its obligation's outstanding amount (`amount − SUM(settlement.delta)`);
+   only the outstanding part becomes an expected event.
+4. Overdue obligations follow `services/obligation_forecast.obligation_forecast`: an overdue
+   outflow is immediate, an overdue inflow is unscheduled.
+5. An accepted order's flows enter later evaluations only as the obligations its acceptance
+   created, never again from the order (`ORDER_ALREADY_ACCEPTED` stays).
 
-Optional second line of defence (R3): set `origin` / `source_id` / `order_id` on events so the
-engine's duplicate checks run. Origins are the engine's `EventOrigin` values:
-`actual_transaction` (postings), `expected_receipt` / `expected_payment` (open obligations by
-direction), `order_commitment` (obligations created by accepting an order).
+Optional second line of defence (R3): set `origin` / `source_id` / `order_id` on events.
+`origin` takes the engine's `EventOrigin` values:
+- `actual_transaction` for postings;
+- `expected_receipt` / `expected_payment` for open obligations;
+- `order_commitment` for obligations created by accepting an order.
 
 ---
 
 ## 2. Work by category
 
-### 2.1 Mandatory compatibility and safety (needed for any verdict)
+### 2.1 Mandatory compatibility and safety (no verdict without it)
 
-| # | Work | Owner | Size |
-|---|---|---|---|
-| **M1** | Owner-stated records coverage (P-06): `mobile.business.records_complete_through` (nullable date; a change bumps `financial_revision`); a `records_coverage` block in cash settings; freeze it in the snapshot; five mapper lines (section 4.1). | Pantha + Tayeb (one date field) | about 1.5 days |
-| **M1-tests** | Give the backend's test snapshot a coverage date. 15 backend tests fail without it; with it, all pass (verified with a simulated mapper). | Pantha | small |
-| **M2** | Show a qualified verdict as qualified. Required only when the acknowledgement column (`records_gap_acknowledged_through`, phase B) ships: append the engine's condition message to `assumptions`, or use the summary (section 5.2). | Pantha | 0.5 day |
+| # | Work | Owner |
+|---|---|---|
+| **M1** | Owner-stated records coverage (P-06): store a "records complete through" date on the business (a change bumps `financial_revision`), expose it in cash settings, freeze it in the confirmed snapshot, pass it as `baseline_coverage` (section 4, step 1). | Pantha, Tayeb (one field) |
+| **M1-tests** | Give backend test snapshots a coverage date: clears the 3 failing `tests/test_engine_compute.py` tests and the Docker-suite equivalents. | Pantha |
+| **M2** | Show a qualified verdict as qualified. Required only if gap acknowledgement (phase B) ships. | Pantha, Tayeb |
 
-Must not be done to simplify M1: defaulting the date to today, to the latest posting or to a
-far-future date; letting the AI confirm or acknowledge coverage (tested in
-`tests/agent/test_coverage_boundaries.py` and `test_ask_v2.py`).
+Never: default the coverage date (today, latest posting, far future); let the AI confirm or
+acknowledge coverage.
 
-### 2.2 Required for the revised product (the Figma Make prototype)
+### 2.2 Required for the revised product (Figma Make prototype)
 
-| # | Work | Owner | Engine/AI support (ready) |
-|---|---|---|---|
-| **N1** | Explicit payment terms on the order: advance (amount or %), advance date, remaining date (or days after an anchor). Map to `order.payment_plan`. Removes the implicit advance discount and the hardcoded 7-day advance lead. | Pantha (contract, migration, mapper), Tayeb (draft form) | `PaymentPlan`, exact evaluation |
-| **N2** | Typed order costs (production, supplier, other, ...) with **missing vs zero**: an unentered cost is `amount: null` (verdict withheld, `missing_inputs: ["cost:<id>"]`), a stated zero is `0`. | Pantha, Tayeb | `Cost.amount=None` |
-| **N3** | Business policy as a business setting (`max_advance_bps`, optional `reserve_buffer_minor`) passed as `policy` (or to the helpers). Headline scenario `base`; stresses only when configured. | Pantha | `BusinessPolicy`, `owner.target_scenario` |
-| **N4** | Accepting an order stores its exact schedule as obligations: the advance receivable on its date, the remaining receivable on its date, each known cost on its date (origin `order_commitment`). Today acceptance stores one gross receivable at order date + payment days and the supplier cost only. | Pantha | `cash_schedule` in `PlanFigures` gives every dated flow |
-| **N5** | Return `summarize(...)` (`orderfit.summary.v1`) with every evaluation, so the app reads one conclusion. | Pantha (add a field), Tayeb (read it) | `engine.summarize` |
-| **N6** | Live order fitting: a route calling `fit_order` (preview / minimum advance / bounded recommend). Replace the mock (`hooks.ts`, `orderFittingAvailable = isMock`). | Pantha (route), Tayeb (screen) | `engine.fit_order` |
-| **N7** | Ask OrderFit v2 route calling `ask_orderfit`. | Pantha (route), Tayeb (chat sheet) | `agent.ask_orderfit` |
+| # | Work | Owner |
+|---|---|---|
+| **N1** | Explicit payment terms on the order: advance (amount or %), advance date, remaining date (or days after an anchor). Removes the implicit advance discount and the fixed 7-day advance lead. | Pantha, Tayeb |
+| **N2** | Typed order costs with **missing vs zero** (`amount: null` = not entered → verdict withheld). | Pantha, Tayeb |
+| **N3** | Business policy as a business setting (`max_advance_bps`, optional `reserve_buffer_minor`) passed as `policy`. Keep the approved scenario rule: **target Downside by default**, Normal, Downside and Severe returned separately (section 4, step 4). | Pantha, Tayeb (settings) |
+| **N4** | Accepting an order stores its exact cash schedule as obligations (section 4, step 6). | Pantha |
+| **N5** | Return `summarize(...)` with every evaluation. | Pantha, Tayeb |
+| **N6** | Live order fitting (`fit_order`) replacing the mock. | Pantha, Tayeb |
+| **N7** | Ask OrderFit v2 route (`ask_orderfit`) and chat sheet. | Pantha, Tayeb |
+| **N8** | Home and Cash forecast from `forecast_baseline` (section 4, step 9). | Pantha, Tayeb |
 
 ### 2.3 Optional or deferred
 
 | Item | Decision |
 |---|---|
-| R3 event provenance (`origin`, `source_id`, `order_id`) | Optional; turns on duplicate checks. |
-| `recommend` mode in the fitting screen | Optional; bounded search, run only on request. |
-| Financing in Ask OrderFit | Deferred (approved). Ask refuses with `financing`; order fitting can preview hypothetical financing. |
-| Installment schedules, production staging, work milestones, collecting unrelated receivables early | Not engine levers. Remove `stage_production`, `work_milestone` and `collect_receivable` from the fitting UI (they exist only in the old mock). |
-| Chat persistence, vector store, RAG, more providers | Not needed. The app sends `pending` back for multi-turn clarification. |
-| Engine reference ledger in production | Not used. |
+| R3 event provenance | Optional; turns on duplicate checks. |
+| `recommend` mode in fitting | Optional; bounded search, on request only. |
+| Financing in Ask OrderFit | Deferred; Ask refuses. Fitting can preview hypothetical financing. |
+| Installments, production staging, work milestones, early collection of unrelated receivables | Not engine levers; remove from the fitting UI. |
+| Chat persistence, vector store, RAG, more AI providers | Not needed. |
 
 ---
 
-## 3. Product audit: re-checked in the current code
+## 3. Product audit: re-checked in the current code (4 Dec 2026)
 
-None of these is resolved by passing tests. Each was checked in the code on 4 Dec 2026.
+None of these is resolved merely because tests pass.
 
 | Issue | Still present? | Evidence | Resolved by |
 |---|---|---|---|
-| Automatic advance discount | **Yes** | `services/evaluations.py:161` `deposit_discount_bps_per_10pct=50` | N1. Until then, `explicit_terms` evaluates the saved terms with no discount and says so (`LEGACY_ADVANCE_DISCOUNT_RULE_NOT_APPLIED`). The legacy grid still applies it in `analyse`. |
-| Hardcoded advance dates | **Yes** | `evaluations.py:173` `deposit_lead_days=7`; grid `deposit_pcts=[0,10,20,25,30,40,50]` (`:172`) | N1 (store the agreed date). Helpers default to the saved advance date and report it (`ADVANCE_DATE_FROM_SAVED_TERMS` / `ADVANCE_DATE_ASSUMED`). |
-| Accepted orders stored without exact schedules | **Yes** | `services/order_acceptance.py:134-145`: one receivable at order date + payment days, plus the supplier cost | N4 |
-| Missing vs zero costs | **Yes** | `contracts/orders.py:53` `supplier_cost: SupplierCost \| None` (absent = no cost); `evaluations.py:88-97` maps only a present cost | N2 |
-| Exact-plan evaluation not exposed | **Yes** (no route) | no caller of `evaluate_plan` outside the engine | N6, N7 |
-| Order fitting unavailable live | **Yes** | mobile `hooks.ts` `orderFittingAvailable = isMock`; mock in `src/lib/mock/order-fitting.ts` | N6 |
-| Missing policy mapping | **Yes** | `_to_engine_input` passes no `policy`; target fixed to `downside` (`:168`) | N3 |
+| Automatic advance discount | **Yes** | `services/evaluations.py:161` `deposit_discount_bps_per_10pct=50` | N1 (until then `explicit_terms` evaluates saved terms without it and says so) |
+| Hardcoded advance dates | **Yes** | `evaluations.py:173` `deposit_lead_days=7`; grid `[0,10,20,25,30,40,50]` | N1 |
+| Accepted orders stored without exact schedules | **Yes** | `services/order_acceptance.py`: one receivable at order date + payment days, plus the supplier cost | N4 |
+| Missing vs zero costs | **Yes** | `contracts/orders.py:53` `supplier_cost: SupplierCost \| None` | N2 |
+| Exact-plan evaluation not exposed | **Yes** | no route calls `evaluate_plan` | N6, N7 |
+| Order fitting unavailable live | **Yes** | mobile `hooks.ts` `orderFittingAvailable = isMock` | N6 |
+| Missing policy mapping | **Yes** | `_to_engine_input` passes no `policy`; the mobile advance-policy save works only in mock mode (`useSaveAdvancePolicy`) | N3 |
 
-The legacy grid can also disagree with the exact assessment. On OF-01 the legacy decision is
-`accept_with_changes` with plan `dep40`, which only works in the base scenario while the target
-is `downside`. On Nahar the grid recommends a 100% advance; the exact minimum is ৳68,000. The
-summary flags these (`legacy.consistent = false`, `LEGACY_DECISION_DIFFERS`,
-`LEGACY_RECOMMENDATION_DIFFERS`) so the app never shows two conclusions.
+The mapper's `target_scenario="downside"` (`evaluations.py:168`) is the approved default and
+stays.
+
+The legacy grid can disagree with the exact assessment: OF-01 legacy `accept_with_changes` /
+`dep40` is feasible only in the Normal scenario; Nahar's grid recommends a 100% advance where
+the exact minimum is ৳68,000. The summary flags this (`legacy.consistent = false`).
 
 ---
 
-## 4. Mapping (backend)
+## 4. Pantha: implementation checklist (in order)
 
-### 4.1 M1: coverage (works with today's mapper)
+Import from `orderfit_mobile.engine`:
+`analyse`, `evaluate_plan`, `summarize`, `required_coverage`, `explicit_terms`, `fit_order`,
+`FitRequest`, `forecast_baseline`, `ForecastInput`; and from `orderfit_mobile.engine.models`:
+`BaselineCoverage`, `BusinessPolicy`.
 
-```python
-# services/evaluations.py, in _to_engine_input(snapshot_payload)
-cov = snapshot_payload.get("baseline_coverage") or {}
-engine_kwargs["baseline_coverage"] = BaselineCoverage(
-    complete_through=cov.get("complete_through"),             # owner-stated, never defaulted
-    gap_acknowledged_through=cov.get("gap_acknowledged_through"),  # phase B only
-)
-```
+Import from `orderfit_mobile.agent`: `ask_orderfit`, `AskRequest`, `OrderContext`,
+`AgentSettings`.
 
-`engine.required_coverage(engine_input)` tells the app the exact date needed before the owner
-confirms (boundary verified: OF-01 needs records through 2027-01-27; 2027-01-26 is withheld).
+Each step lists what to do, the mapping, and when it is done.
 
-### 4.2 N1–N3: the revised order (pseudocode)
+**Existing behaviour that must stay unchanged:**
+- authentication;
+- business scope (`set_scope`) and roles;
+- the exactly-once rules (section 1);
+- the business-lock-then-order-lock ordering;
+- idempotency keys;
+- `financial_revision` / `input_version` freshness;
+- `snapshot_forecast_is_current`;
+- `ORDER_ALREADY_ACCEPTED`;
+- evaluation operations (202 + resume);
+- settlements, cheques, cancellations;
+- the v1 what-if route;
+- audit log;
+- AppLink.
 
-```python
-order = {
-    "revenue": o.order_value_minor,
-    "anchor_dates": {"order": o.order_date, "delivery": o.delivery_date,
+### Step 1: M1 coverage (mandatory)
+
+1. **Migration.** Add `mobile.business.records_complete_through date NULL`. Bump
+   `financial_revision` on change, like opening cash.
+   - Phase B only: `records_gap_acknowledged_through date NULL`.
+2. **Settings contract.** Add a `records_coverage: {complete_through, gap_acknowledged_through}`
+   block to `CashSettingsInput` / `CashSettingsView` (existing `PATCH/GET .../cash-settings`).
+3. **Snapshot.** In `_resolve_review`, add `baseline_coverage` to the snapshot candidate, so it
+   is hashed and frozen.
+4. **Mapper** (`_to_engine_input`):
+   ```python
+   cov = snapshot_payload.get("baseline_coverage") or {}
+   baseline_coverage = BaselineCoverage(
+       complete_through=cov.get("complete_through"),              # never defaulted
+       gap_acknowledged_through=cov.get("gap_acknowledged_through"))
+   ```
+5. **Tests.** Add a coverage date to the snapshots in `tests/test_engine_compute.py` and the
+   Docker suites.
+
+Reference: `fixtures/legacy/of01_coverage_states.json`.
+
+Done when:
+- coverage through 2027-01-27 gives a final verdict on OF-01;
+- 2027-01-26 is withheld with the engine's message;
+- `pytest -q` and the Docker suites pass.
+
+### Step 2: N5 summary on evaluations
+
+In `compute_order_evaluation`, store `summarize(result).model_dump(mode="json")` with the
+evaluation result. Return it as an additive `summary` field on the existing
+`GET .../evaluations/{evaluation_id}`.
+
+Reference: `fixtures/revised/*.summary.json`.
+
+Done when: the field equals the fixture for the fixture inputs.
+
+### Step 3: N1–N2 explicit terms and typed costs
+
+1. **Order contract and draft** (`CreateOrder`, `PATCH .../orders/{id}`). Add:
+   - `advance_minor` or `advance_bps`, plus `advance_date`;
+   - `remaining_date` (or `remaining_anchor` + `remaining_days`);
+   - `costs: [{id, kind, date, amount_minor | null}]`, where null means not entered and 0 means
+     none.
+2. **Mapper:**
+   ```python
+   order = Order(
+       revenue=o.order_value_minor,
+       anchor_dates={"order": o.order_date, "delivery": o.delivery_date,
                      "invoice": o.invoice_date or o.delivery_date},
-    "costs": [
-        {"id": c.id, "kind": c.kind,            # production / supplier_payment / other / ...
-         "date": c.date,
-         "amount": c.amount_minor,              # None when the owner has not entered it
-         "incremental": True, "deferrable": False}
-        for c in o.costs
-    ],
-    "payment_plan": {
-        "advance": ({"amount_minor": o.advance_minor} if o.advance_minor is not None
-                    else {"bps": o.advance_bps}) | {"date": o.advance_date},
-        "remaining": ({"date": o.remaining_date} if o.remaining_date
-                      else {"anchor": o.remaining_anchor, "days": o.remaining_days}),
-    },
-    # No "terms" and no deposit_discount_bps_per_10pct (no implicit discount).
-}
-engine_kwargs["policy"] = {"max_advance_bps": business.max_advance_bps,
-                           "reserve_buffer_minor": business.reserve_buffer_minor}
-engine_kwargs["owner"]["target_scenario"] = "base"
-engine_kwargs["scenarios"] = configured_stresses or {"downside": {}, "severe": {}}
-```
+       costs=[Cost(id=c.id, kind=c.kind, date=c.date, amount=c.amount_minor,
+                   incremental=True, deferrable=False) for c in o.costs],
+       payment_plan={
+           "advance": ({"amount_minor": o.advance_minor} if o.advance_minor is not None
+                       else {"bps": o.advance_bps}) | {"date": o.advance_date},
+           "remaining": ({"date": o.remaining_date} if o.remaining_date
+                         else {"anchor": o.remaining_anchor, "days": o.remaining_days})},
+       # no terms=..., no deposit_discount_bps_per_10pct
+   )
+   ```
+3. **Confirm-review findings.** A missing cost is a non-blocking finding. It must never be
+   auto-acknowledged as zero.
 
-`docs/appquest/integration/fixtures/revised/*.input.json` are complete, valid examples.
+Done when:
+- the mapper output has no `deposit_discount_bps_per_10pct`;
+- a missing cost gives `verdict: withheld`, `missing_inputs: ["cost:<id>"]`.
 
-### 4.3 N4: accepting an order (pseudocode)
+### Step 4: N3 policy and scenarios
 
 ```python
-ev = evaluate_plan(engine_input)                  # the exact saved plan
-for flow in summarize(ev).current_plan.cash_schedule:
-    if flow["amount_minor"] > 0:                  # received/paid parts are already postings
-        create_obligation(direction=flow["direction"], amount_minor=flow["amount_minor"],
-                          event_date=flow["date"], source="order_acceptance",
-                          accepted_order_id=order.id)   # origin order_commitment (R3)
+policy = BusinessPolicy(max_advance_bps=business.max_advance_bps,          # None = no limit
+                        reserve_buffer_minor=business.reserve_buffer_minor)
+owner.target_scenario = business.target_scenario or "downside"              # approved default
+scenarios = business.stresses or {                                          # today's values
+    "downside": Stress(order_receipt_delay_days=15, ar_delay_days=5, cost_overrun_bps=0),
+    "severe": Stress(order_receipt_delay_days=45, ar_delay_days=15, cost_overrun_bps=300)}
 ```
 
-Use the stored figures from the evaluation the owner accepted (same `input_hash`), not a fresh
-calculation.
+- Normal (`base`) is always calculated.
+- Downside and Severe are returned separately, in `scenarios` of every `PlanFigures` and
+  `comparisons`.
+- `headline` is the target scenario.
+- Persist the policy behind the existing advance-policy UI (live save is mock-only today).
+
+Done when: `policy` reaches the engine and a 40% advance on Nahar reports `MAX_ADVANCE`.
+
+### Step 5: N6 order fitting route (proposed)
+
+`POST .../orders/{order_id}/fit` with a `FitRequest` body. It:
+1. loads the confirmed snapshot of a confirmed order;
+2. checks `expected_input_version` / `expected_financial_revision` like the v1 what-if route
+   (`services/whatifs._validate_current_snapshot`);
+3. maps with `_to_engine_input`;
+4. returns `fit_order(engine_input, request, policy)`.
+
+Read-only. A `PlanInputError` becomes a 422 with `{code, message}`.
+
+Reference: `fixtures/revised/fit_examples.json`.
+
+Done when: each fixture request returns its fixture response.
+
+### Step 6: N4 order acceptance with an exact schedule
+
+Extends the existing `accept_order`. Do not change its lock order or idempotency:
+
+```python
+# One transaction (existing):
+lock business FOR UPDATE                     # existing: revision = financial_revision
+idempotency check on (actor, command_key)    # existing
+lock order FOR UPDATE                         # existing; reject accepted / not confirmed
+evaluation = live evaluation == body.evaluation_id
+    and evaluation.snapshot_id == order.confirmed_snapshot_id
+    and evaluation.financial_revision == revision      # freshness, else 409 STALE_EVALUATION
+    and snapshot_forecast_is_current(snapshot)
+summary = evaluation.stored_summary                    # stored in step 2, never recomputed
+require summary.verdict in ("final", "qualified")
+    and summary.current_plan.eligible_to_accept        # else 409 ORDER_TERMS_INELIGIBLE
+insert order_acceptance(accepted_by=actor, ...)        # the human approval record
+for flow in summary.current_plan.cash_schedule:        # advance, remaining, each known cost
+    if flow.amount_minor > 0:                          # parts already paid are postings
+        insert obligation(direction=flow.direction, amount_minor=flow.amount_minor,
+                          event_date=flow.date, source="order_acceptance",
+                          accepted_order_id=order.id)  # R3: origin order_commitment
+# The existing obligation trigger bumps financial_revision, making other evaluations stale.
+insert audit_log(...)
+```
+
+Rules:
+- **Accept only what the owner saw.** Accept the saved terms of a fresh evaluation.
+- **Fit and Ask results are never applied directly.** To adopt them, the owner edits the order
+  (`PATCH`). That raises `input_version`; the owner then re-confirms and re-evaluates, and only
+  then can accept.
+- **No unpaid flows, no obligations.** A flow with no unpaid amount creates no obligation.
+
+Done when:
+- after acceptance, a new evaluation's baseline holds each scheduled flow exactly once;
+- older evaluations are stale.
+
+### Step 7: N7 Ask OrderFit v2 route (proposed)
+
+`POST .../orders/{order_id}/ask` with an `AskRequest` body.
+
+1. **Scope and load.** Use the same scope and load as the v1 what-if route.
+2. **Build the context:**
+   ```python
+   ctx = OrderContext(business_id=b, order_id=str(order_id), order_ref=order.public_ref,
+                      customer_name=customer.name, input_version=order.input_version,
+                      financial_revision=revision,
+                      engine_input=_to_engine_input(snapshot_payload),  # with coverage (M1)
+                      policy=policy)
+   return ask_orderfit(body, ctx, settings=AgentSettings())
+   ```
+3. **Stale requests.** Stale and wrong-order requests come back as `status: rejected` in the
+   body. Return 200 with the body; the app shows the message.
+
+Live AI: the route passes only `settings`. With `ORDERFIT_MOBILE_AI_MODE=live` plus
+`..._API_KEY`, `..._BASE_URL` and `..._MODEL`, `agent/llm.py` builds the existing
+OpenAI-compatible provider itself, exactly as for v1 (`services/whatifs.preview_order_what_if`).
+- Do not pass `provider=`: that argument is for tests and the developer CLI.
+- With mode `template` (the default) no key is needed and no model is called.
+- The key stays server-side.
+
+Reference: `backend/tests/agent/test_ask_v2.py`.
+
+Done when: both prototype questions work in English, Bangla and Banglish on a seeded order,
+and a stale `input_version` is rejected.
+
+### Step 8: coverage requirement for the prompt (proposed)
+
+`GET .../orders/{order_id}/coverage-requirement` returns `required_coverage(engine_input)`.
+The app uses it to say "Confirm records through <date>".
+
+### Step 9: N8 Home and Cash forecast (proposed)
+
+`forecast_baseline(ForecastInput) -> BaselineForecast` is the business cash forecast without an
+order. It uses the same simulation as an order evaluation, so its baseline figures match day by
+day.
+
+1. **Build `ForecastInput.ledger`** (`BusinessLedger`) per request from Pantha's rows,
+   read-only:
+   - `as_of`, `currency`;
+   - `opening` (balance and date);
+   - `transactions` = postings;
+   - `obligations`, `settlements`;
+   - `orders` = accepted orders;
+   - `baseline_coverage` = the M1 date.
+
+   This is a computation input, not a stored ledger.
+2. **Other fields:** `reserve_minor`, `days` (≤366), `policy`, optional `scenarios` (the same
+   stresses as step 4).
+3. **Output:**
+   - headline: `cash_on_hand_minor`, `available_above_reserve_minor`, `lowest_cash_minor` /
+     `lowest_cash_date`, `days_below_reserve`, `first_reserve_breach`;
+   - `scenarios[]` with `days[]` (chart);
+   - a P-06 claim (`claim_status`): without confirmed coverage, "no breach" is reported as
+     `no_breach_in_recorded_data`, never as healthy;
+   - `status: blocked_data_conflict` when records conflict.
+4. **Route:** `GET .../cash-forecast?days=30`.
+
+Reference: `backend/tests/engine/test_forecast.py`.
 
 ---
 
-## 5. Engine and AI helpers
+## 5. Tayeb: screen-by-screen integration
 
-All are pure functions: no database, no network. Import from `orderfit_mobile.engine` and
-`orderfit_mobile.agent`. Money is integer **minor units**; dates are ISO dates.
+**Rules for every screen:**
+- **Primary reference:** the revised Figma Make prototype.
+- **No new screens:** the four order states are variants of the existing order screen
+  (`deals/[id]`).
+- **No frontend calculations:** display engine/AI fields as given.
+- **Money:** minor units; format with the existing money formatter. Ask OrderFit answers come
+  pre-formatted.
+- **Logout or business change:** clear cached financial results.
 
-### 5.1 `required_coverage(engine_input, adjustments=None) -> CoverageRequirement`
+**Shared states:**
 
-The records date this order (or plan) needs: `status`, `required_through`, `required_by`,
-`covered_through`, `acknowledged_through`, `gap_days`, `blocking`. Same method as the engine
-(it runs the evaluation). Never invents or acknowledges coverage.
+| State | Behaviour |
+|---|---|
+| Loading | existing `QueryBoundary`; evaluations are operations (202, poll/resume, existing hooks) |
+| Error | show the API `message`; keep the last confirmed figures only if labelled as earlier |
+| Missing data | `summary.missing_inputs` non-empty: show figures, no verdict word, "Enter <cost>" link |
+| Coverage withheld | `summary.verdict == "withheld"` with `coverage.blocking`: "Confirm your cash records through <coverage.required_through>" → Settings |
+| Stale | API `409 STALE_EVALUATION` / `STALE_*` or Ask `rejected/STALE_CONTEXT`: "This order changed; reload" and re-fetch |
+| Qualified | `verdict == "qualified"`: show each `conditions` message |
+| Policy | `current_plan.policy_violations` / `status_reason == "policy_prohibited"`: "Outside your business policy", accept disabled |
 
-### 5.2 `summarize(result) -> FinancialSummary` (`orderfit.summary.v1`)
+**Legend for the screen tables:**
+- **Exists** = route in production code today.
+- **Proposed** = section 7, to be added by Pantha.
 
-From `analyse(...)` (an order evaluation) or `evaluate_plan(...)` (one exact plan). Fields the
-app needs:
+### Home (`(tabs)/index.tsx`)
+
+| | |
+|---|---|
+| Preserve | layout, order shortcuts, order register, role checks |
+| API | **Proposed** `GET .../cash-forecast?days=30`; **exists** `GET .../orders` |
+| Display | `cash_on_hand_minor`, `available_above_reserve_minor`, `lowest_cash_minor` on `lowest_cash_date`, `days_below_reserve`, `first_reserve_breach` |
+| States | forecast `claim_status` withheld → "Based on recorded data; confirm records to rely on it"; `blocked_data_conflict` → "Records conflict, check Cash" |
+| Today | live mode has no overview data (`useOverview` is mock-only) |
+| Accept | forecast acceptance test in `test_forecast.py` |
+
+### Orders (`(tabs)/orders.tsx`)
+
+| | |
+|---|---|
+| Preserve | list, filters, status pills |
+| API | **exists** `GET .../orders` |
+| Display | pill from the latest evaluation's `summary.status` (Safe / Adjust / Review / Unsafe); none while not evaluated |
+| Disable | nothing new |
+
+### New Order (`deals/new.tsx`)
+
+| | |
+|---|---|
+| Preserve | buyer selection, progress steps, idempotent create |
+| API | **exists** `POST .../orders`, `PATCH .../orders/{id}` (fields extended by N1/N2) |
+| Request | value, dates, advance (amount or %) and `advance_date`, `remaining_date`, `costs[]` with "Not known yet" (null) distinct from 0 |
+| Then | **exists** `GET .../orders/{id}/review` → `POST .../confirm` → `POST .../orders/{id}/evaluations` (202) → `GET .../evaluations/{id}` |
+| Validation | form checks only (dates order, non-negative); no financial maths |
+| Fixtures | `fixtures/revised/*.input.json` show the four seeded orders' terms |
+
+### Order result: Safe (`deals/[id]`, `summary.status == "safe"`)
+
+| | |
+|---|---|
+| Display | `current_plan.headline`: `lowest_cash_minor` / `lowest_cash_date`, `above_reserve_minor`; scenarios Normal / Downside / Severe from `current_plan.scenarios`; profit `net_profit_minor` |
+| Buttons | Accept → **exists** `POST .../orders/{id}/accept {evaluation_id}`, enabled only if `verdict` is final/qualified and `current_plan.eligible_to_accept`; Ask OrderFit; Fit order |
+| Fixture | `revised/OF-2841.summary.json` (lowest ৳7,30,000 on 18 Dec, ৳80,000 above reserve) |
+
+### Order result: Adjustable (`summary.status == "adjust"`)
+
+| | |
+|---|---|
+| Display | saved terms' shortfall (`current_plan.headline.above_reserve_minor` negative); the recommendation `recommended_plan` (e.g. exact minimum advance and date); `minimum_advance.within_policy_minor` / `within_policy_display_bps` |
+| Buttons | "Use these terms" opens the order edit prefilled from `recommended_plan`; the owner saves → re-confirm → re-evaluate. Accept disabled for the saved terms (not eligible). Fit order → **proposed** `POST .../fit` |
+| Fixture | `revised/OF-2839.summary.json` (minimum advance ৳68,000 on 18 Dec); `fit_examples.json` (10% upfront → ৳4,500 above reserve) |
+| Legacy | ignore `legacy.recommended_plan_id` unless `legacy.consistent` |
+
+### Order result: Review (`summary.status == "review"`)
+
+| | |
+|---|---|
+| Display | figures from `current_plan` labelled "not a verdict"; the reason: `missing_inputs` ("Other costs not entered") or `coverage` |
+| Buttons | "Enter costs" → order edit; "Confirm records" → Settings. Accept disabled |
+| Fixture | `revised/OF-2836.summary.json`; `legacy/of01_coverage_states.json` |
+
+### Order result: Unsafe (`summary.status == "unsafe"`)
+
+| | |
+|---|---|
+| Display | shortfall, `extra_cash_needed_minor`, `first_shortfall_date`; `minimum_advance.status` (`proven_infeasible` → "No advance on <advance_date> can make this work"); a policy-blocked option as "outside policy" |
+| Buttons | Accept disabled; Fit order (try an earlier advance date, supplier date); Ask OrderFit |
+| Fixture | `revised/OF-2832.summary.json`; `fit_examples.json` Apon cases |
+
+### Order fitting panel (inside the order screen)
+
+| | |
+|---|---|
+| API | **proposed** `POST .../orders/{id}/fit` with `FitRequest` (`mode` preview / minimum_advance / recommend) |
+| Response | `saved`, `result` (summaries), `comparisons[]` (per scenario: lowest cash, change, above reserve, profit change), `minimum_advance`, `notices` |
+| Remove | mock actions `stage_production`, `work_milestone`, `collect_receivable` |
+| Rule | a preview never changes the order; "Use" goes through order edit |
+
+### Cash (`(tabs)/cash.tsx`)
+
+| | |
+|---|---|
+| Preserve | entries, settlements, cheques, cancellations, corrections, unallocated cash (all **exist**) |
+| API | **proposed** `GET .../cash-forecast` for the chart and lowest point |
+| Display | `scenarios[].days[]` chart, reserve line, `first_reserve_breach` |
+| States | after any posting/settlement, refetch (revision changed) |
+
+### Settings (`more/settings.tsx`)
+
+| | |
+|---|---|
+| Preserve | cash settings editor, reserve, roles |
+| API | **exists** `GET/PATCH .../cash-settings` (extended by M1 with `records_coverage`); policy persistence is **proposed** (N3) |
+| Fields | "My cash records are complete through" (date, never prefilled); advance limit (%) |
+| Help | show `required_through` from **proposed** `GET .../orders/{id}/coverage-requirement` when coming from an order |
+
+### Ask OrderFit (sheet on the order screen)
+
+| | |
+|---|---|
+| Today | v1 **exists**: `POST .../orders/{id}/whatifs` (`useOrderWhatIf`) |
+| v2 API | **proposed** `POST .../orders/{id}/ask` |
+| Request | `question`, `context {order_id, input_version, financial_revision, saved_input_hash}`, `pending` (echo the last response's `pending`), `reply_language` |
+| Display | `answer[]`, `changes[].text`, `warnings[]`, `notices[]`, `advisory`; optional comparison from `comparisons` |
+| States | `needs_clarification` → show `clarification` and `options` as chips; `unsupported` → show `answer[0]`; `rejected` → show `error.message` (stale: reload) |
+| Rules | no Apply / Send button; never edit coverage from chat; provenance badge from `provenance.interpretation` |
+| Tests | `test_ask_v2.py` (10% upfront → ৳4,500 above reserve; supplier +5% → ৳5,77,000 on 21 Dec, ৳73,000 below) |
+
+---
+
+## 6. Engine and AI helper reference
+
+Pure functions; integer minor units; ISO dates.
+
+### `required_coverage(engine_input, adjustments=None) -> CoverageRequirement`
+
+Fields: `status`, `required_through`, `required_by`, `covered_through`,
+`acknowledged_through`, `gap_days`, `blocking`. It never invents or acknowledges coverage.
+
+### `summarize(result) -> FinancialSummary` (`orderfit.summary.v1`)
 
 | Field | Meaning |
 |---|---|
 | `status` | order: `safe` / `adjust` / `review` / `unsafe`; plan: `safe` / `not_safe` / `review` |
-| `status_reason` | e.g. `plan_safe`, `financially_unsafe`, `policy_prohibited`, `missing_input`, `coverage_withheld` |
-| `verdict` | `final` / `qualified` / `withheld` / `none`. Withheld or none: show figures, **no verdict** |
-| `conditions` | why a verdict is qualified, e.g. `COVERAGE_GAP_ACKNOWLEDGED`, `SUPPLIER_AGREEMENT_NOT_CONFIRMED` |
-| `coverage` | the P-06 view (required / covered / gap days) |
-| `missing_inputs` | e.g. `["cost:other"]` |
-| `current_plan`, `recommended_plan` | `PlanFigures`: headline scenario figures (lowest cash and date, above/below reserve, extra cash needed), terms, profit, policy violations, eligibility, dated cash schedule |
+| `status_reason` | `plan_safe`, `financially_unsafe`, `policy_prohibited`, `missing_input`, `coverage_withheld`, ... |
+| `verdict` | `final` / `qualified` / `withheld` / `none`; withheld/none: figures, no verdict |
+| `conditions` | e.g. `COVERAGE_GAP_ACKNOWLEDGED`, `SUPPLIER_AGREEMENT_NOT_CONFIRMED` |
+| `coverage`, `missing_inputs` | P-06 view; missing costs |
+| `current_plan`, `recommended_plan` | `PlanFigures`: `headline` (target scenario), `scenarios[]` (Normal, Downside, Severe), terms, profit, `policy_violations`, `eligible_to_accept`, `cash_schedule` |
 | `minimum_advance` | exact minimum within policy and financially |
-| `eligible_to_apply`, `eligibility_reasons` | whether terms may be applied |
-| `legacy` | the old decision fields and whether they agree |
+| `legacy` | old fields and whether they agree |
 
-### 5.3 `explicit_terms(engine_input) -> ExplicitTerms`
+### `explicit_terms(engine_input) -> ExplicitTerms`
 
-Converts legacy `order.terms` to an explicit `payment_plan` with the **saved advance (0)** and
-no discount rules, with a notice. Lets exact plans run on today's mapper output.
+Converts legacy `order.terms` to an exact plan with the saved advance (0) and no discount
+rules, and says so in a notice.
 
-### 5.4 `fit_order(engine_input, FitRequest, policy=None) -> FitResponse` (`orderfit.fit.v1`)
+### `fit_order(engine_input, FitRequest, policy=None) -> FitResponse` (`orderfit.fit.v1`)
 
 | `mode` | Request | Result |
 |---|---|---|
-| `preview` | `advance` (amount or bps, optional date), `remaining`, `cost_dates`, `supplier_charges`, `supplier_extension`, `supplier_agreed`, `hypothetical_financing` | the exact plan, `result_role = preview` |
-| `minimum_advance` | optional `advance_date` plus any other adjustment | smallest advance that works, re-evaluated exactly (`minimum_within_policy` or `minimum_outside_policy`) |
-| `recommend` | `alternatives` only | the bounded `recommend_plans` search; run on request only |
+| `preview` | `advance`, `remaining`, `cost_dates`, `supplier_charges`, `supplier_extension`, `supplier_agreed`, `hypothetical_financing` | the exact plan |
+| `minimum_advance` | optional `advance_date` + adjustments | smallest working advance, re-evaluated exactly |
+| `recommend` | `alternatives` | bounded `recommend_plans`, on request only |
 
-Every response includes `saved` (the saved terms, exactly), `result`, `comparisons` per
-scenario (lowest cash, change, above reserve, days below, extra cash, profit), and `notices`
-(assumed dates, legacy discount not applied). `include_series` adds the daily chart data.
+### `forecast_baseline(ForecastInput) -> BaselineForecast`
 
-Fitting levers and the old mock:
+See section 4, step 9.
 
-| Prototype / mock action | Engine lever |
-|---|---|
-| Ask for an advance (amount or %) | `advance` |
-| Move the advance earlier | `advance.date` |
-| Remaining payment date | `remaining` |
-| Pay a supplier later / earlier | `cost_dates` (+ `supplier_agreed` once agreed) |
-| Supplier charge for later payment | `supplier_charges` or `supplier_extension` |
-| Hypothetical financing | `hypothetical_financing` (never assumed available) |
-| `stage_production`, `work_milestone`, `collect_receivable` | **not supported**: remove |
+### `ask_orderfit(AskRequest, OrderContext, settings=...) -> AskResponse` (`agent.ask.v2`)
 
-### 5.5 `ask_orderfit(AskRequest, OrderContext) -> AskResponse` (`agent.ask.v2`)
-
-The backend builds `OrderContext` from its own records after authorization:
-`business_id`, `order_id`, `order_ref`, `customer_name`, `input_version`,
-`financial_revision`, `engine_input` (the mapped input, with coverage) and `policy`.
-Build `engine_input` with the same `_to_engine_input` used for evaluations (the agent never
-imports the services: `tests/agent/test_agent_boundaries.py`).
-
-Request (from the app):
-
-```json
-{"question": "সরবরাহকারী যদি ৫% বেশি নেয়?",
- "context": {"order_id": "…", "input_version": 3, "financial_revision": 2,
-             "saved_input_hash": "…"},
- "pending": null,
- "reply_language": "auto"}
-```
-
-Response `status`:
-- `completed`: `changes` (as read, with text), `original` and `hypothetical` summaries,
-  `comparisons`, `answer` sentences, `warnings` (policy, coverage, missing input),
-  `notices` (assumptions such as the advance date), `short_summary` (ASCII ≤160);
-- `needs_clarification`: `clarification`, `options` (chips) and `pending`. Send `pending`
-  back unchanged with the next message;
-- `unsupported`: `unsupported_reason` (`cross_order`, `action_request`,
-  `coverage_statement`, `financing`, `installments`, `production_timing`) and a message;
-- `rejected`: `error.code`, e.g. `STALE_CONTEXT`, `STALE_CLARIFICATION`, `WRONG_ORDER`,
-  `UNGROUNDED_VALUE`, `OUT_OF_RANGE`, `DATE_IN_PAST`, `NOT_APPLICABLE`, `SUSPICIOUS_INPUT`,
-  `TOO_MANY_CLARIFICATIONS`.
-
-Always: `advisory` ("Advisory only. Your original order hasn't changed. Nothing has been sent to
-your customer."), `provenance` (`template` / `live` / `recorded` / `mock`,
-`model_consulted`, `fallback_code`), `language`, `changed_saved_input: false`.
-
-Behaviour: the deterministic grammar reads English, Bangla and Banglish (Bangla numerals
-normalized) and decides every refusal. A model (existing `llm.py` provider, mode `live` or
-`recorded`) is consulted only when the grammar cannot read a question; its proposal is
-validated the same way. Every value must be written in the question.
+- **Statuses:** `completed`, `needs_clarification`, `unsupported` (`cross_order`,
+  `action_request`, `coverage_statement`, `financing`, `installments`, `production_timing`),
+  `rejected` (`STALE_CONTEXT`, `STALE_CLARIFICATION`, `WRONG_ORDER`, `UNGROUNDED_VALUE`,
+  `OUT_OF_RANGE`, `DATE_IN_PAST`, `NOT_APPLICABLE`, `SUSPICIOUS_INPUT`,
+  `TOO_MANY_CLARIFICATIONS`).
+- **In every response:** `advisory`, `provenance`, `language`, `changed_saved_input: false`.
+- **Languages:** English, Bangla and Banglish.
+- **Model use:** a model is consulted only when the grammar cannot read the question.
 
 ---
 
-## 6. Routes (proposal for Pantha; names and paths are yours)
+## 7. Routes: existing and proposed
 
-| Route | Calls | Notes |
+All existing business routes live under `/api/v1/businesses/{business_id}`.
+
+| Route | State | Use |
 |---|---|---|
-| `GET /orders/{id}/evaluation` (existing) | add `summary: summarize(result)` | additive field |
-| `GET /business/coverage-requirement?order_id=` | `required_coverage` | for the "confirm records through" prompt |
-| `POST /orders/{id}/fit` | `fit_order(engine_input, FitRequest, policy)` | 400 on `PlanInputError` (`code`, `message`) |
-| `POST /orders/{id}/ask` | `ask_orderfit(AskRequest, OrderContext)` | the response is the body |
+| `GET/POST /orders`, `GET/PATCH /orders/{id}` | **exists** | extend fields for N1/N2 |
+| `GET /orders/{id}/review`, `POST /orders/{id}/confirm` | **exists** | snapshot (add coverage, M1) |
+| `POST /orders/{id}/evaluations` (202), `POST /operations/{id}/resume`, `GET /operations/{id}` | **exists** | unchanged |
+| `GET /evaluations/{id}`, `GET /evaluations/{id}/series` | **exists** | add `summary` (N5) |
+| `POST /orders/{id}/accept` | **exists** | extend with the exact schedule (N4) |
+| `POST /orders/{id}/whatifs` | **exists** | v1 what-if, keep |
+| `GET/PATCH /cash-settings` | **exists** | add `records_coverage` (M1), policy (N3) |
+| cash entries, settlements, cheques, cancellations, bundles | **exist** | unchanged |
+| `POST /orders/{id}/fit` | **proposed** | `fit_order` |
+| `POST /orders/{id}/ask` | **proposed** | `ask_orderfit` |
+| `GET /orders/{id}/coverage-requirement` | **proposed** | `required_coverage` |
+| `GET /cash-forecast` | **proposed** | `forecast_baseline` |
 
-For each: authenticate, load the order **of the caller's business** (tenant check), build the
-input from the current confirmed snapshot with the same mapper as evaluations, reject stale
-versions (`input_version`, `financial_revision`), and never write anything. Ask and fit are
-read-only; nothing they return may be applied without the existing human approval flow.
-
----
-
-## 7. Mobile (Tayeb)
-
-- Read `summary.status` and `summary.verdict` for the headline. With `verdict` `withheld` or
-  `none`, show figures but no Safe / Unsafe word, plus the reason (`missing_inputs` or
-  `coverage`).
-- Show `conditions` when `qualified`.
-- Show `legacy` fields only if `legacy.consistent`; otherwise show the summary.
-- Order fitting: replace the mock with `POST /orders/{id}/fit`; drop unsupported actions.
-- Ask OrderFit: send `pending` back; render `options` as chips; render `answer`, `warnings`,
-  `notices` and `advisory`. Do not compute or reformat figures; they come formatted in the
-  reply language (lakh grouping, Bangla numerals for Bangla).
-- Do not display or edit coverage from the chat; the cash settings screen is the only place.
+Proposed routes are read-only. They authenticate, scope to the caller's business, load the
+current confirmed snapshot and reject stale versions.
 
 ---
 
 ## 8. Reference fixtures
 
-`docs/appquest/integration/fixtures/` (see its README):
-- `legacy/of01_engine_input.json`: what today's mapper produces (drift-guarded by
-  `tests/agent/test_ask_v2.py::test_the_mapper_still_produces_the_legacy_fixture`);
-- `legacy/of01_coverage_states.json`: the five coverage states and their summaries;
-- `revised/OF-2841/2839/2836/2832.*.json`: the prototype's four orders (safe, adjust, review,
-  unsafe) with summaries;
-- `revised/fit_examples.json`: fitting requests and responses.
+`docs/appquest/integration/fixtures/` (README there):
+- **`legacy/of01_engine_input.json`:** today's mapper output. Drift-guarded by
+  `test_ask_v2.py::test_the_mapper_still_produces_the_legacy_fixture`.
+- **`legacy/of01_coverage_states.json`:** the five coverage states.
+- **`revised/OF-2841|2839|2836|2832.*.json`:** the prototype's four orders (safe, adjust,
+  review, unsafe).
+- **`revised/fit_examples.json`:** fitting requests and responses.
 
-All are recomputed by `backend/tests/engine/test_integration_fixtures.py`, with key figures
-checked by hand. Ask OrderFit examples on Nahar are in `backend/tests/agent/test_ask_v2.py`.
+Recomputed by `backend/tests/engine/test_integration_fixtures.py`.
+
+**Note:** the revised fixtures use `target_scenario: "base"` with empty stresses, and so do the
+Ask v2 tests built on them; see section 11. They show the payload shapes and the Normal-scenario
+figures. With the approved Downside target and today's stresses the headline is the Downside
+scenario.
 
 ---
 
@@ -323,25 +589,46 @@ checked by hand. Ask OrderFit examples on Nahar are in `backend/tests/agent/test
 
 | Step | Done when |
 |---|---|
-| M1 | An evaluation with `complete_through` covering `required_through` returns a final verdict; one day short is withheld with the engine's message; backend tests updated and green. |
-| N1–N3 | `revised/*.input.json` shapes come out of the mapper; no `deposit_discount_bps_per_10pct`; `policy` present; target `base`. |
-| N4 | After acceptance, a new evaluation's baseline contains the order's schedule exactly once (no gross receivable at a fixed lag). |
-| N5 | The app's headline uses `summary.status` / `verdict` only. |
-| N6 | Fitting screen live; the fixture requests give the fixture responses. |
-| N7 | Both prototype questions in English, Bangla and Banglish answer with the test figures; stale and cross-order questions are rejected. |
+| M1 | Coverage covering `required_through` gives a final verdict; one day short is withheld; backend and Docker tests green. |
+| N1–N2 | Mapper output has `payment_plan` and typed costs; no implicit discount; missing cost → withheld. |
+| N3 | `policy` reaches the engine; target Downside by default; Normal, Downside, Severe returned separately. |
+| N4 | After acceptance each scheduled flow appears once in the next evaluation; older evaluations stale. |
+| N5 | App headline uses `summary.status` / `verdict` only. |
+| N6 | Fixture requests give fixture responses through the route. |
+| N7 | Both prototype questions in three language styles; stale and cross-order rejected. |
+| N8 | Home and Cash show forecast fields; withheld claims never shown as healthy. |
 
 ---
 
-## 10. Test status (4 Dec 2026, local, branch `dev/financial-ai`, uncommitted work)
+## 10. Test status (4 Dec 2026, committed state `6f519c3`)
 
 | Check | Result | Kind |
 |---|---|---|
 | `ruff check .` (backend) | pass | real |
 | Full backend `pytest -q` (no Docker) | **763 passed, 3 failed, 59 skipped** | real |
-| — the 3 failures | `tests/test_engine_compute.py`: OF-01 reference, tight-cash counter terms, fixed supplier before deposit. All raise `EvaluationNonVerdictError`: "Cash records are not confirmed as complete … through 2027-01-27". This is P-06 working on today's mapper; fixed by M1 + M1-tests. | real, **unresolved backend integration** |
-| — the 59 skips | PostgreSQL suites (`test_mobile_postgres.py`, `test_pro_activation.py`, `test_pro_sms.py`, …) need `ORDERFIT_MOBILE_TEST_DOCKER=1`. **Not run here**; earlier assessment reported more coverage-related failures among them. | not run |
-| Agent tests (`tests/agent`) | 220 passed | mixed: `test_whatif_engine.py` (v1) uses the **simulated** coverage fixture `records_confirmed` (stands in for M1); `test_coverage_boundaries.py` runs **without** it and pins the withheld behaviour; v2 tests use engine inputs that carry coverage (the revised fixtures) |
-| Engine tests and integration fixtures (`tests/engine`) | pass (part of the 763) | real (engine inputs carry their own coverage) |
-| Legacy equivalence (`check_legacy_equivalence.py`) | 26 of 26 identical apart from the calculator version, null `dishonours`/`cancellations`, the P-06 gate (`needs_input` without coverage) and the 0.6.0+ assessment | real |
+| — 3 failures | `tests/test_engine_compute.py`: `test_compute_matches_of01_reference_case`, `test_compute_tight_cash_produces_shortfall_and_counter_terms`, `test_fixed_supplier_payment_before_deposit_cannot_be_deferred`. All are P-06 withholding on today's mapper (no coverage). Fixed by M1. | real, **unresolved** |
+| — 59 skips | PostgreSQL suites need `ORDERFIT_MOBILE_TEST_DOCKER=1`; **not run**. Expect coverage-related failures there until M1. | not run |
+| Agent tests | 220 passed | v1 what-if tests use the **simulated** coverage fixture `records_confirmed`; `test_coverage_boundaries.py` runs without it; v2 tests use inputs with coverage |
+| Engine tests and fixtures | pass | real |
+| Legacy equivalence | 26/26 identical apart from documented differences | real |
 
-No result above uses a running API, database, deployed provider or the mobile app.
+None of these checks used a running API, database, deployed provider or mobile app.
+
+---
+
+## 11. Open items for the product owner
+
+1. **Revised fixtures and Ask v2 tests use the Normal target.**
+   - **Approved decision:** Downside by default (ENGINE-0.6.0-HANDOFF, ENGINE-0.7.0-HANDOFF).
+     The engine follows `owner.target_scenario` from its input and has no built-in default, so
+     no calculation conflicts with the decision.
+   - **What doesn't match:** the reference inputs in
+     `backend/tests/engine/integration_cases.py` (and the fixtures generated from them) set
+     `target_scenario: "base"` with empty stresses. Their summaries and the Ask v2 test figures
+     are therefore Normal-scenario results.
+   - **Decision needed:** whether to regenerate them with Downside and today's stresses. That
+     would change the reference figures and needs a reviewed fixture update; it is not done
+     here.
+2. **Acceptance eligibility.** Today `accept_order` accepts only `accept_as_is` / `safe`.
+   Step 6 keeps that rule through `eligible_to_accept`. Accepting qualified verdicts is a
+   product decision.

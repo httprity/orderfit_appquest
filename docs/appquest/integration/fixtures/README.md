@@ -19,6 +19,9 @@ key figures by hand. Regenerate only for a reviewed engine change.
 Each order has explicit payment terms, typed costs (production, supplier, other), a 30% advance
 policy, the Normal scenario as the headline and records confirmed through 31 Jan 2027.
 
+> These fixtures use the Normal scenario as the target, while the approved default is Downside.
+> They show payload shapes and Normal-scenario figures. See the integration guide, section 11.
+
 | Order | `status` | Key figure |
 |---|---|---|
 | `OF-2841` Mitali | safe | lowest 7,30,000 on 18 Dec, 80,000 above the reserve |
