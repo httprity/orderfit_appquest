@@ -6,6 +6,10 @@ new mobile backend (`backend/orderfit_mobile/`). This document describes the cur
 implementation. It does not change it. Every finding names the code it comes from, and
 every external claim names the page it was read from.
 
+Later rules: explicit payment terms, missing versus zero costs, business policy, separated
+status and exact-plan evaluation (`engine-0.6.0`) are described in the
+[engine-0.6.0 handoff](../../appquest/ENGINE-0.6.0-HANDOFF.md). This audit is not rewritten.
+
 | Status | Meaning in this document |
 |---|---|
 | **Confirmed** | Read in the code and reproduced by an independent hand calculation (section 5) or an existing passing test |
