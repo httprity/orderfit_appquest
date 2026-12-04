@@ -3,6 +3,7 @@ import os
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import date, timedelta
 from ipaddress import IPv6Address
 from pathlib import Path
@@ -60,8 +61,17 @@ def business_calendar(monkeypatch):
     return advance_to
 
 
-@pytest.fixture(scope="module")
-def database():
+def upgrade_mobile_database(migration_url, revision):
+    subprocess.run(
+        [os.sys.executable, "-m", "alembic", "upgrade", revision],
+        check=True,
+        cwd=BACKEND,
+        env={**os.environ, "ORDERFIT_MOBILE_MIGRATION_URL": migration_url},
+    )
+
+
+@contextmanager
+def mobile_database_at_revision(revision):
     env = {
         **os.environ,
         "POSTGRES_PASSWORD": token_hex(24),
@@ -126,12 +136,7 @@ def database():
             input=(BACKEND / "db" / "init.sql").read_text(),
         )
         migration_url = url("mobile_migrator", "ORDERFIT_MOBILE_MIGRATOR_PASSWORD")
-        subprocess.run(
-            [os.sys.executable, "-m", "alembic", "upgrade", "head"],
-            check=True,
-            cwd=BACKEND,
-            env={**env, "ORDERFIT_MOBILE_MIGRATION_URL": migration_url},
-        )
+        upgrade_mobile_database(migration_url, revision)
         admin = create_engine(migration_url, hide_parameters=True)
         runtime_url = url("mobile_runtime", "ORDERFIT_MOBILE_RUNTIME_PASSWORD")
         try:
@@ -140,6 +145,195 @@ def database():
             admin.dispose()
     finally:
         docker("stop", container)
+
+
+@pytest.fixture(scope="module")
+def database():
+    with mobile_database_at_revision("head") as database:
+        yield database
+
+
+def test_financial_ai_forward_upgrade_preserves_existing_order_evidence():
+    ids = {
+        name: uuid4()
+        for name in (
+            "owner",
+            "business",
+            "other",
+            "customer",
+            "draft",
+            "accepted",
+            "snapshot",
+            "evaluation",
+            "incoming",
+            "outgoing",
+        )
+    }
+    with mobile_database_at_revision("0030_mobile_decision_reports") as (admin, runtime_url):
+        with admin.begin() as db:
+            for statement in (
+                """                INSERT INTO mobile.app_user (id, email, password_hash)
+                VALUES (:owner, 'owner@example.test', 'rehearsal-only')
+
+                """,
+                """                INSERT INTO mobile.business (id, name) VALUES
+                    (:business, 'Historical business'), (:other, 'Other business')
+
+                """,
+                """                INSERT INTO mobile.membership VALUES (:owner, :business, 'owner')
+
+                """,
+                """                INSERT INTO mobile.customer (id, business_id, name)
+                VALUES (:customer, :business, 'Historical buyer')
+
+                """,
+                """                INSERT INTO mobile.order_draft (
+                    id, business_id, created_by, command_key, request_digest, customer_id,
+                    public_ref, order_date, delivery_date, payment_days, order_value_minor,
+                    cost_date, cost_minor
+                ) VALUES
+                    (:draft, :business, :owner, :draft, decode('ab', 'hex'), :customer,
+                     'PO-DRAFT', '2026-11-25', '2026-12-14', 45, 360000000, '2026-12-01', 90000000),
+                    (:accepted, :business, :owner, :accepted, decode('bc', 'hex'), :customer,
+                     'PO-OLD', '2026-11-25', '2026-12-14', 45, 360000000, '2026-12-01', 90000000)
+
+                """,
+                """                INSERT INTO mobile.input_snapshot (
+                    id, business_id, order_id, order_version, input_version, financial_revision,
+                    snapshot_hash, payload, canonical_payload, confirmed_by, confirmed_at,
+                    command_key, request_digest
+                ) VALUES (
+                    :snapshot, :business, :accepted, 1, 1, 1, decode('cd', 'hex'),
+                    '{"source":"legacy"}', convert_to('{"source":"legacy"}', 'UTF8'),
+                    :owner, now(), :snapshot, decode('de', 'hex')
+                )
+
+                """,
+                """                INSERT INTO mobile.evaluation (
+                    id, business_id, order_id, snapshot_id, snapshot_hash, input_version,
+                    financial_revision, engine_version, reference_input_hash, decision, risk_level,
+                    payload, series, evaluated_by
+                ) VALUES (
+                    :evaluation, :business, :accepted, :snapshot, decode('cd', 'hex'), 1, 1,
+                    'historical', decode('ef', 'hex'), 'accept_as_is', 'safe',
+                    '{"decision":"accept_as_is"}', '{}', :owner
+                )
+
+                """,
+                """                UPDATE mobile.order_draft
+                SET status = 'accepted', confirmed_snapshot_id = :snapshot,
+                    live_evaluation_id = :evaluation
+                WHERE id = :accepted
+
+                """,
+                """                INSERT INTO mobile.order_acceptance (
+                    order_id, business_id, evaluation_id, accepted_by, command_key
+                ) VALUES (:accepted, :business, :evaluation, :owner, :accepted)
+
+                """,
+                """                INSERT INTO mobile.obligation (
+                    id, business_id, direction, amount_minor, event_date,
+                    description, source, accepted_order_id
+                ) VALUES
+                    (:incoming, :business, 'in', 360000000, '2027-01-28',
+                     'Customer payment', 'accepted_order', :accepted),
+                    (:outgoing, :business, 'out', 90000000, '2026-12-01',
+                     'Supplier cost', 'accepted_order', :accepted)
+
+                """,
+            ):
+                db.execute(text(statement), ids)
+
+        evidence_tables = (
+            "order_draft",
+            "input_snapshot",
+            "evaluation",
+            "order_acceptance",
+            "obligation",
+        )
+        with admin.connect() as db:
+            original = {
+                table: db.execute(text(f"SELECT to_jsonb(row) FROM mobile.{table} AS row"))
+                .scalars()
+                .all()
+                for table in evidence_tables
+            }
+
+        upgrade_mobile_database(admin.url.render_as_string(hide_password=False), "head")
+
+        runtime = create_engine(runtime_url, hide_parameters=True)
+        try:
+            with runtime.begin() as db:
+                identity.set_scope(db, "user_id", ids["owner"])
+                identity.set_scope(db, "business_id", ids["business"])
+                legacy_draft = orders.get_order(db, ids["business"], ids["draft"])
+                assert legacy_draft.payment_days == 45
+                assert legacy_draft.supplier_cost is not None
+                assert legacy_draft.supplier_cost.amount_minor == "90000000"
+
+                for table, rows in original.items():
+                    upgraded = (
+                        db.execute(text(f"SELECT to_jsonb(row) FROM mobile.{table} AS row"))
+                        .scalars()
+                        .all()
+                    )
+                    for row in upgraded:
+                        for column in ("explicit_terms", "accepted_schedule_line_id"):
+                            if column in row:
+                                assert row.pop(column) is None
+                    assert sorted(json.dumps(row, sort_keys=True) for row in upgraded) == sorted(
+                        json.dumps(row, sort_keys=True) for row in rows
+                    )
+                assert db.execute(
+                    text("""
+                    SELECT records_complete_through, records_coverage_recorded_by,
+                           records_coverage_recorded_at, max_advance_bps, reserve_buffer_minor
+                    FROM mobile.business WHERE id = :business
+                """),
+                    ids,
+                ).one() == (None, None, None, None, None)
+                updated_policy = db.execute(
+                    text("""
+                    UPDATE mobile.business
+                    SET records_complete_through = DATE '2026-11-25',
+                        records_coverage_recorded_by = :owner,
+                        records_coverage_recorded_at = now(),
+                        max_advance_bps = 5000, reserve_buffer_minor = 1000
+                    WHERE id = :business
+                    RETURNING records_complete_through, max_advance_bps, reserve_buffer_minor
+                """),
+                    ids,
+                ).one()
+                assert updated_policy == (date(2026, 11, 25), 5000, 1000)
+                assert db.execute(
+                    text("""
+                    UPDATE mobile.order_draft
+                    SET explicit_terms = '{"payment_terms": {}, "costs": []}',
+                        payment_days = 0, cost_date = NULL, cost_minor = NULL
+                    WHERE id = :draft RETURNING explicit_terms
+                """),
+                    ids,
+                ).scalar_one() == {"payment_terms": {}, "costs": []}
+                assert (
+                    db.execute(
+                        text("""
+                    INSERT INTO mobile.obligation (
+                        id, business_id, direction, amount_minor, event_date,
+                        description, source, accepted_order_id, accepted_schedule_line_id
+                    ) VALUES
+                        (gen_random_uuid(), :business, 'in', 100, '2027-01-28',
+                         'Test line', 'accepted_order', :accepted, 'test-line')
+                    RETURNING accepted_schedule_line_id
+                """),
+                        ids,
+                    ).scalar_one()
+                    == "test-line"
+                )
+                identity.set_scope(db, "business_id", ids["other"])
+                assert db.execute(text("SELECT count(*) FROM mobile.order_draft")).scalar_one() == 0
+                assert db.execute(text("SELECT count(*) FROM mobile.obligation")).scalar_one() == 0
+        finally:
+            runtime.dispose()
 
 
 @pytest.fixture

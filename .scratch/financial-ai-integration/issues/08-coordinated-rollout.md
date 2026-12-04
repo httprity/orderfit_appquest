@@ -18,3 +18,31 @@ Verify the revised API and mobile flow together, with traceable release evidence
 - [ ] On an installed app, walk through legacy draft review, a withheld assessment and multi-flow acceptance with persisted readback. Verify scenario labeling, stale recovery, roles, cache clearing, Fit and template Ask.
 - [ ] In the authorized hosted test environment, verify migration, client/API compatibility, operation and revision behavior, tenant isolation and persisted acceptance.
 - [ ] Use the AppQuest tracker for actual evidence. Record local, PostgreSQL, installed-app and hosted outcomes separately, and flag any unavailable verification. Live-provider evidence has its own ticket.
+
+## Verification evidence
+
+### Disposable PostgreSQL
+
+On 2026-12-04, Windows PowerShell and Python 3.12.13 ran
+`backend/tests/test_mobile_postgres.py` with `ORDERFIT_MOBILE_TEST_DOCKER=1`
+and `-k "financial_ai_forward_upgrade or customer_creation_replays"`.
+Both tests passed (47 deselected) against fresh, loopback-only Docker containers
+using `postgres:17-alpine` at digest
+`sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73`.
+The rehearsal used release source `f5db29d` plus the test in this change.
+
+The forward-upgrade regression populates `0030_mobile_decision_reports` with
+a legacy draft and a historical acceptance, then applies Alembic through
+`0034_mobile_accepted_schedule`. It verifies legacy terms through the current
+order service and compares the original draft, snapshot, evaluation,
+acceptance and obligation rows after migration. The restricted runtime login
+verifies unset coverage and policy defaults, writes the new coverage, policy,
+explicit terms and schedule-line columns, and confirms cross-tenant read
+isolation for orders and obligations. The customer-creation test separately
+exercises the fresh-head fixture.
+
+### Pending release gates
+
+The installed-app walkthrough and authorized hosted test environment still
+require evidence. The integrated lint and suite results and generated AppQuest
+tracker evidence are recorded separately by the release integrator.
