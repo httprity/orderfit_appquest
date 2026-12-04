@@ -145,6 +145,19 @@ def create_app(
                 field = ".".join(str(part) for part in location[1:])
                 reason = first["msg"].removeprefix("Value error, ")
                 message = f"{field}: {reason}" if field else reason
+        if request.scope.get("endpoint") is whatifs.preview_order_fit:
+            first = error.errors()[0]
+            # A dynamic cost ID can appear in loc. Display the enclosing Fit field only.
+            fields = first["loc"][1:3] if first["loc"][:1] == ("body",) else ()
+            field = ".".join(str(part) for part in fields)
+            if first["type"] == "extra_forbidden":
+                field = ""
+            if field:
+                reason = first["msg"].removeprefix("Value error, ")
+                message = f"{field}: {reason}"
+            else:
+                message = "Check the Fit request fields. Use preview or minimum_advance."
+            return await api_error(request, ApiError(422, "FIT_INVALID_INPUT", message))
         return await api_error(request, ApiError(422, "INVALID_INPUT", message))
 
     @app.exception_handler(SQLAlchemyError)

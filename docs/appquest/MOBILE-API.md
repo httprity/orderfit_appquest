@@ -126,6 +126,33 @@ Saving changes increments the input version. Confirm and evaluate the new snapsh
 }
 ```
 
+### Fit confirmed terms
+
+`POST /api/v1/businesses/{business_id}/orders/{order_id}/fit` is a read-only preview for owners,
+risk officers and commercial leads. Send the latest confirmed snapshot ID, input version and
+financial revision. Refresh and confirm again after a stale-context `409`.
+
+```json
+{
+  "snapshot_id": "a63f6905-187b-4cc8-9297-a4a57b6a9d48",
+  "expected_input_version": 3,
+  "expected_financial_revision": 8,
+  "request": {
+    "mode": "preview",
+    "advance": { "amount_minor": 125000, "date": "2026-12-05" },
+    "remaining": { "date": "2027-01-05" }
+  }
+}
+```
+
+Enter exact minor units or basis points for the advance. In `minimum_advance` mode omit
+`advance` and optionally provide `advance_date`. Fit returns the frozen policy, saved and proposed
+financial summaries, comparisons by scenario, a minimum where requested and notices. Invalid
+inputs return a `422` with a code and a message. Hypothetical financing is available in preview mode
+and creates no commitment. To use a supported proposal, review it in order edit, save, confirm,
+then reevaluate the new terms.
+
+
 ## Mobile client inventory
 
 Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
