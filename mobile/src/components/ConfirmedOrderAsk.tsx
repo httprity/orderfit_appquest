@@ -64,7 +64,7 @@ export function ConfirmedOrderAsk({ businessId, review, onRefresh }: {
             </View>
           ) : null}
           {stale ? (
-            <Button variant="outline" label={t('cashSettingsReload')} onPress={onRefresh} />
+            <Button variant="outline" label={t('cashSettingsReload')} onPress={() => { clear(); onRefresh(); }} />
           ) : (
             <>
               <Field

@@ -17,7 +17,7 @@ See docs/appquest/ai-agent/README.md.
 from orderfit_mobile.agent.ask import ask_orderfit, reject_context
 from orderfit_mobile.agent.ask_contracts import AskRequest, AskResponse, ContextRef, OrderContext
 from orderfit_mobile.agent.contracts import AgentContext, WhatIfRequest, WhatIfResponse
-from orderfit_mobile.agent.provider import Provider
+from orderfit_mobile.agent.llm import Provider
 from orderfit_mobile.agent.settings import AgentSettings
 from orderfit_mobile.agent.whatif import run_what_if
 
