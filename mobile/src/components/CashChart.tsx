@@ -20,7 +20,7 @@ const PB = 34;
  * Cash chart. Every value comes from the server series. Number() is used ONLY to place pixels
  * (layout); no balance, minimum or breach is computed here. Labels are server strings.
  */
-export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, markers, showBaseline = true, domain }: { points: readonly SeriesPoint[]; breachDate: string | null; unsafe: boolean; minLabel: string; reserveLabel: string; markers: readonly ChartMarker[]; showBaseline?: boolean; domain?: { lo: number; hi: number } }) {
+export function CashChart({ points, breachDate, unsafe, minLabel, reserveLabel, markers, showBaseline = true, domain }: { points: readonly Pick<SeriesPoint, 'date' | 'candidate_trough_minor' | 'baseline_trough_minor' | 'reserve_minor'>[]; breachDate: string | null; unsafe: boolean; minLabel: string; reserveLabel: string; markers: readonly ChartMarker[]; showBaseline?: boolean; domain?: { lo: number; hi: number } }) {
   const { colors, t, lang } = usePrefs();
   const fillId = useId();
   if (points.length < 2) return null;

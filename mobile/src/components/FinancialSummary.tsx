@@ -3,11 +3,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/Icon';
-import { Banner, QueryBoundary, T } from '@/components/ui';
+import { T } from '@/components/ui';
 import { fonts, radius } from '@/constants/theme';
-import { useCashSettings } from '@/lib/api/cash-settings';
-import { NetworkError } from '@/lib/api/client';
-import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
 export function ValuePanel({ label, value, context, badge, icon, footer }: {
@@ -32,32 +29,6 @@ export function ValuePanel({ label, value, context, badge, icon, footer }: {
       </LinearGradient>
       {footer && <View style={{ justifyContent: 'center', backgroundColor: colors.accentSoft, width: horizontal ? '40%' : '100%' }}>{footer}</View>}
     </View>
-  );
-}
-
-export function CashBaseline() {
-  const wide = useWindowDimensions().width >= 700;
-  const { t, lang, colors } = usePrefs();
-  const query = useCashSettings();
-  return (
-    <QueryBoundary q={query}>
-      {({ opening_cash: cash, reserve_policy: reserve }) => (
-        <>
-          {query.error instanceof NetworkError ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
-          <ValuePanel label={t('openingCash')} icon="wallet"
-            value={cash ? formatMoney(cash.amount_minor) : t('missing')}
-            context={cash ? `${t('asOf')} Â· ${formatDay(cash.as_of_date, lang, true)} · BDT` : undefined}
-            footer={<View style={[styles.split, { paddingHorizontal: 18, paddingVertical: 12, flexWrap: 'wrap', ...(wide && { flexDirection: 'column', alignItems: 'flex-start' }) }]}>
-              <View style={{ flexGrow: 1 }}>
-                <T style={{ color: colors.accentInk, fontFamily: fonts.textSemi }}>{t('minReserve')}</T>
-                {reserve ? <T style={{ color: colors.muted, fontSize: 13 }}>{formatDay(reserve.effective_date, lang, true)}</T> : null}
-              </View>
-              <T fig style={{ color: colors.ink, fontSize: 20 }}>{reserve ? formatMoney(reserve.min_reserve_minor) : t('missing')}</T>
-            </View>}
-          />
-        </>
-      )}
-    </QueryBoundary>
   );
 }
 

@@ -149,7 +149,7 @@ function ChequeSheet({ target, onClose }: { target: FormTarget; onClose: () => v
       return result;
     },
     onSettled: async () => {
-      await Promise.all(['mobile-cheques', 'mobile-obligations', 'mobile-cash-postings', 'order-review', 'order', 'orders', 'mobile-evaluation'].map(
+      await Promise.all(['cash-forecast', 'mobile-cheques', 'mobile-obligations', 'mobile-cash-postings', 'order-review', 'order', 'orders', 'mobile-evaluation'].map(
         (key) => queryClient.invalidateQueries({ queryKey: [key, business] }),
       ));
     },

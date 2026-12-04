@@ -16,6 +16,7 @@ from orderfit_mobile.api.routes import (
     bundles,
     cancellations,
     cash_entries,
+    cash_forecast,
     cash_settings,
     cheques,
     evaluations,
@@ -98,6 +99,7 @@ def create_app(
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
+    app.include_router(cash_forecast.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
     app.include_router(cancellations.router, prefix="/api/v1", responses=errors)
