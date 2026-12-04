@@ -6,11 +6,11 @@ import { FactGrid, ValuePanel } from '@/components/FinancialSummary';
 import { Banner, Card, Heading, QueryBoundary, Segmented } from '@/components/ui';
 import { get, NetworkError } from '@/lib/api/client';
 import { useBusinessId } from '@/lib/api/hooks';
-import type { components } from '@/lib/api/mobile-generated-api';
+import type { components, paths } from '@/lib/api/mobile-generated-api';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
-type Forecast = components['schemas']['CalculatedCashForecast'] | components['schemas']['BlockedCashForecast'];
+type Forecast = paths['/api/v1/businesses/{business_id}/cash-forecast']['get']['responses'][200]['content']['application/json'];
 type Scenario = components['schemas']['CashForecastScenario']['scenario'];
 
 export function BusinessCashForecast() {
@@ -50,7 +50,7 @@ function ForecastSummary({ forecast }: { forecast: components['schemas']['Calcul
     no_breach_projected: bn ? 'রিজার্ভের নিচে নামার পূর্বাভাস নেই' : 'No reserve breach projected',
     no_breach_in_recorded_data: bn ? 'নথিভুক্ত তথ্যে রিজার্ভের ঘাটতি নেই' : 'No reserve breach in recorded data',
     reserve_breach_projected: bn ? 'রিজার্ভের নিচে নামার পূর্বাভাস' : 'Reserve breach projected',
-    below_reserve_now: bn ? 'নগদ এখন রিজার্ভের নিচে' : 'Cash is below reserve now',
+    below_reserve_now: bn ? 'দিনের শুরুতে নগদ রিজার্ভের নিচে' : 'Starting cash is below reserve',
   }[forecast.outlook];
   const labels = {
     base: bn ? 'স্বাভাবিক' : 'Normal',
@@ -62,7 +62,7 @@ function ForecastSummary({ forecast }: { forecast: components['schemas']['Calcul
 
   return (
     <>
-      <ValuePanel icon="wallet" label={t('cashNow')} value={money(forecast.cash_on_hand_minor)}
+      <ValuePanel icon="wallet" label={bn ? 'দিনের শুরুতে নগদ' : 'Cash at start of day'} value={money(forecast.cash_on_hand_minor)}
         context={`${t('asOf')} · ${day(forecast.as_of)} · ${forecast.currency}`}
         footer={<FactGrid items={[
           { label: t('minReserve'), value: money(forecast.reserve_minor) },
