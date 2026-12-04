@@ -56,6 +56,9 @@ def _accepted_schedule(evaluated, order: OrderView) -> list[StoredScheduleLine]:
 
     payment = order.payment_terms
     assert payment is not None
+    costs = order.costs or []
+    if any(cost.amount_minor is None for cost in costs):
+        raise _ineligible("Record all required cost amounts before accepting.")
     total = int(order.order_value_minor)
     advance = payment.advance_minor(total)
     saved = {
@@ -68,7 +71,7 @@ def _accepted_schedule(evaluated, order: OrderView) -> list[StoredScheduleLine]:
         ),
         **{
             cost.id: ("out", cost.kind, int(cost.amount_minor), cost.date)
-            for cost in (order.costs or [])
+            for cost in costs
             if cost.amount_minor is not None
         },
     }
@@ -77,7 +80,8 @@ def _accepted_schedule(evaluated, order: OrderView) -> list[StoredScheduleLine]:
     for line in lines:
         evidence = (line.direction, line.kind, line.amount_minor, line.date)
         if (
-            line.id in line_ids
+            not line.id.strip()
+            or line.id in line_ids
             or line.basis != "saved_terms"
             or line.provenance != "order_plan"
             or saved.get(line.source_id) != evidence
