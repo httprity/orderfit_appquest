@@ -2344,6 +2344,25 @@ export interface components {
              */
             certainty: "confirmed" | "expected" | "estimated";
         };
+        /** DaysPolicyViolationResponse */
+        DaysPolicyViolationResponse: {
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "MAX_ADVANCE" | "RESERVE_BUFFER" | "MIN_ORDER_PROFIT" | "MAX_FINANCING_COST" | "MAX_SUPPLIER_EXTENSION";
+            /** Message */
+            message: string;
+            /** Limit */
+            limit: number;
+            /** Actual */
+            actual: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            unit: "days";
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -3010,6 +3029,25 @@ export interface components {
             /** Token */
             token: string;
             session: components["schemas"]["SessionView"];
+        };
+        /** MonetaryPolicyViolationResponse */
+        MonetaryPolicyViolationResponse: {
+            /**
+             * Rule
+             * @enum {string}
+             */
+            rule: "MAX_ADVANCE" | "RESERVE_BUFFER" | "MIN_ORDER_PROFIT" | "MAX_FINANCING_COST" | "MAX_SUPPLIER_EXTENSION";
+            /** Message */
+            message: string;
+            /** Limit */
+            limit: string;
+            /** Actual */
+            actual: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            unit: "minor";
         };
         /** ObligationDateRevisionView */
         ObligationDateRevisionView: {
@@ -3704,7 +3742,7 @@ export interface components {
             /** Policy Compliant */
             policy_compliant: boolean;
             /** Policy Violations */
-            policy_violations: components["schemas"]["PolicyViolationResponse"][];
+            policy_violations: (components["schemas"]["MonetaryPolicyViolationResponse"] | components["schemas"]["DaysPolicyViolationResponse"])[];
             /** Financially Eligible */
             financially_eligible: boolean;
             /** Eligibility Reasons */
@@ -3736,25 +3774,6 @@ export interface components {
             amount_bdt: string;
             /** Frequency */
             frequency: string;
-        };
-        /** PolicyViolationResponse */
-        PolicyViolationResponse: {
-            /**
-             * Rule
-             * @enum {string}
-             */
-            rule: "MAX_ADVANCE" | "RESERVE_BUFFER" | "MIN_ORDER_PROFIT" | "MAX_FINANCING_COST" | "MAX_SUPPLIER_EXTENSION";
-            /** Message */
-            message: string;
-            /** Limit */
-            limit: string;
-            /** Actual */
-            actual: string;
-            /**
-             * Unit
-             * @enum {string}
-             */
-            unit: "minor" | "days";
         };
         /** PrepareBundleRequest */
         PrepareBundleRequest: {

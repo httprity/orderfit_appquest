@@ -7528,10 +7528,10 @@ def test_explicit_payment_terms_survive_a_legacy_draft_edit_and_evaluation(datab
     assert ready["summary"]["verdict"] == "final"
     normal = ready["summary"]["current_plan"]
     assert normal["target_scenario"] == "downside"
-    assert normal["discount_minor"] == 0
-    assert normal["advance_minor"] == 45000000
+    assert normal["discount_minor"] == "0"
+    assert normal["advance_minor"] == "45000000"
     assert normal["advance_date"] == "2026-11-27"
-    assert normal["remaining_minor"] == 315000000
+    assert normal["remaining_minor"] == "315000000"
     assert normal["remaining_date"] == "2026-12-23"
     assert sorted(event["amount_minor"] for event in ready["as_is"]["cash_terms"]) == [
         "315000000",

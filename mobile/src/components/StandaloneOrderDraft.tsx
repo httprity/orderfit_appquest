@@ -987,6 +987,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           decline_or_renegotiate: 'verdictDecline',
                           needs_input: 'verdictWithheld',
                         } as const;
+                        const summaryVerdicts = {
+                          safe: 'verdictAcceptAsIs',
+                          adjust: 'verdictAcceptWithChanges',
+                          unsafe: 'verdictDecline',
+                          not_safe: 'verdictDecline',
+                          review: 'verdictWithheld',
+                        } as const;
                         const withheld = ev.summary ? ev.summary.verdict === 'withheld' : ev.decision === 'needs_input';
                         const legacyRecommendation = !ev.summary || ev.summary.legacy?.consistent
                           ? ev.recommended_option_key
@@ -1031,7 +1038,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <T>{t(scenarioLabels[headlineScenario])}</T>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>
-                                  {ev.summary?.status_reason ?? t(verdictKeys[ev.decision])}
+                                  {t(ev.summary ? summaryVerdicts[ev.summary.status] : verdictKeys[ev.decision])}
                                 </T>
                                 {!ev.summary ? <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill> : null}
                               </View>
@@ -1138,7 +1145,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                             {ev.counter_terms.length > 0 ? (
                               <View style={{ gap: 6 }}>
-                                <T style={{ color: colors.accentInk }}>{t('counterTerms')}</T>
+                                <T style={{ color: colors.accentInk }}>{ev.summary ? (lang === 'bn' ? 'বিকল্প শর্তের তুলনা' : 'Compare counter-terms') : t('counterTerms')}</T>
                                 <List>
                                   <Row
                                     icon={ev.as_is.meets_target ? 'check' : 'alert'}

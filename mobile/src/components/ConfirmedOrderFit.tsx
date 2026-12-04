@@ -156,7 +156,9 @@ function FitFigures({ data }: { data: FitResponse }) {
         return (
           <View key={key} style={{ gap: 6 }}>
             <T>{key === 'saved' ? msg('Saved terms', 'সংরক্ষিত শর্ত') : msg('Proposed terms', 'প্রস্তাবিত শর্ত')}</T>
-            <T>{summary.status_reason}</T>
+            <T>{summary.status === 'safe' ? msg('Safe', 'নিরাপদ')
+              : summary.status === 'review' ? msg('Review required', 'পর্যালোচনা প্রয়োজন')
+              : msg('Not safe', 'নিরাপদ নয়')}</T>
             {plan ? (
               <>
                 <SummaryRow label={msg('Advance', 'অগ্রিম')} value={`${money(plan.advance_minor)} · ${formatDay(plan.advance_date, lang, true)}`} />

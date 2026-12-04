@@ -1,6 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, StringConstraints
+from pydantic import BeforeValidator, Field, StringConstraints
 
 from orderfit_mobile.engine.integration import (
     FinancialSummary,
@@ -32,9 +32,14 @@ class PlanCashEventResponse(PlanCashEvent):
     amount_minor: ExactMinor
 
 
-class PolicyViolationResponse(PolicyViolation):
+class MonetaryPolicyViolationResponse(PolicyViolation):
+    unit: Literal["minor"]
     limit: ExactMinor
     actual: ExactMinor
+
+
+class DaysPolicyViolationResponse(PolicyViolation):
+    unit: Literal["days"]
 
 
 class PlanFiguresResponse(PlanFigures):
@@ -51,7 +56,9 @@ class PlanFiguresResponse(PlanFigures):
     total_repayment_minor: ExactMinor
     net_profit_minor: ExactMinor
     financing_cost_minor: ExactMinor
-    policy_violations: list[PolicyViolationResponse]
+    policy_violations: list[Annotated[
+        MonetaryPolicyViolationResponse | DaysPolicyViolationResponse, Field(discriminator="unit")
+    ]]
     cash_schedule: list[PlanCashEventResponse]
 
 

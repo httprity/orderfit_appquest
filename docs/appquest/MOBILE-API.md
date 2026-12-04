@@ -147,7 +147,9 @@ financial revision. Refresh and confirm again after a stale-context `409`.
 
 Enter exact minor units or basis points for the advance. In `minimum_advance` mode omit
 `advance` and optionally provide `advance_date`. Fit returns the frozen policy, saved and proposed
-financial summaries, comparisons by scenario, a minimum where requested and notices. Invalid
+financial summaries, comparisons by scenario, a minimum where requested and notices. Fit labels
+figures with currency and the confirmed forecast reference date. Evaluation summaries and Fit
+response figures use decimal strings for exact minor units, including cash schedules and series. Invalid
 inputs return a `422` with a code and a message. Hypothetical financing is available in preview mode
 and creates no commitment. To use a supported proposal, review it in order edit, save, confirm,
 then reevaluate the new terms.
@@ -156,14 +158,16 @@ then reevaluate the new terms.
 ### Ask about a confirmed order
 
 `POST /api/v1/businesses/{business_id}/orders/{order_id}/ask` shares Fit's owner, risk officer
-and commercial lead access. Send a question and `context` with `order_id`, `input_version`
-and `financial_revision` from the current order review. If supplied, `context.saved_input_hash`
+and commercial lead access. Ask v2 requires a current confirmed snapshot with explicit payment
+terms. Send a question and `context` with `order_id`, `snapshot_id`, `input_version` and
+`financial_revision` from the current order review. If supplied, `context.saved_input_hash`
 must match the saved engine input. Use `reply_language` of `en`, `bn` or `auto`.
 
 The `agent.ask.v2` response includes answer text, interpretation provenance, changes, notices
 and policy warnings. When `status` is `needs_clarification`, echo its `pending` object alongside
 the next question. Drop pending data when the order context changes. An authorized stale or
-wrong-order context returns HTTP 200 with `status: rejected` and an error code. Access failures
+wrong-order context, or a confirmed snapshot using legacy terms, returns HTTP 200 with
+`status: rejected` and an error code. The existing `/whatifs` route retains its v1 contract. Access failures
 retain the HTTP status. Ask never changes the order, and financing and action requests return
 `unsupported`. Template mode works without provider credentials.
 
