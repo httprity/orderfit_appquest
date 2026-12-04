@@ -14,10 +14,10 @@ Verify the revised API and mobile flow together, with traceable release evidence
 
 ## Acceptance criteria
 
-- [ ] Record backend lint and suite results, mobile lint and typecheck, and disposable PostgreSQL results including a forward migration from older data. Capture actual environment and revision for each result.
+- [x] Record backend lint and suite results, mobile lint and typecheck, and disposable PostgreSQL results including a forward migration from older data. Capture actual environment and revision for each result.
 - [ ] On an installed app, walk through legacy draft review, a withheld assessment and multi-flow acceptance with persisted readback. Verify scenario labeling, stale recovery, roles, cache clearing, Fit and template Ask.
 - [ ] In the authorized hosted test environment, verify migration, client/API compatibility, operation and revision behavior, tenant isolation and persisted acceptance.
-- [ ] Use the AppQuest tracker for actual evidence. Record local, PostgreSQL, installed-app and hosted outcomes separately, and flag any unavailable verification. Live-provider evidence has its own ticket.
+- [x] Use the AppQuest tracker for actual evidence. Record local, PostgreSQL, installed-app and hosted outcomes separately, and flag any unavailable verification. Live-provider evidence has its own ticket.
 
 ## Verification evidence
 
@@ -41,8 +41,18 @@ explicit terms and schedule-line columns, and confirms cross-tenant read
 isolation for orders and obligations. The customer-creation test separately
 exercises the fresh-head fixture.
 
+### Integrated verification
+
+On 4 December 2026, the final implementation revision `a946300` passed all
+856 backend tests on Windows with Python 3.12.13 and Docker Engine 29.9.3.
+The run used `ORDERFIT_MOBILE_TEST_DOCKER=1` and included the populated
+forward-migration rehearsal. Backend Ruff passed. Mobile lint and typecheck
+passed with Node 24.22.3, and regenerating the mobile OpenAPI types with
+openapi-typescript 7.10.1 matched the committed declarations. The reference
+calculator verified 22 cases and its self-test reported zero failures.
+
 ### Pending release gates
 
-The installed-app walkthrough and authorized hosted test environment still
-require evidence. The integrated lint and suite results and generated AppQuest
-tracker evidence are recorded separately by the release integrator.
+The installed-app walkthrough and verification in an authorized hosted test
+environment still require evidence. Provider acceptance remains open in
+[ticket 09](09-ask-live-provider.md).

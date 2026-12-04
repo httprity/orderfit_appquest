@@ -16,6 +16,5 @@ See the [integration spec](spec.md) for the agreed contracts. This map tracks lo
 
 ## Fog
 
-- [08 Coordinated rollout](issues/08-coordinated-rollout.md) remains open for integrated release evidence, including installed-app and hosted acceptance.
+- [08 Coordinated rollout](issues/08-coordinated-rollout.md) records the integrated local and disposable PostgreSQL results. Installed-app and hosted acceptance remain open.
 - [09 Live-provider Ask](issues/09-ask-live-provider.md) remains open for provider acceptance.
-- Final review fixes are underway. Their verification is tracked separately.
