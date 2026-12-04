@@ -72,7 +72,8 @@ def _accepted_schedule(evaluated, order: OrderView) -> list[StoredScheduleLine]:
         **{
             cost.id: ("out", cost.kind, int(cost.amount_minor), cost.date)
             for cost in costs
-            if cost.amount_minor is not None
+            # Stock already owned has no future cash movement (non-incremental).
+            if cost.amount_minor is not None and cost.kind != "existing_inventory"
         },
     }
     positive_sources = set()

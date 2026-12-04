@@ -123,7 +123,9 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
                 date=line.date,
                 amount=int(line.amount_minor) if line.amount_minor is not None else None,
                 kind=line.kind,
-                incremental=True,
+                # Stock already owned is neither new cash spending nor an order cost
+                # (FINANCIAL-METHODOLOGY.md: non-incremental costs are excluded).
+                incremental=line.kind != "existing_inventory",
                 deferrable=False,
             ))
     elif supplier_cost is not None:

@@ -206,7 +206,9 @@ Done when: the field equals the fixture for the fixture inputs.
        anchor_dates={"order": o.order_date, "delivery": o.delivery_date,
                      "invoice": o.invoice_date or o.delivery_date},
        costs=[Cost(id=c.id, kind=c.kind, date=c.date, amount=c.amount_minor,
-                   incremental=True, deferrable=False) for c in o.costs],
+                   # stock already owned: no new cash and no order cost
+                   incremental=c.kind != "existing_inventory",
+                   deferrable=False) for c in o.costs],
        payment_plan={
            "advance": ({"amount_minor": o.advance_minor} if o.advance_minor is not None
                        else {"bps": o.advance_bps}) | {"date": o.advance_date},
