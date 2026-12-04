@@ -14,13 +14,14 @@ Ask OrderFit v2 (order-specific, exact plans, English / Bangla / Banglish)::
 See docs/appquest/ai-agent/README.md.
 """
 
-from orderfit_mobile.agent.ask import ask_orderfit
-from orderfit_mobile.agent.ask_contracts import AskRequest, AskResponse, OrderContext
+from orderfit_mobile.agent.ask import ask_orderfit, reject_context
+from orderfit_mobile.agent.ask_contracts import AskRequest, AskResponse, ContextRef, OrderContext
 from orderfit_mobile.agent.contracts import AgentContext, WhatIfRequest, WhatIfResponse
+from orderfit_mobile.agent.provider import Provider
 from orderfit_mobile.agent.settings import AgentSettings
 from orderfit_mobile.agent.whatif import run_what_if
 
 __all__ = [
-    "AgentContext", "AgentSettings", "AskRequest", "AskResponse", "OrderContext",
-    "WhatIfRequest", "WhatIfResponse", "ask_orderfit", "run_what_if",
+    "AgentContext", "AgentSettings", "AskRequest", "AskResponse", "ContextRef", "OrderContext",
+    "Provider", "WhatIfRequest", "WhatIfResponse", "ask_orderfit", "reject_context", "run_what_if",
 ]

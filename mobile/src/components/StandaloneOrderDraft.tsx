@@ -1,3 +1,4 @@
+import { ConfirmedOrderAsk } from '@/components/ConfirmedOrderAsk';
 import { ConfirmedOrderFit } from '@/components/ConfirmedOrderFit';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -877,6 +878,15 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   <Banner tone="good">
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
                   </Banner>
+
+                  {writable && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+                    <ConfirmedOrderAsk
+                      key={`${commandScope}:${role}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
+                      businessId={businessId}
+                      review={r}
+                      onRefresh={() => void review.refetch()}
+                    />
+                  ) : null}
 
                   {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
                     <ConfirmedOrderFit

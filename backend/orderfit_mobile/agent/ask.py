@@ -20,6 +20,7 @@ Flow (each step can only stop the answer, never invent one):
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from pydantic import ValidationError
 
@@ -90,6 +91,25 @@ def _months(text: str) -> set[int]:
     return {m for m in out if 1 <= m <= 12}
 
 
+def reject_context(
+    request: AskRequest,
+    order_id: str,
+    code: Literal["WRONG_ORDER", "STALE_CONTEXT"],
+) -> AskResponse:
+    question_lang = detect(request.question)
+    lang = reply_language(question_lang, request.reply_language)
+    return AskResponse(
+        status="rejected",
+        order_id=order_id,
+        language=AskLanguage(question=question_lang, reply=lang),
+        provenance=AskProvenance(
+            interpretation="template", model_consulted=False, prompt_version=ASK_PROMPT_VERSION,
+        ),
+        advisory=ADVISORY[lang],
+        error=AskError(code=code, message=error_message(code, lang)),
+    )
+
+
 def ask_orderfit(
     request: AskRequest,
     context: OrderContext,
@@ -116,14 +136,14 @@ def ask_orderfit(
     # 1. This order, as the app last saw it.
     ref = request.context
     if ref.order_id != context.order_id:
-        return stop("rejected", "WRONG_ORDER")
+        return reject_context(request, context.order_id, "WRONG_ORDER")
     if (
         (ref.input_version is not None and ref.input_version != context.input_version)
         or (ref.financial_revision is not None
             and ref.financial_revision != context.financial_revision)
         or (ref.saved_input_hash is not None and ref.saved_input_hash != saved_hash)
     ):
-        return stop("rejected", "STALE_CONTEXT")
+        return reject_context(request, context.order_id, "STALE_CONTEXT")
 
     # 2. Instructions aimed at the system.
     canon = canonical(request.question)
