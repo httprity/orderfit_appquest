@@ -198,6 +198,7 @@ def provisioned(database):
             {
                 "email": email,
                 "viewer_email": viewer_email,
+                "viewer": viewer,
                 "password": password,
                 "owner": owner,
                 "business": business,
@@ -6790,3 +6791,84 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
         ("OK", "sample"),
         ("OK", "timeout"),
     ]
+
+
+def test_apparel_profile_and_fx_order_preview(database, provisioned):
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned)
+    client, data = provisioned
+    headers = setup["owner_headers"]
+    base = f"/api/v1/businesses/{data['business']}"
+    sector_path = base + "/sector"
+    assert client.get(sector_path, headers=headers).json() == {"sector": "apparel"}
+    assert client.patch(sector_path, headers=headers, json={"sector": "other"}).status_code == 422
+    viewer = setup["viewer_headers"]
+    assert client.patch(sector_path, headers=viewer, json={"sector": "apparel"}).status_code == 403
+    assert client.patch(sector_path, headers=headers, json={"sector": "apparel"}).status_code == 200
+    assert (
+        client.get(f"/api/v1/businesses/{data['other']}/sector", headers=headers).status_code == 403
+    )
+
+    body = draft(data) | {
+        "public_ref": "Apparel FX sample",
+        "costing": {
+            "quantity": 100,
+            "fabric_minor": "10000",
+            "revenue_fx": {
+                "currency": "USD",
+                "original_minor": "3600000",
+                "units_per_bdt": "0.01",
+                "updated_at": "2026-11-25T00:00:00Z",
+            },
+        },
+    }
+    response = post_draft(client, base + "/orders", headers, body)
+    assert response.status_code == 201, response.text
+    order_id = response.json()["id"]
+    order_path = base + "/orders/" + order_id
+    legacy = {k: v for k, v in body.items() if k != "costing"}
+    legacy.update(public_ref="Updated ref", expected_version=1)
+    legacy_update = client.patch(order_path, headers=headers | {"Idempotency-Key": str(uuid4())},
+                                 json=legacy)
+    assert legacy_update.status_code == 200, legacy_update.text
+    assert legacy_update.json()["costing"]["quantity"] == 100
+    legacy["expected_version"] = legacy_update.json()["version"]
+    changed = client.patch(order_path, headers=headers | {"Idempotency-Key": str(uuid4())},
+                           json=legacy | {"order_value_minor": "120000"})
+    assert changed.status_code == 409
+
+    # A risk officer can edit cash, but cannot use that RLS policy to write the sector.
+    with admin.begin() as db:
+        db.execute(text("UPDATE mobile.membership SET role='risk_officer' WHERE user_id=:id"),
+                   {"id": data["viewer"]})
+    from sqlalchemy.exc import ProgrammingError
+    runtime = create_engine(database[1], hide_parameters=True)
+    try:
+        with pytest.raises(ProgrammingError) as forbidden, runtime.begin() as db:
+            identity.set_scope(db, "user_id", data["viewer"])
+            identity.set_scope(db, "business_id", data["business"])
+            db.execute(text("UPDATE mobile.business SET sector='apparel' WHERE id=:id"),
+                       {"id": data["business"]})
+        assert forbidden.value.orig.sqlstate == "42501"
+    finally:
+        runtime.dispose()
+    review, confirmation, _ = _confirm_and_evaluate_order(client, headers, base, order_id)
+    assert review["order"]["costing"]["revenue_fx"]["original_minor"] == "3600000"
+    assert any("fabric" in assumption for assumption in review["assumptions"])
+    question = {
+        "question": "Exchange rate up 5%",
+        "snapshot_id": confirmation["snapshot_id"],
+        "expected_input_version": review["input_version"],
+        "expected_financial_revision": review["financial_revision"],
+    }
+    preview = client.post(f"{base}/orders/{order_id}/whatifs", headers=headers, json=question)
+    assert preview.status_code == 200, preview.text
+    result = preview.json()
+    assert result["status"] == "completed", result
+    comparison = result["comparison"]
+    assert (
+        int(comparison["updated_profit_minor"]) - int(comparison["original_profit_minor"])
+        == 18000000
+    )
+    saved = client.get(f"{base}/orders/{order_id}", headers=headers)
+    assert saved.json()["order_value_minor"] == body["order_value_minor"]

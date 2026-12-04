@@ -1,3 +1,6 @@
+import { ConsultButton } from './ConsultButton';
+import {useSectorProfile} from '@/lib/api/business-sector';
+import { sectors } from '@/lib/sectors';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -12,6 +15,7 @@ import { usePrefs } from '@/lib/i18n';
 
 interface WhatIfPreviewProps {
   orderId: string;
+  orderRef: string;
   snapshotId: string;
   inputVersion: number;
   financialRevision: number;
@@ -173,6 +177,7 @@ function WhatIfResultView({
 
 export function WhatIfPreview({
   orderId,
+  orderRef,
   snapshotId,
   inputVersion,
   financialRevision,
@@ -182,6 +187,8 @@ export function WhatIfPreview({
   onRefresh,
 }: WhatIfPreviewProps) {
   const { t, colors } = usePrefs();
+  const profile = useSectorProfile();
+  const sector = profile.data && sectors[profile.data.sector];
   const whatIf = useOrderWhatIf(orderId);
   const [question, setQuestion] = useState('');
 
@@ -197,6 +204,10 @@ export function WhatIfPreview({
         {t('whatIfPrivacyNotice')}
       </T>
 
+      {sector && <T>{sector.label} scenarios · choose an example and edit the value.</T>}
+      <View style={{flexDirection:'row', flexWrap:'wrap', gap:6}}>
+        {sector?.examples.map(q => <Button key={q} variant="outline" label={q} disabled={!writable || whatIf.isPending} onPress={()=>setQuestion(q)} />)}
+      </View>
       <Field
         label={t('whatIfQuestionLabel')}
         placeholder={t('whatIfPlaceholder')}
@@ -228,6 +239,10 @@ export function WhatIfPreview({
         }
       />
 
+      {whatIf.data?.status === 'completed' && whatIf.data.comparison && <ConsultButton snapshot={[
+        'What-If · '+orderRef, whatIf.variables?.question, whatIf.data.short_summary,
+        whatIf.data.comparison.updated_decision, 'Projected profit · '+formatMoney(whatIf.data.comparison.updated_profit_minor,currency),
+      ].filter(Boolean).join('\n')} />}
       {whatIf.data ? <WhatIfResultView result={whatIf.data} currency={currency} /> : null}
     </Card>
   );

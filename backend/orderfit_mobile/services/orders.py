@@ -35,6 +35,7 @@ from orderfit_mobile.engine.models import (
     EventStatus,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.sectors import context
 from orderfit_mobile.services.cancellations import (
     allocate_flow_settled,
 )
@@ -54,7 +55,7 @@ from orderfit_mobile.services.opening_reconciliation import (
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
-    payment_days, order_value_minor, cost_date, cost_minor, request_digest,
+    payment_days, order_value_minor, cost_date, cost_minor, costing, request_digest,
     version, input_version, status, confirmed_snapshot_id, live_evaluation_id
 """
 PAGE_SIZE = 25
@@ -81,12 +82,26 @@ def order_view(row: RowMapping) -> OrderView:
         supplier_cost=SupplierCost(event_date=row["cost_date"], amount_minor=str(row["cost_minor"]))
         if row["cost_date"] is not None
         else None,
+        costing=row.get("costing"),
         status=row["status"],
         version=row["version"],
         input_version=row["input_version"],
         confirmed_snapshot_id=row["confirmed_snapshot_id"],
         live_evaluation_id=row["live_evaluation_id"],
     )
+
+
+def _validate_packaging(db: Connection, business_id: UUID, body: CreateOrder) -> None:
+    if body.costing is None or body.costing.packaging is None:
+        return
+    sector = db.execute(
+        text("SELECT sector FROM mobile.business WHERE id = :business"),
+        {"business": business_id},
+    ).scalar_one()
+    try:
+        body.costing.packaging.validate_sector(sector)
+    except ValueError as exc:
+        raise ApiError(422, "INVALID_PACKAGING_ITEM", str(exc)) from exc
 
 
 def create_order(
@@ -105,6 +120,7 @@ def create_order(
         "delivery_date": body.delivery_date,
         "payment_days": body.payment_days,
         "amount": int(body.order_value_minor),
+        "costing": body.costing.model_dump_json() if body.costing else None,
         "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
         "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,
     }
@@ -113,10 +129,12 @@ def create_order(
             text(f"""
         INSERT INTO mobile.order_draft (
             id, business_id, created_by, command_key, request_digest, customer_id, public_ref,
-            order_date, delivery_date, payment_days, order_value_minor, cost_date, cost_minor
+            order_date, delivery_date, payment_days, order_value_minor, cost_date, cost_minor,
+            costing
         ) SELECT
             :id, :business, :actor, :key, :digest, :customer, :reference,
-            :order_date, :delivery_date, :payment_days, :amount, :cost_date, :cost
+            :order_date, :delivery_date, :payment_days, :amount, :cost_date, :cost,
+            CAST(:costing AS jsonb)
         FROM mobile.customer WHERE business_id = :business AND id = :customer
         ON CONFLICT (business_id, created_by, command_key) DO NOTHING
         RETURNING {ORDER_COLUMNS}
@@ -142,6 +160,8 @@ def create_order(
             raise ApiError(404, "CUSTOMER_NOT_FOUND", "Customer is unavailable in this business.")
         if row["request_digest"] != request_digest:
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This key already saved a different draft.")
+    else:
+        _validate_packaging(db, business_id, body)
     return order_view(row)
 
 
@@ -185,6 +205,7 @@ def list_orders(db: Connection, business_id: UUID, cursor: UUID | None) -> Order
 
 
 class _SnapshotCandidate(BaseModel):
+    sector: str
     order_id: UUID
     business_id: UUID
     order_version: int
@@ -233,7 +254,7 @@ def _resolve_review(
     biz = (
         db.execute(
             text("""
-            SELECT financial_revision, currency, opening_cash_minor,
+            SELECT financial_revision, sector, currency, opening_cash_minor,
                    opening_cash_date, opening_cash_source
             FROM mobile.business WHERE id = :business
         """),
@@ -739,6 +760,7 @@ def _resolve_review(
         ),
         f"All monetary figures are evaluated in {biz['currency']} minor units.",
     ]
+    assumptions.append(context(biz["sector"]))
     if opening_cash is not None:
         assumptions.append(
             f"Opening cash is sourced from {opening_cash.source} "
@@ -777,6 +799,7 @@ def _resolve_review(
         and reserve_policy is not None
     ):
         candidate = _SnapshotCandidate(
+            sector=biz["sector"],
             order_id=order.id,
             business_id=business_id,
             order_version=order.version,
@@ -1049,7 +1072,7 @@ def _lock_editable_order(
     row = (
         db.execute(
             text("""
-            SELECT version, input_version, status
+            SELECT version, input_version, status, costing, order_value_minor, cost_minor
             FROM mobile.order_draft
             WHERE business_id = :business AND id = :order_id
             FOR UPDATE
@@ -1206,7 +1229,11 @@ def update_order(
     body: UpdateOrder,
 ) -> OrderView:
     """Correct a draft or unaccepted confirmed order, invalidating active snapshots/evaluations."""
-    request_digest = sha256(canonical_bytes(body)).digest()
+    # Explicit null clears evidence; omitting the field keeps legacy edits compatible.
+    content = canonical_bytes(body)
+    if "costing" in body.model_fields_set and body.costing is None:
+        content += b"\nclear-costing"
+    request_digest = sha256(content).digest()
     replayed = _find_order_command(
         db, business_id, actor, key, order_id, "update_order", request_digest
     )
@@ -1219,6 +1246,16 @@ def update_order(
     )
     if isinstance(current, OrderView):
         return current
+    _validate_packaging(db, business_id, body)
+    costing = body.costing.model_dump_json() if body.costing else None
+    if "costing" not in body.model_fields_set and current.get("costing"):
+        cost = int(body.supplier_cost.amount_minor) if body.supplier_cost else None
+        prior_amounts = (current["order_value_minor"], current["cost_minor"])
+        if (int(body.order_value_minor), cost) != prior_amounts:
+            raise ApiError(
+                409, "COSTING_REVIEW_REQUIRED", "Review costing evidence before changing amounts."
+            )
+        costing = json.dumps(current["costing"])
     customer_exists = db.execute(
         text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
         {"business": business_id, "customer": body.customer_id},
@@ -1238,6 +1275,7 @@ def update_order(
             order_value_minor = :amount,
             cost_date = :cost_date,
             cost_minor = :cost,
+            costing = CAST(:costing AS jsonb),
             status = 'draft',
             confirmed_snapshot_id = NULL,
             live_evaluation_id = NULL,
@@ -1255,6 +1293,7 @@ def update_order(
                 "delivery_date": body.delivery_date,
                 "payment_days": body.payment_days,
                 "amount": int(body.order_value_minor),
+                "costing": costing,
                 "cost_date": body.supplier_cost.event_date if body.supplier_cost else None,
                 "cost": int(body.supplier_cost.amount_minor) if body.supplier_cost else None,
             },

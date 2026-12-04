@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from orderfit_mobile.contracts.costing import Costing
+
 MinorUnits = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,17}$")]
 NonnegativeMinorUnits = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,17})$")]
 HashHex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -52,8 +54,28 @@ class CreateOrder(BaseModel):
     order_value_minor: MinorUnits
     supplier_cost: SupplierCost | None = None
 
+    costing: Costing | None = Field(default=None, exclude_if=lambda v: v is None)
+
     @model_validator(mode="after")
     def validate_timeline(self) -> "CreateOrder":
+        if self.costing:
+            cost = int(self.supplier_cost.amount_minor) if self.supplier_cost else 0
+            other_cost = cost
+            if self.costing.packaging:
+                packaging = self.costing.packaging
+                other_cost = int(packaging.other_supplier_minor)
+                if self.supplier_cost is None or other_cost + packaging.amount_minor() != cost:
+                    raise ValueError("Supplier cost must equal packaging plus other supplier costs")
+            if self.costing.cost_fx and not self.supplier_cost:
+                raise ValueError("A supplier FX quote requires a dated supplier cost")
+            for quote, amount in (
+                (self.costing.revenue_fx, int(self.order_value_minor)),
+                (self.costing.cost_fx, other_cost),
+            ):
+                if quote and quote.base_minor() != amount:
+                    raise ValueError("Converted BDT amount does not match the recorded quote")
+            if int(self.costing.fabric_minor or 0) > other_cost:
+                raise ValueError("Fabric must be included in the non-packaging supplier cost")
         if self.delivery_date < self.order_date:
             raise ValueError("Delivery precedes the order")
         if self.supplier_cost is not None and self.supplier_cost.event_date < self.order_date:

@@ -1,3 +1,4 @@
+import { ConsultButton } from '@/components/ConsultButton';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -201,6 +202,15 @@ function MockVerdict({ id }: { id: string }) {
                     <QueryBoundary q={series}>
                       {() => active ? scenarioView(active) : null}
                     </QueryBoundary>
+                    {active && <ConsultButton snapshot={[
+                      d.public_ref, t('orderValue') + ' · ' + money(d.order_value_minor),
+                      t(tab === 'asis' ? 'tabAsIs' : tab === 'new' ? 'tabNew' : 'tabNoOrder'),
+                      t(!active.safe ? 'unsafe' : active.conditional ? 'conditionalPill' : 'safe'),
+                      t('minCash') + ' · ' + money(active.lowest), t('minReserve') + ' · ' + money(active.reserve),
+                    ].join('\n')} />}
+                    {canWrite(role) && d.allowed_actions.includes('whatif') && (
+                      <Button variant="outline" label="Apparel What-If" onPress={toTerms} />
+                    )}
                     <Button variant="outline" label="Decision report PDF" onPress={() =>
                       router.push({ pathname: '/plan/pay', params: { evaluationId: saved.id } })} />
                     <T style={{ color: colors.muted, fontSize: 12 }}>{t('savedAt')} · {day(saved.evaluated_at, true)} · {d.currency}</T>
@@ -382,7 +392,7 @@ function MockVerdict({ id }: { id: string }) {
           </List>
         ) : null}
         <CalculationDetails />
-        {deal.data ? <ResultSummary text={[
+        {deal.data ? <ResultSummary consult={false} text={[
           `OrderFit · ${deal.data.public_ref}`,
           `${t('orderValue')}: ${money(deal.data.order_value_minor)}`,
           ...(tab === 'new' && fitted ? fitted.payments.map((p) => `${t(p.key === 'advance' ? 'advance' : p.key === 'milestone' ? 'milestone' : 'rest')} ${fitInput.formatBps(p.bps)}: ${money(p.amountMinor)} · ${day(p.date, true)}`) : []),

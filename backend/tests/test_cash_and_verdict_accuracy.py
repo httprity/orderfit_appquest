@@ -358,6 +358,7 @@ def test_review_order_surfaces_existing_future_actual_cash_postings(monkeypatch)
         [
             {
                 "financial_revision": 1,
+                "sector": "apparel",
                 "currency": "BDT",
                 "opening_cash_minor": 500000,
                 "opening_cash_date": date(2026, 11, 1),
@@ -485,6 +486,7 @@ def test_review_order_derives_expected_certainty_for_accepted_order_receivable_o
         [
             {
                 "financial_revision": 1,
+                "sector": "apparel",
                 "currency": "BDT",
                 "opening_cash_minor": 500000,
                 "opening_cash_date": date(2026, 11, 1),

@@ -1,3 +1,4 @@
+import { ConsultButton } from "./ConsultButton";
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
@@ -130,6 +131,7 @@ export function Disclosure({ title, subtitle, children, initiallyOpen = false }:
   );
 }
 
+
 export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealView; evaluation: EvaluationResultV1 }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
@@ -211,6 +213,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
         {s.termsAlone ? null : <T style={{ color: colors.muted, fontSize: 12 }}>{t('termsAloneLabel')}</T>}
         {metrics(s.before, true)}
         {schedule(r)}
+        {consultation(r)}
         {s.state === 'safe_current' ? (
           <>
             <Pill tone="good">{t('stateSafe')}</Pill>
@@ -224,6 +227,17 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
         )}
       </View>
     );
+  }
+
+  function consultation(r: FitResult) {
+    const snapshot = [
+      deal.public_ref + ' · ' + money(deal.order_value_minor),
+      t('advancePct') + ' · ' + fitInput.formatBps(r.advanceBps),
+      ...r.actions.map(a => actionTitle(a, r) + ' · ' + money(a.amountMinor) + ' · ' + day(a.toDate, true)),
+      t(r.hard_feasible ? 'safe' : 'unsafe'),
+      t('minCash') + ' · ' + money(r.lowest_balance_minor),
+    ].join('\n');
+    return <ConsultButton snapshot={snapshot} />;
   }
 
   function schedule(r: FitResult) {
@@ -279,6 +293,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
           <Button variant="outline" label={t('backToRecommendedPlan')} onPress={f.backToRecommended} />
         </View>
         {metrics(s.before, false)}
+        {consultation(r)}
         {s.state === 'safe_current' ? (
           <>
             <Pill tone="good">{t('stateSafe')}</Pill>
@@ -339,6 +354,7 @@ export function OrderFitting({ f, deal, evaluation }: { f: Fitting; deal: DealVi
         {others.length ? <Disclosure title={fill(t('otherSolutions'), { n: String(others.length) })}><View style={{ gap: 10 }}>{others.map((a) => actionCard(kind, a, r, evaluating.isPending))}</View></Disclosure> : null}
         {evaluating.error ? <Banner tone="bad">{errorText(evaluating.error)}</Banner> : null}
         {resultCard(s, r)}
+
         <View style={{ gap: 8 }}>
           <Button variant="outline" label={t('showDetails')} trailingIcon="receipt" onPress={() => setDetailsFor(kind)} />
           {canWrite(role) && deal.allowed_actions.includes('whatif') && r.actions.length ? <Button variant="outline" label={t('savePlan')} onPress={() => { save.reset(); setSaveFor(r); }} /> : null}

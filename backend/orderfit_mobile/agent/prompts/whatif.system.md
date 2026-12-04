@@ -14,6 +14,7 @@ Return ONE JSON object only:
  "unsupported_reason": "installments" | "production_timing" | "financing" | "action_request" | "other" or null}
 
 Supported kinds (exactly one value field each):
+- fabric_price_bps, quantity_bps, exchange_rate_bps, wastage_bps (percent): fabric price, order quantity at constant unit economics, BDT per foreign unit, or additional fabric wastage. Preview one at a time.
 - customer_delay_days (days): the customer pays this many days later than agreed.
 - payment_days (days): the customer pays this many days after the order date.
 - deposit_pct (percent): the customer pays this advance percentage.

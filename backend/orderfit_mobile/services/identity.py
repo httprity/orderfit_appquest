@@ -92,10 +92,15 @@ def signup(engine: Engine, body: SignUp, peer: str = "unknown") -> SessionView:
             )
             db.execute(
                 text("""
-                INSERT INTO mobile.business (id, name, currency)
-                VALUES (:id, :name, :currency)
+                INSERT INTO mobile.business (id, name, currency, sector)
+                VALUES (:id, :name, :currency, :sector)
             """),
-                {"id": business_id, "name": body.business_name, "currency": body.currency},
+                {
+                    "id": business_id,
+                    "name": body.business_name,
+                    "currency": body.currency,
+                    "sector": body.sector,
+                },
             )
             db.execute(
                 text("""
@@ -110,10 +115,9 @@ def signup(engine: Engine, body: SignUp, peer: str = "unknown") -> SessionView:
             )
             if has_cash:
                 save_cash_settings(
-                    db, business_id,
-                    CashSettingsUpdate(
-                        **cash.model_dump(), expected_financial_revision=1
-                    ),
+                    db,
+                    business_id,
+                    CashSettingsUpdate(**cash.model_dump(), expected_financial_revision=1),
                 )
             return session_view(db, user_id)
     except DataError as exc:

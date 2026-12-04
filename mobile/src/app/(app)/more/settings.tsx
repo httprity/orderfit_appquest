@@ -1,3 +1,4 @@
+import { BusinessSector } from '@/components/BusinessSector';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -44,6 +45,7 @@ export default function Settings() {
         <Segmented variant="tiles" value={themePref} onChange={setThemePref} items={[{ key: 'system', label: t('system') }, { key: 'light', label: t('light') }, { key: 'dark', label: t('dark') }]} />
       </Card>
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('businessRules')}</T>
+      <BusinessSector />
       <CashSettingsSection />
       <PolicyCard />
     </Screen>

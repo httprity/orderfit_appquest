@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints, field_
 
 from orderfit_mobile.contracts.cash_settings import CashSettingsInput
 from orderfit_mobile.contracts.orders import HashHex
+from orderfit_mobile.sectors import DEFAULT_SECTOR, SECTORS
 
 Role = Literal["owner", "risk_officer", "commercial_lead", "auditor", "viewer"]
 
@@ -29,7 +30,19 @@ class SignIn(BaseModel):
         return value
 
 
-class SignUp(BaseModel):
+class SectorProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sector: str = DEFAULT_SECTOR
+
+    @field_validator("sector")
+    @classmethod
+    def active_sector(cls, sector: str) -> str:
+        if sector not in SECTORS:
+            raise ValueError("Sector is unavailable")
+        return sector
+
+
+class SignUp(SectorProfile):
     model_config = ConfigDict(extra="forbid")
 
     email: Annotated[

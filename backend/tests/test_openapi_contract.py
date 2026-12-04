@@ -11,6 +11,9 @@ def test_openapi_schema_is_deterministic_and_complete():
 
     paths = first["paths"]
     expected_paths = {
+        "/api/v1/exchange-rates": {"get"},
+        "/api/v1/businesses/{business_id}/sector": {"get", "patch"},
+        "/api/v1/businesses/{business_id}/sector/packaging-estimate": {"post"},
         "/health": {"get"},
         "/ready": {"get"},
         "/api/v1/auth/mobile/signup": {"post"},
@@ -51,7 +54,8 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/cash-obligations": {"get", "post"},
         "/api/v1/businesses/{business_id}/cash-obligations/{obligation_id}/corrections": {"post"},
         "/api/v1/businesses/{business_id}/obligations/{obligation_id}/date-revisions": {
-            "get", "post"
+            "get",
+            "post",
         },
         "/api/v1/businesses/{business_id}/cheques": {"get"},
         "/api/v1/businesses/{business_id}/obligations/{obligation_id}/cheques": {"post"},

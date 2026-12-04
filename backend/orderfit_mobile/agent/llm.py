@@ -28,8 +28,9 @@ from orderfit_mobile.agent.changes import ModelIntent
 from orderfit_mobile.agent.guards import safe_clarification
 from orderfit_mobile.agent.provider import OpenAICompatibleProvider, Provider, ProviderFailure
 from orderfit_mobile.agent.settings import AgentSettings
+from orderfit_mobile.sectors import DEFAULT_SECTOR, context
 
-PROMPT_VERSION = "whatif.mobile.v1"
+PROMPT_VERSION = "whatif.mobile.v2"
 PROMPTS = Path(__file__).parent / "prompts"
 Provenance = Literal["live", "recorded", "template", "mock"]
 
@@ -43,8 +44,12 @@ class Proposal:
     response_id: str | None = None
 
 
-def system_prompt() -> str:
-    return (PROMPTS / "whatif.system.md").read_text(encoding="utf-8")
+def system_prompt(sector: str = DEFAULT_SECTOR) -> str:
+    return (
+        (PROMPTS / "whatif.system.md").read_text(encoding="utf-8")
+        + "\nBusiness sector: "
+        + context(sector)
+    )
 
 
 def question_key(question: str) -> str:
@@ -79,7 +84,13 @@ def _checked(data: dict) -> ModelIntent | None:
     return intent
 
 
-def propose(question: str, settings: AgentSettings, provider: Provider | None = None) -> Proposal:
+def propose(
+    question: str,
+    settings: AgentSettings,
+    provider: Provider | None = None,
+    *,
+    sector: str = DEFAULT_SECTOR,
+) -> Proposal:
     """Where the proposal comes from depends on mode; failures fall back to template."""
     if provider is None and settings.mode == "template":
         return _template(question, None)
@@ -96,7 +107,7 @@ def propose(question: str, settings: AgentSettings, provider: Provider | None = 
             max_attempts=settings.max_attempts,
             max_output_tokens=settings.max_output_tokens,
         )
-    reply = provider.complete_json(system_prompt(), json.dumps({"question": question}))
+    reply = provider.complete_json(system_prompt(sector), json.dumps({"question": question}))
     if isinstance(reply, ProviderFailure):
         return _template(question, reply.code)
     intent = _checked(reply.data)

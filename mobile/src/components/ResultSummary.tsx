@@ -1,10 +1,11 @@
+import { ConsultButton } from "./ConsultButton";
 import { useState } from 'react';
 import { Platform, Share } from 'react-native';
 
 import { Banner, Button, Card, Sheet, T } from '@/components/ui';
 import { usePrefs } from '@/lib/i18n';
 
-export function ResultSummary({ text }: { text: string }) {
+export function ResultSummary({ text, consult = true }: { text: string; consult?: boolean }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<'copied' | 'error' | null>(null);
@@ -25,6 +26,7 @@ export function ResultSummary({ text }: { text: string }) {
 
   return (
     <>
+      {consult && <ConsultButton snapshot={text} />}
       <Button variant="outline" label={t('shareSummary')} onPress={() => { setFeedback(null); setOpen(true); }} />
       <Sheet open={open} closeLabel={t('gotIt')} title={t('shareSummary')} icon="receipt" onClose={() => setOpen(false)}>
         <Card style={{ padding: 12 }}><T selectable>{text}</T></Card>
