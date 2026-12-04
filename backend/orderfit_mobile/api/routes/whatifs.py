@@ -3,9 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from sqlalchemy import Engine
 
-from orderfit_mobile.agent import AskResponse, WhatIfRequest, WhatIfResponse
+from orderfit_mobile.agent import WhatIfRequest, WhatIfResponse
 from orderfit_mobile.api.deps import Actor, BearerDigest, Database, access
-from orderfit_mobile.contracts.ask import MobileAskRequest
+from orderfit_mobile.contracts.ask import MobileAskRequest, MobileAskResponse
 from orderfit_mobile.contracts.fit import FitPreviewRequest, FitPreviewResponse
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.asks import ask_confirmed_order
@@ -63,7 +63,7 @@ def preview_order_fit(
     return preview_fit(engine, business_id, user_id, order_id, body)
 
 
-@router.post("/orders/{order_id}/ask", response_model=AskResponse)
+@router.post("/orders/{order_id}/ask", response_model=MobileAskResponse)
 def ask_order(
     business_id: UUID,
     order_id: UUID,
@@ -71,9 +71,9 @@ def ask_order(
     digest: BearerDigest,
     engine: Database,
     request: Request,
-) -> AskResponse:
+) -> MobileAskResponse:
     user_id = preview_actor(engine, business_id, digest)
-    return ask_confirmed_order(
+    result = ask_confirmed_order(
         engine,
         business_id,
         user_id,
@@ -82,3 +82,4 @@ def ask_order(
         settings=getattr(request.app.state, "agent_settings", None),
         provider=getattr(request.app.state, "agent_provider", None),
     )
+    return MobileAskResponse.model_validate(result.model_dump())

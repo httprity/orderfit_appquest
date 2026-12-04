@@ -121,12 +121,12 @@ export function ConfirmedOrderFit({ businessId, review, onEdit, onRefresh }: {
           <Button label={msg('Calculate Fit', 'হিসাব করুন')} busy={preview.isPending} disabled={invalidAmount || invalidFinancing || stale} onPress={run} />
           {preview.error ? <Banner tone="warn">{preview.error.message}</Banner> : null}
           {stale ? <Button variant="outline" label={t('cashSettingsReload')} onPress={onRefresh} /> : null}
-          {preview.data ? <FitFigures data={preview.data} currency={review.order.currency} /> : null}
+          {preview.data ? <FitFigures data={preview.data} /> : null}
           {adoptable ? (
             <Button label={msg('Review proposal in order edit', 'অর্ডার সম্পাদনায় প্রস্তাব দেখুন')}
               onPress={() => onEdit({
                 mode: 'amount',
-                advance: minorToTakaInput(String(proposal.advance_minor)),
+                advance: minorToTakaInput(proposal.advance_minor),
                 advanceDate: proposal.advance_date ?? '',
                 remainingDate: proposal.remaining_date ?? '',
               }, preview.variables?.cost_dates ?? {})} />
@@ -137,14 +137,16 @@ export function ConfirmedOrderFit({ businessId, review, onEdit, onRefresh }: {
   );
 }
 
-function FitFigures({ data, currency }: { data: FitResponse; currency: string }) {
+function FitFigures({ data }: { data: FitResponse }) {
   const { lang } = usePrefs();
   const msg = (en: string, bn: string) => lang === 'bn' ? bn : en;
-  const money = (minor: number | null | undefined) => formatMoney(minor == null ? null : String(minor), currency);
+  const money = (minor: string | null | undefined) => formatMoney(minor, data.currency);
   const minimum = data.minimum_advance;
   const scenarioLabels = { base: msg('Normal', 'স্বাভাবিক'), downside: msg('Downside', 'প্রতিকূল'), severe: msg('Severe', 'তীব্র প্রতিকূল') };
   return (
     <>
+      <SummaryRow label={msg('Forecast as of', 'পূর্বাভাসের ভিত্তি তারিখ')}
+        value={`${formatDay(data.forecast_reference_date, lang, true)} · ${data.currency}`} />
       <SummaryRow label={msg('Saved advance cap', 'সংরক্ষিত অগ্রিম সীমা')} value={data.policy.max_advance_bps == null
         ? msg('No cap', 'সীমা নেই') : `${data.policy.max_advance_bps / 100}%`} />
       <SummaryRow label={msg('Saved reserve buffer', 'সংরক্ষিত অতিরিক্ত নগদ')} value={money(data.policy.reserve_buffer_minor)} />

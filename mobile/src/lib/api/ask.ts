@@ -40,6 +40,7 @@ export function askConfirmedOrder(businessId: string, review: MobileOrderReviewV
     question: input.question,
     context: {
       order_id: review.order_id,
+      snapshot_id: review.confirmed_snapshot?.snapshot_id,
       input_version: review.input_version,
       financial_revision: review.financial_revision,
       saved_input_hash: input.savedInputHash,

@@ -88,9 +88,18 @@ def _explicit_terms_json(body: CreateOrder) -> str | None:
     return json.dumps(body.model_dump(mode="json", include={"payment_terms", "costs"}))
 
 
+def _validate_saved_advance(body: CreateOrder) -> None:
+    terms = body.payment_terms
+    if terms and terms.advance_date and terms.advance_date > body.delivery_date:
+        raise ApiError(
+            422, "E-ADVANCE-AFTER-DELIVERY", "Set the advance date on or before delivery."
+        )
+
+
 def create_order(
     db: Connection, business_id: UUID, actor: UUID, key: UUID, body: CreateOrder
 ) -> OrderView:
+    _validate_saved_advance(body)
     request_digest = sha256(body.model_dump_json().encode("utf-8")).digest()
     params = {
         "id": uuid4(),
@@ -845,6 +854,7 @@ def update_order(
     )
     if isinstance(current, OrderView):
         return current
+    _validate_saved_advance(body)
     if current.get("explicit_terms") is not None and body.payment_terms is None:
         raise ApiError(
             422, "EXPLICIT_TERMS_REQUIRED", "Keep the saved payment terms and cost lines."

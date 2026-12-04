@@ -4,13 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
+from orderfit_mobile.contracts.financial_views import FinancialSummaryResponse
 from orderfit_mobile.contracts.orders import (
     CalendarDate,
     HashHex,
     NonnegativeMinorUnits,
     ReviewFinding,
 )
-from orderfit_mobile.engine.integration import CoverageRequirement, FinancialSummary
+from orderfit_mobile.engine.integration import CoverageRequirement
 
 SignedMinorUnits = Annotated[str, StringConstraints(pattern=r"^-?(0|[1-9][0-9]{0,18})$")]
 
@@ -145,7 +146,7 @@ class EvaluationView(BaseModel):
     decision: Literal[
         "accept_as_is", "accept_with_changes", "decline_or_renegotiate", "needs_input"
     ]
-    summary: FinancialSummary | None = None
+    summary: FinancialSummaryResponse | None = None
     risk_level: Literal["safe", "conditional", "unsafe", "review"]
     target_resilience_level: Annotated[int, Field(ge=1, le=3)]
     reason_codes: list[str]

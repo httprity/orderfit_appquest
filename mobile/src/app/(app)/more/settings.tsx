@@ -1,3 +1,4 @@
+import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -153,7 +154,8 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     onSuccess: (saved) => {
       client.setQueryData(cashSettingsKey(business), saved);
       onSave(saved.financial_revision);
-      for (const key of ['orders', 'order', 'order-review', 'order-coverage', 'mobile-bundle', 'mobile-evaluation', 'cash-forecast', 'overview']) {
+      void client.invalidateQueries({ queryKey: cashForecastKey(business) });
+      for (const key of ['orders', 'order', 'order-review', 'order-coverage', 'mobile-bundle', 'mobile-evaluation', 'overview']) {
         void client.invalidateQueries({ queryKey: [key, business] });
       }
     },

@@ -59,29 +59,45 @@ def test_fit_compares_exact_downside_and_preserves_the_saved_order(
         },
     )
     assert baseline.status_code == 201, baseline.text
-    created = client.post(
-        f"{base}/orders",
-        headers=owner | {"Idempotency-Key": str(uuid4())},
-        json={
-            "public_ref": "PO-FIT",
-            "customer_id": str(data["customer"]),
-            "order_date": "2026-11-25",
-            "delivery_date": "2026-12-01",
-            "order_value_minor": "20000",
-            "payment_terms": {
-                "advance_amount_minor": "0",
-                "remaining_date": "2026-12-01",
-            },
-            "costs": [{
-                "id": "supplier",
-                "kind": "supplier_payment",
-                "date": "2026-12-12",
-                "amount_minor": "7000",
-            }],
+    terms = {
+        "public_ref": "PO-FIT",
+        "customer_id": str(data["customer"]),
+        "order_date": "2026-11-25",
+        "delivery_date": "2026-12-01",
+        "order_value_minor": "20000",
+        "payment_terms": {
+            "advance_amount_minor": "0",
+            "remaining_date": "2026-12-01",
         },
+        "costs": [{
+            "id": "supplier",
+            "kind": "supplier_payment",
+            "date": "2026-12-12",
+            "amount_minor": "7000",
+        }],
+    }
+    late_advance = terms | {"payment_terms": {
+        "advance_amount_minor": "2000",
+        "advance_date": "2026-12-02",
+        "remaining_date": "2026-12-02",
+    }}
+    rejected = client.post(
+        f"{base}/orders", headers=owner | {"Idempotency-Key": str(uuid4())}, json=late_advance,
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert rejected.json()["error"]["message"] == "Set the advance date on or before delivery."
+    created = client.post(
+        f"{base}/orders", headers=owner | {"Idempotency-Key": str(uuid4())}, json=terms,
     )
     assert created.status_code == 201, created.text
     order_path = f"{base}/orders/{created.json()['id']}"
+    rejected_edit = client.patch(
+        order_path,
+        headers=owner | {"Idempotency-Key": str(uuid4())},
+        json=late_advance | {"expected_version": created.json()["version"]},
+    )
+    assert rejected_edit.status_code == 422, rejected_edit.text
+    assert rejected_edit.json()["error"]["code"] == "E-ADVANCE-AFTER-DELIVERY"
     path = f"{order_path}/fit"
     review = client.get(f"{order_path}/review", headers=owner).json()
     context = {
@@ -105,19 +121,25 @@ def test_fit_compares_exact_downside_and_preserves_the_saved_order(
     def fit(request, *, headers=owner, url=path, **revision):
         return client.post(url, headers=headers, json=(context | revision | {"request": request}))
 
-    response = fit({"advance": {"amount_minor": 2000, "date": "2026-11-25"}})
+    response = fit({
+        "advance": {"amount_minor": 2000, "date": "2026-11-25"}, "include_series": True,
+    })
     assert response.status_code == 200, response.text
     report = response.json()
+    assert report["currency"] == "BDT"
+    assert report["forecast_reference_date"] == review["forecast_reference_date"]
     assert report["policy"]["max_advance_bps"] == advance_cap
-    assert report["saved"]["current_plan"]["headline"]["lowest_cash_minor"] == 3000
-    assert report["result"]["current_plan"]["headline"]["lowest_cash_minor"] == 5000
+    assert report["saved"]["current_plan"]["headline"]["lowest_cash_minor"] == "3000"
+    assert report["result"]["current_plan"]["headline"]["lowest_cash_minor"] == "5000"
     comparison = {row["scenario"]: row for row in report["comparisons"]}
     assert set(comparison) == {"base", "downside", "severe"}
-    assert comparison["base"]["saved_lowest_cash_minor"] == 10000
-    assert comparison["downside"]["lowest_cash_change_minor"] == 2000
+    assert report["series"]["base"][0]["trough_minor"] == "10000"
+    assert report["result"]["current_plan"]["cash_schedule"][0]["amount_minor"] == "2000"
+    assert comparison["base"]["saved_lowest_cash_minor"] == "10000"
+    assert comparison["downside"]["lowest_cash_change_minor"] == "2000"
     minimum = fit({"mode": "minimum_advance", "advance_date": "2026-11-25"})
     assert minimum.status_code == 200, minimum.text
-    assert minimum.json()["minimum_advance"]["within_policy_minor"] == 2000
+    assert minimum.json()["minimum_advance"]["within_policy_minor"] == "2000"
     assert minimum.json()["result_role"] == "minimum_within_policy"
     capped = fit({"advance": {"bps": 4000, "date": "2026-11-25"}})
     assert capped.status_code == 200, capped.text

@@ -1,3 +1,4 @@
+import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -344,9 +345,12 @@ function ObligationDateSheet({ obligation, onClose }: { obligation: MobileObliga
       return mutate(path, 'POST', body, { idempotencyKey: command.current.key });
     },
     onSuccess: async () => {
-      await Promise.all(['cash-forecast', 'obligation-date-revisions', 'mobile-obligations', 'order-review', 'order', 'orders', 'cash-settings', 'mobile-evaluation'].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key, b] }),
-      ));
+      const keys = [
+        cashForecastKey(b),
+        ...['obligation-date-revisions', 'mobile-obligations', 'order-review', 'order',
+          'orders', 'cash-settings', 'mobile-evaluation'].map((key) => [key, b]),
+      ];
+      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
       onClose();
     },
     onError: (error) => {

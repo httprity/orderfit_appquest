@@ -37,6 +37,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/orders/{order_id}/evaluations": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/whatifs": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/fit": {"post"},
+        "/api/v1/businesses/{business_id}/orders/{order_id}/ask": {"post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/operations": {"get"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/bundles": {"get", "post"},
         "/api/v1/businesses/{business_id}/operations/{operation_id}": {"get"},
@@ -171,3 +172,23 @@ def test_openapi_schema_is_deterministic_and_complete():
         "pattern"
     ] == "^(0|[1-9][0-9]{0,17})$"
     assert "amount_minor" in schemas["OrderCostLine"]["required"]
+
+
+
+def test_cash_series_response_serializes_large_minor_units_exactly():
+    from orderfit_mobile.contracts.fit import FitSeriesPointResponse
+
+    point = FitSeriesPointResponse.model_validate({
+        "date": "2026-12-04",
+        "trough_minor": -9007199254740993,
+        "close_minor": 9007199254740993,
+        "reserve_minor": 0,
+        "floor_minor": 0,
+    })
+    assert json.loads(point.model_dump_json()) == {
+        "date": "2026-12-04",
+        "trough_minor": "-9007199254740993",
+        "close_minor": "9007199254740993",
+        "reserve_minor": "0",
+        "floor_minor": "0",
+    }

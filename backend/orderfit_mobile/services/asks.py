@@ -31,7 +31,7 @@ def ask_confirmed_order(
         confirmed = resolve_confirmed_context(
             engine, business_id, actor, order_id,
             input_version=ref.input_version, financial_revision=ref.financial_revision,
-            context_order_id=ref.order_id,
+            context_order_id=ref.order_id, snapshot_id=ref.snapshot_id,
         )
     except ApiError as exc:
         if exc.detail.code == "WRONG_ORDER":
@@ -39,6 +39,9 @@ def ask_confirmed_order(
         if exc.status == 409:
             return reject_context(body, str(order_id), "STALE_CONTEXT")
         raise
+
+    if confirmed.payload["order"].get("payment_terms") is None:
+        return reject_context(body, str(order_id), "EXPLICIT_TERMS_REQUIRED")
 
     engine_input = _to_engine_input(confirmed.payload)
     result = ask_orderfit(

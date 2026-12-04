@@ -61,4 +61,7 @@ def preview_fit(
     minimum_reason = result.minimum_advance.reason if result.minimum_advance else None
     if minimum_reason in TERM_ERRORS:
         raise ApiError(422, minimum_reason, TERM_ERRORS[minimum_reason])
-    return FitPreviewResponse(**result.model_dump(), policy=engine_input.policy or BusinessPolicy())
+    return FitPreviewResponse(
+        **result.model_dump(), policy=(engine_input.policy or BusinessPolicy()).model_dump(),
+        forecast_reference_date=payload["forecast_reference_date"],
+    )

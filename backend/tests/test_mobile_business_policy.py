@@ -43,4 +43,3 @@ def test_snapshot_advance_cap_changes_eligibility_without_rewriting_cash_flows()
     assert not capped.eligible_to_accept
     assert [item["rule"] for item in capped.policy_violations] == ["MAX_ADVANCE"]
     assert capped.cash_schedule == unlimited.cash_schedule
-

@@ -94,7 +94,7 @@ def _months(text: str) -> set[int]:
 def reject_context(
     request: AskRequest,
     order_id: str,
-    code: Literal["WRONG_ORDER", "STALE_CONTEXT"],
+    code: Literal["WRONG_ORDER", "STALE_CONTEXT", "EXPLICIT_TERMS_REQUIRED"],
 ) -> AskResponse:
     question_lang = detect(request.question)
     lang = reply_language(question_lang, request.reply_language)

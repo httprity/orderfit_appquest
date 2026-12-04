@@ -359,6 +359,10 @@ ERRORS = {
     "STALE_CLARIFICATION": ("The order changed while I was waiting for your answer. Ask the "
                             "question again.",
                             "আপনার উত্তরের অপেক্ষার সময় অর্ডারটি বদলেছে। প্রশ্নটি আবার করুন।"),
+    "EXPLICIT_TERMS_REQUIRED": (
+        "Save explicit payment terms and confirm the order again before using Ask.",
+        "পেমেন্টের শর্ত সংরক্ষণ করে অর্ডার আবার নিশ্চিত করুন।",
+    ),
     "WRONG_ORDER": ("That question belongs to another order.", "প্রশ্নটি অন্য অর্ডারের।"),
     "TOO_MANY_CLARIFICATIONS": ("Let's start again: ask the whole question in one message.",
                                 "আবার শুরু করি: পুরো প্রশ্নটি এক বার্তায় লিখুন।"),

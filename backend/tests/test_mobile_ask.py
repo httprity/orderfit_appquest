@@ -19,7 +19,7 @@ from orderfit_mobile.agent.settings import AgentSettings
 
 
 @pytest.fixture
-def confirmed_ask(provisioned):
+def confirmed_ask(provisioned, request):
     client, data = provisioned
     owner = signin(client, data)
     base = f"/api/v1/businesses/{data['business']}"
@@ -41,6 +41,17 @@ def confirmed_ask(provisioned):
         },
     )
     assert configured.status_code == 200, configured.text
+    terms = (
+        {"payment_days": 7, "supplier_cost": {"event_date": "2026-11-26", "amount_minor": "7000"}}
+        if getattr(request, "param", None) == "legacy"
+        else {
+            "payment_terms": {"advance_amount_minor": "0", "remaining_date": "2026-12-01"},
+            "costs": [{
+                "id": "supplier", "kind": "supplier_payment",
+                "date": "2026-11-26", "amount_minor": "7000",
+            }],
+        }
+    )
     created = client.post(
         f"{base}/orders",
         headers=owner | {"Idempotency-Key": str(uuid4())},
@@ -50,11 +61,7 @@ def confirmed_ask(provisioned):
             "order_date": "2026-11-25",
             "delivery_date": "2026-12-01",
             "order_value_minor": "20000",
-            "payment_terms": {"advance_amount_minor": "0", "remaining_date": "2026-12-01"},
-            "costs": [{
-                "id": "supplier", "kind": "supplier_payment",
-                "date": "2026-11-26", "amount_minor": "7000",
-            }],
+            **terms,
         },
     )
     assert created.status_code == 201, created.text
@@ -77,6 +84,7 @@ def confirmed_ask(provisioned):
     assert confirmed.status_code == 200, confirmed.text
     return client, data, owner, path, {
         "order_id": order_id,
+        "snapshot_id": confirmed.json()["snapshot_id"],
         "input_version": review["input_version"],
         "financial_revision": review["financial_revision"],
     }
@@ -103,6 +111,7 @@ def test_ask_prototype_questions_are_read_only(confirmed_ask, language, question
     assert report["language"]["question"] == language
     assert report["provenance"]["interpretation"] == "template"
     assert [(change["kind"], change["value"]) for change in report["changes"]] == [(kind, value)]
+    assert report["original"]["current_plan"]["net_profit_minor"] == "13000"
     assert report["answer"] and report["advisory"]
     if kind == "advance_pct":
         assert "ADVANCE_DATE_ASSUMED" in {notice["code"] for notice in report["notices"]}
@@ -121,13 +130,14 @@ def test_ask_checks_context_and_access_before_answering(confirmed_ask):
     assert client.post(f"{cross}/ask", headers=owner, json=request).status_code == 403
     unknown = path.replace(context["order_id"], str(uuid4()))
     assert client.post(f"{unknown}/ask", headers=owner, json=request).status_code == 404
-    for key in ("input_version", "financial_revision"):
+    for key in ("snapshot_id", "input_version", "financial_revision"):
         incomplete = {k: v for k, v in context.items() if k != key}
         response = client.post(f"{path}/ask", headers=owner, json=request | {"context": incomplete})
         assert response.status_code == 422
 
     for changed, code in (
         ({"order_id": str(uuid4())}, "WRONG_ORDER"),
+        ({"snapshot_id": str(uuid4())}, "STALE_CONTEXT"),
         ({"financial_revision": context["financial_revision"] + 1}, "STALE_CONTEXT"),
         ({"input_version": context["input_version"] + 1}, "STALE_CONTEXT"),
         ({"saved_input_hash": "not-the-saved-hash"}, "STALE_CONTEXT"),
@@ -231,3 +241,27 @@ def test_ask_provider_result_is_checked_against_current_revision(
     assert report["status"] == "rejected" and report["error"]["code"] == "STALE_CONTEXT"
     assert report["original"] is None and report["hypothetical"] is None
     assert report["pending"] is None and report["options"] == [] and report["answer"] == []
+
+
+@pytest.mark.parametrize("confirmed_ask", ["legacy"], indirect=True)
+def test_ask_v2_requires_explicit_terms_and_keeps_what_if_v1(confirmed_ask):
+    client, _, owner, path, context = confirmed_ask
+    question = "What if the customer pays 15 days late?"
+    rejected = client.post(f"{path}/ask", headers=owner, json={
+        "question": question, "context": context,
+    })
+    assert rejected.status_code == 200, rejected.text
+    result = rejected.json()
+    assert result["status"] == "rejected"
+    assert result["error"]["code"] == "EXPLICIT_TERMS_REQUIRED"
+    assert result["original"] is None and result["hypothetical"] is None
+
+    legacy = client.post(f"{path}/whatifs", headers=owner, json={
+        "question": question,
+        "snapshot_id": context["snapshot_id"],
+        "expected_input_version": context["input_version"],
+        "expected_financial_revision": context["financial_revision"],
+    })
+    assert legacy.status_code == 200, legacy.text
+    assert legacy.json()["schema_version"] == "agent.whatif.v1"
+    assert legacy.json()["status"] == "completed"

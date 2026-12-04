@@ -1,3 +1,4 @@
+import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -17,7 +18,7 @@ export function BusinessCashForecast() {
   const business = useBusinessId();
   const { lang } = usePrefs();
   const query = useQuery({
-    queryKey: ['cash-forecast', business],
+    queryKey: cashForecastKey(business),
     enabled: !!business,
     queryFn: ({ signal }) => get<Forecast>(`/businesses/${business}/cash-forecast`, signal),
   });
@@ -105,4 +106,3 @@ function ForecastSummary({ forecast }: { forecast: components['schemas']['Calcul
     </>
   );
 }
-

@@ -18,23 +18,7 @@ export type FitRequest = {
   };
 };
 
-export type FitResponse = {
-  policy: { max_advance_bps: number | null; reserve_buffer_minor: number | null };
-  saved: components['schemas']['FinancialSummary'];
-  result: components['schemas']['FinancialSummary'] | null;
-  result_role: 'preview' | 'minimum_within_policy' | 'minimum_outside_policy' | null;
-  comparisons: {
-    scenario: 'base' | 'downside' | 'severe';
-    saved_lowest_cash_minor: number;
-    plan_lowest_cash_minor: number;
-    saved_extra_cash_needed_minor: number;
-    plan_extra_cash_needed_minor: number;
-    saved_net_profit_minor: number;
-    plan_net_profit_minor: number;
-  }[];
-  minimum_advance: components['schemas']['MinimumAdvanceView'] | null;
-  notices: { code: string; message: string }[];
-};
+export type FitResponse = components['schemas']['FitPreviewResponse'];
 
 export function previewOrderFit(business: string, review: MobileOrderReviewView, request: FitRequest) {
   return mutate<FitResponse>(`/businesses/${business}/orders/${review.order_id}/fit`, 'POST', {

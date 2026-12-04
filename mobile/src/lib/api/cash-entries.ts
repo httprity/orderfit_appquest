@@ -1,3 +1,4 @@
+import { cashForecastKey, cashObligationHistoryKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { get, mutate } from '@/lib/api/client';
@@ -17,7 +18,7 @@ export type CashEntryCommand =
 export function useCashObligationHistory() {
   const b = useBusinessId();
   return useQuery({
-    queryKey: ['cash-forecast', 'cash-obligation-history', b],
+    queryKey: cashObligationHistoryKey(b),
     queryFn: () => get<CashObligation[]>(`/businesses/${b}/cash-obligations`),
   });
 }
@@ -40,10 +41,12 @@ export function useSaveCashEntry() {
       }
     },
     onSettled: async () => {
-      await Promise.all([
-        'cash-forecast', 'cash-obligation-history', 'mobile-obligations', 'mobile-cash-postings',
-        'order-review', 'order', 'orders', 'cash-settings',
-      ].map((key) => qc.invalidateQueries({ queryKey: [key, b] })));
+      const keys = [
+        cashForecastKey(b), cashObligationHistoryKey(b), cashPostingsKey(b),
+        ...['mobile-obligations', 'order-review', 'order', 'orders', 'cash-settings',
+          'order-coverage', 'mobile-evaluation'].map((key) => [key, b]),
+      ];
+      await Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
     },
   });
 }

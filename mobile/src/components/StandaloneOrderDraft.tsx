@@ -879,7 +879,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
                   </Banner>
 
-                  {writable && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+                  {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
                     <ConfirmedOrderAsk
                       key={`${commandScope}:${role}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
                       businessId={businessId}
@@ -987,7 +987,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           decline_or_renegotiate: 'verdictDecline',
                           needs_input: 'verdictWithheld',
                         } as const;
-                        const withheld = ev.summary?.verdict === 'withheld' || ev.decision === 'needs_input';
+                        const withheld = ev.summary ? ev.summary.verdict === 'withheld' : ev.decision === 'needs_input';
+                        const legacyRecommendation = !ev.summary || ev.summary.legacy?.consistent
+                          ? ev.recommended_option_key
+                          : null;
                         const canAccept = !!o.payment_terms && canApprove(role) &&
                           ev.summary?.verdict === 'final' && savedPlan?.eligible_to_accept === true &&
                           !ev.is_stale && ev.id === o.live_evaluation_id &&
@@ -1027,26 +1030,36 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               </T>
                               <T>{t(scenarioLabels[headlineScenario])}</T>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
-                                <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>
+                                  {ev.summary?.status_reason ?? t(verdictKeys[ev.decision])}
+                                </T>
+                                {!ev.summary ? <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill> : null}
                               </View>
-                              <SummaryRow
+                              {savedPlan || !ev.summary ? <SummaryRow
                                 label={t('minCash')}
-                                value={formatMoney(savedPlan ? String(savedPlan.headline.lowest_cash_minor) : savedPlanScenario.lowest_balance_minor, ev.currency)}
-                              />
-                              <SummaryRow
+                                value={formatMoney(savedPlan?.headline.lowest_cash_minor ?? savedPlanScenario.lowest_balance_minor, ev.currency)}
+                              /> : null}
+                              {savedPlan || !ev.summary ? <SummaryRow
                                 label={t('fundingGap')}
-                                value={formatMoney(savedPlan ? String(savedPlan.headline.extra_cash_needed_minor) : savedPlanScenario.max_funding_gap_minor, ev.currency)}
-                                last={!savedPlanScenario.first_reserve_shortfall_date && !savedPlanScenario.first_order_caused_breach_date}
-                              />
-                              {savedPlanScenario.first_reserve_shortfall_date ? (
+                                value={formatMoney(savedPlan?.headline.extra_cash_needed_minor ?? savedPlanScenario.max_funding_gap_minor, ev.currency)}
+                              /> : null}
+                              {savedPlan?.headline.first_shortfall_date ? (
+                                <SummaryRow label={t('firstOrderBreach')}
+                                  value={formatDay(savedPlan.headline.first_shortfall_date, lang, true)} />
+                              ) : null}
+                              {savedPlan ? <SummaryRow
+                                label={lang === 'bn' ? 'নিট মুনাফা' : 'Net profit'}
+                                value={formatMoney(savedPlan.net_profit_minor, ev.currency)}
+                                last
+                              /> : null}
+                              {!ev.summary && savedPlanScenario.first_reserve_shortfall_date ? (
                                 <SummaryRow
                                   label={t('firstReserveShortfall')}
                                   value={formatDay(savedPlanScenario.first_reserve_shortfall_date, lang, true)}
                                   last={!savedPlanScenario.first_order_caused_breach_date}
                                 />
                               ) : null}
-                              {savedPlanScenario.first_order_caused_breach_date ? (
+                              {!ev.summary && savedPlanScenario.first_order_caused_breach_date ? (
                                 <SummaryRow
                                   label={t('firstOrderBreach')}
                                   value={formatDay(savedPlanScenario.first_order_caused_breach_date, lang, true)}
@@ -1065,11 +1078,16 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             {savedPlan?.scenarios.filter((scenario) => scenario.scenario !== headlineScenario).map((scenario) => (
                               <Card key={scenario.scenario} style={{ gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold }}>{t(scenarioLabels[scenario.scenario])}</T>
-                                <SummaryRow label={t('minCash')} value={formatMoney(String(scenario.lowest_cash_minor), ev.currency)} />
-                                <SummaryRow label={t('fundingGap')} value={formatMoney(String(scenario.extra_cash_needed_minor), ev.currency)} last />
+                                <SummaryRow label={t('minCash')} value={formatMoney(scenario.lowest_cash_minor, ev.currency)} />
+                                <SummaryRow label={t('fundingGap')} value={formatMoney(scenario.extra_cash_needed_minor, ev.currency)} last />
                               </Card>
                             ))}
 
+                            {ev.summary ? (
+                              <T style={{ color: colors.muted }}>
+                                {lang === 'bn' ? 'পুরোনো হিসাবের তুলনা' : 'Legacy comparison figures'}
+                              </T>
+                            ) : null}
                             {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
                               <Card style={{ gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.accentInk }}>
@@ -1109,7 +1127,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                     points={chart.points}
                                     firstBreach={activeBase.first_breach_date}
                                     minimum={activeBase.lowest_balance_minor}
-                                    unsafe={!withheld && !activeBase.hard_feasible}
+                                    unsafe={!ev.summary && !withheld && !activeBase.hard_feasible}
                                     currency={ev.currency}
                                     markers={[]}
                                     showBaseline
@@ -1139,7 +1157,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                         key={opt.option_key}
                                         icon={opt.meets_target ? 'check' : 'alert'}
                                         title={label}
-                                        sub={opt.option_key === ev.recommended_option_key ? t('recommended') : opt.option_key}
+                                        sub={opt.option_key === legacyRecommendation ? t('recommended') : opt.option_key}
                                         right={<T fig style={{ color: selected ? colors.accentInk : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
                                         onPress={() => setSelectedOption(opt.option_key)}
                                       />
@@ -1173,7 +1191,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 .filter(Boolean)
                                 .join('\n')}
                             />
-                            {canAccept && activeOptionKey === 'accept_as_is' ? (
+                            {canAccept ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
                                 <Sheet
