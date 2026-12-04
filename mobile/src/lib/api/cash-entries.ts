@@ -17,7 +17,7 @@ export type CashEntryCommand =
 export function useCashObligationHistory() {
   const b = useBusinessId();
   return useQuery({
-    queryKey: ['cash-obligation-history', b],
+    queryKey: ['cash-forecast', 'cash-obligation-history', b],
     queryFn: () => get<CashObligation[]>(`/businesses/${b}/cash-obligations`),
   });
 }
@@ -41,7 +41,7 @@ export function useSaveCashEntry() {
     },
     onSettled: async () => {
       await Promise.all([
-        'cash-obligation-history', 'mobile-obligations', 'mobile-cash-postings',
+        'cash-forecast', 'cash-obligation-history', 'mobile-obligations', 'mobile-cash-postings',
         'order-review', 'order', 'orders', 'cash-settings',
       ].map((key) => qc.invalidateQueries({ queryKey: [key, b] })));
     },

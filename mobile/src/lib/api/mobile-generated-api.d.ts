@@ -177,6 +177,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/cash-forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Forecast */
+        get: operations["cash_forecast_api_v1_businesses__business_id__cash_forecast_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/businesses/{business_id}/cash-settings": {
         parameters: {
             query?: never;
@@ -1217,6 +1234,25 @@ export interface components {
             /** Assumptions */
             assumptions: string[];
         };
+        /** BlockedCashForecast */
+        BlockedCashForecast: {
+            /** Financial Revision */
+            financial_revision: number;
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "blocked_data_conflict";
+        };
         /** BundleView */
         BundleView: {
             /**
@@ -1300,6 +1336,52 @@ export interface components {
             is_stale: boolean;
             approval?: components["schemas"]["ApprovalView"] | null;
             execution?: components["schemas"]["ExecutionRunView"] | null;
+        };
+        /** CalculatedCashForecast */
+        CalculatedCashForecast: {
+            /** Financial Revision */
+            financial_revision: number;
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "calculated";
+            /**
+             * Horizon End
+             * Format: date
+             */
+            horizon_end: string;
+            /** Cash On Hand Minor */
+            cash_on_hand_minor: string;
+            /** Reserve Minor */
+            reserve_minor: string;
+            /** Available Above Reserve Minor */
+            available_above_reserve_minor: string;
+            /** Buffer Minor */
+            buffer_minor: string | null;
+            /** Available Above Buffer Minor */
+            available_above_buffer_minor: string | null;
+            /**
+             * Claim Status
+             * @enum {string}
+             */
+            claim_status: "final" | "qualified" | "withheld";
+            /**
+             * Outlook
+             * @enum {string}
+             */
+            outlook: "no_breach_projected" | "no_breach_in_recorded_data" | "reserve_breach_projected" | "below_reserve_now";
+            /** Scenarios */
+            scenarios: components["schemas"]["CashForecastScenario"][];
         };
         /** CancelSubscriptionRequest */
         CancelSubscriptionRequest: Record<string, never>;
@@ -1467,6 +1549,56 @@ export interface components {
             cancelled_minor: string;
             /** Remaining Minor */
             remaining_minor: string;
+        };
+        /** CashForecastDay */
+        CashForecastDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Opening Minor */
+            opening_minor: string;
+            /** Inflow Minor */
+            inflow_minor: string;
+            /** Outflow Minor */
+            outflow_minor: string;
+            /** Trough Minor */
+            trough_minor: string;
+            /** Closing Minor */
+            closing_minor: string;
+            /** Below Reserve */
+            below_reserve: boolean;
+        };
+        /** CashForecastScenario */
+        CashForecastScenario: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "Normal" | "Downside" | "Severe";
+            /** Days */
+            days: components["schemas"]["CashForecastDay"][];
+            /** Lowest Cash Minor */
+            lowest_cash_minor: string;
+            /**
+             * Lowest Cash Date
+             * Format: date
+             */
+            lowest_cash_date: string;
+            /** Days Below Reserve */
+            days_below_reserve: number;
+            /** First Reserve Breach */
+            first_reserve_breach: string | null;
+            /** Max Gap Below Reserve Minor */
+            max_gap_below_reserve_minor: string;
+            /** Closing Minor */
+            closing_minor: string;
         };
         /** CashObligationView */
         CashObligationView: {
@@ -5011,6 +5143,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashPostingView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cash_forecast_api_v1_businesses__business_id__cash_forecast_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalculatedCashForecast"] | components["schemas"]["BlockedCashForecast"];
                 };
             };
             /** @description Unauthorized */

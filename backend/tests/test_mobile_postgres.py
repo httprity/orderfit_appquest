@@ -2668,6 +2668,24 @@ def test_cash_settings_signup_and_versioned_updates(database):
         assert current["reserve_policy"] == reserve
         revision = current["financial_revision"]
         assert current["records_coverage"]["complete_through"] is None
+        forecast_path = path.replace("cash-settings", "cash-forecast")
+        assert client.get(forecast_path).status_code == 401
+        assert client.get(forecast_path, headers=headers, params={"days": 0}).status_code == 422
+        assert client.get(forecast_path, headers=headers, params={"days": 367}).status_code == 422
+        forecast_response = client.get(forecast_path, headers=headers)
+        assert forecast_response.status_code == 200, forecast_response.text
+        forecast = forecast_response.json()
+        assert forecast["financial_revision"] == revision
+        assert forecast["status"] == "calculated"
+        assert forecast["outlook"] == "no_breach_in_recorded_data"
+        assert forecast["as_of"] == "2026-11-25"
+        assert [s["label"] for s in forecast["scenarios"]] == ["Normal", "Downside", "Severe"]
+        assert len(forecast["scenarios"][0]["days"]) == 30
+        assert forecast["scenarios"][0]["days"][0]["closing_minor"] == "1250000"
+        for days in (1, 366):
+            response = client.get(forecast_path, headers=headers, params={"days": days})
+            assert response.status_code == 200, response.text
+            assert len(response.json()["scenarios"][0]["days"]) == days
         coverage = {"records_coverage": {"complete_through": "2027-01-27"}}
         saved_coverage = client.patch(path, headers=headers, json={
             "expected_financial_revision": revision, **coverage,
@@ -3218,6 +3236,9 @@ def test_settlement_correction_unallocated_and_forecast_revision(
         headers=headers,
     )
     assert series.status_code == 200, series.text
+    _assert_business_forecast_parity(
+        client, headers, f"/api/v1/businesses/{business}", series.json()
+    )
     baseline = {pt["date"]: pt["baseline_close_minor"] for pt in series.json()["points"]}
     # Opening cash on 2026-11-25 = 400M (minus 45M seeded baseline obligation)
     # +50M (2026-11-28) -20M (2026-11-29) +5M (2026-11-30) = 390M by 2026-11-30
@@ -4124,6 +4145,23 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
         return response.json()["id"]
 
     ar, ap, same_day = record("in", due), record("out", due), record("in", reference)
+    fallback_due = (today + timedelta(days=14)).isoformat()
+    fallback = record("out", fallback_due)
+    # A historical revision can predate a still-future contractual date.
+    with admin.begin() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO mobile.obligation_date_revision
+                (business_id, obligation_id, revision, expected_date, reason, created_by,
+                 command_key, request_digest)
+                VALUES (:business, :obligation, 1, :expected, 'Historical date', :actor,
+                        :key, :digest)
+            """),
+            {
+                "business": data["business"], "obligation": fallback, "expected": due,
+                "actor": data["owner"], "key": uuid4(), "digest": bytes(32),
+            },
+        )
     assert (
         post(
             f"obligations/{ar}/settlements",
@@ -4144,6 +4182,8 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     assert items[ap]["forecast_date"] == reference
     assert items[ap]["forecast_status"] == "immediate"
     assert items[same_day]["forecast_status"] == "original"
+    assert items[fallback]["forecast_date"] == fallback_due
+    assert items[fallback]["forecast_status"] == "original"
 
     path = f"obligations/{ar}/date-revisions"
     first = {"expected_revision": 0, "expected_date": later, "reason": "Customer confirmed"}
@@ -4217,6 +4257,9 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     }
     assert balances[later] == balances[reference] - 10_000
     assert balances[second_date] == balances[later] + 8_000
+    before_fallback = (date.fromisoformat(fallback_due) - timedelta(days=1)).isoformat()
+    assert balances[fallback_due] == balances[before_fallback] - 10_000
+    _assert_business_forecast_parity(client, owner, base, series.json())
 
     evaluation_path = f"{base}/evaluations/{evaluation_id}"
     evaluation = client.get(evaluation_path, headers=owner).json()
@@ -5307,6 +5350,21 @@ def test_cancellation_of_overdue_unpaid_receivable_does_not_infer_receipt(
     assert ef["costs_avoided_minor"] == ob_out["original_amount_minor"]
 
 
+def _assert_business_forecast_parity(client, headers, base, series, scenario="base"):
+    response = client.get(f"{base}/cash-forecast", headers=headers, params={"days": 90})
+    assert response.status_code == 200, response.text
+    forecast = response.json()
+    assert forecast["status"] == "calculated", forecast
+    days = next(s["days"] for s in forecast["scenarios"] if s["scenario"] == scenario)
+    evaluated = {p["date"]: p for p in series["points"]}
+    assert days[0]["date"] in evaluated
+    for day in days:
+        point = evaluated.get(day["date"])
+        if point is not None:
+            assert day["closing_minor"] == point["baseline_close_minor"], day
+            assert day["trough_minor"] == point["baseline_trough_minor"], day
+
+
 def _confirm_and_evaluate_order(client, headers, base, order_id):
     review = client.get(f"{base}/orders/{order_id}/review", headers=headers).json()
     confirmed = client.post(
@@ -5404,6 +5462,7 @@ def test_accepted_order_receivable_certainty_partial_settlement_and_date_rules(
             headers=owner,
         )
         assert resp.status_code == 200, resp.text
+        _assert_business_forecast_parity(client, owner, base, resp.json(), scenario)
         return {p["date"]: p["baseline_close_minor"] for p in resp.json()["points"]}
 
     base_series = baseline_by_scenario(eval2_id, "base")
@@ -5813,6 +5872,13 @@ def test_unsupported_refund_produces_reviewable_conflict_and_blocks_posting(
         for f in rev2["findings"]
     )
 
+    response = client.get(f"{base}/cash-forecast", headers=owner)
+    assert response.status_code == 200, response.text
+    forecast = response.json()
+    assert forecast["status"] == "blocked_data_conflict"
+    assert "CANCELLATION_REFUND_EXCEEDS_RECEIPTS" in forecast["reason_codes"]
+    assert "scenarios" not in forecast
+
     # Actual posting exceeding receipt evidence is rejected (no actual posting created)
     bad_post = client.post(
         f"{base}/cancellation-flows/{flow_id}/postings",
@@ -5940,6 +6006,13 @@ def test_partial_actual_refund_counts_once_and_forecasts_remainder(
     # Evaluate order2: only remaining 180,000 stays in forecast; 120,000 is actual on 2026-11-25
     _rev2, _snap2, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
     ev2 = client.get(f"{base}/evaluations/{eval2_id}", headers=owner).json()
+    series = client.get(
+        f"{base}/evaluations/{eval2_id}/series",
+        headers=owner,
+        params={"option_key": "accept_as_is", "scenario": "base"},
+    )
+    assert series.status_code == 200, series.text
+    _assert_business_forecast_parity(client, owner, base, series.json())
     ef = ev2["as_is"]["scenarios"][0]["cancellations"][0]
     assert ef["refunded_minor"] == "180000"
 
@@ -6074,6 +6147,7 @@ def test_cancellation_pending_cheque_late_clearance_dishonour_and_reconciliation
         params={"option_key": "accept_as_is", "scenario": "base"},
         headers=owner,
     ).json()
+    _assert_business_forecast_parity(client, owner, base, series_pending)
     baseline_pending = {
         pt["date"]: int(pt["baseline_close_minor"]) for pt in series_pending["points"]
     }
@@ -6206,6 +6280,7 @@ def test_cancellation_pending_cheque_late_clearance_dishonour_and_reconciliation
         params={"option_key": "accept_as_is", "scenario": "base"},
         headers=owner,
     ).json()
+    _assert_business_forecast_parity(client, owner, base, series_ret)
     baseline_ret = {pt["date"]: int(pt["baseline_close_minor"]) for pt in series_ret["points"]}
     assert baseline_ret[clear_date.isoformat()] == baseline_cleared[clear_date.isoformat()]
     assert (
