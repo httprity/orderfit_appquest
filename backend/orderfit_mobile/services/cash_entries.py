@@ -119,11 +119,18 @@ def record_cash_obligation(
             raise ApiError(409, "IDEMPOTENCY_CONFLICT", "This key was used for another obligation.")
         return _obligation_view(existing)
 
+    accepted_order_id = accepted_schedule_line_id = None
+    source = body.source
     if original_id is not None:
         result = (
             db.execute(
                 text("""
-                SELECT EXISTS (
+                SELECT o.accepted_order_id, o.accepted_schedule_line_id, o.direction,
+                       o.voided_at, EXISTS (
+                    SELECT FROM mobile.order_cancellation AS cancellation
+                    WHERE cancellation.business_id = o.business_id
+                      AND cancellation.order_id = o.accepted_order_id
+                ) AS has_cancellation, EXISTS (
                     SELECT FROM mobile.obligation AS successor
                     WHERE successor.business_id = o.business_id
                       AND successor.corrects_obligation_id = o.id
@@ -140,7 +147,8 @@ def record_cash_obligation(
                       )
                 ) AS has_pending_cheque
                 FROM mobile.obligation AS o
-                WHERE o.business_id = :business AND o.id = :original AND o.recorded_by IS NOT NULL
+                WHERE o.business_id = :business AND o.id = :original
+                  AND (o.recorded_by IS NOT NULL OR o.accepted_order_id IS NOT NULL)
             """),
                 {"business": business_id, "original": original_id},
             )
@@ -149,12 +157,23 @@ def record_cash_obligation(
         )
         if result is None:
             raise ApiError(404, "OBLIGATION_NOT_FOUND", "Cash obligation is unavailable.")
-        if result["has_successor"] or result["has_settlement"] or result["has_pending_cheque"]:
+        accepted_order_id = result["accepted_order_id"]
+        accepted_schedule_line_id = result["accepted_schedule_line_id"]
+        if (
+            result["has_successor"]
+            or result["has_settlement"]
+            or result["has_pending_cheque"]
+            or result["voided_at"] is not None
+            or result["has_cancellation"]
+            or (accepted_order_id is not None and result["direction"] != body.direction)
+        ):
             raise ApiError(
                 409,
                 "OBLIGATION_CORRECTION_CONFLICT",
-                "The obligation has a replacement, settlement history, or a pending cheque.",
+                "The obligation cannot be corrected in its current state or direction.",
             )
+        if accepted_order_id is not None:
+            source = "Accepted order"
 
     row = (
         db.execute(
@@ -162,10 +181,12 @@ def record_cash_obligation(
             INSERT INTO mobile.obligation AS o (
                 id, business_id, direction, amount_minor, event_date, description,
                 source, recorded_by, command_key, request_digest,
-                corrects_obligation_id, correction_reason
+                corrects_obligation_id, correction_reason,
+                accepted_order_id, accepted_schedule_line_id
             ) VALUES (
                 :id, :business, :direction, :amount, :due_date, :description,
-                :source, :actor, :key, :digest, :original, :reason
+                :source, :actor, :key, :digest, :original, :reason,
+                :accepted_order, :accepted_line
             ) RETURNING {_OBLIGATION_FIELDS}
         """),
             params
@@ -175,7 +196,9 @@ def record_cash_obligation(
                 "amount": int(body.amount_minor),
                 "due_date": body.due_date,
                 "description": body.description,
-                "source": body.source,
+                "source": source,
+                "accepted_order": accepted_order_id,
+                "accepted_line": accepted_schedule_line_id,
                 "digest": digest,
                 "original": original_id,
                 "reason": reason,

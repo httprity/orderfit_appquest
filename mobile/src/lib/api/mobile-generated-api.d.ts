@@ -177,6 +177,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/cash-forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash Forecast */
+        get: operations["cash_forecast_api_v1_businesses__business_id__cash_forecast_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/businesses/{business_id}/cash-settings": {
         parameters: {
             query?: never;
@@ -533,6 +550,23 @@ export interface paths {
         put?: never;
         /** Preview What If */
         post: operations["preview_what_if_api_v1_businesses__business_id__orders__order_id__whatifs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/orders/{order_id}/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Order Fit */
+        post: operations["preview_order_fit_api_v1_businesses__business_id__orders__order_id__fit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1097,6 +1131,20 @@ export interface components {
             evaluation_id: string;
         };
         /**
+         * AdvanceRequest
+         * @description The customer advance to preview: an exact amount or a percentage (two decimals, half
+         *     up on the net order value). Without ``date`` a non-zero advance is paid on the saved
+         *     advance date, else the order date plus the input's advance lead days (reported).
+         */
+        AdvanceRequest: {
+            /** Amount Minor */
+            amount_minor?: number | null;
+            /** Bps */
+            bps?: number | null;
+            /** Date */
+            date?: string | null;
+        };
+        /**
          * AgentContext
          * @description Optional identifiers the backend passes through for logs. Not verified here:
          *     authentication and tenant checks belong to the API layer that calls the agent.
@@ -1217,6 +1265,25 @@ export interface components {
             /** Assumptions */
             assumptions: string[];
         };
+        /** BlockedCashForecast */
+        BlockedCashForecast: {
+            /** Financial Revision */
+            financial_revision: number;
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "blocked_data_conflict";
+        };
         /** BundleView */
         BundleView: {
             /**
@@ -1300,6 +1367,66 @@ export interface components {
             is_stale: boolean;
             approval?: components["schemas"]["ApprovalView"] | null;
             execution?: components["schemas"]["ExecutionRunView"] | null;
+        };
+        /**
+         * BusinessPolicy
+         * @description Business rules that decide whether financially valid terms may be applied (engine-0.6.0).
+         *
+         *     None means the rule is not configured (no limit); 0 is an explicit limit. Terms outside a
+         *     policy are still simulated and reported, but are never eligible to apply.
+         *     ``reserve_buffer_minor``: extra cash the business wants to keep above the reserve.
+         */
+        BusinessPolicy: {
+            /** Max Advance Bps */
+            max_advance_bps?: number | null;
+            /** Reserve Buffer Minor */
+            reserve_buffer_minor?: number | null;
+        };
+        /** CalculatedCashForecast */
+        CalculatedCashForecast: {
+            /** Financial Revision */
+            financial_revision: number;
+            /** Currency */
+            currency: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Reason Codes */
+            reason_codes: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "calculated";
+            /**
+             * Horizon End
+             * Format: date
+             */
+            horizon_end: string;
+            /** Cash On Hand Minor */
+            cash_on_hand_minor: string;
+            /** Reserve Minor */
+            reserve_minor: string;
+            /** Available Above Reserve Minor */
+            available_above_reserve_minor: string;
+            /** Buffer Minor */
+            buffer_minor: string | null;
+            /** Available Above Buffer Minor */
+            available_above_buffer_minor: string | null;
+            /**
+             * Claim Status
+             * @enum {string}
+             */
+            claim_status: "final" | "qualified" | "withheld";
+            /**
+             * Outlook
+             * @enum {string}
+             */
+            outlook: "no_breach_projected" | "no_breach_in_recorded_data" | "reserve_breach_projected" | "below_reserve_now";
+            /** Scenarios */
+            scenarios: components["schemas"]["CashForecastScenario"][];
         };
         /** CancelSubscriptionRequest */
         CancelSubscriptionRequest: Record<string, never>;
@@ -1467,6 +1594,56 @@ export interface components {
             cancelled_minor: string;
             /** Remaining Minor */
             remaining_minor: string;
+        };
+        /** CashForecastDay */
+        CashForecastDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Opening Minor */
+            opening_minor: string;
+            /** Inflow Minor */
+            inflow_minor: string;
+            /** Outflow Minor */
+            outflow_minor: string;
+            /** Trough Minor */
+            trough_minor: string;
+            /** Closing Minor */
+            closing_minor: string;
+            /** Below Reserve */
+            below_reserve: boolean;
+        };
+        /** CashForecastScenario */
+        CashForecastScenario: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "Normal" | "Downside" | "Severe";
+            /** Days */
+            days: components["schemas"]["CashForecastDay"][];
+            /** Lowest Cash Minor */
+            lowest_cash_minor: string;
+            /**
+             * Lowest Cash Date
+             * Format: date
+             */
+            lowest_cash_date: string;
+            /** Days Below Reserve */
+            days_below_reserve: number;
+            /** First Reserve Breach */
+            first_reserve_breach: string | null;
+            /** Max Gap Below Reserve Minor */
+            max_gap_below_reserve_minor: string;
+            /** Closing Minor */
+            closing_minor: string;
         };
         /** CashObligationView */
         CashObligationView: {
@@ -2103,6 +2280,46 @@ export interface components {
              */
             certainty: "confirmed" | "expected" | "estimated";
         };
+        /** DiscoveredPlanView */
+        DiscoveredPlanView: {
+            /** Rank */
+            rank: number;
+            /** Combination Id */
+            combination_id: string;
+            /** Supplier Option Id */
+            supplier_option_id: string;
+            /** Financing Option Id */
+            financing_option_id: string;
+            /** Advance Result Kind */
+            advance_result_kind: string;
+            plan: components["schemas"]["PlanFigures"];
+        };
+        /** DiscoveryView */
+        DiscoveryView: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "none_found_complete" | "none_found_incomplete";
+            /** Search Complete */
+            search_complete: boolean;
+            /** Optimality */
+            optimality: string;
+            /** Advance Negotiable */
+            advance_negotiable: boolean;
+            /** Combinations Total */
+            combinations_total: number;
+            /** Combinations Evaluated */
+            combinations_evaluated: number;
+            /** Limitations */
+            limitations: string[];
+            /** Plans */
+            plans: components["schemas"]["DiscoveredPlanView"][];
+            /** Outcomes */
+            outcomes: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -2204,6 +2421,44 @@ export interface components {
              */
             is_stale: boolean;
         };
+        /** ExactFitRequest */
+        ExactFitRequest: {
+            /**
+             * Mode
+             * @default preview
+             * @enum {string}
+             */
+            mode: "preview" | "minimum_advance";
+            advance?: components["schemas"]["AdvanceRequest"] | null;
+            /** Advance Date */
+            advance_date?: string | null;
+            remaining?: components["schemas"]["RemainingTerm"] | null;
+            /**
+             * Cost Dates
+             * @default {}
+             */
+            cost_dates: {
+                [key: string]: string;
+            };
+            supplier_extension?: components["schemas"]["Extension"] | null;
+            /**
+             * Supplier Charges
+             * @default []
+             */
+            supplier_charges: components["schemas"]["SupplierCharge"][];
+            /**
+             * Supplier Agreed
+             * @default false
+             */
+            supplier_agreed: boolean;
+            hypothetical_financing?: components["schemas"]["HypotheticalFinancing"] | null;
+            alternatives?: components["schemas"]["PlanAlternatives"] | null;
+            /**
+             * Include Series
+             * @default false
+             */
+            include_series: boolean;
+        };
         /** ExecuteBundleRequest */
         ExecuteBundleRequest: {
             /**
@@ -2302,6 +2557,15 @@ export interface components {
             /** Remaining Date */
             remaining_date?: string | null;
         };
+        /** Extension */
+        Extension: {
+            /** Days */
+            days: number;
+            /** Surcharge Bps */
+            surcharge_bps: number;
+            /** Agreed */
+            agreed?: boolean | null;
+        };
         /** FinancialSummary */
         FinancialSummary: {
             /**
@@ -2363,6 +2627,118 @@ export interface components {
             /** Messages */
             messages: components["schemas"]["orderfit_mobile__engine__integration__Notice"][];
             legacy: components["schemas"]["LegacyView"] | null;
+        };
+        /** FinancingOption */
+        FinancingOption: {
+            /** Id */
+            id: string;
+            offer?: components["schemas"]["PlanFinancing"] | null;
+            hypothetical?: components["schemas"]["HypotheticalFinancing"] | null;
+        };
+        /** FitPreviewRequest */
+        FitPreviewRequest: {
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Expected Input Version */
+            expected_input_version: number;
+            /** Expected Financial Revision */
+            expected_financial_revision: number;
+            request: components["schemas"]["ExactFitRequest"];
+        };
+        /** FitPreviewResponse */
+        FitPreviewResponse: {
+            /**
+             * Schema Version
+             * @default orderfit.fit.v1
+             * @constant
+             */
+            schema_version: "orderfit.fit.v1";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "preview" | "minimum_advance" | "recommend";
+            /** Calculator Version */
+            calculator_version: string;
+            /** Source Input Hash */
+            source_input_hash: string;
+            /** Notices */
+            notices: components["schemas"]["orderfit_mobile__engine__integration__Notice"][];
+            saved: components["schemas"]["FinancialSummary"];
+            result: components["schemas"]["FinancialSummary"] | null;
+            /** Result Role */
+            result_role: ("preview" | "minimum_within_policy" | "minimum_outside_policy") | null;
+            minimum_advance: components["schemas"]["MinimumAdvanceView"] | null;
+            /** Comparisons */
+            comparisons: components["schemas"]["PlanComparison"][];
+            discovery: components["schemas"]["DiscoveryView"] | null;
+            /**
+             * Series
+             * @default {}
+             */
+            series: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            policy: components["schemas"]["BusinessPolicy"];
+        };
+        /**
+         * HypotheticalFinancing
+         * @description Exploratory financing with explicitly supplied terms (engine-0.7.0). No loan is applied
+         *     for, approved or assumed available; ``funding_status`` says whether funds are confirmed.
+         *
+         *     Fee: ``fee_minor`` (exact) or ``fee_bps`` of the principal (half up), paid
+         *     ``deducted_at_disbursement`` (net disbursement = principal - fee), ``paid_at_disbursement``
+         *     or ``paid_at_repayment``. Interest: ``none``; ``flat_amount`` (``interest_minor``, paid at
+         *     repayment); or ``simple_act_365`` (``interest_rate_bps`` a year on the principal for the
+         *     calendar days from disbursement to repayment, rounded half up once).
+         */
+        HypotheticalFinancing: {
+            /**
+             * Id
+             * @default hypothetical_financing
+             */
+            id: string;
+            /** Principal Minor */
+            principal_minor: number;
+            /**
+             * Disbursement Date
+             * Format: date
+             */
+            disbursement_date: string;
+            /**
+             * Repayment Date
+             * Format: date
+             */
+            repayment_date: string;
+            /** Fee Minor */
+            fee_minor?: number | null;
+            /** Fee Bps */
+            fee_bps?: number | null;
+            /**
+             * Fee Timing
+             * @enum {string}
+             */
+            fee_timing: "deducted_at_disbursement" | "paid_at_disbursement" | "paid_at_repayment";
+            /**
+             * Interest Basis
+             * @enum {string}
+             */
+            interest_basis: "none" | "flat_amount" | "simple_act_365";
+            /** Interest Minor */
+            interest_minor?: number | null;
+            /** Interest Rate Bps */
+            interest_rate_bps?: number | null;
+            /**
+             * Funding Status
+             * @default hypothetical
+             * @enum {string}
+             */
+            funding_status: "hypothetical" | "confirmed";
         };
         /**
          * LanguageInfo
@@ -3010,6 +3386,77 @@ export interface components {
              */
             effective_date: string;
         };
+        /** PlanAlternatives */
+        PlanAlternatives: {
+            /**
+             * Advance Dates
+             * @default []
+             */
+            advance_dates: string[];
+            /**
+             * Remaining Terms
+             * @default []
+             */
+            remaining_terms: components["schemas"]["RemainingTerm"][];
+            /**
+             * Supplier Options
+             * @default []
+             */
+            supplier_options: components["schemas"]["SupplierOption"][];
+            /**
+             * Financing Options
+             * @default []
+             */
+            financing_options: components["schemas"]["FinancingOption"][];
+            /** Advance Negotiable */
+            advance_negotiable?: boolean | null;
+            /**
+             * Max Combinations
+             * @default 32
+             */
+            max_combinations: number;
+            /**
+             * Top
+             * @default 5
+             */
+            top: number;
+        };
+        /**
+         * PlanComparison
+         * @description Saved terms versus the evaluated plan in one scenario. Each change is the difference of
+         *     two engine figures (plan minus saved).
+         */
+        PlanComparison: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "base" | "downside" | "severe";
+            /** Saved Lowest Cash Minor */
+            saved_lowest_cash_minor: number;
+            /** Plan Lowest Cash Minor */
+            plan_lowest_cash_minor: number;
+            /** Lowest Cash Change Minor */
+            lowest_cash_change_minor: number;
+            /** Saved Above Reserve Minor */
+            saved_above_reserve_minor: number;
+            /** Plan Above Reserve Minor */
+            plan_above_reserve_minor: number;
+            /** Saved Days Below Reserve */
+            saved_days_below_reserve: number;
+            /** Plan Days Below Reserve */
+            plan_days_below_reserve: number;
+            /** Saved Extra Cash Needed Minor */
+            saved_extra_cash_needed_minor: number;
+            /** Plan Extra Cash Needed Minor */
+            plan_extra_cash_needed_minor: number;
+            /** Saved Net Profit Minor */
+            saved_net_profit_minor: number;
+            /** Plan Net Profit Minor */
+            plan_net_profit_minor: number;
+            /** Net Profit Change Minor */
+            net_profit_change_minor: number;
+        };
         /** PlanFigures */
         PlanFigures: {
             /** Plan Id */
@@ -3089,6 +3536,16 @@ export interface components {
             cash_schedule: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * PlanFinancing
+         * @description A draw on one of the input's financing offers (its verified terms and grid).
+         */
+        PlanFinancing: {
+            /** Offer Id */
+            offer_id: string;
+            /** Amount Minor */
+            amount_minor: number;
         };
         /** PlanView */
         PlanView: {
@@ -3303,6 +3760,19 @@ export interface components {
             recorded_by?: string | null;
             /** Recorded At */
             recorded_at?: string | null;
+        };
+        /**
+         * RemainingTerm
+         * @description When the rest of the order value is paid: an explicit date, or a number of calendar
+         *     days after the order, invoice or delivery date (on delivery = delivery, 0 days).
+         */
+        RemainingTerm: {
+            /** Date */
+            date?: string | null;
+            /** Anchor */
+            anchor?: ("order" | "invoice" | "delivery") | null;
+            /** Days */
+            days?: number | null;
         };
         /** ReopenOrder */
         ReopenOrder: {
@@ -3765,6 +4235,22 @@ export interface components {
             signup_terms?: components["schemas"]["SignupTerms"] | null;
             otp_attempt?: components["schemas"]["OtpAttemptView"] | null;
         };
+        /**
+         * SupplierCharge
+         * @description A separately agreed fixed supplier charge (for example an extension fee). It is a cost of
+         *     the order and is never inflated by a cost-overrun stress.
+         */
+        SupplierCharge: {
+            /** Id */
+            id: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Amount Minor */
+            amount_minor: number;
+        };
         /** SupplierCost */
         SupplierCost: {
             /** Amount Minor */
@@ -3774,6 +4260,29 @@ export interface components {
              * Format: date
              */
             event_date: string;
+        };
+        /** SupplierOption */
+        SupplierOption: {
+            /** Id */
+            id: string;
+            extension?: components["schemas"]["Extension"] | null;
+            /**
+             * Cost Dates
+             * @default {}
+             */
+            cost_dates: {
+                [key: string]: string;
+            };
+            /**
+             * Supplier Charges
+             * @default []
+             */
+            supplier_charges: components["schemas"]["SupplierCharge"][];
+            /**
+             * Agreed
+             * @default false
+             */
+            agreed: boolean;
         };
         /** TransitionCheque */
         TransitionCheque: {
@@ -3838,11 +4347,9 @@ export interface components {
         };
         /**
          * WhatIfRequest
-         * @description Proposed HTTP body for the mobile what-if route (Pantha owns the route).
+         * @description Run one what-if question against a confirmed order snapshot.
          */
         WhatIfRequest: {
-            /** Question */
-            question: string;
             /**
              * Snapshot Id
              * Format: uuid
@@ -3852,6 +4359,8 @@ export interface components {
             expected_input_version: number;
             /** Expected Financial Revision */
             expected_financial_revision: number;
+            /** Question */
+            question: string;
         };
         /** WhatIfResponse */
         WhatIfResponse: {
@@ -5011,6 +5520,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashPostingView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    cash_forecast_api_v1_businesses__business_id__cash_forecast_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalculatedCashForecast"] | components["schemas"]["BlockedCashForecast"];
                 };
             };
             /** @description Unauthorized */
@@ -7315,6 +7911,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhatIfResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    preview_order_fit_api_v1_businesses__business_id__orders__order_id__fit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FitPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FitPreviewResponse"];
                 };
             };
             /** @description Unauthorized */

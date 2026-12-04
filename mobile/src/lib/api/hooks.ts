@@ -163,6 +163,7 @@ export function useRecordOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-forecast', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-cheques', b] });
       void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
@@ -187,6 +188,7 @@ export function useCorrectOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-forecast', b] });
       void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
@@ -217,6 +219,7 @@ export function useRecordCancellationFlowPosting() {
       void qc.invalidateQueries({ queryKey: ['order-cancellations', b] });
       void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: ['cash-forecast', b] });
       void qc.invalidateQueries({ queryKey: ['order-review', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
@@ -234,6 +237,7 @@ export function useAcceptOrder(orderId: string) {
         qc.invalidateQueries({ queryKey: ['order', businessId] }),
         qc.invalidateQueries({ queryKey: ['order-review', businessId] }),
         qc.invalidateQueries({ queryKey: ['orders', businessId] }),
+        qc.invalidateQueries({ queryKey: ['cash-forecast', businessId] }),
         qc.invalidateQueries({ queryKey: ['mobile-evaluation', businessId] }),
       ]);
     },
@@ -430,6 +434,7 @@ export function useRecordSettlement() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
         qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['cash-forecast', b] }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),
@@ -447,6 +452,7 @@ export function useRecordUnallocatedCash() {
     onSettled: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['cash-forecast', b] }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),
@@ -469,6 +475,7 @@ export function useCorrectSettlement() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
         qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: ['cash-forecast', b] }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),

@@ -988,9 +988,9 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           needs_input: 'verdictWithheld',
                         } as const;
                         const withheld = ev.summary?.verdict === 'withheld' || ev.decision === 'needs_input';
-                        const canAccept = !o.payment_terms && !withheld && canApprove(role) &&
-                          savedPlan?.eligible_to_accept !== false && ev.decision === 'accept_as_is' &&
-                          ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
+                        const canAccept = !!o.payment_terms && canApprove(role) &&
+                          ev.summary?.verdict === 'final' && savedPlan?.eligible_to_accept === true &&
+                          !ev.is_stale && ev.id === o.live_evaluation_id &&
                           ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
                           safe: { tone: 'good' as const, key: 'safe' as const },

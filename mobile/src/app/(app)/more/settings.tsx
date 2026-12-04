@@ -153,7 +153,7 @@ function CashSettingsEditor({ stored, reload, onSave }: {
     onSuccess: (saved) => {
       client.setQueryData(cashSettingsKey(business), saved);
       onSave(saved.financial_revision);
-      for (const key of ['orders', 'order', 'order-review', 'order-coverage', 'mobile-bundle', 'mobile-evaluation', 'overview']) {
+      for (const key of ['orders', 'order', 'order-review', 'order-coverage', 'mobile-bundle', 'mobile-evaluation', 'cash-forecast', 'overview']) {
         void client.invalidateQueries({ queryKey: [key, business] });
       }
     },

@@ -32,7 +32,6 @@ from orderfit_mobile.engine.models import (
     Cost,
     Dishonour,
     EngineInput,
-    EventInput,
     Extension,
     Order,
     Owner,
@@ -40,10 +39,10 @@ from orderfit_mobile.engine.models import (
     RemainingTerm,
     Result,
     Space,
-    Stress,
     Terms,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.services.baseline_events import baseline_events, baseline_stresses
 from orderfit_mobile.services.identity import set_scope
 from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
 from orderfit_mobile.services.orders import _resolve_review, canonical_bytes
@@ -139,40 +138,6 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             )
         )
 
-    baseline_events: list[EventInput] = []
-    for idx, ob in enumerate(obligations):
-        forecast_date = ob.get("forecast_date", ob["event_date"])
-        forecast_amount = int(ob.get("forecast_amount_minor") or ob["amount_minor"])
-        if forecast_date is None or forecast_amount == 0:
-            continue
-        default_kind = "ar_collection" if ob["direction"] == "in" else "ap_payment"
-        baseline_events.append(
-            EventInput(
-                id=str(ob.get("id") or f"ob_{idx}"),
-                date=date.fromisoformat(forecast_date),
-                amount=forecast_amount,
-                direction=ob["direction"],
-                kind=ob.get("kind") or default_kind,
-                certainty=ob.get("certainty") or "confirmed",
-                invoice_ref=ob.get("invoice_ref"),
-            )
-        )
-    for cp in snapshot_payload.get("cash_postings", []):
-        baseline_events.append(
-            EventInput(
-                id=f"cp:{cp['id']}",
-                date=date.fromisoformat(cp["effective_date"]),
-                amount=int(cp["amount_minor"]),
-                direction=cp["direction"],
-                kind="other",
-                certainty="confirmed",
-            )
-        )
-
-    baseline_events.extend(
-        EventInput.model_validate_json(json.dumps(event))
-        for event in snapshot_payload.get("cheque_events", [])
-    )
     known_dishonours = [
         Dishonour.model_validate_json(json.dumps(dishonour))
         for dishonour in snapshot_payload.get("known_dishonours", [])
@@ -199,7 +164,10 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         reserve=int(reserve["min_reserve_minor"]),
         currency="BDT",
         exponent=2,
-        baseline_events=baseline_events,
+        baseline_events=baseline_events(
+            obligations, snapshot_payload.get("cash_postings", []),
+            snapshot_payload.get("cheque_events", []),
+        ),
         order=Order(
             revenue=revenue,
             anchor_dates={"order": order_date, "delivery": delivery_date, "invoice": delivery_date},
@@ -223,10 +191,7 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             extensions=[Extension(days=0, surcharge_bps=0)],
             offer_ids=[],
         ),
-        scenarios={
-            "downside": Stress(order_receipt_delay_days=15, ar_delay_days=5, cost_overrun_bps=0),
-            "severe": Stress(order_receipt_delay_days=45, ar_delay_days=15, cost_overrun_bps=300),
-        },
+        scenarios=baseline_stresses(),
         scan_days=90,
     )
 

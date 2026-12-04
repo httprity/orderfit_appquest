@@ -33,23 +33,26 @@ from orderfit_mobile.engine.dishonour import scenario_dishonours
 from orderfit_mobile.engine.events import parse_events
 from orderfit_mobile.engine.ledger import BusinessLedger, LedgerIssue, Reconciliation, reconcile
 from orderfit_mobile.engine.models import (
+    BaselineCoverage,
     BusinessPolicy,
     Cancellation,
     Date,
     Dishonour,
+    EventInput,
     Frozen,
+    Money,
     Nonnegative,
     Stress,
 )
 from orderfit_mobile.engine.revision import canonical_sha
 from orderfit_mobile.engine.stress import apply_scenario
 from orderfit_mobile.engine.timeline import sweep
+from orderfit_mobile.engine.validation import Unsupported
 
 LABELS = {"base": "Normal", "downside": "Downside", "severe": "Severe"}
 
 
-class ForecastInput(Frozen):
-    ledger: BusinessLedger
+class ForecastOptions(Frozen):
     reserve_minor: Nonnegative
     days: Annotated[int, Field(ge=1, le=366)] = 30
     policy: BusinessPolicy | None = None
@@ -58,7 +61,6 @@ class ForecastInput(Frozen):
     scenarios: dict[Literal["downside", "severe"], Stress] | None = None
     known_dishonours: Annotated[list[Dishonour], Field(max_length=50)] | None = None
     known_cancellations: Annotated[list[Cancellation], Field(max_length=50)] | None = None
-    upcoming_limit: Annotated[int, Field(ge=0, le=2000)] = 50
 
     @model_validator(mode="after")
     def baseline_only(self):
@@ -69,6 +71,31 @@ class ForecastInput(Frozen):
             cancellations += s.cancellations or []
         if any(x.target_scope == "order" for x in dishonours + cancellations):
             raise ValueError("a baseline forecast has no order: use baseline-scope targets only")
+        return self
+
+
+class ForecastInput(ForecastOptions):
+    ledger: BusinessLedger
+    upcoming_limit: Annotated[int, Field(ge=0, le=2000)] = 50
+
+
+class ProjectedForecastInput(ForecastOptions):
+    """A normalized projection with business-owned cash record interpretation."""
+
+    as_of: Date
+    balance_date: Date
+    opening_balance_minor: Money
+    currency: str
+    baseline_events: list[EventInput]
+    baseline_coverage: BaselineCoverage | None = None
+    issues: list[LedgerIssue] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_projection(self):
+        if self.balance_date > self.as_of:
+            raise ValueError("the balance date cannot be after the forecast reference date")
+        if any(e.date < self.balance_date for e in self.baseline_events):
+            raise ValueError("baseline events cannot precede the reconciled balance date")
         return self
 
 
@@ -106,10 +133,9 @@ class ScenarioForecast(Frozen):
     closing_minor: int
 
 
-class BaselineForecast(Frozen):
+class ForecastResult(Frozen):
     calculator_version: str
     input_hash: str
-    ledger_hash: str
     status: Literal["calculated", "blocked_data_conflict"]
     as_of: Date
     horizon_end: Date
@@ -123,12 +149,6 @@ class BaselineForecast(Frozen):
     days_below_reserve: int | None
     first_reserve_breach: Date | None
     scenarios: list[ScenarioForecast]
-    upcoming_movements: list[Movement]
-    outstanding_receivables_minor: int
-    outstanding_payables_minor: int
-    overdue_receivables_minor: int
-    overdue_payables_minor: int
-    excluded_overdue_receivables_minor: int
     coverage: dict
     outlook: Literal[
         "no_breach_projected",
@@ -141,6 +161,16 @@ class BaselineForecast(Frozen):
     conditions: list[str]
     reason_codes: list[str]
     issues: list[LedgerIssue]
+
+
+class BaselineForecast(ForecastResult):
+    ledger_hash: str
+    upcoming_movements: list[Movement]
+    outstanding_receivables_minor: int
+    outstanding_payables_minor: int
+    overdue_receivables_minor: int
+    overdue_payables_minor: int
+    excluded_overdue_receivables_minor: int
     reconciliation: Reconciliation
 
 
@@ -175,25 +205,65 @@ def _scenario(name, opening, events, as_of, end, reserve) -> ScenarioForecast:
 
 
 def forecast_baseline(request: ForecastInput) -> BaselineForecast:
-    from orderfit_mobile.engine.analyse import ENGINE_VERSION  # noqa: PLC0415 (cycle)
-
     request = ForecastInput.model_validate(request.model_dump(mode="python"))
-    payload = request.model_dump(mode="json", exclude_none=True)
-    digest = canonical_sha(payload)
     ledger = request.ledger
     rec = reconcile(ledger)
-    as_of = ledger.as_of
+    result = _forecast(
+        request, as_of=ledger.as_of, currency=ledger.currency,
+        baseline_events=rec.baseline_events, baseline_coverage=ledger.baseline_coverage,
+        opening=rec.cash_on_hand_minor, issues=rec.issues,
+    )
+    movements = [
+        Movement(
+            event_id=e.id, date=e.date, direction=e.direction, amount_minor=e.amount,
+            kind=e.kind, certainty=e.certainty, origin=e.origin, source_id=e.source_id,
+            order_id=e.order_id,
+        )
+        for e in rec.baseline_events
+        if ledger.as_of <= e.date <= result.horizon_end
+    ][: request.upcoming_limit]
+    return BaselineForecast(
+        **result.model_dump(), ledger_hash=rec.ledger_hash,
+        upcoming_movements=movements if result.status == "calculated" else [],
+        outstanding_receivables_minor=rec.outstanding_receivables_minor,
+        outstanding_payables_minor=rec.outstanding_payables_minor,
+        overdue_receivables_minor=rec.overdue_receivables_minor,
+        overdue_payables_minor=rec.overdue_payables_minor,
+        excluded_overdue_receivables_minor=rec.excluded_overdue_receivables_minor,
+        reconciliation=rec,
+    )
+
+
+def forecast_projection(request: ProjectedForecastInput) -> ForecastResult:
+    request = ProjectedForecastInput.model_validate(request.model_dump(mode="python"))
+    return _forecast(
+        request, as_of=request.as_of, currency=request.currency,
+        baseline_events=request.baseline_events, baseline_coverage=request.baseline_coverage,
+        opening=request.opening_balance_minor, issues=request.issues,
+    )
+
+
+def _forecast(
+    request: ForecastOptions, *, as_of: date, currency: str,
+    baseline_events: list[EventInput], baseline_coverage: BaselineCoverage | None,
+    opening: int, issues: list[LedgerIssue],
+) -> ForecastResult:
+    from orderfit_mobile.engine.analyse import ENGINE_VERSION  # noqa: PLC0415 (cycle)
+
+    payload = request.model_dump(mode="json", exclude_none=True)
+    digest = canonical_sha(payload)
     end = as_of + timedelta(days=request.days - 1)
     reserve = request.reserve_minor
-    buffer = (request.policy.reserve_buffer_minor if request.policy else None)
-    cash = rec.cash_on_hand_minor
+    buffer = request.policy.reserve_buffer_minor if request.policy else None
+    cash = opening
     case = {
         "as_of": as_of.isoformat(),
-        "currency": ledger.currency,
-        "baseline_events": [e.model_dump(mode="json", exclude_none=True)
-                            for e in rec.baseline_events],
-        "baseline_coverage": (ledger.baseline_coverage.model_dump(mode="json", exclude_none=True)
-                              if ledger.baseline_coverage else None),
+        "currency": currency,
+        "baseline_events": [e.model_dump(mode="json", exclude_none=True) for e in baseline_events],
+        "baseline_coverage": (
+            baseline_coverage.model_dump(mode="json", exclude_none=True)
+            if baseline_coverage else None
+        ),
         "known_dishonours": payload.get("known_dishonours"),
         "known_cancellations": payload.get("known_cancellations"),
     }
@@ -203,7 +273,6 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
     common = {
         "calculator_version": ENGINE_VERSION,
         "input_hash": digest,
-        "ledger_hash": rec.ledger_hash,
         "as_of": as_of,
         "horizon_end": end,
         "cash_on_hand_minor": cash,
@@ -211,17 +280,11 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
         "available_above_reserve_minor": cash - reserve,
         "buffer_minor": buffer,
         "available_above_buffer_minor": cash - reserve - buffer if buffer is not None else None,
-        "outstanding_receivables_minor": rec.outstanding_receivables_minor,
-        "outstanding_payables_minor": rec.outstanding_payables_minor,
-        "overdue_receivables_minor": rec.overdue_receivables_minor,
-        "overdue_payables_minor": rec.overdue_payables_minor,
-        "excluded_overdue_receivables_minor": rec.excluded_overdue_receivables_minor,
         "coverage": cov_out,
-        "issues": rec.issues,
-        "reconciliation": rec,
+        "issues": issues,
     }
-    blocked = [i for i in rec.issues if i.severity == "block"]
-    known = {e.id for e in rec.baseline_events}
+    blocked = [i for i in issues if i.severity == "block"]
+    known = {e.id for e in baseline_events}
     targets = [
         x.get("target_event_id")
         for x in (payload.get("known_dishonours") or [])
@@ -246,21 +309,36 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
         stresses = {"base": {}}
         stresses.update(payload.get("scenarios") or {})
         try:
-            parsed = parse_events(case["baseline_events"], "baseline", ledger.currency)
+            parsed = parse_events(case["baseline_events"], "baseline", currency)
             for name, sc in stresses.items():
                 dishonours = scenario_dishonours(case, sc)
                 events, _ = apply_cancellations(
                     parsed, scenario_cancellations(case, sc), dishonours
                 )
                 events = apply_scenario(events, sc, dishonours)
-                scenarios.append(_scenario(name, cash, events, as_of, end, reserve))
-        except CancellationConflict as exc:
+                # Resolve historical cheques and cancellations before carrying forward their
+                # signed movements. Each scenario retains exactly the evaluator's baseline.
+                carried_cash = opening + sum(
+                    e.amount if e.direction == "in" else -e.amount
+                    for e in events if e.date < as_of
+                )
+                if name == "base":
+                    cash = carried_cash
+                    common.update(
+                        cash_on_hand_minor=cash,
+                        available_above_reserve_minor=cash - reserve,
+                        available_above_buffer_minor=(
+                            cash - reserve - buffer if buffer is not None else None
+                        ),
+                    )
+                scenarios.append(_scenario(name, carried_cash, events, as_of, end, reserve))
+        except (CancellationConflict, Unsupported) as exc:
             conflict = LedgerIssue(code=exc.code, severity="block", message=exc.message)
     if blocked or conflict is not None:
-        issues = list(rec.issues) + [i for i in blocked if i not in rec.issues] + (
+        issues = list(issues) + [i for i in blocked if i not in issues] + (
             [conflict] if conflict else []
         )
-        return BaselineForecast(
+        return ForecastResult(
             **{**common, "issues": issues},
             status="blocked_data_conflict",
             lowest_cash_minor=None,
@@ -268,7 +346,6 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
             days_below_reserve=None,
             first_reserve_breach=None,
             scenarios=[],
-            upcoming_movements=[],
             outlook="not_calculated",
             claim_status="withheld",
             conditions=[],
@@ -278,12 +355,12 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
     conditions, codes = [], []
     if cov["status"] == "acknowledged_gap":
         conditions.append("COVERAGE_GAP_ACKNOWLEDGED")
-    for i in rec.issues:
+    for i in issues:
         if i.severity == "warning":
             conditions.append(i.code.removeprefix("W-").replace("-", "_"))
     if reason is not None:
         codes.append(reason["code"])
-    codes += [i.code for i in rec.issues if i.severity == "warning"]
+    codes += [i.code for i in issues if i.severity == "warning"]
     claim = "withheld" if cov["blocking"] else ("final" if cov["status"] == "complete"
                                                 else "qualified")
     if claim == "final" and conditions:
@@ -298,16 +375,7 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
         outlook = "no_breach_projected"
     if normal.first_reserve_breach is not None:
         codes.append("RESERVE_BREACH_IN_HORIZON")
-    movements = [
-        Movement(
-            event_id=e.id, date=e.date, direction=e.direction, amount_minor=e.amount,
-            kind=e.kind, certainty=e.certainty, origin=e.origin, source_id=e.source_id,
-            order_id=e.order_id,
-        )
-        for e in rec.baseline_events
-        if as_of <= e.date <= end
-    ][: request.upcoming_limit]
-    return BaselineForecast(
+    return ForecastResult(
         **common,
         status="calculated",
         lowest_cash_minor=normal.lowest_cash_minor,
@@ -315,7 +383,6 @@ def forecast_baseline(request: ForecastInput) -> BaselineForecast:
         days_below_reserve=normal.days_below_reserve,
         first_reserve_breach=normal.first_reserve_breach,
         scenarios=scenarios,
-        upcoming_movements=movements,
         outlook=outlook,
         claim_status=claim,
         conditions=conditions,

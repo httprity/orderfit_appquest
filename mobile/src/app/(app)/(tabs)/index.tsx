@@ -2,7 +2,8 @@ import { useRouter } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { OrderRegister } from '@/components/StandaloneOrders';
-import { CashBaseline, CompactAction, ValuePanel } from '@/components/FinancialSummary';
+import { BusinessCashForecast } from '@/components/BusinessCashForecast';
+import { CompactAction, ValuePanel } from '@/components/FinancialSummary';
 import { Icon } from '@/components/Icon';
 import { Banner, Card, Empty, Heading, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
 import { fonts, radius } from '@/constants/theme';
@@ -89,7 +90,7 @@ export default function Overview() {
         )}
       </QueryBoundary> : (
         <>
-          <CashBaseline />
+          <BusinessCashForecast />
           {writer ? <OrderShortcut writer /> : null}
           <CompactAction stretch filled label={t('openCashLedger')} icon="wallet" onPress={() => router.navigate('/cash')} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>

@@ -21,6 +21,7 @@ from orderfit_mobile.contracts.settlements import (
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services import (
+    business_cash_projection,
     cash_entries,
     cheques,
     evaluations,
@@ -334,9 +335,9 @@ def test_review_order_surfaces_existing_future_actual_cash_postings(monkeypatch)
             live_evaluation_id=None,
         ),
     )
-    monkeypatch.setattr(orders, "list_cheques", lambda _db, _b: [])
+    monkeypatch.setattr(business_cash_projection, "list_cheques", lambda _db, _b: [])
     monkeypatch.setattr(
-        orders,
+        business_cash_projection,
         "read_opening_reconciliation",
         lambda _db, _b, _c: SimpleNamespace(postings=[], balance_version=None),
     )
@@ -365,6 +366,8 @@ def test_review_order_surfaces_existing_future_actual_cash_postings(monkeypatch)
                 "records_complete_through": None,
                 "records_coverage_recorded_by": None,
                 "records_coverage_recorded_at": None,
+                "max_advance_bps": None,
+                "reserve_buffer_minor": None,
             },
             [
                 {
@@ -434,9 +437,9 @@ def test_review_order_derives_expected_certainty_for_accepted_order_receivable_o
             live_evaluation_id=None,
         ),
     )
-    monkeypatch.setattr(orders, "list_cheques", lambda _db, _b: [])
+    monkeypatch.setattr(business_cash_projection, "list_cheques", lambda _db, _b: [])
     monkeypatch.setattr(
-        orders,
+        business_cash_projection,
         "read_opening_reconciliation",
         lambda _db, _b, _c: SimpleNamespace(postings=[], balance_version=None),
     )
@@ -495,6 +498,8 @@ def test_review_order_derives_expected_certainty_for_accepted_order_receivable_o
                 "records_complete_through": None,
                 "records_coverage_recorded_by": None,
                 "records_coverage_recorded_at": None,
+                "max_advance_bps": None,
+                "reserve_buffer_minor": None,
             },
             [
                 {
