@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from orderfit_mobile.agent.changes import WhatIfChange
+from orderfit_mobile.contracts.confirmed_context import ConfirmedContextRequest
 from orderfit_mobile.contracts.evaluations import (
     CashSeriesPointView,
     CounterTermOptionView,
@@ -39,15 +40,10 @@ class AgentContext(BaseModel):
     request_id: str | None = Field(default=None, max_length=100)
 
 
-class WhatIfRequest(BaseModel):
-    """Proposed HTTP body for the mobile what-if route (Pantha owns the route)."""
-
-    model_config = ConfigDict(extra="forbid")
+class WhatIfRequest(ConfirmedContextRequest):
+    """Run one what-if question against a confirmed order snapshot."""
 
     question: Annotated[str, Field(min_length=1, max_length=1000)]
-    snapshot_id: UUID
-    expected_input_version: Annotated[int, Field(ge=1)]
-    expected_financial_revision: Annotated[int, Field(ge=1)]
 
 
 class Notice(BaseModel):

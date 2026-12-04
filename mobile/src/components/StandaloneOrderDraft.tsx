@@ -1,3 +1,4 @@
+import { ConfirmedOrderFit } from '@/components/ConfirmedOrderFit';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -62,6 +63,7 @@ type EditDraft = {
   customerId: string;
   orderValueTaka: string;
   terms: OrderTermsDraft;
+  version: number;
   orderDate: string;
   deliveryDate: string;
 };
@@ -78,6 +80,7 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
     customerId: o.customer_id,
     orderValueTaka: minorToTakaInput(o.order_value_minor),
     terms: explicitDraftFromOrder(o),
+    version: o.version,
     orderDate: o.order_date,
     deliveryDate: o.delivery_date,
   };
@@ -391,15 +394,16 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ) : null}
 
               {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
-                const setField = (k: Exclude<keyof EditDraft, 'terms'>) => (v: string) =>
+                const setField = (k: Exclude<keyof EditDraft, 'terms' | 'version'>) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
-                const setNum = (k: Exclude<keyof EditDraft, 'terms'>) => (v: string) => setField(k)(asciiDigits(v));
+                const setNum = (k: Exclude<keyof EditDraft, 'terms' | 'version'>) => (v: string) => setField(k)(asciiDigits(v));
                 const setTerms = (terms: OrderTermsDraft) =>
                   setEditDraft((prev) => prev ? { ...prev, terms } : prev);
                 const ref = editDraft.ref.trim();
                 const orderMinor = positiveTakaToMinor(editDraft.orderValueTaka);
                 const explicit = orderTermsPayload(editDraft.terms, editDraft.orderDate);
-                const canSubmitEdit = !!ref &&
+                const staleEdit = editDraft.version !== r.version;
+                const canSubmitEdit = !staleEdit && !!ref &&
                   !/[\u0000-\u001f\u007f]/.test(ref) &&
                   !!editDraft.customerId && !!orderMinor &&
                   validDate(editDraft.orderDate) &&
@@ -410,6 +414,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 return (
                   <Card style={{ gap: 10 }}>
                     <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
+                    {staleEdit ? <Banner tone="warn">{t('conflict')}</Banner> : null}
                     <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
                     <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
@@ -446,7 +451,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           delivery_date: editDraft.deliveryDate,
                           order_value_minor: orderMinor,
                           ...explicit,
-                          expected_version: r.version,
+                          expected_version: editDraft.version,
                         };
                         void sendWrite({ operation: 'update_order', body });
                       }}
@@ -872,6 +877,29 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   <Banner tone="good">
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
                   </Banner>
+
+                  {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+                    <ConfirmedOrderFit
+                      key={`${commandScope}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
+                      businessId={businessId}
+                      review={r}
+                      onRefresh={() => void review.refetch()}
+                      onEdit={(proposal, costDates) => {
+                        updateOrder.reset();
+                        reopenOrder.reset();
+                        const draft = draftFromOrder(o);
+                        setEditDraft({
+                          ...draft,
+                          terms: {
+                            ...draft.terms,
+                            ...proposal,
+                            costs: draft.terms.costs.map((cost) => ({ ...cost, date: costDates[cost.id] ?? cost.date })),
+                          },
+                        });
+                        setEditing(true);
+                      }}
+                    />
+                  ) : null}
 
                   {evaluate.error ? (
                     <Banner tone="bad">
