@@ -356,9 +356,9 @@ A changed reserve retires the previous active rows and creates a new revision. E
 ### Accept original order terms
 
 `POST /businesses/{b}/orders/{id}/accept` records an internal commitment. It requires owner or risk-officer membership, a UUID `Idempotency-Key`, and a body such as `{"evaluation_id":"0d77c09d-a3ae-4a01-97a4-870a154b45ee"}`.
-The evaluation must belong to the order, match its current confirmed snapshot and business financial revision, and have the `accept_as_is` decision with `safe` risk. An outdated or ineligible evaluation returns 409. Other roles receive 403.
+The evaluation must match the order's current confirmed snapshot, input version, financial revision, and forecast date. An order without explicit saved terms needs updated terms, confirmation, and a fresh evaluation. These cases return `409 STALE_EVALUATION`. A current assessment requires a final stored summary and an eligible saved plan. An ineligible plan, unresolved prior payment, or unsupported schedule returns `409 ORDER_TERMS_INELIGIBLE`. Other roles receive 403.
 
-The response is the saved acceptance receipt with order and evaluation UUIDs and the UTC acceptance timestamp. Exact retries recover that receipt. The same order and evaluation can also recover the receipt with a new key after an app restart. An order can be accepted once. The transaction records the actor, writes the scheduled BDT receivable and any supplier payable as positive integer minor units, and invalidates competing order evaluations through the existing financial revision. Dates follow the evaluated original terms. No communication or settlement is initiated.
+The response is the saved acceptance receipt with order and evaluation UUIDs and the UTC acceptance timestamp. Exact retries recover that receipt. The same order and evaluation can also recover the receipt with a new key after an app restart. An order can be accepted once. One transaction records the receipt, order transition, audit entry, and one Cash obligation per positive line in the saved Normal schedule. Each obligation keeps its schedule line identity and contractual date. The new obligations invalidate competing evaluations through the existing financial revision. Acceptance creates outstanding commitments.
 
 ### Settlements and shared cash postings
 

@@ -12,8 +12,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 from test_applink import mock_applink_server as mock_applink_server
 
@@ -1240,10 +1240,9 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
                 },
             )
 
-    payment_days = (
-        date.fromisoformat(case["order"]["anchor_dates"]["delivery"])
-        - date.fromisoformat(case["order"]["anchor_dates"]["order"])
-    ).days + case["order"]["terms"]["days"]
+    remaining_date = date.fromisoformat(case["order"]["anchor_dates"]["delivery"]) + timedelta(
+        days=case["order"]["terms"]["days"]
+    )
     order = client.post(
         f"/api/v1/businesses/{data['business']}/orders",
         headers=owner_headers | {"Idempotency-Key": str(uuid4())},
@@ -1252,12 +1251,14 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
             "customer_id": str(data["customer"]),
             "order_date": case["order"]["anchor_dates"]["order"],
             "delivery_date": case["order"]["anchor_dates"]["delivery"],
-            "payment_days": payment_days,
+            "payment_terms": {"remaining_date": remaining_date.isoformat()},
             "order_value_minor": str(case["order"]["revenue"]),
-            "supplier_cost": {
+            "costs": [{
+                "id": "supplier_cost",
+                "kind": "supplier_payment",
                 "amount_minor": str(first_cost["amount"]),
-                "event_date": first_cost["date"],
-            },
+                "date": first_cost["date"],
+            }],
         },
     ).json()
     order_id = order["id"]
@@ -1376,7 +1377,7 @@ def test_evaluate_order_matches_of01_reference_case_over_public_api(
         assert stale["summary"]["coverage"]["covered_through"] == "2027-01-27"
 
 
-def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000):
+def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000, explicit_terms=None):
     client, data = provisioned
     owner_headers = signin(client, data)
     viewer_headers = signin(client, data, viewer=True)
@@ -1415,6 +1416,10 @@ def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000):
             {"id": uuid4(), "business": data["business"]},
         )
 
+    legacy_terms = {
+        "payment_days": 45,
+        "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-03"},
+    }
     order = client.post(
         f"/api/v1/businesses/{data['business']}/orders",
         headers=owner_headers | {"Idempotency-Key": str(uuid4())},
@@ -1423,9 +1428,8 @@ def _setup_evaluated_order(admin, provisioned, *, opening_cash=100000000):
             "customer_id": str(data["customer"]),
             "order_date": "2026-11-25",
             "delivery_date": "2026-12-10",
-            "payment_days": 45,
             "order_value_minor": "200000000",
-            "supplier_cost": {"amount_minor": "80000000", "event_date": "2026-12-03"},
+            **(explicit_terms or legacy_terms),
         },
     ).json()
     order_id = order["id"]
@@ -2760,12 +2764,44 @@ def test_cash_settings_signup_and_versioned_updates(database):
         assert client.patch(path, headers=headers, json=update).status_code == 403
 
 
+def _acceptance_terms(*, multi_flow=False):
+    costs = [
+        {
+            "id": "supplier",
+            "kind": "supplier_payment",
+            "amount_minor": "80000000",
+            "date": "2026-12-03",
+        }
+    ]
+    payment = {"remaining_date": "2027-01-09"}
+    if multi_flow:
+        costs.extend(
+            [
+                {
+                    "id": "freight",
+                    "kind": "freight",
+                    "amount_minor": "1000000",
+                    "date": "2026-12-03",
+                },
+                {"id": "labour", "kind": "labour", "amount_minor": "0", "date": "2026-12-04"},
+            ]
+        )
+        payment.update(advance_bps=1000, advance_date="2026-11-27")
+    return {"payment_terms": payment, "costs": costs}
+
+
 def test_accept_order_records_flows_once_and_invalidates_competing_review(database, provisioned):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(multi_flow=True),
+    )
     client = setup["client"]
     headers = setup["owner_headers"]
     evaluation = setup["evaluation"]
+    assert evaluation["summary"]["current_plan"]["eligible_to_accept"], evaluation["summary"]
     assert evaluation["decision"] == "accept_as_is"
     assert evaluation["risk_level"] == "safe"
     orders = f"/api/v1/businesses/{setup['business']}/orders"
@@ -2786,6 +2822,8 @@ def test_accept_order_records_flows_once_and_invalidates_competing_review(databa
     assert next_order.status_code == 201, next_order.text
     next_order = next_order.json()
     review_path = f"{orders}/{next_order['id']}/review"
+    base = orders.removesuffix("/orders")
+    _, _, previous_id = _confirm_and_evaluate_order(client, headers, base, next_order["id"])
     before = client.get(review_path, headers=headers).json()
     body = {"evaluation_id": evaluation["id"]}
     command = {"Idempotency-Key": str(uuid4())}
@@ -2805,25 +2843,54 @@ def test_accept_order_records_flows_once_and_invalidates_competing_review(databa
     def accept(key):
         return client.post(f"{order_path}/accept", headers=headers | key, json=body)
 
+    def fail_acceptance_audit(_conn, _cursor, statement, *_args):
+        if "INSERT INTO mobile.audit_log" in statement and "'accept_order'" in statement:
+            raise RuntimeError("Injected acceptance audit failure")
+
+    event.listen(Engine, "before_cursor_execute", fail_acceptance_audit)
+    try:
+        with pytest.raises(RuntimeError, match="Injected acceptance audit failure"):
+            accept(command)
+    finally:
+        event.remove(Engine, "before_cursor_execute", fail_acceptance_audit)
+    assert client.get(order_path, headers=headers).json()["status"] == "confirmed"
+    assert client.get(review_path, headers=headers).json() == before
+    with admin.connect() as db:
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM mobile.order_acceptance WHERE order_id = :order"),
+                {"order": setup["order"]["id"]},
+            ).scalar_one()
+            == 0
+        )
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         first, second = pool.map(accept, [command, {"Idempotency-Key": str(uuid4())}])
     assert first.status_code == second.status_code == 200, (first.text, second.text)
     assert first.json() == second.json() == accept(command).json()
     assert client.get(order_path, headers=headers).json()["status"] == "accepted"
     with admin.connect() as db:
-        assert db.execute(
-            text("""
+        assert (
+            db.execute(
+                text("""
             SELECT count(*) FROM mobile.audit_log
             WHERE order_id = :order_id AND action = 'accept_order'
             """),
-            {"order_id": setup["order"]["id"]},
-        ).scalar_one() == 1
+                {"order_id": setup["order"]["id"]},
+            ).scalar_one()
+            == 1
+        )
     after = client.get(review_path, headers=headers).json()
     assert after["financial_revision"] > before["financial_revision"]
+    previous = client.get(f"{base}/evaluations/{previous_id}", headers=headers)
+    assert previous.status_code == 200, previous.text
+    assert previous.json()["is_stale"] is True
     flows = [ob for ob in after["obligations"] if ob["source"] == "Accepted order"]
-    assert [(ob["direction"], ob["amount_minor"], ob["event_date"]) for ob in flows] == [
+    assert sorted((ob["direction"], ob["amount_minor"], ob["event_date"]) for ob in flows) == [
+        ("in", "180000000", "2027-01-09"),
+        ("in", "20000000", "2026-11-27"),
+        ("out", "1000000", "2026-12-03"),
         ("out", "80000000", "2026-12-03"),
-        ("in", "200000000", "2027-01-09"),
     ]
     snap = client.post(
         f"{review_path.removesuffix('/review')}/confirm",
@@ -2861,15 +2928,89 @@ def test_accept_order_records_flows_once_and_invalidates_competing_review(databa
     )
     assert series.status_code == 200, series.text
     baseline = {point["date"]: point["baseline_close_minor"] for point in series.json()["points"]}
-    assert baseline["2026-12-03"] == "275000000"
-    assert baseline["2027-01-09"] == "475000000"
+    assert baseline["2026-12-03"] == "294000000"
+    assert baseline["2027-01-09"] == "474000000"
+
+    def post(path, payload):
+        return client.post(path, headers=headers | {"Idempotency-Key": str(uuid4())}, json=payload)
+
+    def accepted_obligations():
+        response = client.get(f"{base}/obligations", headers=headers)
+        assert response.status_code == 200, response.text
+        return [row for row in response.json() if row["accepted_order_id"] == setup["order"]["id"]]
+
+    original = {row["original_amount_minor"]: row for row in accepted_obligations()}
+    advance = original["20000000"]
+    settled = post(
+        f"{base}/obligations/{advance['id']}/settlements",
+        {"amount_minor": "5000000", "effective_date": "2026-11-25", "reference": "Deposit"},
+    )
+    assert settled.status_code == 201, settled.text
+    freight = original["1000000"]
+    corrected = post(
+        f"{base}/cash-obligations/{freight['id']}/corrections",
+        {
+            "direction": "out",
+            "amount_minor": "900000",
+            "due_date": "2026-12-03",
+            "description": "Freight",
+            "source": "Signed amendment",
+            "reason": "Amended freight",
+        },
+    )
+    assert corrected.status_code == 201, corrected.text
+    replacement_id = corrected.json()["id"]
+    freight_line_id = next(
+        row["id"]
+        for row in evaluation["summary"]["current_plan"]["cash_schedule"]
+        if row["source_id"] == "freight"
+    )
+    with admin.connect() as db:
+        assert db.execute(
+            text("""
+                SELECT original.accepted_schedule_line_id, replacement.accepted_schedule_line_id
+                FROM mobile.obligation AS original
+                JOIN mobile.obligation AS replacement
+                  ON replacement.corrects_obligation_id = original.id
+                WHERE replacement.id = :replacement
+            """),
+            {"replacement": replacement_id},
+        ).one() == (freight_line_id, freight_line_id)
+
+    review = client.get(f"{order_path}/review", headers=headers).json()
+    cancelled = post(
+        f"{order_path}/cancellations",
+        {
+            "expected_version": review["version"],
+            "expected_financial_revision": review["financial_revision"],
+            "cancellation_date": "2026-11-25",
+            "evidence": "Customer cancelled before delivery",
+            "cost_statuses": [
+                {"obligation_id": replacement_id, "status": "avoided"},
+                {"obligation_id": original["80000000"]["id"], "status": "committed"},
+            ],
+        },
+    )
+    assert cancelled.status_code == 201, cancelled.text
+    remaining = {row["id"]: row for row in accepted_obligations()}
+    assert remaining[advance["id"]]["settled_minor"] == "5000000"
+    assert remaining[advance["id"]]["remaining_minor"] == "0"
+    assert remaining[original["180000000"]["id"]]["remaining_minor"] == "0"
+    assert remaining[replacement_id]["status"] == "avoided"
+    assert remaining[original["80000000"]["id"]]["remaining_minor"] == "80000000"
+    assert accept(command).json() == first.json()
 
 
 def test_settlement_partial_full_concurrency_and_isolation(
     database, provisioned, business_calendar
 ):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     headers = setup["owner_headers"]
     business = setup["business"]
@@ -3040,7 +3181,12 @@ def test_settlement_correction_unallocated_and_forecast_revision(
     database, provisioned, business_calendar
 ):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     headers = setup["owner_headers"]
     business = setup["business"]
@@ -3125,9 +3271,7 @@ def test_settlement_correction_unallocated_and_forecast_revision(
         "reason": "Short payment after bank reconciliation",
     }
     corr_key = str(uuid4())
-    corr = client.post(
-        corr_path, headers=headers | {"Idempotency-Key": corr_key}, json=corr_body
-    )
+    corr = client.post(corr_path, headers=headers | {"Idempotency-Key": corr_key}, json=corr_body)
     assert corr.status_code == 201, corr.text
     corr_json = corr.json()
     assert corr_json["settlement"]["corrects_settlement_id"] == s1["id"]
@@ -3180,9 +3324,7 @@ def test_settlement_correction_unallocated_and_forecast_revision(
     # +50M (2026-11-28) -20M (2026-11-29) +5M (2026-11-30) = 435M by 2026-11-30
     # -80M payable (2026-12-03) = 355M
     # +170M remaining receivable (2027-01-09) = 525M
-    review_final = client.get(
-        f"{orders_path}/{second_order['id']}/review", headers=headers
-    ).json()
+    review_final = client.get(f"{orders_path}/{second_order['id']}/review", headers=headers).json()
     snap_final = client.post(
         f"{orders_path}/{second_order['id']}/confirm",
         headers=headers | {"Idempotency-Key": str(uuid4())},
@@ -3428,10 +3570,30 @@ def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
             "expected_financial_revision": snap2["financial_revision"],
         },
     ).json()
-    accepted = client.post(
+    legacy_accept = client.post(
         f"{order_path}/accept",
         headers=headers | {"Idempotency-Key": str(uuid4())},
         json={"evaluation_id": op["evaluation_id"]},
+    )
+    assert legacy_accept.status_code == 409, legacy_accept.text
+    assert legacy_accept.json()["error"]["code"] == "STALE_EVALUATION"
+    updated_order = client.get(order_path, headers=headers).json()
+    explicit_patch = {
+        key: value for key, value in patch_body.items()
+        if key not in ("payment_days", "supplier_cost")
+    }
+    updated = client.patch(
+        order_path,
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json=explicit_patch | _acceptance_terms() | {"expected_version": updated_order["version"]},
+    )
+    assert updated.status_code == 200, updated.text
+    base = f"/api/v1/businesses/{business}"
+    _, _, explicit_id = _confirm_and_evaluate_order(client, headers, base, order["id"])
+    accepted = client.post(
+        f"{order_path}/accept",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={"evaluation_id": explicit_id},
     )
     assert accepted.status_code == 200, accepted.text
 
@@ -3457,7 +3619,12 @@ def test_correct_and_reopen_order_preserves_history_and_blocks_stale_actions(
 
 def test_cheque_pending_clear_reversal_and_retries(database, provisioned, business_calendar):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     headers = setup["owner_headers"]
     root = f"/api/v1/businesses/{setup['business']}"
@@ -3547,6 +3714,7 @@ def test_cheque_pending_clear_reversal_and_retries(database, provisioned, busine
     assert (
         next(o for o in obligations if o["id"] == receivable["id"])["remaining_minor"] == "50000000"
     )
+
 
 def test_preclear_dishonour_matches_en07_d1_baseline(database, provisioned, business_calendar):
     business_calendar(date(2026, 12, 9))
@@ -3929,7 +4097,12 @@ def test_replacement_opening_reconciles_cutoff_and_preserves_receivable(
     database, provisioned, business_calendar
 ):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     owner = setup["owner_headers"]
     viewer = setup["viewer_headers"]
@@ -4090,7 +4263,12 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     database, provisioned, business_calendar
 ):
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client, data = provisioned
     owner = setup["owner_headers"]
     viewer = signin(client, data, viewer=True)
@@ -4221,8 +4399,7 @@ def test_overdue_forecast_retains_open_balance_and_revision_evidence(
     evaluation_path = f"{base}/evaluations/{evaluation_id}"
     evaluation = client.get(evaluation_path, headers=owner).json()
     feasible = next(
-        ob for ob in evaluation["counter_terms"]
-        if ob["kind"] == "accept" and ob["hard_feasible"]
+        ob for ob in evaluation["counter_terms"] if ob["kind"] == "accept" and ob["hard_feasible"]
     )
     bundle_body = {
         "evaluation_id": evaluation_id,
@@ -4976,7 +5153,12 @@ def test_record_full_cancellation_updates_cash_forecast_and_blocks_settlement(
     database, provisioned
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     approver_headers = data["owner_headers"]
     lead_headers = data["viewer_headers"]
@@ -5193,7 +5375,12 @@ def test_cancellation_of_overdue_unpaid_receivable_does_not_infer_receipt(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     approver_headers = data["owner_headers"]
     business = data["business"]
@@ -5206,9 +5393,7 @@ def test_cancellation_of_overdue_unpaid_receivable_does_not_infer_receipt(
     )
     assert acc1.status_code == 200, acc1.text
 
-    obs = client.get(
-        f"/api/v1/businesses/{business}/obligations", headers=approver_headers
-    ).json()
+    obs = client.get(f"/api/v1/businesses/{business}/obligations", headers=approver_headers).json()
     ob_in = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "in")
     ob_out = next(o for o in obs if o["accepted_order_id"] == order1_id and o["direction"] == "out")
 
@@ -5343,7 +5528,12 @@ def test_accepted_order_receivable_certainty_partial_settlement_and_date_rules(
 ):
     business_calendar(date(2026, 11, 25))
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     owner = setup["owner_headers"]
     business = setup["business"]
@@ -5489,7 +5679,12 @@ def test_pre_rollout_affected_forecast_preserved_but_blocked_at_action_boundary(
 ):
     business_calendar(date(2026, 11, 25))
     admin, _ = database
-    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    setup = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client = setup["client"]
     owner = setup["owner_headers"]
     business = setup["business"]
@@ -5510,9 +5705,14 @@ def test_pre_rollout_affected_forecast_preserved_but_blocked_at_action_boundary(
             "customer_id": str(setup["data"]["customer"]),
             "order_date": "2026-11-25",
             "delivery_date": "2026-12-10",
-            "payment_days": 45,
+            "payment_terms": {"remaining_date": "2027-01-09"},
             "order_value_minor": "200000000",
-            "supplier_cost": None,
+            "costs": [
+                {
+                    "id": "supplier", "kind": "supplier_payment", "amount_minor": "0",
+                    "date": "2026-12-03",
+                }
+            ],
         },
     )
     assert order2.status_code == 201, order2.text
@@ -5622,7 +5822,12 @@ def test_cancellation_flows_in_forecast_and_distinct_profit(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -5746,7 +5951,12 @@ def test_unsupported_refund_produces_reviewable_conflict_and_blocks_posting(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -5827,7 +6037,12 @@ def test_partial_actual_refund_counts_once_and_forecasts_remainder(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -5961,7 +6176,12 @@ def test_cancellation_pending_cheque_late_clearance_dishonour_and_reconciliation
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     viewer = data["viewer_headers"]
@@ -6209,14 +6429,18 @@ def test_cancellation_pending_cheque_late_clearance_dishonour_and_reconciliation
     baseline_ret = {pt["date"]: int(pt["baseline_close_minor"]) for pt in series_ret["points"]}
     assert baseline_ret[clear_date.isoformat()] == baseline_cleared[clear_date.isoformat()]
     assert (
-        baseline_ret[return_date.isoformat()] - baseline_cleared[return_date.isoformat()]
-        == -502500
+        baseline_ret[return_date.isoformat()] - baseline_cleared[return_date.isoformat()] == -502500
     )
 
 
 def test_competing_cheque_clearance_and_cancellation(database, provisioned, business_calendar):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -6316,7 +6540,12 @@ def test_late_cancellation_before_opening_cutoff_and_reconciliation(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -6403,8 +6632,7 @@ def test_late_cancellation_before_opening_cutoff_and_reconciliation(
     ).json()
     rev2 = client.get(f"{base}/orders/{order2['id']}/review", headers=owner).json()
     assert any(
-        f["code"] == "OPENING_RECONCILIATION_REQUIRED" and f["blocking"]
-        for f in rev2["findings"]
+        f["code"] == "OPENING_RECONCILIATION_REQUIRED" and f["blocking"] for f in rev2["findings"]
     )
     blocked_confirm = client.post(
         f"{base}/orders/{order2['id']}/confirm",
@@ -6437,9 +6665,7 @@ def test_late_cancellation_before_opening_cutoff_and_reconciliation(
     # Now order2 can be reviewed, confirmed, and evaluated; reconciled cash counted once
     rev2_ready = client.get(f"{base}/orders/{order2['id']}/review", headers=owner).json()
     assert not any(f["blocking"] for f in rev2_ready["findings"])
-    assert (
-        rev2_ready["opening_balance_reconciliation"]["engine_amount_minor"] == "400300000"
-    )
+    assert rev2_ready["opening_balance_reconciliation"]["engine_amount_minor"] == "400300000"
     _r2, _s2, eval2_id = _confirm_and_evaluate_order(client, owner, base, order2["id"])
     ev2 = client.get(f"{base}/evaluations/{eval2_id}", headers=owner).json()
     ef = ev2["as_is"]["scenarios"][0]["cancellations"][0]
@@ -6459,7 +6685,12 @@ def test_cancellation_correction_preserves_history_and_rejects_cash_conflicts(
     database, provisioned, business_calendar
 ):
     admin, _runtime_url = database
-    data = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    data = _setup_evaluated_order(
+        admin,
+        provisioned,
+        opening_cash=400_000_000,
+        explicit_terms=_acceptance_terms(),
+    )
     client: TestClient = data["client"]
     owner = data["owner_headers"]
     business = data["business"]
@@ -6638,8 +6869,7 @@ def test_cancellation_correction_preserves_history_and_rejects_cash_conflicts(
     assert [item["revision"] for item in history] == [2, 1]
     postings = client.get(f"{base}/cash-postings", headers=owner).json()
     assert any(
-        p["cancellation_flow_id"] == flow1_id and p["amount_minor"] == "120000"
-        for p in postings
+        p["cancellation_flow_id"] == flow1_id and p["amount_minor"] == "120000" for p in postings
     )
 
     # Prior evaluation of order2 is now stale and cannot be accepted without fresh confirmation
