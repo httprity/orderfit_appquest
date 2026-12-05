@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/api/v1/businesses/{business_id}/sector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Sector */
+        get: operations["read_sector_api_v1_businesses__business_id__sector_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save Sector */
+        patch: operations["save_sector_api_v1_businesses__business_id__sector_patch"];
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/sector/packaging-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate Packaging */
+        post: operations["estimate_packaging_api_v1_businesses__business_id__sector_packaging_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchange-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exchange Rates */
+        get: operations["exchange_rates_api_v1_exchange_rates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mobile/signup": {
         parameters: {
             query?: never;
@@ -2168,6 +2220,16 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** Costing */
+        Costing: {
+            revenue_fx?: components["schemas"]["Quote"] | null;
+            cost_fx?: components["schemas"]["Quote"] | null;
+            /** Fabric Minor */
+            fabric_minor?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            packaging?: components["schemas"]["PackagingCost"] | null;
+        };
         /** CounterTermOptionView */
         CounterTermOptionView: {
             /** Option Key */
@@ -2302,6 +2364,7 @@ export interface components {
             payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
             /** Costs */
             costs?: components["schemas"]["OrderCostLine"][] | null;
+            costing?: components["schemas"]["Costing"] | null;
         };
         /** CustomerView */
         CustomerView: {
@@ -3511,6 +3574,7 @@ export interface components {
             payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
             /** Costs */
             costs?: components["schemas"]["OrderCostLine"][] | null;
+            costing?: components["schemas"]["Costing"] | null;
             /**
              * Id
              * Format: uuid
@@ -3567,6 +3631,32 @@ export interface components {
              * @enum {string}
              */
             status: "REQUESTING" | "READY";
+        };
+        /** PackagingCost */
+        PackagingCost: {
+            /** Items */
+            items: components["schemas"]["PackagingItem"][];
+            /** Other Supplier Minor */
+            other_supplier_minor: string;
+        };
+        /** PackagingEstimate */
+        PackagingEstimate: {
+            /** Amount Minor */
+            amount_minor: string;
+        };
+        /** PackagingItem */
+        PackagingItem: {
+            /** Name */
+            name: string;
+            /** Units */
+            units: number;
+            /** Unit Minor */
+            unit_minor: string;
+        };
+        /** PackagingItems */
+        PackagingItems: {
+            /** Items */
+            items: components["schemas"]["PackagingItem"][];
         };
         /**
          * Pending
@@ -3794,6 +3884,32 @@ export interface components {
             expected_financial_revision: number;
             /** Source Expires At */
             source_expires_at?: string | null;
+        };
+        /** Quote */
+        Quote: {
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "USD" | "EUR" | "GBP" | "INR" | "CNY";
+            /** Original Minor */
+            original_minor: string;
+            /** Units Per Bdt */
+            units_per_bdt: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** Rates */
+        Rates: {
+            /** Updated */
+            updated: number;
+            /** Rates */
+            rates: {
+                [key: string]: number;
+            };
         };
         /** Readiness */
         Readiness: {
@@ -4248,6 +4364,14 @@ export interface components {
             /** Cancellations */
             cancellations?: components["schemas"]["CancellationEffectView"][] | null;
         };
+        /** SectorProfile */
+        SectorProfile: {
+            /**
+             * Sector
+             * @default apparel
+             */
+            sector: string;
+        };
         /** SessionView */
         SessionView: {
             /**
@@ -4322,6 +4446,11 @@ export interface components {
         };
         /** SignUp */
         SignUp: {
+            /**
+             * Sector
+             * @default apparel
+             */
+            sector: string;
             /** Email */
             email: string;
             /**
@@ -4543,6 +4672,7 @@ export interface components {
             payment_terms?: components["schemas"]["ExplicitPaymentTerms"] | null;
             /** Costs */
             costs?: components["schemas"]["OrderCostLine"][] | null;
+            costing?: components["schemas"]["Costing"] | null;
             /** Expected Version */
             expected_version: number;
         };
@@ -4555,7 +4685,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "customer_delay_days" | "payment_days" | "deposit_pct" | "cost_change_bps" | "supplier_cost_minor" | "supplier_extension_days" | "reserve_minor" | "reserve_change_bps" | "order_value_minor" | "order_value_change_bps" | "receivables_delay_days";
+            kind: "customer_delay_days" | "fabric_price_bps" | "quantity_bps" | "exchange_rate_bps" | "wastage_bps" | "payment_days" | "deposit_pct" | "cost_change_bps" | "supplier_cost_minor" | "supplier_extension_days" | "reserve_minor" | "reserve_change_bps" | "order_value_minor" | "order_value_change_bps" | "receivables_delay_days";
             /** Value */
             value: number;
             /** Description */
@@ -4664,6 +4794,352 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_sector_api_v1_businesses__business_id__sector_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectorProfile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    save_sector_api_v1_businesses__business_id__sector_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectorProfile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectorProfile"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    estimate_packaging_api_v1_businesses__business_id__sector_packaging_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackagingItems"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackagingEstimate"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    exchange_rates_api_v1_exchange_rates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rates"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     mobile_signup_api_v1_auth_mobile_signup_post: {
         parameters: {
             query?: never;

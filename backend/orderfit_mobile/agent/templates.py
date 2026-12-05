@@ -51,6 +51,19 @@ def _money(value: str, unit: str | None) -> str:
 
 # (pattern, builder) — builder returns a ProposedChange or a marker string.
 RULES = [
+    (rf"wastage\s*{N}\s*%", lambda m: ProposedChange(kind="wastage_bps", percent=m[1])),
+    *[
+        (
+            rf"{label}\s*{direction}\s*(?:by)?\s*{N}\s*%",
+            lambda m, kind=kind, sign=sign: ProposedChange(kind=kind, percent=sign + m[1]),
+        )
+        for label, kind in [
+            ("fabric price", "fabric_price_bps"),
+            ("order quantity", "quantity_bps"),
+            ("exchange rate", "exchange_rate_bps"),
+        ]
+        for direction, sign in [(UP, ""), (DOWN, "-")]
+    ],
     (
         rf"(?:other|existing|old)\s*customers?\s*(?:pay|payments?)\s*(?:are|is)?\s*(?:delayed|late)?\s*(?:by)?\s*{DAYS}\s*(?:late|later)?",
         lambda m: ProposedChange(kind="receivables_delay_days", days=_days(m[1], m[2])),

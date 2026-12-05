@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from orderfit_mobile.contracts.costing import PackagingCost
 from orderfit_mobile.contracts.evaluations import (
     CancellationEffectView,
     CashSeriesPointView,
@@ -42,6 +43,7 @@ from orderfit_mobile.engine.models import (
     Terms,
 )
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.sectors import DEFAULT_SECTOR, SECTORS
 from orderfit_mobile.services.baseline_events import baseline_events, baseline_stresses
 from orderfit_mobile.services.identity import set_scope
 from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
@@ -99,6 +101,7 @@ def _explicit_payment_plan(terms: ExplicitPaymentTerms, revenue: int) -> Payment
 
 
 def _to_engine_input(snapshot_payload: dict) -> EngineInput:
+    sector = SECTORS[snapshot_payload.get("sector", DEFAULT_SECTOR)]
     order = snapshot_payload["order"]
     opening = snapshot_payload["opening_cash"]
     reserve = snapshot_payload["reserve_policy"]
@@ -129,6 +132,7 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
                 deferrable=False,
             ))
     elif supplier_cost is not None:
+        # One dated payable owns settlement and stress rounding across its cost heads.
         costs.append(
             Cost(
                 id="supplier_cost",
@@ -164,7 +168,7 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             .get("engine_amount_minor", opening["amount_minor"])
         ),
         reserve=int(reserve["min_reserve_minor"]),
-        currency="BDT",
+        currency=sector["baseCurrency"],
         exponent=2,
         baseline_events=baseline_events(
             obligations, snapshot_payload.get("cash_postings", []),
@@ -505,6 +509,19 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
                 else None
             ),
         )
+    costing = snapshot_payload["order"].get("costing") or {}
+    costing_assumptions = []
+    if costing.get("fabric_minor"):
+        costing_assumptions.append(
+            f"Confirmed fabric cost included in supplier payment: {costing['fabric_minor']} "
+            "BDT minor units."
+        )
+    if costing.get("packaging"):
+        packaging = PackagingCost.model_validate(costing["packaging"])
+        costing_assumptions.append(
+            f"Confirmed packaging included in supplier payment: {packaging.amount_minor()} "
+            f"BDT minor units ({', '.join(row.name for row in packaging.items)})."
+        )
     return ComputedEvaluation(
         engine_version=result.calculator_version,
         reference_input_hash=reference_input_hash,
@@ -521,6 +538,7 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
         alerts=alerts,
         assumptions=[
             *snapshot_payload.get("assumptions", []),
+            *costing_assumptions,
             *(
                 [f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
                 f"from the order date and a discount of "

@@ -29,12 +29,17 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from orderfit_mobile.contracts.costing import PackagingCost, Quote
 from orderfit_mobile.contracts.orders import CreateOrder
 from orderfit_mobile.engine.models import MAX_PAYMENT_DAYS
 from orderfit_mobile.engine.money import apply_bps
 
 ChangeKind = Literal[
     "customer_delay_days",
+    "fabric_price_bps",
+    "quantity_bps",
+    "exchange_rate_bps",
+    "wastage_bps",
     "payment_days",
     "deposit_pct",
     "cost_change_bps",
@@ -54,7 +59,17 @@ DAY_KINDS = {
     "supplier_extension_days",
     "receivables_delay_days",
 }
-BPS_KINDS = {"cost_change_bps", "reserve_change_bps", "order_value_change_bps"}
+APPAREL_CHANGES = {
+    "fabric_price_bps": "Fabric price",
+    "quantity_bps": "Order quantity (constant unit revenue and supplier cost)",
+    "exchange_rate_bps": "BDT per foreign unit on recorded exposures",
+    "wastage_bps": "Extra fabric for wastage",
+}
+BPS_KINDS = set(APPAREL_CHANGES) | {
+    "cost_change_bps",
+    "reserve_change_bps",
+    "order_value_change_bps",
+}
 MINOR_KINDS = {"supplier_cost_minor", "reserve_minor", "order_value_minor"}
 CONFLICTS = [
     {"customer_delay_days", "payment_days"},
@@ -132,6 +147,8 @@ def validate(proposed: list[ProposedChange], allowed: set[Decimal]) -> list[What
     kinds = [p.kind for p in proposed]
     if len(set(kinds)) != len(kinds):
         raise ChangeProblem("CONFLICTING_CHANGES", "The same thing is changed twice.")
+    if set(kinds) & APPAREL_CHANGES.keys() and len(kinds) > 1:
+        raise ChangeProblem("CONFLICTING_CHANGES", "Preview one apparel variable at a time.")
     for group in CONFLICTS:
         if len(group & set(kinds)) > 1:
             raise ChangeProblem("CONFLICTING_CHANGES", "Two changes set the same figure.")
@@ -188,6 +205,7 @@ def _one(p: ProposedChange, allowed: set[Decimal]) -> WhatIfChange:
         if p.kind == "reserve_change_bps" and bps <= -10000:
             raise ChangeProblem("OUT_OF_RANGE", "The reserve cannot go below zero.")
         subject = {
+            **APPAREL_CHANGES,
             "cost_change_bps": "Supplier cost",
             "reserve_change_bps": "The safety reserve",
             "order_value_change_bps": "The order value",
@@ -218,7 +236,6 @@ def _scaled(amount: int, bps: int) -> int:
     return amount + apply_bps(amount, bps) if bps > 0 else amount - apply_bps(amount, -bps)
 
 
-
 def _change_explicit_receipt(order: dict, change: WhatIfChange) -> None:
     terms = order["payment_terms"]
     if not terms.get("remaining_date"):
@@ -242,13 +259,62 @@ def _supplier_line(order: dict) -> tuple[dict, str]:
     raise ChangeProblem("NOT_APPLICABLE", "This order has no supplier cost to change.")
 
 
+def _costed_supplier(order: dict) -> dict | None:
+    """The single supplier payable apparel costing describes (legacy or explicit), or None."""
+    try:
+        cost, _ = _supplier_line(order)
+    except ChangeProblem:
+        return None
+    return cost if cost.get("amount_minor") is not None else None
+
+
+def _apparel(order: dict, change: WhatIfChange) -> None:
+    inputs = order.get("costing") or {}
+    cost = _costed_supplier(order)
+    kind, bps = change.kind, change.value
+    if kind in {"fabric_price_bps", "wastage_bps"}:
+        fabric = int(inputs.get("fabric_minor") or 0)
+        if not fabric or not cost:
+            raise ChangeProblem("NOT_APPLICABLE", "Record the fabric share of supplier cost first.")
+        if kind == "wastage_bps" and bps < 0:
+            raise ChangeProblem("OUT_OF_RANGE", "Extra fabric for wastage must be positive.")
+        cost["amount_minor"] = str(
+            int(cost["amount_minor"]) - fabric + apply_bps(fabric, 10000 + bps)
+        )
+    elif kind == "quantity_bps":
+        quantity = inputs.get("quantity")
+        if not quantity or quantity * (10000 + bps) % 10000:
+            raise ChangeProblem(
+                "NOT_APPLICABLE", "Record a quantity and choose a whole-piece result."
+            )
+        order["order_value_minor"] = str(apply_bps(int(order["order_value_minor"]), 10000 + bps))
+        if cost:
+            cost["amount_minor"] = str(apply_bps(int(cost["amount_minor"]), 10000 + bps))
+    else:
+        if not any(inputs.get(k) for k in ("revenue_fx", "cost_fx")):
+            raise ChangeProblem("NOT_APPLICABLE", "Record a foreign-currency order or cost first.")
+        if inputs.get("revenue_fx"):
+            quote = Quote.model_validate(inputs["revenue_fx"])
+            order["order_value_minor"] = str(quote.base_minor(bps))
+        if inputs.get("cost_fx") and cost:
+            quote = Quote.model_validate(inputs["cost_fx"])
+            packaging = inputs.get("packaging")
+            fixed_cost = PackagingCost.model_validate(packaging).amount_minor() if packaging else 0
+            cost["amount_minor"] = str(quote.base_minor(bps) + fixed_cost)
+    for amount in [order["order_value_minor"], *([cost["amount_minor"]] if cost else [])]:
+        if not 0 < int(amount) < 10**18:
+            raise ChangeProblem("OUT_OF_RANGE", "Scenario amount is outside supported limits.")
+
+
 def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None]:
     """Return (modified deep copy, selected deposit %). The input is never touched."""
     data = copy.deepcopy(snapshot)
     order = data["order"]
     deposit = None
     for c in changes:
-        if c.kind == "deposit_pct":
+        if c.kind in APPAREL_CHANGES:
+            _apparel(order, c)
+        elif c.kind == "deposit_pct":
             deposit = c.value
         elif c.kind in ("customer_delay_days", "payment_days") and order.get("payment_terms"):
             _change_explicit_receipt(order, c)
@@ -309,8 +375,12 @@ def apply(snapshot: dict, changes: list[WhatIfChange]) -> tuple[dict, int | None
                 )
     if order.get("payment_terms") is not None:
         try:
+            # Recorded costing is evidence for the confirmed amounts; a scenario deliberately
+            # departs from it, so only the scenario's terms and cost lines are revalidated.
             CreateOrder.model_validate({
-                key: value for key, value in order.items() if key in CreateOrder.model_fields
+                key: value
+                for key, value in order.items()
+                if key in CreateOrder.model_fields and key != "costing"
             })
         except ValidationError as exc:
             raise ChangeProblem(

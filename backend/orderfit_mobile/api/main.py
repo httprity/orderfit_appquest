@@ -22,6 +22,8 @@ from orderfit_mobile.api.routes import (
     evaluations,
     identity,
     orders,
+    rates,
+    sector,
     settlements,
     whatifs,
 )
@@ -97,6 +99,8 @@ def create_app(
     app.state.applink_client = ApplinkClient(telco_config)
 
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
+    app.include_router(sector.router, prefix="/api/v1", responses=errors)
+    app.include_router(rates.router, prefix="/api/v1", responses=errors)
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_forecast.router, prefix="/api/v1", responses=errors)

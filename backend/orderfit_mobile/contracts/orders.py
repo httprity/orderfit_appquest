@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from orderfit_mobile.contracts.costing import Costing
 from orderfit_mobile.engine.models import (
     MAX_BUSINESS_DATE,
     MAX_MONEY_ABS,
@@ -99,8 +100,53 @@ class CreateOrder(BaseModel):
         default=None, exclude_if=lambda value: value is None
     )
 
+    costing: Costing | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    def costed_supplier_minor(self) -> int | None:
+        """The one dated supplier payable that apparel costing describes, if any.
+
+        Legacy orders use supplier_cost. Explicit orders use their single supplier_payment
+        line; several supplier lines would need an allocation rule, so costing is refused.
+        """
+        if self.costs is None:
+            return int(self.supplier_cost.amount_minor) if self.supplier_cost else None
+        lines = [c for c in self.costs if c.kind == "supplier_payment"]
+        if len(lines) != 1 or lines[0].amount_minor is None:
+            return None
+        return int(lines[0].amount_minor)
+
+    def validate_costing(self) -> None:
+        if not self.costing:
+            return
+        supplier_side = bool(
+            self.costing.packaging or self.costing.cost_fx or self.costing.fabric_minor
+        )
+        supplier = self.costed_supplier_minor()
+        if supplier_side and self.costs is not None and supplier is None:
+            raise ValueError(
+                "Supplier costing requires exactly one supplier_payment line with an amount."
+            )
+        cost = supplier or 0
+        other_cost = cost
+        if self.costing.packaging:
+            packaging = self.costing.packaging
+            other_cost = int(packaging.other_supplier_minor)
+            if supplier is None or other_cost + packaging.amount_minor() != cost:
+                raise ValueError("Supplier cost must equal packaging plus other supplier costs")
+        if self.costing.cost_fx and supplier is None:
+            raise ValueError("A supplier FX quote requires a dated supplier cost")
+        for quote, amount in (
+            (self.costing.revenue_fx, int(self.order_value_minor)),
+            (self.costing.cost_fx, other_cost),
+        ):
+            if quote and quote.base_minor() != amount:
+                raise ValueError("Converted BDT amount does not match the recorded quote")
+        if int(self.costing.fabric_minor or 0) > other_cost:
+            raise ValueError("Fabric must be included in the non-packaging supplier cost")
+
     @model_validator(mode="after")
     def validate_timeline(self) -> "CreateOrder":
+        self.validate_costing()
         if self.delivery_date < self.order_date:
             raise ValueError("Delivery precedes the order")
         if self.payment_terms is not None:

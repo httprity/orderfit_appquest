@@ -36,6 +36,7 @@ import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
 import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
+import { mockApparelPreview, mockOrderBook, type Scenario } from '@/lib/mock/apparel-what-if';
 import * as fitEngine from '@/lib/mock/order-fitting';
 import type { AdvancePolicy, FitAction, FitResult, FitSearch, Recommendation } from '@/lib/mock/order-fitting';
 import { readPolicy, writePolicy, type StoredPolicy } from '@/lib/mock/policy-store';
@@ -44,11 +45,8 @@ import * as mock from '@/lib/mock/data';
 const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
-const mockDrafts = new Map<string, DealView>();
 const mockCreatedCustomers = new Map<string, MobileCustomerView & { version: number }>();
 const mockRecordedEvents = new Map<string, CashEventView>();
-const mockDispatches = new Map<string, string>();
-const mockResults = new Map<string, EvaluationResultV1>();
 const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
 export type Role = 'viewer' | 'auditor' | 'commercial_lead' | 'risk_officer' | 'owner';
@@ -87,7 +85,10 @@ export const useOverview = (enabled = true) => {
 
 export const useDeals = (enabled = true) => {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['deals', b], enabled: enabled && isMock, queryFn: () => wait(page([...mockDrafts.values(), ...mock.mockDeals.filter((d) => !mockDrafts.has(d.id))])) });
+  return useQuery({ queryKey: ['deals', b], enabled: enabled && isMock, queryFn: () => {
+    const { drafts } = mockOrderBook(b);
+    return wait(page([...drafts.values(), ...mock.mockDeals.filter((d) => !drafts.has(d.id))]));
+  } });
 };
 
 export function useOrders() {
@@ -613,7 +614,7 @@ export const useDeal = (id: string) => {
   return useQuery({
     queryKey: ['deal', b, id],
     enabled: isMock && !!id,
-    queryFn: () => wait(mockDrafts.get(id) ?? mock.mockDeals.find((d) => d.id === id)).then((d) => { if (!d) throw new ApiError('Order not found', 'NOT_FOUND', 404); return d; }),
+    queryFn: () => wait(mockOrderBook(b).drafts.get(id) ?? mock.mockDeals.find((d) => d.id === id)).then((d) => { if (!d) throw new ApiError('Order not found', 'NOT_FOUND', 404); return d; }),
   });
 };
 
@@ -622,7 +623,7 @@ export const useEvaluation = (evaluationId: string | null | undefined, dealId: s
   return useQuery({
     queryKey: ['evaluation', b, evaluationId],
     enabled: isMock && !!evaluationId,
-    queryFn: (): Promise<EvaluationResultV1> => wait(mockResults.get(dealId) ?? (dealId === 'deal-a104' ? mock.mockEvaluation(dealId) : mock.evaluateDraft(mock.mockDeals.find((d) => d.id === dealId)!))),
+    queryFn: (): Promise<EvaluationResultV1> => wait(mockOrderBook(b).evaluations.get(dealId) ?? (dealId === 'deal-a104' ? mock.mockEvaluation(dealId) : mock.evaluateDraft(mock.mockDeals.find((d) => d.id === dealId)!))),
   });
 };
 
@@ -631,7 +632,7 @@ export const useSeries = (evaluationId: string | null | undefined, optionKey: st
   return useQuery({
     queryKey: ['series', b, evaluationId, optionKey, scenario],
     enabled: isMock && !!evaluationId,
-    queryFn: (): Promise<Series> => wait(evaluationId === 'ev-a104' ? mock.mockSeriesFor(optionKey, scenario) : mock.draftSeries((mockDrafts.get(evaluationId!.slice(3)) ?? mock.mockDeals.find((d) => d.id === evaluationId!.slice(3)))!), 150),
+    queryFn: (): Promise<Series> => wait(evaluationId === 'ev-a104' ? mock.mockSeriesFor(optionKey, scenario) : mock.draftSeries((mockOrderBook(b).drafts.get(evaluationId!.slice(3)) ?? mock.mockDeals.find((d) => d.id === evaluationId!.slice(3)))!), 150),
   });
 };
 
@@ -645,10 +646,10 @@ export const useCashEvents = () => {
   return useQuery({ queryKey: ['cash-events', b], enabled: isMock, queryFn: () => wait(page([...mockRecordedEvents.values(), ...mock.mockCashEvents.items])) });
 };
 
-function demoMessagesFor(id: string): PreparedMessage[] {
-  const result = mockResults.get(id);
+function demoMessagesFor(b: string, id: string): PreparedMessage[] {
+  const result = mockOrderBook(b).evaluations.get(id);
   if (!result) return mock.mockMessages.filter((message) => message.identity.deal_id === id);
-  const deal = mockDrafts.get(id);
+  const deal = mockOrderBook(b).drafts.get(id);
   const partyId = deal?.inputs.customer_id;
   if (!deal || !partyId) return [];
   const buyer = mockCreatedCustomers.get(partyId) ?? mock.mockCustomers.items
@@ -662,7 +663,7 @@ export const useMessages = (dealId: string) => {
   return useQuery({
     queryKey: ['messages', b, dealId],
     enabled: isMock && !!dealId,
-    queryFn: () => wait(page<PreparedMessage>(demoMessagesFor(dealId))),
+    queryFn: () => wait(page<PreparedMessage>(demoMessagesFor(b, dealId))),
   });
 };
 
@@ -671,13 +672,14 @@ export function usePreparation(id: string) {
   return useQuery({
     queryKey: ['preparation', b, id],
     enabled: isMock && !!id,
-    queryFn: () => wait<PreparationState>({ deal_id: id, messages: demoMessagesFor(id), replies: [], acceptances: [], forks: [], operations: [], has_more: false }),
+    queryFn: () => wait<PreparationState>({ deal_id: id, messages: demoMessagesFor(b, id), replies: [], acceptances: [], forks: [], operations: [], has_more: false }),
   });
 }
 
 export function useMockDispatch(id: string) {
+  const b = useBusinessId();
   const q = usePreparation(id);
-  return q.isSuccess && isMock ? mockDispatches.get(id) : undefined;
+  return q.isSuccess && isMock ? mockOrderBook(b).dispatches.get(id) : undefined;
 }
 
 export function useReplyWorkflow(deal: DealView | undefined) {
@@ -853,7 +855,18 @@ export function useCreateOrder() {
             ]
           : [],
       };
-      mockDrafts.set(id, { ...mock.mockDeals[3], id, public_ref: body.public_ref, start_date: body.order_date, opening_cash_minor: inputs.opening_cash_minor, order_value_minor: inputs.order_value_minor, inputs, findings: [], allowed_actions: ['review', 'confirm'] });
+      mockOrderBook(b).drafts.set(id, {
+        ...mock.mockDeals[3],
+        id,
+        public_ref: body.public_ref,
+        start_date: body.order_date,
+        opening_cash_minor: inputs.opening_cash_minor,
+        order_value_minor: inputs.order_value_minor,
+        costing: body.costing ? JSON.parse(JSON.stringify(body.costing)) : null,
+        inputs,
+        findings: [],
+        allowed_actions: ['review', 'confirm'],
+      });
       return id;
     },
     onSuccess: () => {
@@ -869,7 +882,7 @@ export function useReopenOrder(deal: DealView | undefined) {
     mutationFn: async ({ reason, key }: { reason: string; key: string }) => {
       if (!deal?.allowed_actions.includes('reopen_for_review')) throw new Error('Order cannot be reopened');
       if (isMock) {
-        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_confirm', is_stale: false, live_evaluation_id: null, allowed_actions: ['review', 'confirm'] });
+        mockOrderBook(b).drafts.set(deal.id, { ...deal, status: 'awaiting_confirm', is_stale: false, live_evaluation_id: null, allowed_actions: ['review', 'confirm'] });
         return;
       }
       await orderfitApi.reopen(b, deal.id, { ...orderVersions(deal), reason }, { idempotencyKey: key });
@@ -899,8 +912,8 @@ export function useConfirmEvaluation(deal: DealView | undefined) {
       if (isMock) {
         await wait(null);
         const updated = { ...deal, status: 'awaiting_approval', live_evaluation_id: `ev-${deal.id}`, allowed_actions: ['whatif'], findings: [] } as const;
-        mockDrafts.set(deal.id, updated);
-        mockResults.set(deal.id, mock.evaluateDraft(updated));
+        mockOrderBook(b).drafts.set(deal.id, updated);
+        mockOrderBook(b).evaluations.set(deal.id, mock.evaluateDraft(updated));
         return;
       }
       const confirmed = await orderfitApi.confirm(b, deal.id, { ...orderVersions(review), snapshot_hash: review.snapshot_hash, confirmed_field_ids: review.required_field_ids, acknowledged_warning_codes: review.findings.map((f) => f.code) }, { idempotencyKey: confirmKey });
@@ -943,8 +956,8 @@ export function useApproveAndSend(deal: DealView | undefined, evaluationId: stri
       if (isMock) {
         if (password.length < 1) throw new ApiError('Password required', 'STEP_UP_REQUIRED', 0);
         await wait(null, 900);
-        mockDispatches.set(deal.id, new Date().toISOString());
-        mockDrafts.set(deal.id, { ...deal, status: 'awaiting_reply', allowed_actions: ['whatif'] });
+        mockOrderBook(b).dispatches.set(deal.id, new Date().toISOString());
+        mockOrderBook(b).drafts.set(deal.id, { ...deal, status: 'awaiting_reply', allowed_actions: ['whatif'] });
         return 'sent';
       }
       const ev = orderVersions(deal);
@@ -1066,6 +1079,21 @@ function mockFitInput(deal: DealView | undefined, evaluation: EvaluationResultV1
   });
   if (!built.ok) throw new ApiError(`Missing ${built.missing.join(', ')}`, 'MISSING_FINANCIAL_DATA', 422);
   return built.input;
+}
+
+export function useMockApparelPreview(deal: DealView, evaluation: EvaluationResultV1) {
+  const businessId = useBusinessId();
+  const role = useRole();
+  return useMutation({
+    mutationFn: async (scenario: Scenario) => {
+      if (!canPrepare(role) || !deal.allowed_actions.includes('whatif'))
+        throw new Error('Your role cannot run a What-If for this order.');
+      const stored = mockOrderBook(businessId).drafts.get(deal.id);
+      const current = stored ?? mock.mockDeals.find((fixture) => fixture.id === deal.id);
+      if (!current) throw new Error('Order not found in the active business.');
+      return mockApparelPreview(mockFitInput(current, evaluation), stored?.costing, current.public_ref, scenario);
+    },
+  });
 }
 
 /* ---- Business advance policy (business level; mock server storage until the profile contract has it) ---- */

@@ -32,6 +32,7 @@ from orderfit_mobile.agent.guards import question_numbers, scan
 from orderfit_mobile.agent.llm import PROMPT_VERSION, Proposal, propose
 from orderfit_mobile.agent.provider import Provider
 from orderfit_mobile.agent.settings import AgentSettings
+from orderfit_mobile.sectors import DEFAULT_SECTOR
 
 MAX_QUESTION_CHARS = 1000
 UNSUPPORTED_MESSAGES = {
@@ -123,7 +124,9 @@ def run_what_if(
             warnings=[Notice(code=f, message="Flagged and ignored.") for f in flags],
         )
 
-    proposal = propose(question, settings, provider)
+    proposal = propose(
+        question, settings, provider, sector=confirmed_snapshot.get("sector", DEFAULT_SECTOR)
+    )
     intent = proposal.intent
     allowed = question_numbers(question)
     try:

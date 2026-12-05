@@ -4,8 +4,13 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { CurrencyPicker, RateInfo } from './CurrencyFields';
+import { orderCosting, type PackagingEstimate } from '@/lib/order-costing';
+import { Packaging } from './Packaging';
+import { normalizeEntry, type Currency } from '@/lib/currency';
+import { useRates } from '@/lib/use-rates';
 import { CompactAction, FactGrid, LedgerRow, ValuePanel } from '@/components/FinancialSummary';
-import { explicitDraftFromOrder, minorToTakaInput, OrderTermsFields, orderTermsPayload, orderCostLabel, takaToMinor, validDate, type OrderTermsDraft } from '@/components/OrderTermsFields';
+import { costedSupplierId, explicitDraftFromOrder, minorToTakaInput, OrderTermsFields, orderTermsPayload, orderCostLabel, takaToMinor, validDate, withCostedSupplier, type OrderTermsDraft } from '@/components/OrderTermsFields';
 import { ResultChart } from '@/components/CashResult';
 import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, Heading, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
@@ -54,12 +59,21 @@ function isTerminalClientError(error: unknown): boolean {
   );
 }
 
-function positiveTakaToMinor(value: string): string | null {
-  const minor = takaToMinor(value);
-  return minor === '0' ? null : minor;
+/** The single dated supplier payable apparel costing describes (legacy or explicit). */
+function costedSupplier(o: MobileOrderView): { amount_minor: string | null; date: string } | null {
+  if (o.costs) {
+    const lines = o.costs.filter((line) => line.kind === 'supplier_payment');
+    return lines.length === 1 ? { amount_minor: lines[0].amount_minor ?? null, date: lines[0].date } : null;
+  }
+  return o.supplier_cost ? { amount_minor: o.supplier_cost.amount_minor, date: o.supplier_cost.event_date } : null;
 }
 
 type EditDraft = {
+  packaging: PackagingEstimate | null;
+  orderCurrency: Currency;
+  costCurrency: Currency;
+  fabric: string;
+  quantity: string;
   ref: string;
   customerId: string;
   orderValueTaka: string;
@@ -67,6 +81,8 @@ type EditDraft = {
   version: number;
   orderDate: string;
   deliveryDate: string;
+  costTaka: string;
+  costDate: string;
 };
 
 type RecoverableWrite =
@@ -76,14 +92,25 @@ type RecoverableWrite =
 type PendingWrite = RecoverableWrite & PendingOrderCommand;
 
 function draftFromOrder(o: MobileOrderView): EditDraft {
+  const supplierCost = costedSupplier(o);
+  const supplierMinor = supplierCost?.amount_minor ?? null;
   return {
     ref: o.public_ref,
+    packaging: o.costing?.packaging && supplierMinor ? {
+      items:o.costing.packaging.items, amount_minor:(BigInt(supplierMinor)-BigInt(o.costing.packaging.other_supplier_minor)).toString(),
+    } : null,
+    orderCurrency: o.costing?.revenue_fx?.currency ?? 'BDT',
+    costCurrency: o.costing?.cost_fx?.currency ?? 'BDT',
+    quantity: o.costing?.quantity ? String(o.costing.quantity) : '',
+    fabric: o.costing?.fabric_minor ? minorToTakaInput(o.costing.fabric_minor) : '',
     customerId: o.customer_id,
-    orderValueTaka: minorToTakaInput(o.order_value_minor),
+    orderValueTaka: minorToTakaInput(o.costing?.revenue_fx?.original_minor ?? o.order_value_minor),
     terms: explicitDraftFromOrder(o),
     version: o.version,
     orderDate: o.order_date,
     deliveryDate: o.delivery_date,
+    costTaka: o.costing?.packaging?.other_supplier_minor === '0' ? '' : supplierMinor ? minorToTakaInput(o.costing?.cost_fx?.original_minor ?? o.costing?.packaging?.other_supplier_minor ?? supplierMinor) : '',
+    costDate: supplierCost?.date ?? '',
   };
 }
 
@@ -120,6 +147,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const rates = useRates(!!editDraft && (editDraft.orderCurrency !== "BDT" || editDraft.costCurrency !== "BDT"));
   const [writeRecovery, setWriteRecovery] = useState<{ scope: string; commands: PendingWrite[] }>();
   const [writeError, setWriteError] = useState<'storage' | 'retry' | 'conflict' | null>(null);
   const [recoveredWrite, setRecoveredWrite] = useState(false);
@@ -374,6 +402,13 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 ]),
               ]} />
 
+              {o.costing && <Card>
+                {o.costing.packaging?.items.map(item=><T key={item.name}>{item.name} · {item.units} × {formatMoney(item.unit_minor,'BDT')}</T>)}
+                {o.costing.quantity && <T>Order quantity · {o.costing.quantity} pieces</T>}
+                {o.costing.fabric_minor && <T>Fabric included · {formatMoney(o.costing.fabric_minor, 'BDT')}</T>}
+                {([['Buyer', o.costing.revenue_fx], ['Supplier', o.costing.cost_fx]] as const).map(([label, fx]) =>
+                  fx && <T key={label}>{label} · {minorToTakaInput(fx.original_minor)} {fx.currency} · 1 BDT = {fx.units_per_bdt} {fx.currency} · {new Date(fx.updated_at).toLocaleString()}</T>)}
+              </Card>}
               {writable && writeError ? (
                 <Banner tone={writeError === 'conflict' ? 'warn' : 'bad'}>
                   {t(writeError === 'storage' ? 'orderCommandStorageError' : writeError === 'conflict' ? 'conflict' : 'errorGeneric')}
@@ -401,10 +436,22 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 const setTerms = (terms: OrderTermsDraft) =>
                   setEditDraft((prev) => prev ? { ...prev, terms } : prev);
                 const ref = editDraft.ref.trim();
-                const orderMinor = positiveTakaToMinor(editDraft.orderValueTaka);
-                const explicit = orderTermsPayload(editDraft.terms, editDraft.orderDate);
+                const revenue = normalizeEntry(editDraft.orderValueTaka, editDraft.orderCurrency, rates.data, o.costing?.revenue_fx);
+                // Apparel costing edits the order's only supplier payment line; with several
+                // supplier lines, those lines are edited in OrderTermsFields instead.
+                const supplierId = costedSupplierId(editDraft.terms);
+                const supplier = supplierId ? normalizeEntry(editDraft.costTaka, editDraft.costCurrency, rates.data, o.costing?.cost_fx) : null;
+                const packaging = supplierId ? editDraft.packaging : null;
+                const orderMinor = revenue?.minor;
+                const {costMinor, valid:costingValid, costing} = orderCosting(revenue,supplier,supplierId ? editDraft.fabric : '',editDraft.quantity,packaging);
+                const zeroSupplier = !packaging && takaToMinor(editDraft.costTaka) === '0';
+                const explicit = orderTermsPayload(
+                  withCostedSupplier(editDraft.terms, supplierId, editDraft.costDate, editDraft.costTaka, costMinor, !!packaging),
+                  editDraft.orderDate,
+                );
                 const staleEdit = editDraft.version !== r.version;
-                const canSubmitEdit = !staleEdit && !!ref &&
+                const canSubmitEdit = costingValid && !staleEdit && !!ref &&
+                  (!supplierId || !editDraft.costTaka || !!supplier || zeroSupplier) &&
                   !/[\u0000-\u001f\u007f]/.test(ref) &&
                   !!editDraft.customerId && !!orderMinor &&
                   validDate(editDraft.orderDate) &&
@@ -416,8 +463,12 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   <Card style={{ gap: 10 }}>
                     <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
                     {staleEdit ? <Banner tone="warn">{t('conflict')}</Banner> : null}
+                    <Button label="Currency converter" variant="outline" onPress={()=>router.push('/more/currency')} />
                     <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
-                    <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
+                    <CurrencyPicker label="Buyer currency" value={editDraft.orderCurrency} onChange={setField('orderCurrency')} />
+                    <Field label={t('orderValue')} value={editDraft.orderValueTaka} onChangeText={setNum('orderValueTaka')} keyboardType="decimal-pad" suffix={editDraft.orderCurrency} />
+                    {editDraft.orderCurrency !== 'BDT' && (o.costing?.revenue_fx?.currency === editDraft.orderCurrency
+                      ? <T>Using the reviewed buyer rate shown above.</T> : <RateInfo query={rates} from={editDraft.orderCurrency} to="BDT" />)}
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
                     <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
                     <OrderTermsFields section="payments" value={editDraft.terms} onChange={setTerms} prefilled={!o.payment_terms} />
@@ -435,7 +486,20 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         </View>
                       )}
                     </QueryBoundary>
-                    <OrderTermsFields section="costs" value={editDraft.terms} onChange={setTerms} />
+                    {supplierId ? (
+                      <>
+                        <Packaging order={ref} value={editDraft.packaging} onApply={packaging => setEditDraft(prev=>prev && {...prev,packaging})} />
+                        <CurrencyPicker label="Supplier currency" value={editDraft.costCurrency} onChange={setField('costCurrency')} />
+                        <Field label={editDraft.packaging ? 'Supplier cost excluding packaging' : t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix={editDraft.costCurrency} />
+                        {editDraft.costCurrency !== 'BDT' && (o.costing?.cost_fx?.currency === editDraft.costCurrency
+                          ? <T>Using the reviewed supplier rate shown above.</T> : <RateInfo query={rates} from={editDraft.costCurrency} to="BDT" />)}
+                        <Field label="Fabric included in supplier cost (BDT, optional)" value={editDraft.fabric} onChangeText={setNum('fabric')} keyboardType="decimal-pad" />
+                      </>
+                    ) : null}
+                    <Field label="Order quantity (pieces, optional)" value={editDraft.quantity} onChangeText={setNum('quantity')} keyboardType="number-pad" />
+                    {!costingValid && <Banner tone="warn">Check the piece count and fabric share of supplier cost.</Banner>}
+                    {supplierId ? <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" /> : null}
+                    <OrderTermsFields section="costs" value={editDraft.terms} onChange={setTerms} externalCostId={supplierId} />
                     {updateOrder.error instanceof ApiError && updateOrder.error.status === 422 ? (
                       <Banner tone="bad">{updateOrder.error.message}</Banner>
                     ) : null}
@@ -451,6 +515,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                           order_date: editDraft.orderDate,
                           delivery_date: editDraft.deliveryDate,
                           order_value_minor: orderMinor,
+                          costing,
                           ...explicit,
                           expected_version: editDraft.version,
                         };
@@ -1182,6 +1247,8 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                             </T>
                             <ResultSummary
                               text={[
+                                t('orderValue') + ' · ' + formatMoney(o.order_value_minor, ev.currency),
+                                activeOptionKey + ' · ' + t(activeBase.hard_feasible ? 'safe' : 'unsafe'),
                                 `OrderFit · ${r.order.public_ref}`,
                                 `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
                                 `${t('currencyLabel')}: ${ev.currency}`,

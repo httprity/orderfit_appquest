@@ -37,6 +37,7 @@ from orderfit_mobile.services.opening_reconciliation import (
 @dataclass(frozen=True)
 class BusinessCashProjection:
     financial_revision: int
+    sector: str
     currency: str
     opening_cash: OpeningCashView | None
     opening_reconciliation: OpeningBalanceReconciliationView | None
@@ -57,7 +58,7 @@ def project_business_cash(
     biz = (
         db.execute(
             text("""
-            SELECT financial_revision, currency, opening_cash_minor,
+            SELECT financial_revision, sector, currency, opening_cash_minor,
                    opening_cash_date, opening_cash_source, records_complete_through,
                    records_coverage_recorded_by, records_coverage_recorded_at,
                    max_advance_bps, reserve_buffer_minor
@@ -477,6 +478,7 @@ def project_business_cash(
 
     return BusinessCashProjection(
         financial_revision=biz["financial_revision"],
+        sector=biz["sector"],
         currency=biz["currency"],
         opening_cash=opening_cash,
         opening_reconciliation=opening_reconciliation,

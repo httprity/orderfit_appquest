@@ -1,3 +1,4 @@
+import { BusinessSector } from '@/components/BusinessSector';
 import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -45,6 +46,7 @@ export default function Settings() {
         <Segmented variant="tiles" value={themePref} onChange={setThemePref} items={[{ key: 'system', label: t('system') }, { key: 'light', label: t('light') }, { key: 'dark', label: t('dark') }]} />
       </Card>
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('businessRules')}</T>
+      <BusinessSector />
       <CashSettingsSection />
       {mockMode ? <PolicyCard /> : null}
     </Screen>

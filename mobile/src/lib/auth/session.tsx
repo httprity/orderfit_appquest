@@ -1,3 +1,4 @@
+import {mockSectorProfiles} from '@/lib/sectors';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError, onSessionExpired } from '@/lib/api/client';
@@ -128,6 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         throw new ApiError('Email in use', 'EMAIL_IN_USE', 409);
       }
       demoAccounts.add(email);
+      mockSectorProfiles.set(`demo:${email}`,body.sector);
       startMockCashSettings(`demo:${email}`, body.cash_settings);
       return;
     }

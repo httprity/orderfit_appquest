@@ -74,6 +74,27 @@ export function explicitDraftFromOrder(order: MobileOrderView): OrderTermsDraft 
   };
 }
 
+/** The id of the order's only supplier payment line: the one apparel costing describes. */
+export function costedSupplierId(terms: OrderTermsDraft): string | undefined {
+  const lines = terms.costs.filter((cost) => cost.kind === 'supplier_payment');
+  return lines.length === 1 ? lines[0].id : undefined;
+}
+
+/**
+ * Write the apparel costing fields' supplier total (BDT minor, packaging and conversion
+ * included) into that line. A typed 0 without packaging stays an explicit zero; blank
+ * stays unknown.
+ */
+export function withCostedSupplier(
+  terms: OrderTermsDraft, id: string | undefined, date: string, entered: string,
+  costMinor: string | null, hasPackaging: boolean,
+): OrderTermsDraft {
+  if (!id) return terms;
+  const zero = !hasPackaging && takaToMinor(entered) === '0';
+  const taka = costMinor ? minorToTakaInput(costMinor) : zero ? '0' : '';
+  return { ...terms, costs: terms.costs.map((cost) => cost.id === id ? { ...cost, date, taka } : cost) };
+}
+
 export function orderTermsPayload(terms: OrderTermsDraft, orderDate: string) {
   const dateIsValid = (day: string) => validDate(day) && day >= orderDate && day <= '2100-12-31';
   if ((terms.advanceDate && !dateIsValid(terms.advanceDate)) ||
@@ -112,11 +133,13 @@ export function orderCostLabel(kind: CostKind, lang: string): string {
   return COST_KINDS[kind][lang === 'bn' ? 1 : 0];
 }
 
-export function OrderTermsFields({ section, value, onChange, prefilled = false }: {
+export function OrderTermsFields({ section, value, onChange, prefilled = false, externalCostId }: {
   section: 'payments' | 'costs';
   value: OrderTermsDraft;
   onChange: (next: OrderTermsDraft) => void;
   prefilled?: boolean;
+  /** A cost line edited by the apparel costing fields instead, so it is not rendered here. */
+  externalCostId?: string;
 }) {
   const { t, lang } = usePrefs();
   const msg = (en: string, bn: string) => lang === 'bn' ? bn : en;
@@ -144,7 +167,7 @@ export function OrderTermsFields({ section, value, onChange, prefilled = false }
   return (
     <>
       <T>{msg('Leave an unknown amount blank. Enter 0 when no cost applies.', 'অজানা পরিমাণ খালি রাখুন। খরচ না থাকলে ০ লিখুন।')}</T>
-      {value.costs.map((cost) => (
+      {value.costs.filter((cost) => cost.id !== externalCostId).map((cost) => (
         <View key={cost.id} style={{ gap: 8 }}>
           <T>{orderCostLabel(cost.kind, lang)}</T>
           <Field label={t('costAmount')} value={cost.taka} onChangeText={(text) => changeCost(cost.id, { taka: asciiDigits(text) })} keyboardType="decimal-pad" suffix="৳" />

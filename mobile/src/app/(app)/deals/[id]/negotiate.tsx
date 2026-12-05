@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { CalculationDetails, CashResult, OrderRef, ResultChart } from '@/components/CashResult';
 import { Disclosure, FittingCta, OrderFitting, useOrderFitting } from '@/components/OrderFitting';
+import { MockApparelWhatIf } from '@/components/MockApparelWhatIf';
 import { WhatIfPreview } from '@/components/WhatIfPreview';
 import { Banner, Button, Card, Field, Pill, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -103,6 +104,7 @@ function LiveNegotiate() {
             <>
               <WhatIfPreview
                 orderId={id}
+                orderRef={r.order.public_ref}
                 snapshotId={r.confirmed_snapshot.snapshot_id}
                 inputVersion={r.input_version}
                 financialRevision={r.financial_revision}
@@ -250,6 +252,10 @@ function MockNegotiate() {
       <QueryBoundary q={ev}>
         {() => (
           <>
+            {deal.data && ev.data && <MockApparelWhatIf
+              key={[id, ev.data.id, deal.data.version, deal.data.financial_revision].join(':')}
+              deal={deal.data} evaluation={ev.data}
+            />}
             {deal.data && ev.data ? <OrderFitting f={fitting} deal={deal.data} evaluation={ev.data} /> : null}
             <Disclosure title={t('approvalTerms')}>
               {abovePolicy ? <Banner tone="warn">{t('abovePolicyApproval')}</Banner> : null}

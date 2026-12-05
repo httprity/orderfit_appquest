@@ -2,7 +2,12 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { emptyOrderTerms, OrderTermsFields, orderTermsPayload, validDate } from '@/components/OrderTermsFields';
+import { emptyOrderTerms, OrderTermsFields, orderTermsPayload, takaToMinor, validDate, withCostedSupplier } from '@/components/OrderTermsFields';
+import { CurrencyPicker, RateInfo } from '@/components/CurrencyFields';
+import { orderCosting, type PackagingEstimate } from '@/lib/order-costing';
+import { Packaging } from '@/components/Packaging';
+import { useRates } from '@/lib/use-rates';
+import { normalizeEntry, type Currency, type Rates } from '@/lib/currency';
 import { AddBuyer } from '@/components/AddBuyer';
 import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -13,13 +18,6 @@ import { asciiDigits, formatMoney } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
-
-function positiveTakaToMinor(value: string): string | null {
-  if (!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$/.test(value)) return null;
-  const [whole, fraction = ''] = value.replace(/,/g, '').split('.');
-  const minor = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
-  return minor.length >= 1 && minor.length <= 18 ? minor : null;
-}
 
 export default function NewOrder() {
   const { t, colors } = usePrefs();
@@ -39,8 +37,18 @@ export default function NewOrder() {
 
   const reference = d.ref.trim();
   const customer = customersQuery.data?.items.find(({ id }) => id === d.customerId);
-  const orderMinor = positiveTakaToMinor(d.orderValueTaka);
-  const costMinor = positiveTakaToMinor(d.costTaka);
+  const [orderCurrency,setOrderCurrency] = useState<Currency>('BDT');
+  const [costCurrency,setCostCurrency] = useState<Currency>('BDT');
+  const [quantity,setQuantity] = useState('');
+  const [packaging,setPackaging] = useState<PackagingEstimate | null>(null);
+  const [fabric,setFabric] = useState('');
+  const [reviewRates,setReviewRates] = useState<Rates>();
+  const rates = useRates(orderCurrency !== 'BDT' || costCurrency !== 'BDT');
+  const table = step === 3 ? reviewRates : rates.data;
+  const revenue = normalizeEntry(d.orderValueTaka,orderCurrency,table);
+  const supplier = normalizeEntry(d.costTaka,costCurrency,table);
+  const orderMinor = revenue?.minor;
+  const {costMinor, valid:costingValid, costing} = orderCosting(revenue,supplier,fabric,quantity,packaging);
   const paymentDays = Number(d.paymentDays);
   const validPaymentDays = /^\d{1,3}$/.test(d.paymentDays);
   const validOrderDate = validDate(d.startDate);
@@ -57,17 +65,25 @@ export default function NewOrder() {
     if (paymentDateOutOfRange) return 'paymentDateRange';
   }
   function supplierCostIssue(): StringKey | undefined {
-    if (!d.costTaka && !d.costDate) return;
+    if (!d.costTaka && !d.costDate && !packaging) return;
+    if (d.costTaka && !supplier) return 'needCostAmount';
     if (!costMinor) return 'needCostAmount';
     if (!validDate(d.costDate) || d.costDate < d.startDate) return 'needCostDate';
   }
   const detailsIssue = detailIssue();
-  const explicit = orderTermsPayload(terms, d.startDate);
-  const costIssue = isMock ? supplierCostIssue() : explicit ? undefined : 'needCostDate';
+  // Live orders: the apparel costing fields own the single 'supplier' line (amount in BDT,
+  // after packaging and conversion); every other cost line comes from OrderTermsFields.
+  const termsWithSupplier = withCostedSupplier(terms, 'supplier', d.costDate, d.costTaka, costMinor, !!packaging);
+  const explicit = orderTermsPayload(termsWithSupplier, d.startDate);
+  const zeroSupplier = !packaging && takaToMinor(d.costTaka) === '0';
+  const costIssue = isMock ? supplierCostIssue()
+    : d.costTaka && !supplier && !zeroSupplier ? 'needCostAmount'
+    : explicit ? undefined : 'needCostDate';
   const issue = step === 1 ? detailsIssue : costIssue;
-  const canSave = !detailsIssue && !costIssue && canWrite(role) && (!isMock || !!ov.data);
+  const canSave = costingValid && !detailsIssue && !costIssue && canWrite(role) && (!isMock || !!ov.data);
   const goToStep = (next: number) => {
     setAttempted(false);
+    if (next === 3) setReviewRates(rates.data);
     setStep(next);
   };
 
@@ -81,6 +97,7 @@ export default function NewOrder() {
           order_date: d.startDate,
           delivery_date: d.deliveryDate,
           order_value_minor: orderMinor,
+          costing,
           ...(isMock ? {
             payment_days: paymentDays,
             supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
@@ -102,7 +119,7 @@ export default function NewOrder() {
     <StickyBar>
       {attempted && issue ? <Banner tone="bad">{t(issue)}</Banner> : null}
       {step < 3 ? (
-        <Button label={t(step === 1 ? 'enterCosts' : isMock ? 'reviewReserve' : 'next')} trailingIcon="chevron" disabled={step === 1 && addingBuyer} onPress={() => issue ? setAttempted(true) : goToStep(step + 1)} />
+        <Button label={t(step === 1 ? 'enterCosts' : isMock ? 'reviewReserve' : 'next')} trailingIcon="chevron" disabled={(step === 1 && addingBuyer) || (step === 2 && !costingValid)} onPress={() => issue ? setAttempted(true) : goToStep(step + 1)} />
       ) : (
         <Button label={t('draftSave')} busy={create.isPending} disabled={!canSave} onPress={submit} />
       )}
@@ -121,7 +138,10 @@ export default function NewOrder() {
         <>
           <Heading title={t('orderQ')} subtitle={t('orderQSub')} />
           <Field label={t('orderCode')} value={d.ref} onChangeText={set('ref')} autoCapitalize="characters" maxLength={64} />
-          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="decimal-pad" suffix="৳" />
+          <Button label="Currency converter" variant="outline" onPress={()=>router.push('/more/currency')} />
+          <CurrencyPicker label="Buyer currency" value={orderCurrency} onChange={setOrderCurrency} />
+          <Field label={t('orderValue')} value={d.orderValueTaka} onChangeText={setNumber('orderValueTaka')} keyboardType="decimal-pad" suffix={orderCurrency} />
+          {orderCurrency !== "BDT" && <RateInfo query={rates} from={orderCurrency} to="BDT" />}
           <Field label={t('dateOrder')} value={d.startDate} onChangeText={setNumber('startDate')} placeholder="YYYY-MM-DD" />
           <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={setNumber('deliveryDate')} placeholder="YYYY-MM-DD" />
           <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {customer?.name ?? t('noBuyer')}</T>
@@ -147,16 +167,22 @@ export default function NewOrder() {
       {step === 2 ? (
         <>
           <Heading title={t('costQ')} subtitle={t('costQSub')} />
-          {isMock ? (
-            <>
-              <Field label={t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="decimal-pad" suffix="৳" />
-              <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
-            </>
-          ) : <OrderTermsFields section="costs" value={terms} onChange={setTerms} />}
+          <Packaging order={reference} value={packaging} onApply={setPackaging} />
+          <Button label="Currency converter" variant="outline" onPress={()=>router.push('/more/currency')} />
+          <CurrencyPicker label="Supplier currency" value={costCurrency} onChange={setCostCurrency} />
+          <Field label={packaging ? 'Supplier cost excluding packaging' : t('costAmount')} value={d.costTaka} onChangeText={setNumber('costTaka')} keyboardType="decimal-pad" suffix={costCurrency} />
+          {costCurrency !== "BDT" && <RateInfo query={rates} from={costCurrency} to="BDT" />}
+          <Field label="Fabric included in supplier cost (BDT, optional)" value={fabric} onChangeText={v=>setFabric(asciiDigits(v))} keyboardType="decimal-pad" />
+          <Field label="Order quantity (pieces, optional)" value={quantity} onChangeText={v=>setQuantity(asciiDigits(v))} keyboardType="number-pad" />
+          {!costingValid && <Banner tone="warn">Use a whole quantity up to 100 million and a positive fabric amount within the supplier total.</Banner>}
+          <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
+          {isMock ? null : <OrderTermsFields section="costs" value={termsWithSupplier} onChange={setTerms} externalCostId="supplier" />}
         </>
       ) : null}
       {step === 3 ? (
         <>
+          <Card><Heading title="Review amounts in BDT" /><T>{d.orderValueTaka} {orderCurrency} → {formatMoney(orderMinor ?? '0','BDT')}</T>
+            {costMinor && <T>Supplier total · {formatMoney(costMinor,'BDT')}</T>}</Card>
           {isMock ? (
             <>
               <Heading title={t('reserveQ')} subtitle={t('reserveQSub')} />

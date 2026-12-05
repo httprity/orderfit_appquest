@@ -29,8 +29,9 @@ from orderfit_mobile.agent.changes import ModelIntent
 from orderfit_mobile.agent.guards import safe_clarification
 from orderfit_mobile.agent.provider import OpenAICompatibleProvider, Provider, ProviderFailure
 from orderfit_mobile.agent.settings import AgentSettings
+from orderfit_mobile.sectors import context as sector_context
 
-PROMPT_VERSION = "whatif.mobile.v1"
+PROMPT_VERSION = "whatif.mobile.v2"
 PROMPTS = Path(__file__).parent / "prompts"
 Provenance = Literal["live", "recorded", "template", "mock"]
 
@@ -55,8 +56,12 @@ class PromptSpec:
     template: Callable[[str], Any]
 
 
-def system_prompt(spec: PromptSpec | None = None) -> str:
-    return (PROMPTS / (spec or WHATIF).file).read_text(encoding="utf-8")
+def system_prompt(spec: PromptSpec | None = None, sector: str | None = None) -> str:
+    """The spec's prompt file, plus the business sector's cost heads when one is given.
+
+    The sector text comes from the server's catalog, never from the user or the model."""
+    prompt = (PROMPTS / (spec or WHATIF).file).read_text(encoding="utf-8")
+    return prompt + "\nBusiness sector: " + sector_context(sector) if sector else prompt
 
 
 def question_key(question: str, version: str = PROMPT_VERSION) -> str:
@@ -101,11 +106,14 @@ def propose(
     provider: Provider | None = None,
     spec: PromptSpec = WHATIF,
     context: dict | None = None,
+    *,
+    sector: str | None = None,
 ) -> Proposal:
     """Where the proposal comes from depends on mode; failures fall back to template.
 
     ``context``: extra JSON fields sent to the model with the question (never figures from
-    the order: only what the question itself contains and the supported change kinds)."""
+    the order: only what the question itself contains and the supported change kinds).
+    ``sector``: a catalog sector whose cost heads are appended to the system prompt."""
     if provider is None and settings.mode == "template":
         return _template(question, None, spec)
     if provider is None and settings.mode == "recorded":
@@ -122,7 +130,7 @@ def propose(
             max_output_tokens=settings.max_output_tokens,
         )
     user = json.dumps({"question": question} | (context or {}), ensure_ascii=False)
-    reply = provider.complete_json(system_prompt(spec), user)
+    reply = provider.complete_json(system_prompt(spec, sector), user)
     if isinstance(reply, ProviderFailure):
         return _template(question, reply.code, spec)
     intent = spec.check(reply.data)

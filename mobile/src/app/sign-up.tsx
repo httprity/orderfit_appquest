@@ -1,3 +1,5 @@
+import { SectorPicker } from '@/components/BusinessSector';
+import { defaultSector } from '@/lib/sectors';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, type TextInputInstance, View } from 'react-native';
@@ -18,6 +20,7 @@ export default function SignUp() {
   const { t, colors } = usePrefs();
   const { signUp } = useSession();
   const router = useRouter();
+  const [sector,setSector] = useState(defaultSector);
   const [business, setBusiness] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,6 +55,7 @@ export default function SignUp() {
         email: email.trim(),
         password,
         business_name: business.trim(),
+        sector,
         currency: 'BDT',
         timezone: 'Asia/Dhaka',
         cash_settings: cash.value,
@@ -80,6 +84,7 @@ export default function SignUp() {
           <Field ref={businessInput} label={t('businessName')} value={business} onChangeText={setBusiness}
             error={attempted && !business.trim() ? t('invalidBusinessName') : undefined}
             returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => emailInput.current?.focus()} />
+          <SectorPicker value={sector} onChange={setSector} />
           <Field ref={emailInput} label={t('email')} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
             error={attempted && !emailValid ? t('enterEmail') : undefined}
             keyboardType="email-address" autoComplete="email" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordInput.current?.focus()} />
