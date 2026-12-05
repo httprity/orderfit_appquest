@@ -278,7 +278,7 @@ def test_financial_ai_forward_upgrade_preserves_existing_order_evidence():
                         .all()
                     )
                     for row in upgraded:
-                        for column in ("explicit_terms", "accepted_schedule_line_id"):
+                        for column in ("explicit_terms", "accepted_schedule_line_id", "costing"):
                             if column in row:
                                 assert row.pop(column) is None
                     assert sorted(json.dumps(row, sort_keys=True) for row in upgraded) == sorted(
