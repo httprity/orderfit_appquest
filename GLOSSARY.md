@@ -14,6 +14,9 @@ The business's saved description of a proposed order before its financial inputs
 **Cash reserve**:
 The minimum cash balance a business requires throughout the period it is assessing.
 
+**Records coverage**:
+The business owner's declaration of the last calendar date through which the business's cash records are complete, including that date.
+
 **Receivable**:
 An amount a customer owes the business. It may be outstanding, partially settled, or fully settled.
 

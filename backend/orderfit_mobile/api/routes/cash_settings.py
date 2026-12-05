@@ -28,4 +28,6 @@ def opening_reconciliation(cutoff: Day, access: Business) -> OpeningCashReconcil
 def update_cash_settings(body: CashSettingsUpdate, access: Business) -> CashSettingsView:
     if access.role not in {"owner", "risk_officer"}:
         raise ApiError(403, "CASH_SETTINGS_FORBIDDEN", "This role cannot update cash settings.")
-    return save_cash_settings(access.db, access.business_id, body)
+    if "records_coverage" in body.model_fields_set and access.role != "owner":
+        raise ApiError(403, "RECORDS_COVERAGE_FORBIDDEN", "Only the owner can update coverage.")
+    return save_cash_settings(access.db, access.business_id, body, actor=access.user_id)

@@ -18,30 +18,36 @@ from orderfit_mobile.contracts.evaluations import (
     EvaluationView,
     MinimumChangeView,
     OperationView,
+    OrderCoverageRequirementView,
     ScenarioSummaryView,
 )
-from orderfit_mobile.contracts.orders import ReviewFinding
-from orderfit_mobile.engine import analyse
+from orderfit_mobile.contracts.orders import ExplicitPaymentTerms, OrderCostLine, ReviewFinding
+from orderfit_mobile.engine import analyse, required_coverage, summarize
+from orderfit_mobile.engine.integration import FinancialSummary
 from orderfit_mobile.engine.models import (
+    AdvanceTerm,
+    BaselineCoverage,
+    BusinessPolicy,
     Cancellation,
     Candidate,
     Cost,
     Dishonour,
     EngineInput,
-    EventInput,
     Extension,
     Order,
     Owner,
+    PaymentPlan,
+    RemainingTerm,
     Result,
     Space,
-    Stress,
     Terms,
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.sectors import DEFAULT_SECTOR, SECTORS
+from orderfit_mobile.services.baseline_events import baseline_events, baseline_stresses
 from orderfit_mobile.services.identity import set_scope
 from orderfit_mobile.services.obligation_forecast import snapshot_forecast_is_current
-from orderfit_mobile.services.orders import canonical_bytes
+from orderfit_mobile.services.orders import _resolve_review, canonical_bytes
 
 _VERDICT_DECISIONS = {"accept_as_is", "accept_with_changes", "decline_or_renegotiate"}
 _SCENARIOS = ("base", "downside", "severe")
@@ -74,6 +80,24 @@ class ComputedEvaluation:
     alerts: list[ReviewFinding]
     assumptions: list[str]
     series_by_option: dict[str, dict[str, list[CashSeriesPointView]]]
+    summary: FinancialSummary | None = None
+
+
+def _explicit_payment_plan(terms: ExplicitPaymentTerms, revenue: int) -> PaymentPlan:
+    if terms.advance_bps is not None and (terms.advance_date or terms.advance_minor(revenue)):
+        advance = AdvanceTerm(bps=terms.advance_bps, date=terms.advance_date)
+    else:
+        # A percentage that rounds down to zero needs no advance date. The
+        # chosen basis points remain on the immutable saved input.
+        advance = AdvanceTerm(
+            amount_minor=int(terms.advance_amount_minor or "0"), date=terms.advance_date
+        )
+    return PaymentPlan(
+        advance=advance,
+        # A fully advanced plan still needs an engine anchor. No remaining
+        # amount is emitted in the schedule or displayed in its summary.
+        remaining=RemainingTerm(date=terms.remaining_date or terms.advance_date),
+    )
 
 
 def _to_engine_input(snapshot_payload: dict) -> EngineInput:
@@ -83,13 +107,31 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
     reserve = snapshot_payload["reserve_policy"]
     obligations = snapshot_payload.get("obligations", [])
 
+    revenue = int(order["order_value_minor"])
     order_date = date.fromisoformat(order["order_date"])
     delivery_date = date.fromisoformat(order["delivery_date"])
     as_of_date = date.fromisoformat(opening["as_of_date"])
 
     costs: list[Cost] = []
+    terms = (
+        ExplicitPaymentTerms.model_validate(order["payment_terms"])
+        if order.get("payment_terms") is not None else None
+    )
     supplier_cost = order.get("supplier_cost")
-    if supplier_cost is not None:
+    if terms is not None:
+        for raw_line in order["costs"]:
+            line = OrderCostLine.model_validate(raw_line)
+            costs.append(Cost(
+                id=line.id,
+                date=line.date,
+                amount=int(line.amount_minor) if line.amount_minor is not None else None,
+                kind=line.kind,
+                # Stock already owned is neither new cash spending nor an order cost
+                # (FINANCIAL-METHODOLOGY.md: non-incremental costs are excluded).
+                incremental=line.kind != "existing_inventory",
+                deferrable=False,
+            ))
+    elif supplier_cost is not None:
         # One dated payable owns settlement and stress rounding across its cost heads.
         costs.append(
             Cost(
@@ -102,40 +144,6 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             )
         )
 
-    baseline_events: list[EventInput] = []
-    for idx, ob in enumerate(obligations):
-        forecast_date = ob.get("forecast_date", ob["event_date"])
-        forecast_amount = int(ob.get("forecast_amount_minor") or ob["amount_minor"])
-        if forecast_date is None or forecast_amount == 0:
-            continue
-        default_kind = "ar_collection" if ob["direction"] == "in" else "ap_payment"
-        baseline_events.append(
-            EventInput(
-                id=str(ob.get("id") or f"ob_{idx}"),
-                date=date.fromisoformat(forecast_date),
-                amount=forecast_amount,
-                direction=ob["direction"],
-                kind=ob.get("kind") or default_kind,
-                certainty=ob.get("certainty") or "confirmed",
-                invoice_ref=ob.get("invoice_ref"),
-            )
-        )
-    for cp in snapshot_payload.get("cash_postings", []):
-        baseline_events.append(
-            EventInput(
-                id=f"cp:{cp['id']}",
-                date=date.fromisoformat(cp["effective_date"]),
-                amount=int(cp["amount_minor"]),
-                direction=cp["direction"],
-                kind="other",
-                certainty="confirmed",
-            )
-        )
-
-    baseline_events.extend(
-        EventInput.model_validate_json(json.dumps(event))
-        for event in snapshot_payload.get("cheque_events", [])
-    )
     known_dishonours = [
         Dishonour.model_validate_json(json.dumps(dishonour))
         for dishonour in snapshot_payload.get("known_dishonours", [])
@@ -145,7 +153,13 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         for cancellation in snapshot_payload.get("known_cancellations", [])
     ]
 
+    complete_through = (snapshot_payload.get("records_coverage") or {}).get("complete_through")
+    policy = snapshot_payload.get("policy")
     return EngineInput(
+        policy=BusinessPolicy.model_validate(policy) if policy is not None else None,
+        baseline_coverage=(
+            BaselineCoverage(complete_through=complete_through) if complete_through else None
+        ),
         known_dishonours=known_dishonours or None,
         known_cancellations=known_cancellations or None,
         as_of=as_of_date,
@@ -156,13 +170,17 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
         reserve=int(reserve["min_reserve_minor"]),
         currency=sector["baseCurrency"],
         exponent=2,
-        baseline_events=baseline_events,
+        baseline_events=baseline_events(
+            obligations, snapshot_payload.get("cash_postings", []),
+            snapshot_payload.get("cheque_events", []),
+        ),
         order=Order(
-            revenue=int(order["order_value_minor"]),
+            revenue=revenue,
             anchor_dates={"order": order_date, "delivery": delivery_date, "invoice": delivery_date},
-            terms=Terms(anchor="order", days=int(order["payment_days"])),
+            terms=Terms(anchor="order", days=int(order["payment_days"])) if terms is None else None,
+            payment_plan=_explicit_payment_plan(terms, revenue) if terms else None,
             costs=costs,
-            deposit_discount_bps_per_10pct=50,
+            deposit_discount_bps_per_10pct=50 if terms is None else 0,
         ),
         financing_offers=[],
         owner=Owner(
@@ -173,16 +191,69 @@ def _to_engine_input(snapshot_payload: dict) -> EngineInput:
             close_call_bps=200,
         ),
         strategy_space=Space(
-            deposit_pcts=[0, 10, 20, 25, 30, 40, 50],
-            deposit_lead_days=7,
+            deposit_pcts=[0, 10, 20, 25, 30, 40, 50]
+            if terms is None or terms.remaining_date else [0],
+            deposit_lead_days=7 if terms is None else 0,
             extensions=[Extension(days=0, surcharge_bps=0)],
             offer_ids=[],
         ),
-        scenarios={
-            "downside": Stress(order_receipt_delay_days=15, ar_delay_days=5, cost_overrun_bps=0),
-            "severe": Stress(order_receipt_delay_days=45, ar_delay_days=15, cost_overrun_bps=300),
-        },
+        scenarios=baseline_stresses(),
         scan_days=90,
+    )
+
+
+def build_order_coverage_requirement(
+    db: Connection, business_id: UUID, order_id: UUID
+) -> OrderCoverageRequirementView:
+    review, candidate = _resolve_review(db, business_id, order_id)
+    requirement = None
+    findings = [item for item in review.findings if item.blocking]
+    if candidate is not None:
+        try:
+            engine_input = _to_engine_input(candidate.model_dump(mode="json"))
+        except ValidationError:
+            code = "UNSUPPORTED_INPUT"
+        else:
+            requirement = required_coverage(engine_input)
+            code = requirement.reason
+        if code:
+            findings.append(
+                ReviewFinding(
+                    code=code,
+                    field="records_coverage",
+                    message="Resolve the order inputs to determine required coverage.",
+                    blocking=True,
+                    resolution="correct_input",
+                )
+            )
+    elif not findings:
+        findings.append(
+            ReviewFinding(
+                code="NO_REVIEW_CANDIDATE",
+                field=None,
+                message="This order has no current candidate to review.",
+                blocking=True,
+                resolution="refresh",
+            )
+        )
+    # Review construction and engine work can overlap with an edit. Never return a
+    # requirement for a candidate whose financial inputs changed during the read.
+    current = db.execute(
+        text("""
+            SELECT o.input_version, o.status, b.financial_revision
+            FROM mobile.order_draft AS o
+            JOIN mobile.business AS b ON b.id = o.business_id
+            WHERE o.business_id = :business AND o.id = :order_id
+        """),
+        {"business": business_id, "order_id": order_id},
+    ).one_or_none()
+    if current != (review.input_version, review.order.status, review.financial_revision):
+        raise ApiError(409, "STALE_REVIEW", "Order or cash inputs changed. Reload the review.")
+    return OrderCoverageRequirementView(
+        input_version=review.input_version,
+        financial_revision=review.financial_revision,
+        requirement=requirement,
+        findings=findings,
     )
 
 
@@ -312,8 +383,11 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
     ).hexdigest()
 
     result: Result = analyse(engine_input)
-    if result.decision not in _VERDICT_DECISIONS:
-        diag = result.diagnostics if isinstance(result.diagnostics, dict) else {}
+    diag = result.diagnostics if isinstance(result.diagnostics, dict) else {}
+    withheld = (
+        result.decision == "needs_input" and diag.get("decision_status") == "withheld"
+    )
+    if result.decision not in _VERDICT_DECISIONS and not withheld:
         escalations = diag.get("escalations", [])
         first_msg = (
             escalations[0].get("message")
@@ -341,26 +415,39 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
 
     ranked = sorted((c for c in result.catalogue if c.rank is not None), key=lambda c: c.rank or 0)
     best_profit = max((c.net_profit for c in ranked), default=0)
+    legacy_candidates = [] if withheld else ranked
 
     baseline_views = [
         _scenario_summary(s, baseline_cand.scenarios[s], target, baseline_cand.resilience)
         for s in _SCENARIOS
     ]
     as_is_view = _option_view(as_is_cand, target, best_profit)
+    if withheld:
+        as_is_view = as_is_view.model_copy(update={
+            "rank": None,
+            "resilience_level": None,
+            "hard_feasible": False,
+            "meets_target": False,
+            "scenarios": [
+                scenario.model_copy(update={"hard_feasible": False, "meets_target": False})
+                for scenario in as_is_view.scenarios
+            ],
+        })
     counter_terms = [
         _option_view(c, target, best_profit)
-        for c in ranked
+        for c in legacy_candidates
         if c.strategy.id != "accept_as_is" and c.strategy.kind != "decline"
     ]
 
-    if as_is_cand.resilience >= target:
+    if withheld:
+        risk_level = "review"
+    elif as_is_cand.resilience >= target:
         risk_level = "safe"
     elif as_is_cand.scenarios["base"].feasible:
         risk_level = "conditional"
     else:
         risk_level = "unsafe"
 
-    diag = result.diagnostics if isinstance(result.diagnostics, dict) else {}
     escalations = diag.get("escalations", [])
     reason_codes = [e["code"] for e in escalations if isinstance(e, dict) and "code" in e]
     raw_alerts = diag.get("alerts", {})
@@ -379,7 +466,7 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
             )
 
     series_by_option: dict[str, dict[str, list[CashSeriesPointView]]] = {}
-    for cand in [as_is_cand, *ranked]:
+    for cand in [as_is_cand, *legacy_candidates]:
         opt_key = cand.strategy.id
         if opt_key in series_by_option:
             continue
@@ -399,7 +486,11 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
             for sc in _SCENARIOS
         }
 
-    recommended = result.recommended if result.decision != "decline_or_renegotiate" else None
+    recommended = (
+        result.recommended
+        if not withheld and result.decision != "decline_or_renegotiate"
+        else None
+    )
     raw_min_change = (
         diag.get("minimum_change") if result.decision == "decline_or_renegotiate" else None
     )
@@ -441,17 +532,18 @@ def compute_order_evaluation(snapshot_payload: dict) -> ComputedEvaluation:
         baseline=baseline_views,
         as_is=as_is_view,
         counter_terms=counter_terms,
+        summary=summarize(result),
         recommended_option_key=recommended,
         minimum_change=minimum_change,
         alerts=alerts,
         assumptions=[
             *snapshot_payload.get("assumptions", []),
             *costing_assumptions,
-            (
-                f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
+            *(
+                [f"Customer deposits assume {engine_input.strategy_space.deposit_lead_days} days "
                 f"from the order date and a discount of "
                 f"{engine_input.order.deposit_discount_bps_per_10pct} basis points "
-                "per 10% deposited."
+                "per 10% deposited."] if engine_input.order.payment_plan is None else []
             ),
             "Supplier payment dates are fixed. Financing is excluded.",
             *(
@@ -696,6 +788,7 @@ def _run_and_finalize_operation(
         eval_payload = {
             "target_resilience_level": computed.target_resilience_level,
             "reason_codes": computed.reason_codes,
+            "summary": computed.summary.model_dump(mode="json") if computed.summary else None,
             "baseline": [b.model_dump(mode="json") for b in computed.baseline],
             "as_is": computed.as_is.model_dump(mode="json"),
             "counter_terms": [c.model_dump(mode="json") for c in computed.counter_terms],
@@ -1092,6 +1185,7 @@ def get_evaluation(db: Connection, business_id: UUID, evaluation_id: UUID) -> Ev
         currency=row["currency"],
         evaluated_at=row["evaluated_at"],
         decision=row["decision"],
+        summary=payload.get("summary"),
         risk_level=row["risk_level"],
         target_resilience_level=payload.get("target_resilience_level", 2),
         reason_codes=payload["reason_codes"],

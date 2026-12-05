@@ -1,3 +1,4 @@
+import { cashForecastKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -149,9 +150,12 @@ function ChequeSheet({ target, onClose }: { target: FormTarget; onClose: () => v
       return result;
     },
     onSettled: async () => {
-      await Promise.all(['mobile-cheques', 'mobile-obligations', 'mobile-cash-postings', 'order-review', 'order', 'orders', 'mobile-evaluation'].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key, business] }),
-      ));
+      const keys = [
+        cashForecastKey(business), cashPostingsKey(business),
+        ...['mobile-cheques', 'mobile-obligations', 'order-review', 'order', 'orders',
+          'mobile-evaluation'].map((key) => [key, business]),
+      ];
+      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
     onSuccess: onClose,
   });

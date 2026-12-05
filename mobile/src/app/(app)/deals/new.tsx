@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { emptyOrderTerms, OrderTermsFields, orderTermsPayload, takaToMinor, validDate, withCostedSupplier } from '@/components/OrderTermsFields';
 import { CurrencyPicker, RateInfo } from '@/components/CurrencyFields';
 import { orderCosting, type PackagingEstimate } from '@/lib/order-costing';
 import { Packaging } from '@/components/Packaging';
@@ -18,12 +19,6 @@ import { usePrefs, type StringKey } from '@/lib/i18n';
 
 type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
 
-function validDate(value: string) {
-  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(value + 'T00:00:00Z');
-  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 export default function NewOrder() {
   const { t, colors } = usePrefs();
   const router = useRouter();
@@ -35,6 +30,7 @@ export default function NewOrder() {
   const [step, setStep] = useState(1);
   const [addingBuyer, setAddingBuyer] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [terms, setTerms] = useState(emptyOrderTerms);
   const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
@@ -64,6 +60,7 @@ export default function NewOrder() {
     if (!validOrderDate) return 'needOrderDate';
     if (!validDate(d.deliveryDate) || d.deliveryDate < d.startDate) return 'needDeliveryDate';
     if (!customer) return 'needBuyer';
+    if (!isMock) return;
     if (!validPaymentDays) return 'needPaymentDays';
     if (paymentDateOutOfRange) return 'paymentDateRange';
   }
@@ -74,7 +71,14 @@ export default function NewOrder() {
     if (!validDate(d.costDate) || d.costDate < d.startDate) return 'needCostDate';
   }
   const detailsIssue = detailIssue();
-  const costIssue = supplierCostIssue();
+  // Live orders: the apparel costing fields own the single 'supplier' line (amount in BDT,
+  // after packaging and conversion); every other cost line comes from OrderTermsFields.
+  const termsWithSupplier = withCostedSupplier(terms, 'supplier', d.costDate, d.costTaka, costMinor, !!packaging);
+  const explicit = orderTermsPayload(termsWithSupplier, d.startDate);
+  const zeroSupplier = !packaging && takaToMinor(d.costTaka) === '0';
+  const costIssue = isMock ? supplierCostIssue()
+    : d.costTaka && !supplier && !zeroSupplier ? 'needCostAmount'
+    : explicit ? undefined : 'needCostDate';
   const issue = step === 1 ? detailsIssue : costIssue;
   const canSave = costingValid && !detailsIssue && !costIssue && canWrite(role) && (!isMock || !!ov.data);
   const goToStep = (next: number) => {
@@ -84,7 +88,7 @@ export default function NewOrder() {
   };
 
   const submit = () => {
-    if (!canSave || create.isPending || !customer || !orderMinor) return;
+    if (!canSave || create.isPending || !customer || !orderMinor || (!isMock && !explicit)) return;
     create.mutate(
       {
         body: {
@@ -92,10 +96,12 @@ export default function NewOrder() {
           customer_id: customer.id,
           order_date: d.startDate,
           delivery_date: d.deliveryDate,
-          payment_days: paymentDays,
           order_value_minor: orderMinor,
           costing,
-          supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
+          ...(isMock ? {
+            payment_days: paymentDays,
+            supplier_cost: costMinor ? { amount_minor: costMinor, event_date: d.costDate } : null,
+          } : explicit),
         },
         mockCash: isMock && ov.data
           ? { reserveMinor: ov.data.reserve_floor_minor, openingMinor: ov.data.kpis.total_balance_minor }
@@ -149,9 +155,13 @@ export default function NewOrder() {
           {canWrite(role) ? (
             <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} onCreated={set('customerId')} />
           ) : null}
-          <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
-          <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
-          {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+          {isMock ? (
+            <>
+              <Field label={t('paymentDay')} value={d.paymentDays} onChangeText={setNumber('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
+              <T style={{ color: colors.muted, fontSize: 12 }}>{t('paymentAnchor')}</T>
+              {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+            </>
+          ) : <OrderTermsFields section="payments" value={terms} onChange={setTerms} />}
         </>
       ) : null}
       {step === 2 ? (
@@ -166,6 +176,7 @@ export default function NewOrder() {
           <Field label="Order quantity (pieces, optional)" value={quantity} onChangeText={v=>setQuantity(asciiDigits(v))} keyboardType="number-pad" />
           {!costingValid && <Banner tone="warn">Use a whole quantity up to 100 million and a positive fabric amount within the supplier total.</Banner>}
           <Field label={t('paymentDate')} value={d.costDate} onChangeText={setNumber('costDate')} placeholder="YYYY-MM-DD" />
+          {isMock ? null : <OrderTermsFields section="costs" value={termsWithSupplier} onChange={setTerms} externalCostId="supplier" />}
         </>
       ) : null}
       {step === 3 ? (

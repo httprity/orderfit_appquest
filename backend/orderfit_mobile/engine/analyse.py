@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
+from datetime import date
 
+from orderfit_mobile.engine import coverage
 from orderfit_mobile.engine.cancellation import CancellationConflict
 from orderfit_mobile.engine.constants import BASE_SC
 from orderfit_mobile.engine.diagnostics import (
@@ -15,6 +15,7 @@ from orderfit_mobile.engine.diagnostics import (
 )
 from orderfit_mobile.engine.evaluation import evaluate, target_level
 from orderfit_mobile.engine.models import (
+    Assessment,
     BreachInterval,
     CancellationEffect,
     Candidate,
@@ -36,6 +37,8 @@ from orderfit_mobile.engine.rank import (
     prune_dominated,
     summarize,
 )
+from orderfit_mobile.engine.revision import canonical_sha
+from orderfit_mobile.engine.status import build_assessment, missing_costs, without_plan
 from orderfit_mobile.engine.timeline import scenario_metrics
 from orderfit_mobile.engine.tolerance import delay_scan, minimum_deposit_pct, ranking_by_delay
 from orderfit_mobile.engine.validation import (
@@ -47,10 +50,64 @@ from orderfit_mobile.engine.validation import (
     validate_case,
 )
 
-ENGINE_VERSION = "engine-0.4.0"
+ENGINE_VERSION = "engine-0.8.0"
 
 
-def calculate(case: dict, check_bruteforce: bool = True) -> dict:
+VERDICTS = {"accept_as_is", "accept_with_changes", "decline_or_renegotiate"}
+
+
+def apply_coverage(case: dict, out: dict, rows: list[dict]) -> None:
+    """P-06: publish the calculated verdict as final, qualified or withheld.
+
+    Every calculated figure, option, alert and escalation stays in the output. A withheld
+    verdict keeps the calculated decision and recommendation in ``calculated_decision`` and
+    ``calculated_recommended`` so an established shortfall is never hidden behind needs_input.
+
+    engine-0.6.0: a cost whose amount is missing withholds the verdict the same way. The
+    figures are calculated without it, so a shortfall they show is a lower bound.
+    """
+    c = coverage.assess(case, rows)
+    out["coverage"] = {k: v.isoformat() if isinstance(v, date) else v for k, v in c.items()}
+    reason = coverage.escalation(c)
+    if reason is not None:
+        out["escalations"].insert(0, reason)
+        out["escalate"] = True
+    missing = missing_costs(case)
+    if missing:
+        names = ", ".join(m.split(":", 1)[1] for m in missing)
+        out["escalations"].insert(
+            0,
+            {
+                "code": "E-MISSING-COST",
+                "message": f"No amount is entered for order cost {names}. The verdict is withheld "
+                "until every amount is entered; enter 0 if there is no such cost.",
+                "missing": missing,
+            },
+        )
+        out["escalate"] = True
+    out["calculated_decision"] = out["decision"]
+    out["calculated_recommended"] = out.get("recommended")
+    if not c["blocking"] and not missing:
+        out["decision_status"] = "final" if c["status"] == "complete" else "qualified"
+        return
+    if out["decision"] in VERDICTS:
+        out["decision"] = "needs_input"
+        out["recommended"] = None
+    out["decision_status"] = "withheld"
+
+
+def calculate(case: dict, check_bruteforce: bool = True, coverage_gate: bool = True) -> dict:
+    """``coverage_gate=False`` is only for the engine's own re-runs (value of information and
+    sensitivity), which compare calculated financial decisions, not publishable verdicts.
+
+    A publishable run also carries ``assessment`` (engine-0.6.0, see ``status.py``)."""
+    out = _calculate(case, check_bruteforce, coverage_gate)
+    if coverage_gate and "assessment" not in out:
+        out["assessment"] = without_plan(case, out["decision"])
+    return out
+
+
+def _calculate(case: dict, check_bruteforce: bool, coverage_gate: bool) -> dict:
     exp = case.get("exponent", 2)
     out = {}
     try:
@@ -282,13 +339,16 @@ def calculate(case: dict, check_bruteforce: bool = True) -> dict:
     if rec_row:
         alerts["recommended"] = alerts_for(case, rec_row)
     out["alerts"] = alerts
+    if coverage_gate:
+        apply_coverage(case, out, [r for r in (accept_res, rec_row or baseline_res) if r])
+        out["assessment"] = build_assessment(case, out, results)
     out["profit_summary"] = {
         "order_revenue": case["order"]["revenue"],
         "incremental_cost": sum(
-            c["amount"] for c in case["order"]["costs"] if c.get("incremental", True)
+            c.get("amount") or 0 for c in case["order"]["costs"] if c.get("incremental", True)
         ),
         "order_profit_before_financing": case["order"]["revenue"]
-        - sum(c["amount"] for c in case["order"]["costs"] if c.get("incremental", True)),
+        - sum(c.get("amount") or 0 for c in case["order"]["costs"] if c.get("incremental", True)),
         "excluded_non_incremental_costs": [
             c["id"] for c in case["order"]["costs"] if not c.get("incremental", True)
         ],
@@ -296,7 +356,10 @@ def calculate(case: dict, check_bruteforce: bool = True) -> dict:
     out["_catalogue"] = results
     out["_rank_ids"] = [r["strategy"].id for r, _ in ranked]
     if case.get("sensitivity"):
-        out["assumption_sensitivity"] = assumption_sensitivity(case, out.get("recommended"))
+        # Compare with the calculated recommendation, also when P-06 withholds the verdict.
+        out["assumption_sensitivity"] = assumption_sensitivity(
+            case, out.get("calculated_recommended", out.get("recommended"))
+        )
     return out
 
 
@@ -321,97 +384,109 @@ def breach_intervals(points, gap):
     return intervals
 
 
+def build_candidate(
+    payload: dict, row: dict, baseline_row: dict, scan: dict, rank: int | None, scan_days: int
+) -> Candidate:
+    """The public form of one evaluated plan. Shared by ``analyse`` and ``evaluate_plan`` so a
+    plan has the same figures whichever entry point evaluated it."""
+    ok, why = hard_ok(row, payload)
+    reserve = payload["reserve"]
+    first_failure = scan["first_failing_delay_days"]
+    tolerance = Tolerance(
+        status="capped_scan"
+        if first_failure is None
+        else ("fails_on_time" if first_failure == 0 else "first_failure"),
+        observed_safe_days=scan["tolerance_days"],
+        first_failure_days=first_failure,
+        scan_cap_days=scan_days,
+    )
+    scenarios = {}
+    series = {}
+    for name, metric in row["scen"].items():
+        baseline = baseline_row["scen"][name]["_series"]
+        series[name] = [
+            SeriesPoint(
+                date=day,
+                baseline_trough=baseline[day][0],
+                baseline_close=baseline[day][1],
+                candidate_trough=tr,
+                candidate_close=close,
+                reserve=reserve,
+                effective_floor=min(reserve, baseline[day][0]),
+            )
+            for day, (tr, close) in metric["_series"].items()
+        ]
+        scenarios[name] = ScenarioMetrics(
+            **{
+                k: v
+                for k, v in metric.items()
+                if not k.startswith("_") and k not in ("dishonours", "cancellations")
+            },
+            dishonours=[DishonourEffect(**x) for x in metric["dishonours"]]
+            if "dishonours" in metric
+            else None,
+            cancellations=[CancellationEffect(**x) for x in metric["cancellations"]]
+            if "cancellations" in metric
+            else None,
+            inherited_baseline_breaches=breach_intervals(
+                series[name], lambda p: p.reserve - p.baseline_trough
+            ),
+            order_caused_breaches=breach_intervals(
+                series[name], lambda p: p.effective_floor - p.candidate_trough
+            ),
+        )
+    return Candidate(
+        strategy=row["strategy"],
+        net_profit=row["net_profit"],
+        profit_before_financing=row["profit_before_financing"],
+        financing_cost=row["financing_cost"],
+        concession=row["concession"],
+        surcharge=row["surcharge"],
+        revenue_net=row["revenue_net"],
+        resilience=row["resilience"],
+        excluded_costs=row["excluded_costs"],
+        scenarios=scenarios,
+        series=series,
+        hard_feasible=ok,
+        hard_failures=why,
+        rank=rank,
+        eligible_cost_keys=[
+            c["id"]
+            for c in payload["order"]["costs"]
+            if c["incremental"] and c["deferrable"] and row["strategy"].ext_days
+        ],
+        events={name: metric["_events"] for name, metric in row["scen"].items()},
+        tolerance=tolerance,
+    )
+
+
 def analyse(engine_input: EngineInput) -> Result:
     """Analyze a validated financial value; never returns partial search as a plan."""
     # Revalidate even model_copy/model_construct values at this public boundary.
     engine_input = EngineInput.model_validate(engine_input.model_dump(mode="python"))
     payload = engine_input.model_dump(mode="json", exclude_none=True)
-    digest = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    digest = canonical_sha(payload)
     budget = Budget(engine_input.max_work_units)
     payload["_budget"] = budget
     try:
         raw = calculate(payload, check_bruteforce=False)
+        assessment = Assessment.model_validate(raw.pop("assessment"))
         originals = raw.pop("_catalogue", [])
         ranks = {key: index + 1 for index, key in enumerate(raw.pop("_rank_ids", []))}
         catalogue = []
+        # A withheld verdict (P-06) still reuses the calculated recommendation's scan.
+        scanned = raw.get("calculated_recommended", raw.get("recommended"))
+        baseline_row = next((r for r in originals if r["strategy"].kind == "decline"), None)
         for row in originals:
-            ok, why = hard_ok(row, payload)
             scan = (
                 raw["delay_scan_top"]
-                if row["strategy"].id == raw.get("recommended") and "delay_scan_top" in raw
+                if row["strategy"].id == scanned and "delay_scan_top" in raw
                 else delay_scan(payload, row["strategy"], engine_input.scan_days, {})
             )
-            first_failure = scan["first_failing_delay_days"]
-            tolerance = Tolerance(
-                status="capped_scan"
-                if first_failure is None
-                else ("fails_on_time" if first_failure == 0 else "first_failure"),
-                observed_safe_days=scan["tolerance_days"],
-                first_failure_days=first_failure,
-                scan_cap_days=engine_input.scan_days,
-            )
-            scenarios = {}
-            series = {}
-            for name, metric in row["scen"].items():
-                baseline = next(r for r in originals if r["strategy"].kind == "decline")["scen"][
-                    name
-                ]["_series"]
-                series[name] = [
-                    SeriesPoint(
-                        date=day,
-                        baseline_trough=baseline[day][0],
-                        baseline_close=baseline[day][1],
-                        candidate_trough=tr,
-                        candidate_close=close,
-                        reserve=engine_input.reserve,
-                        effective_floor=min(engine_input.reserve, baseline[day][0]),
-                    )
-                    for day, (tr, close) in metric["_series"].items()
-                ]
-                scenarios[name] = ScenarioMetrics(
-                    **{
-                        k: v
-                        for k, v in metric.items()
-                        if not k.startswith("_") and k not in ("dishonours", "cancellations")
-                    },
-                    dishonours=[DishonourEffect(**x) for x in metric["dishonours"]]
-                    if "dishonours" in metric
-                    else None,
-                    cancellations=[CancellationEffect(**x) for x in metric["cancellations"]]
-                    if "cancellations" in metric
-                    else None,
-                    inherited_baseline_breaches=breach_intervals(
-                        series[name], lambda p: p.reserve - p.baseline_trough
-                    ),
-                    order_caused_breaches=breach_intervals(
-                        series[name], lambda p: p.effective_floor - p.candidate_trough
-                    ),
-                )
             catalogue.append(
-                Candidate(
-                    strategy=row["strategy"],
-                    net_profit=row["net_profit"],
-                    profit_before_financing=row["profit_before_financing"],
-                    financing_cost=row["financing_cost"],
-                    concession=row["concession"],
-                    surcharge=row["surcharge"],
-                    revenue_net=row["revenue_net"],
-                    resilience=row["resilience"],
-                    excluded_costs=row["excluded_costs"],
-                    scenarios=scenarios,
-                    series=series,
-                    hard_feasible=ok,
-                    hard_failures=why,
-                    rank=ranks.get(row["strategy"].id),
-                    eligible_cost_keys=[
-                        c["id"]
-                        for c in payload["order"]["costs"]
-                        if c["incremental"] and c["deferrable"] and row["strategy"].ext_days
-                    ],
-                    events={name: metric["_events"] for name, metric in row["scen"].items()},
-                    tolerance=tolerance,
+                build_candidate(
+                    payload, row, baseline_row, scan, ranks.get(row["strategy"].id),
+                    engine_input.scan_days,
                 )
             )
         if "delay_scan_top" in raw:
@@ -438,6 +513,7 @@ def analyse(engine_input: EngineInput) -> Result:
             )
             if "delay_scan_top" in raw
             else None,
+            assessment=assessment,
         )
     except AnalysisLimit as exc:
         return Result(
@@ -449,4 +525,5 @@ def analyse(engine_input: EngineInput) -> Result:
             catalogue=[],
             diagnostics={"reason": str(exc)},
             work_units=budget.used,
+            assessment=Assessment.model_validate(without_plan(payload, "analysis_limit")),
         )

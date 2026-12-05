@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from orderfit_mobile.engine.events import anchor_date
+from orderfit_mobile.engine.terms import final_receipt_date
 from orderfit_mobile.engine.utilities import d, deep_copy, set_path
 
 
@@ -13,14 +13,23 @@ def coverage_and_duplicate_warnings(case: dict) -> list[dict]:
     """Warnings only (never blocking): baseline data ends before the last possible order event; a possible duplicate without invoice_ref."""
     flags = []
     o = case["order"]
+    if not case["baseline_events"]:
+        # P-06: an empty baseline used to fail max() and skip this warning silently.
+        flags.append(
+            {
+                "code": "W-BASELINE-COVERAGE",
+                "message": "no baseline events are recorded: obligations and receipts outside the order are not modelled",
+            }
+        )
     try:
         last_base = max(d(e["date"]) for e in case["baseline_events"])
         max_delay = max(
             [0] + [s.get("order_receipt_delay_days", 0) for s in case["scenarios"].values()]
         )
-        needed = anchor_date(o, o["terms"]["anchor"]) + timedelta(
-            days=o["terms"]["days"] + max_delay
-        )
+        receipt = final_receipt_date(case)
+        if receipt is None:
+            raise ValueError("no receipt date")
+        needed = receipt + timedelta(days=max_delay)
         if last_base < needed:
             flags.append(
                 {
@@ -31,7 +40,7 @@ def coverage_and_duplicate_warnings(case: dict) -> list[dict]:
     except (KeyError, ValueError):
         pass
     for c in o["costs"]:
-        if not c.get("incremental", True) or c.get("invoice_ref"):
+        if not c.get("incremental", True) or c.get("invoice_ref") or not c.get("amount"):
             continue
         for e in case["baseline_events"]:
             if (
@@ -91,7 +100,7 @@ def assumption_sensitivity(case: dict, base_rec) -> dict:
             c2["sensitivity"] = []
             c2["scan_days"] = 0
             set_path(c2, spec["path"], v)
-            r = analyse(c2, check_bruteforce=False)
+            r = analyse(c2, check_bruteforce=False, coverage_gate=False)
             runs.append(
                 {
                     "path": spec["path"],
@@ -120,7 +129,7 @@ def voi(case: dict) -> list[dict]:
             c2["uncertain_inputs"] = []
             for path, val in alt["patch"].items():
                 set_path(c2, path, val)
-            r = analyse(c2, check_bruteforce=False)
+            r = analyse(c2, check_bruteforce=False, coverage_gate=False)
             tops[alt["label"]] = {
                 "decision": r["decision"],
                 "recommended": r.get("recommended"),

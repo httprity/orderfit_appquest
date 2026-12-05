@@ -131,6 +131,14 @@ Not touched:
 
 `engine-0.4.0` (2026-11-26) adds EN-06 order cancellations. Without cancellation inputs, outputs and input hashes are identical to `engine-0.3.0`; only the calculator version and a null `cancellations` field differ (see the [EN-06 handoff](EN-06-BE-HANDOFF.md)).
 
+`engine-0.5.0` (2026-12-03, `dev/financial-ai`, not merged) adds P-06 cash-record coverage. Cash figures and input hashes are unchanged; verdicts are withheld (`needs_input`, calculated verdict kept in `calculated_decision`) or qualified until the owner confirms or acknowledges the records. It must not be released before the backend and app integration (see the [P-06 handoff](P-06-COVERAGE-HANDOFF.md)).
+
+`engine-0.6.0` (2026-12-03, `dev/financial-ai`, not merged) adds explicit payment terms, missing versus zero costs, business policy, the separated `assessment` and the exact-plan evaluator `evaluate_plan`. Legacy inputs keep identical figures and hashes (see the [engine-0.6.0 handoff](ENGINE-0.6.0-HANDOFF.md)).
+
+`engine-0.7.0` (2026-12-03, `dev/financial-ai`, not merged) adds the exact minimum advance, policy-aware alternatives, supplier adjustments, P-08, hypothetical financing and the sourced cash schedule. Legacy inputs keep identical figures and hashes (see the [engine-0.7.0 handoff](ENGINE-0.7.0-HANDOFF.md)).
+
+`engine-0.8.0` (2026-12-04, `dev/financial-ai`, not merged) adds the business ledger (opening-cash semantics, posted transactions, settlement, reversals), event identity and provenance, the business-wide baseline and confirmed-order re-evaluation inputs, the baseline-only forecast, evaluation freshness, per-cost overrun exposure and bounded combined-plan discovery. Legacy inputs keep identical figures and hashes; costs of category `other` are now stressed by a cost overrun unless declared fixed (see the [engine-0.8.0 handoff](ENGINE-0.8.0-HANDOFF.md)).
+
 ## Next phase
 
 1. Tayeb and Pantha review the [EN-08 proposal](proposals/EN-08-financial-result-contract.md).

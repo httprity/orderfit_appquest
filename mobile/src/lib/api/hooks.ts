@@ -1,3 +1,4 @@
+import { cashForecastKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
 import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
@@ -118,6 +119,17 @@ export const useStandaloneOrderReview = (id: string) => {
   });
 };
 
+export function useOrderCoverageRequirement(
+  id: string, inputVersion?: number, financialRevision?: number,
+) {
+  const b = useBusinessId();
+  return useQuery({
+    queryKey: ['order-coverage', b, id, inputVersion, financialRevision],
+    enabled: !isMock && !!b && !!id && inputVersion !== undefined && financialRevision !== undefined,
+    queryFn: () => orderfitApi.orderCoverageRequirement(b, id),
+  });
+}
+
 export function useOrderCancellations(orderId: string, enabled = true) {
   const b = useBusinessId();
   return useQuery({
@@ -153,8 +165,9 @@ export function useRecordOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: cashForecastKey(b) });
       void qc.invalidateQueries({ queryKey: ['mobile-cheques', b] });
-      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: cashPostingsKey(b) });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
   });
@@ -177,7 +190,8 @@ export function useCorrectOrderCancellation(orderId: string) {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['orders', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
-      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: cashForecastKey(b) });
+      void qc.invalidateQueries({ queryKey: cashPostingsKey(b) });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
   });
@@ -205,8 +219,9 @@ export function useRecordCancellationFlowPosting() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
       void qc.invalidateQueries({ queryKey: ['order-cancellations', b] });
-      void qc.invalidateQueries({ queryKey: ['cash-postings', b] });
+      void qc.invalidateQueries({ queryKey: cashPostingsKey(b) });
       void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
+      void qc.invalidateQueries({ queryKey: cashForecastKey(b) });
       void qc.invalidateQueries({ queryKey: ['order-review', b] });
       void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
     },
@@ -224,6 +239,7 @@ export function useAcceptOrder(orderId: string) {
         qc.invalidateQueries({ queryKey: ['order', businessId] }),
         qc.invalidateQueries({ queryKey: ['order-review', businessId] }),
         qc.invalidateQueries({ queryKey: ['orders', businessId] }),
+        qc.invalidateQueries({ queryKey: cashForecastKey(businessId) }),
         qc.invalidateQueries({ queryKey: ['mobile-evaluation', businessId] }),
       ]);
     },
@@ -400,7 +416,7 @@ export const useMobileObligations = () => {
 export const useMobileCashPostings = () => {
   const b = useBusinessId();
   return useQuery<MobileCashPostingView[]>({
-    queryKey: ['mobile-cash-postings', b],
+    queryKey: cashPostingsKey(b),
     enabled: !isMock,
     queryFn: () => orderfitApi.mobileCashPostings(b),
   });
@@ -419,7 +435,8 @@ export function useRecordSettlement() {
     onSettled: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
-        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: cashPostingsKey(b) }),
+        qc.invalidateQueries({ queryKey: cashForecastKey(b) }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),
@@ -436,7 +453,8 @@ export function useRecordUnallocatedCash() {
       orderfitApi.recordUnallocatedCash(b, body, { idempotencyKey: key }),
     onSettled: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: cashPostingsKey(b) }),
+        qc.invalidateQueries({ queryKey: cashForecastKey(b) }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),
@@ -458,7 +476,8 @@ export function useCorrectSettlement() {
     onSettled: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
-        qc.invalidateQueries({ queryKey: ['mobile-cash-postings', b] }),
+        qc.invalidateQueries({ queryKey: cashPostingsKey(b) }),
+        qc.invalidateQueries({ queryKey: cashForecastKey(b) }),
         qc.invalidateQueries({ queryKey: ['order-review', b] }),
         qc.invalidateQueries({ queryKey: ['order', b] }),
         qc.invalidateQueries({ queryKey: ['orders', b] }),
@@ -814,7 +833,7 @@ export function useCreateOrder() {
         invoice_date: null,
         delivery_date: body.delivery_date,
         payment_basis: 'order',
-        payment_days: body.payment_days,
+        payment_days: body.payment_days ?? null,
         customer_id: body.customer_id,
         constraints_id: cons.id,
         costs: body.supplier_cost

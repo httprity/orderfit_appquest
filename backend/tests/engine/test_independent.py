@@ -17,6 +17,7 @@ from orderfit_mobile.engine.stress import apply_scenario
 from orderfit_mobile.engine.timeline import scenario_metrics, sweep
 from orderfit_mobile.engine.tolerance import delay_scan
 
+from .coverage_assumption import RECORDS_CONFIRMED
 from .reference_adapter import fixture_input, load
 
 START = date(2026, 11, 2)
@@ -29,6 +30,7 @@ def small(**changes):
         "opening_balance": 100,
         "reserve": 0,
         "baseline_events": [],
+        "baseline_coverage": dict(RECORDS_CONFIRMED),  # P-06 test assumption
         "order": {
             "revenue": 100,
             "anchor_dates": {
@@ -164,7 +166,12 @@ def test_deposit_rounding_and_extension_only_eligible_costs():
     assert (net, discount) == (98, 3)
     assert [r[3] for r in receipts] == [29, 69]
     costs, surcharge, excluded = cost_events(raw, Strategy(ext_days=3, ext_surcharge_bps=500))
-    assert costs[0].date == START + timedelta(days=4) and costs[0].amount == 21
+    # P-08 (engine-0.7.0): the 5 % surcharge is its own fixed payable on the same date.
+    assert costs[0].date == START + timedelta(days=4) and costs[0].amount == 20
+    assert (costs[1].id, costs[1].kind, costs[1].date, costs[1].amount) == (
+        "cost:surcharge", "supplier_surcharge", START + timedelta(days=4), 1
+    )
+    assert surcharge == 1
     raw["order"]["costs"][0]["deferrable"] = False
     assert cost_events(raw, Strategy(ext_days=3))[0][0].date == START + timedelta(days=1)
     raw["order"]["costs"][0]["incremental"] = False

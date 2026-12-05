@@ -118,6 +118,7 @@ def signup(engine: Engine, body: SignUp, peer: str = "unknown") -> SessionView:
                     db,
                     business_id,
                     CashSettingsUpdate(**cash.model_dump(), expected_financial_revision=1),
+                    actor=user_id,
                 )
             return session_view(db, user_id)
     except DataError as exc:

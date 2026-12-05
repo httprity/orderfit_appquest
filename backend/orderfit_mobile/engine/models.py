@@ -51,6 +51,15 @@ class Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+EventOrigin = Literal[
+    "actual_transaction",
+    "expected_receipt",
+    "expected_payment",
+    "order_commitment",
+    "financing_disbursement",
+    "financing_repayment",
+]
+
 class EventInput(Frozen):
     id: str
     date: Date
@@ -81,17 +90,84 @@ class EventInput(Frozen):
     certainty: Literal["confirmed", "expected", "assumed"] = "confirmed"
     ccy: Literal["BDT", "USD", "EUR", "GBP"] | None = None
     invoice_ref: str | None = None
+    # engine-0.8.0 provenance, set by ``compose.with_business_baseline`` (or supplied by the
+    # backend). ``origin``: what the event is. ``source_id``: the ledger record it comes from
+    # (an obligation or a posted transaction). ``order_id``: the confirmed order it belongs to.
+    # ``reverses_event_id``: this posted transaction reverses that baseline event (a returned
+    # cheque already on the bank statement). Never inferred from amounts, dates or names.
+    origin: EventOrigin | None = None
+    source_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    order_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    reverses_event_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+
+
+
+class LinkedPayment(Frozen):
+    """Money already received or paid for an order, linked explicitly to one posted transaction
+    (engine-0.8.0). ``amount_minor`` is the part of that transaction allocated here.
+
+    Where the money is counted is decided by dates alone: posted before ``as_of`` it is in the
+    opening balance; posted on or after ``as_of`` it is the baseline event whose ``source_id``
+    is ``transaction_id`` (origin ``actual_transaction``). It is never counted again as a
+    future receipt or payment of the order."""
+
+    transaction_id: Annotated[str, Field(min_length=1, max_length=100)]
+    amount_minor: Positive
+    posted_date: Date
+
+
+CostKind = Literal[
+    "supplier_payment",
+    "labour",
+    "freight",
+    "subcontract",
+    "existing_inventory",
+    "production",
+    "other",
+    # A separately agreed fixed supplier charge (engine-0.7.0): never stressed by a
+    # cost overrun (P-08).
+    "supplier_charge",
+]
 
 
 class Cost(Frozen):
+    """One order cost. ``amount`` None means the amount is not known yet (missing): the order
+    cannot get a final verdict until it is entered. ``0`` means the owner stated there is no
+    such cost. A zero or missing cost produces no cash event (engine-0.6.0).
+
+    engine-0.8.0: ``overrun_exposure`` says whether a cost-overrun stress can raise the amount
+    (``variable``), cannot (``fixed``) or nobody knows (``unknown``, stressed conservatively);
+    absent, the category default applies (see ``exposure.py``). ``paid`` lists money already
+    paid towards this cost: profit uses the full amount, cash only the unpaid part."""
+
     id: str
     date: Date
-    amount: Positive
-    kind: Literal["supplier_payment", "labour", "freight", "subcontract", "existing_inventory"]
+    amount: Nonnegative | None
+    kind: CostKind
     incremental: bool
     deferrable: bool
     ccy: Literal["BDT", "USD", "EUR", "GBP"] | None = None
     invoice_ref: str | None = None
+    overrun_exposure: Literal["variable", "fixed", "unknown"] | None = None
+    paid: Annotated[list[LinkedPayment], Field(min_length=1, max_length=50)] | None = None
+
+    @model_validator(mode="after")
+    def exposure_and_payments(self):
+        if self.kind == "supplier_charge" and self.overrun_exposure in ("variable", "unknown"):
+            raise ValueError(
+                "a separately agreed supplier charge is fixed; it cannot be exposed to a cost "
+                "overrun (P-08)"
+            )
+        if self.paid is not None:
+            if self.amount is None:
+                raise ValueError("a cost with payments needs its amount")
+            if sum(p.amount_minor for p in self.paid) > self.amount:
+                raise ValueError("payments towards a cost exceed its amount")
+            ids = [p.transaction_id for p in self.paid]
+            if len(ids) != len(set(ids)):
+                raise ValueError("a transaction is linked to the same cost twice")
+        return self
 
 
 class Terms(Frozen):
@@ -100,13 +176,119 @@ class Terms(Frozen):
     convention: Literal["calendar"] = "calendar"
 
 
+class AdvanceTerm(Frozen):
+    """The customer's advance in an explicit payment plan (engine-0.6.0).
+
+    Exactly one of ``amount_minor`` (authoritative when given) or ``bps`` (a percentage with
+    up to two decimals: 12.5% = 1250) is supplied. A percentage becomes an amount of the net
+    order value with the single half-up rule. ``status`` "received" means the money is already
+    in the opening balance: it counts towards the order value and profit but adds no cash event.
+    """
+
+    amount_minor: Nonnegative | None = None
+    bps: Bps | None = None
+    date: Date | None = None
+    status: Literal["planned", "received"] = "planned"
+
+    @model_validator(mode="after")
+    def one_form(self):
+        if (self.amount_minor is None) == (self.bps is None):
+            raise ValueError("give the advance as either amount_minor or bps, not both")
+        if (self.amount_minor or self.bps) and self.date is None:
+            raise ValueError("a non-zero advance needs its date")
+        if self.status == "received" and self.date is None:
+            raise ValueError("a received advance needs the date it was received")
+        return self
+
+
+class RemainingTerm(Frozen):
+    """When the rest of the order value is paid: an explicit date, or a number of calendar
+    days after the order, invoice or delivery date (on delivery = delivery, 0 days)."""
+
+    date: Date | None = None
+    anchor: Literal["order", "invoice", "delivery"] | None = None
+    days: Days | None = None
+
+    @model_validator(mode="after")
+    def one_form(self):
+        relative = self.anchor is not None or self.days is not None
+        if self.date is not None and relative:
+            raise ValueError("give the remaining payment as a date or as anchor and days, not both")
+        if self.date is None and (self.anchor is None or self.days is None):
+            raise ValueError("the remaining payment needs a date, or an anchor and days")
+        return self
+
+
+class PaymentPlan(Frozen):
+    """Explicit customer payment terms. ``discount_minor`` is an agreed discount only: the engine
+    never derives a discount from the advance.
+
+    engine-0.8.0: ``received`` lists customer money already received for this order, each linked
+    to one posted transaction (full or partial settlement). The planned ``advance`` (if any) and
+    the remaining payment are what is still to come:
+    remaining = net value - received - planned advance, exactly. With ``received`` the advance
+    must be ``planned``: the legacy ``status: received`` shorthand cannot be reconciled with a
+    transaction and keeps its conditional warning."""
+
+    advance: AdvanceTerm
+    remaining: RemainingTerm
+    discount_minor: Nonnegative = 0
+    received: Annotated[list[LinkedPayment], Field(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def linked_receipts(self):
+        if self.received is None:
+            return self
+        if self.advance.status == "received":
+            raise ValueError(
+                "give money already received either as linked received payments or as a "
+                "received advance, not both"
+            )
+        ids = [p.transaction_id for p in self.received]
+        if len(ids) != len(set(ids)):
+            raise ValueError("a transaction is linked to this order's receipts twice")
+        return self
+
+
 class Order(Frozen):
     revenue: Positive
     anchor_dates: dict[Literal["order", "invoice", "delivery"], Date | None]
-    terms: Terms
+    # Exactly one of the legacy ``terms`` (single receipt, advance from the strategy grid) or an
+    # explicit ``payment_plan`` describes how the customer pays.
+    terms: Terms | None = None
     costs: list[Cost] = Field(max_length=2000)
     deposit_discount_bps: Bps = 0
     deposit_discount_bps_per_10pct: Bps = 0
+    payment_plan: PaymentPlan | None = None
+
+    @model_validator(mode="after")
+    def customer_terms(self):
+        if (self.terms is None) == (self.payment_plan is None):
+            raise ValueError("give either terms or payment_plan for the customer payments")
+        plan = self.payment_plan
+        if plan is None:
+            return self
+        if self.deposit_discount_bps or self.deposit_discount_bps_per_10pct:
+            raise ValueError(
+                "a payment plan takes only an agreed discount_minor; "
+                "a discount derived from the advance is not supported"
+            )
+        net = self.revenue - plan.discount_minor
+        if net <= 0:
+            raise ValueError("the agreed discount must be smaller than the order value")
+        received = sum(p.amount_minor for p in plan.received or [])
+        if received > net:
+            raise ValueError(
+                "money received for the order exceeds its net value (overpayment); reconcile "
+                "the excess before evaluating"
+            )
+        if plan.advance.amount_minor is not None and plan.advance.amount_minor > net - received:
+            raise ValueError("the advance cannot exceed the net order value still to be paid")
+        if plan.advance.bps is not None and received and plan.advance.bps:
+            raise ValueError(
+                "after a payment has been received the further advance is an exact amount_minor"
+            )
+        return self
 
 
 class FinancingOffer(Frozen):
@@ -124,6 +306,9 @@ class FinancingOffer(Frozen):
     term_days: Annotated[int, Field(ge=1, le=540)]
     available_from: Date | None = None
     valid_until: Date | None = None
+    # engine-0.7.0: True only when the lender has confirmed the funds are available. Absent
+    # means the offer is hypothetical: simulated, never eligible to accept.
+    funding_confirmed: bool | None = None
 
     @model_validator(mode="after")
     def grid(self):
@@ -148,6 +333,9 @@ class Owner(Frozen):
 class Extension(Frozen):
     days: Days
     surcharge_bps: Bps
+    # engine-0.7.0: True when the supplier has agreed to this extension. Absent means it is a
+    # proposal: a plan that uses it needs the supplier's agreement before it can be accepted.
+    agreed: bool | None = None
 
 
 class Space(Frozen):
@@ -339,6 +527,9 @@ class Stress(Frozen):
     cost_overrun_bps: Bps = 0
     deposit_follows_customer_delay: bool = True
     order_receipt_haircut_bps: Bps = 0
+    # Where these assumptions come from (for example a business setting or a documented
+    # default and its version). Reported with the results; never used in a calculation.
+    source: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     # What-if dishonours applied in this scenario only.
     dishonours: Annotated[ScenarioDishonours | None, AfterValidator(_no_empty_dishonours)] = None
     # What-if cancellations applied in this scenario only (EN-06).
@@ -395,6 +586,68 @@ class Issue(Frozen):
     message: str
 
 
+class BaselineCoverage(Frozen):
+    """What the owner has explicitly stated about the baseline cash records (P-06).
+
+    ``complete_through``: every obligation and receipt up to this date is recorded. Zero events
+    with this date is how a business confirms it genuinely has no future obligations.
+    ``gap_acknowledged_through``: the owner accepts that the records may be incomplete up to this
+    date. An acknowledgement never counts as confirmed coverage; it only lets a qualified verdict
+    through. The date of the latest cash entry is never treated as either of these.
+    """
+
+    complete_through: Date | None = None
+    gap_acknowledged_through: Date | None = None
+
+
+class BusinessPolicy(Frozen):
+    """Business rules that decide whether financially valid terms may be applied (engine-0.6.0).
+
+    None means the rule is not configured (no limit); 0 is an explicit limit. Terms outside a
+    policy are still simulated and reported, but are never eligible to apply.
+    ``reserve_buffer_minor``: extra cash the business wants to keep above the reserve.
+    """
+
+    max_advance_bps: Bps | None = None
+    reserve_buffer_minor: Nonnegative | None = None
+
+
+class HypotheticalFinancing(Frozen):
+    """Exploratory financing with explicitly supplied terms (engine-0.7.0). No loan is applied
+    for, approved or assumed available; ``funding_status`` says whether funds are confirmed.
+
+    Fee: ``fee_minor`` (exact) or ``fee_bps`` of the principal (half up), paid
+    ``deducted_at_disbursement`` (net disbursement = principal - fee), ``paid_at_disbursement``
+    or ``paid_at_repayment``. Interest: ``none``; ``flat_amount`` (``interest_minor``, paid at
+    repayment); or ``simple_act_365`` (``interest_rate_bps`` a year on the principal for the
+    calendar days from disbursement to repayment, rounded half up once).
+    """
+
+    id: Annotated[str, Field(min_length=1, max_length=64)] = "hypothetical_financing"
+    principal_minor: Positive
+    disbursement_date: Date
+    repayment_date: Date
+    fee_minor: Nonnegative | None = None
+    fee_bps: Bps | None = None
+    fee_timing: Literal["deducted_at_disbursement", "paid_at_disbursement", "paid_at_repayment"]
+    interest_basis: Literal["none", "flat_amount", "simple_act_365"]
+    interest_minor: Nonnegative | None = None
+    interest_rate_bps: Bps | None = None
+    funding_status: Literal["hypothetical", "confirmed"] = "hypothetical"
+
+    @model_validator(mode="after")
+    def explicit_terms(self):
+        if (self.fee_minor is None) == (self.fee_bps is None):
+            raise ValueError("give the fee as either fee_minor or fee_bps (0 for no fee)")
+        if self.repayment_date <= self.disbursement_date:
+            raise ValueError("repayment must be after disbursement")
+        if (self.interest_basis == "flat_amount") != (self.interest_minor is not None):
+            raise ValueError("interest_minor is given exactly when the basis is flat_amount")
+        if (self.interest_basis == "simple_act_365") != (self.interest_rate_bps is not None):
+            raise ValueError("interest_rate_bps is given exactly when the basis is simple_act_365")
+        return self
+
+
 class EngineInput(Frozen):
     as_of: Date
     currency: Literal["BDT", "USD", "EUR", "GBP"]
@@ -420,11 +673,44 @@ class EngineInput(Frozen):
     known_cancellations: Annotated[
         RecordedCancellations | None, AfterValidator(_no_empty_dishonours)
     ] = None
+    # Owner statements about how complete the baseline records are (P-06). Absent means nothing
+    # has been confirmed or acknowledged, so no verdict can be final.
+    baseline_coverage: BaselineCoverage | None = None
+    # Business policy rules (engine-0.6.0). Absent means no policy is configured.
+    policy: BusinessPolicy | None = None
+    # Exploratory financing with explicit terms, part of every plan with the order
+    # (engine-0.7.0). Not combined with the financing-offer search.
+    hypothetical_financing: HypotheticalFinancing | None = None
+    # engine-0.8.0: the id of the order under evaluation. When given, no baseline event may
+    # belong to it (``order_id``): its commitments are counted once, as the order's own events.
+    order_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    # engine-0.8.0: opaque revision identifiers supplied by the backend (for example the ledger,
+    # order and policy revisions the input was built from). Part of the input hash, so a change
+    # to any of them makes an earlier result stale. Never used in a calculation.
+    source_revisions: (
+        Annotated[
+            dict[
+                Annotated[str, Field(min_length=1, max_length=40)],
+                Annotated[str, Field(min_length=1, max_length=128)],
+            ],
+            Field(max_length=12),
+        ]
+        | None
+    ) = None
 
     @model_validator(mode="after")
     def dimensions(self):
+        if self.order.payment_plan is not None and (
+            self.uncertain_inputs
+            or any(s.path == "order.deposit_discount_bps_per_10pct" for s in self.sensitivity)
+        ):
+            raise ValueError(
+                "uncertain terms and the advance-discount sensitivity apply to legacy terms only"
+            )
         if set(self.scenarios) != {"downside", "severe"}:
             raise ValueError("downside and severe required")
+        if self.hypothetical_financing is not None and self.strategy_space.offer_ids:
+            raise ValueError("hypothetical financing is not combined with the offer search")
         if len(self.baseline_events) + len(self.order.costs) > 2000:
             raise ValueError("event limit")
         offers = {o.offer_id for o in self.financing_offers}
@@ -640,6 +926,277 @@ class Tolerance(Frozen):
     scan_cap_days: Annotated[int, Field(ge=1, le=540)]
 
 
+class ScenarioView(Frozen):
+    """One scenario of one plan, with the stress assumptions that produced it.
+
+    ``order_feasible``: the order neither causes nor deepens a reserve shortfall (the engine's
+    baseline-relative rule). ``reserve_protected``: cash never falls below the reserve on any
+    day (absolute; zero headroom counts as protected). ``pre_existing_shortfall``: the business
+    is below the reserve without the order.
+    """
+
+    scenario: ScenarioName
+    label: Literal["Normal", "Downside", "Severe"]
+    stress: dict[str, int | bool]
+    stress_source: str | None
+    order_feasible: bool
+    reserve_protected: bool
+    pre_existing_shortfall: bool
+    lowest_balance_minor: int
+    lowest_date: Date
+    headroom_minor: int
+    buffer_minor: int | None
+    headroom_above_buffer_minor: int | None
+    first_shortfall_date: Date | None
+    first_order_caused_shortfall_date: Date | None
+    order_caused_shortfall_days: Annotated[int, Field(ge=0)]
+    max_funding_gap_minor: Annotated[int, Field(ge=0)]
+    absolute_gap_minor: Annotated[int, Field(ge=0)]
+    final_balance_minor: int
+
+
+class PolicyViolation(Frozen):
+    rule: Literal[
+        "MAX_ADVANCE",
+        "RESERVE_BUFFER",
+        "MIN_ORDER_PROFIT",
+        "MAX_FINANCING_COST",
+        "MAX_SUPPLIER_EXTENSION",
+    ]
+    message: str
+    limit: int
+    actual: int
+    unit: Literal["minor", "days"]
+
+
+class PlanCashEvent(Frozen):
+    """One dated cash movement of a plan as offered (normal scenario). ``provenance``:
+    ``order_plan`` for the order's own receipts and costs, ``financing`` for a draw, fee,
+    interest or repayment. Money already received or paid is never in this schedule."""
+
+    id: str
+    date: Date
+    amount_minor: Annotated[int, Field(gt=0)]
+    direction: Literal["in", "out"]
+    kind: str
+    certainty: str
+    provenance: Literal["order_plan", "financing"]
+    # engine-0.7.0: what the event comes from (cost id, "payment_plan.advance",
+    # "payment_plan.remaining", an offer id or the hypothetical financing id) and the basis of
+    # its date and amount.
+    source_id: str
+    basis: Literal["saved_terms", "plan_change", "financing_terms", "hypothetical_financing"]
+
+
+class PlanCost(Frozen):
+    id: str
+    kind: str
+    status: Literal["known", "zero", "missing"]
+    amount_minor: int | None
+    date: Date
+    incremental: bool
+    # engine-0.7.0: the saved cost this line comes from (an installment or a supplier charge
+    # added by the plan has its own id), and its saved date.
+    source_id: str
+    saved_date: Date | None
+
+
+class PlanTerms(Frozen):
+    """The payment terms of one plan, resolved to exact amounts and dates."""
+
+    order_value_minor: int
+    discount_minor: int
+    net_value_minor: int
+    advance_minor: int
+    advance_bps: int | None
+    advance_date: Date | None
+    advance_status: Literal["planned", "received", "none"]
+    remaining_minor: int
+    remaining_date: Date | None
+    supplier_extension_days: int
+    supplier_surcharge_bps: int
+    financing_offer_id: str | None
+    financing_minor: int
+    costs: list[PlanCost]
+    # engine-0.7.0 financing detail (zero / None without financing).
+    financing_kind: Literal["none", "offer", "hypothetical"]
+    funding_status: Literal["none", "hypothetical", "confirmed"]
+    disbursement_date: Date | None
+    net_disbursement_minor: int
+    financing_fee_minor: int
+    financing_interest_minor: int
+    total_repayment_minor: int
+    repayment_date: Date | None
+
+
+class PlanAssessment(Frozen):
+    plan_id: str
+    terms: PlanTerms
+    target_scenario: ScenarioName
+    financial_risk: Literal["safe", "existing_shortfall", "unsafe"]
+    resilience: Annotated[int, Field(ge=0, le=3)]
+    scenarios: list[ScenarioView]
+    net_profit_minor: int
+    profit_before_financing_minor: int
+    financing_cost_minor: int
+    concession_minor: int
+    surcharge_minor: int
+    revenue_net_minor: int
+    policy_compliant: bool
+    policy_violations: list[PolicyViolation]
+    financially_eligible: bool
+    eligibility_reasons: list[str]
+    cash_schedule: list[PlanCashEvent]
+    # engine-0.7.0. ``requires``: agreements the plan needs beyond the saved terms.
+    # ``acceptance_blockers``: unconfirmed funding or unagreed supplier terms. A plan is
+    # ``eligible_to_accept`` only when it is financially eligible and has no blocker; user
+    # authorisation and the current revision remain the backend's checks.
+    requires: list[Literal["CUSTOMER_TERMS_CHANGE", "SUPPLIER_AGREEMENT", "FUNDING_CONFIRMATION"]]
+    acceptance_blockers: list[Literal["SUPPLIER_AGREEMENT_NOT_CONFIRMED", "FUNDING_NOT_CONFIRMED"]]
+    eligible_to_accept: bool
+
+
+class AdvanceOption(Frozen):
+    """One exact advance: the amount is authoritative. ``display_bps`` is the percentage shown
+    to people, rounded up so that the percentage applied with the half-up rule is never less
+    than the amount (``display_bps_amount_minor``)."""
+
+    amount_minor: int
+    display_bps: int
+    display_bps_amount_minor: int
+    date: Date | None
+    remaining_minor: int
+    remaining_date: Date | None
+    plan: PlanAssessment
+
+
+class MinimumAdvance(Frozen):
+    """The smallest customer advance that makes the plan feasible up to the target scenario,
+    every other saved term and date unchanged (engine-0.7.0).
+
+    ``status``:
+    - ``feasible_within_policy``: ``policy_minimum`` is within every configured policy.
+    - ``feasible_outside_policy``: ``financial_minimum`` exists but no advance within policy
+      works (``policy_blockers`` says which rule).
+    - ``proven_infeasible``: monotonicity holds and even a 100 % advance fails: no advance
+      alone can fix this plan.
+    - ``not_found_in_search_space``: monotonicity is not established and no evaluated amount
+      works; infeasibility is not proven.
+    - ``not_applicable``: the advance cannot be changed here (``reason``).
+    - ``review``: the inputs do not allow an evaluation (``reason``).
+
+    ``proven_minimum``: True only with established monotonicity and the amount one minor unit
+    below verified to fail. ``minimum_is_lower_bound``: a missing cost would only raise it.
+    """
+
+    status: Literal[
+        "feasible_within_policy",
+        "feasible_outside_policy",
+        "proven_infeasible",
+        "not_found_in_search_space",
+        "not_applicable",
+        "review",
+    ]
+    reason: str | None
+    method: Literal["monotone_bisection", "bounded_scan", "none"]
+    monotonic: bool
+    monotonicity_notes: list[str]
+    proven_minimum: bool
+    # engine-0.8.0: what ``financial_minimum`` is. ``exact_minimum``: proven smallest amount
+    # (monotone, one minor unit below verified to fail). ``smallest_found_in_scan``: smallest
+    # feasible amount among the scanned amounts only. ``none``: no feasible amount found.
+    result_kind: Literal["exact_minimum", "smallest_found_in_scan", "none"] = "none"
+    # engine-0.8.0: customer money already received (linked payments); the advance solved for is
+    # in [0, net_value_minor - received_minor].
+    received_minor: int = 0
+    target_scenario: ScenarioName
+    net_value_minor: int
+    advance_date: Date | None
+    advance_date_source: Literal["requested", "saved_plan", "strategy_space_lead_days"] | None
+    policy_limit_minor: int | None
+    policy_blockers: list[str]
+    financial_minimum: AdvanceOption | None
+    policy_minimum: AdvanceOption | None
+    one_unit_below_feasible: bool | None
+    policy_one_unit_below_ok: bool | None
+    evaluations: int
+    amounts_evaluated: list[int]
+    data_completeness: Literal["complete", "incomplete"]
+    missing_inputs: list[str]
+    minimum_is_lower_bound: bool
+
+
+class SearchSpace(Frozen):
+    """The finite set of alternatives the search evaluated. "None found" is proven only for
+    this set, never for every possible payment term."""
+
+    advance_pcts: list[int]
+    supplier_extension_days: list[int]
+    offer_ids: list[str]
+    plans_evaluated: int
+
+
+class Assessment(Frozen):
+    """Separated status outputs (engine-0.6.0). Financial eligibility only: user authorisation,
+    the current financial revision and permission enforcement belong to the backend."""
+
+    product_state: Literal["Safe", "Adjust", "Review", "Unsafe"]
+    state_reason: Literal[
+        "current_plan_safe",
+        "feasible_alternative_in_policy",
+        "missing_input",
+        "coverage_withheld",
+        "unresolved_input",
+        "data_conflict",
+        "unsupported",
+        "analysis_limit",
+        "financially_unsafe_no_alternative",
+        "policy_prohibited_no_alternative",
+        "solution_outside_policy",
+        "alternative_below_target",
+    ]
+    qualified: bool
+    conditions: list[str]
+    evaluation_status: Literal[
+        "verdict", "withheld", "needs_input", "blocked_data_conflict", "unsupported",
+        "analysis_limit",
+    ]
+    data_completeness: Literal["complete", "incomplete"]
+    missing_inputs: list[str]
+    coverage_status: str | None
+    # below_target: feasible in the Normal scenario but not in every scenario up to the target.
+    current_plan_issue: (
+        Literal["none", "financially_unsafe", "below_target", "policy_prohibited"] | None
+    )
+    alternatives_status: Literal[
+        "not_needed",
+        "in_policy_found",
+        "outside_policy_only",
+        "below_target_only",
+        "none_found",
+        "not_searched",
+    ]
+    known_shortfall: bool
+    shortfall_is_lower_bound: bool
+    eligible_to_apply: bool
+    eligibility_reasons: list[str]
+    current_plan: PlanAssessment | None
+    alternative: PlanAssessment | None
+    # Financially feasible up to the target scenario but outside a policy.
+    outside_policy_plan_ids: list[str]
+    # Within policy and feasible in the Normal scenario, but not up to the target scenario.
+    below_target_plan_ids: list[str]
+    search_space: SearchSpace | None
+    # engine-0.7.0: where ``alternative`` comes from, and the exact minimum advance for the
+    # current plan (computed when the current plan is not Safe).
+    # engine-0.8.0: ``advance_scan``: the smallest advance found by a bounded scan where
+    # monotonicity is not established; it is not proven minimal.
+    alternative_source: (
+        Literal["exact_minimum_advance", "advance_scan", "search_space"] | None
+    ) = None
+    minimum_advance: MinimumAdvance | None = None
+
+
 class Result(Frozen):
     calculator_version: str
     input_hash: str
@@ -658,3 +1215,4 @@ class Result(Frozen):
     diagnostics: dict[str, JsonValue]
     work_units: int
     tolerance: Tolerance | None = None
+    assessment: Assessment | None = None

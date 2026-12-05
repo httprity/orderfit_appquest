@@ -17,6 +17,7 @@ from orderfit_mobile.engine import analyse
 from orderfit_mobile.engine.dishonour import add_months, recovery_amounts
 from orderfit_mobile.engine.models import EngineInput, Stress
 
+from .coverage_assumption import confirmed
 from .test_audit_hand_cases import BASE
 
 FIXTURES = (
@@ -30,7 +31,8 @@ def load(case_id):
 
 
 def run(raw):
-    return analyse(EngineInput.model_validate(raw))
+    # P-06 test assumption: records confirmed unless the input states coverage itself.
+    return analyse(EngineInput.model_validate(confirmed(raw)))
 
 
 def candidate(result, key):
@@ -129,7 +131,7 @@ def test_dishonour_results_are_deterministic():
     raw = load("D3")["input"]
     first, second = run(raw), run(raw)
     assert first.model_dump(mode="json") == second.model_dump(mode="json")
-    assert first.calculator_version == "engine-0.4.0"
+    assert first.calculator_version == "engine-0.8.0"
 
 
 # ---------- model-level input rules ----------

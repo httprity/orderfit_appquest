@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header
 from sqlalchemy import text
 
 from orderfit_mobile.api.deps import Business
+from orderfit_mobile.contracts.evaluations import OrderCoverageRequirementView
 from orderfit_mobile.contracts.orders import (
     AcceptOrder,
     ConfirmedSnapshotView,
@@ -21,6 +22,7 @@ from orderfit_mobile.contracts.orders import (
 )
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.customers import create_customer
+from orderfit_mobile.services.evaluations import build_order_coverage_requirement
 from orderfit_mobile.services.order_acceptance import accept_order
 from orderfit_mobile.services.orders import (
     build_order_review,
@@ -88,6 +90,13 @@ def reopen_draft(
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
         raise ApiError(403, "ORDER_WRITE_FORBIDDEN", "This role cannot reopen orders.")
     return reopen_order(scope.db, scope.business_id, scope.user_id, key, order_id, body)
+
+
+@router.get(
+    "/orders/{order_id}/coverage-requirement", response_model=OrderCoverageRequirementView
+)
+def read_coverage_requirement(order_id: UUID, scope: Business) -> OrderCoverageRequirementView:
+    return build_order_coverage_requirement(scope.db, scope.business_id, order_id)
 
 
 @router.get("/orders/{order_id}/review", response_model=OrderReviewView)

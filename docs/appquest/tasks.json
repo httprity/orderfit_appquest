@@ -372,9 +372,11 @@
         "BE-01"
       ],
       "status": "in_progress",
-      "evidence": [],
+      "evidence": [
+        "Financial AI release implementation a946300: template Ask and injected-provider success, timeout fallback and in-flight freshness passed in disposable PostgreSQL integration tests. Installed-app live-provider verification remains open in ticket 09."
+      ],
       "notes": "Standalone AI agent ready in backend/orderfit_mobile/agent (run_what_if, template/recorded/live modes, 126 agent tests). Done when needs Pantha's what-if route, Tayeb's badge and Sazid's provider key: docs/appquest/ai-agent/HANDOFF.md. Live provider not yet verified.",
-      "updated_at": "2026-11-27T02:33:07+06:00",
+      "updated_at": "2026-12-04T15:50:09+06:00",
       "priority": "P1",
       "weight": 3,
       "paths": [
@@ -488,10 +490,11 @@
         "Disposable PostgreSQL suite passed (9 tests), covering concurrent confirmation replay, opening-cash invalidation, missing provenance, and same-order snapshot enforcement. Mobile lint and typecheck passed. Live mobile evaluation and device acceptance remain open.",
         "Expo Web mock verified buyer creation from More > Customers and from the order wizard, with automatic selection and existing order fields preserved. Mobile lint and typecheck passed. The disposable PostgreSQL suite passed buyer creation, replay, access control and order linkage checks. Hosted rollout and native-device acceptance remain open.",
         "Adding explicit acceptance of original terms and projection of accepted orders into the mobile cash baseline.",
-        "Implemented live-mode acceptance of safe original terms. Disposable PostgreSQL verified one acceptance under concurrent retries and proved that a subsequent order evaluation includes the dated payable and receivable. Mobile lint and typecheck passed. Native-device and hosted acceptance remain open."
+        "Implemented live-mode acceptance of safe original terms. Disposable PostgreSQL verified one acceptance under concurrent retries and proved that a subsequent order evaluation includes the dated payable and receivable. Mobile lint and typecheck passed. Native-device and hosted acceptance remain open.",
+        "Financial AI tickets 01–03 integrated through 24eec42: owner-recorded coverage, explicit payment dates and typed costs, stored saved-plan summaries, and frozen business policy. Mobile lint and typecheck passed in ticket worktrees. Exact schedule acceptance and installed-device acceptance remain open."
       ],
       "notes": "Do not port the web 'AI Document Intake (Auto)' screens: they are UI mocks.",
-      "updated_at": "2026-11-26T19:55:44+06:00",
+      "updated_at": "2026-12-04T04:09:53+06:00",
       "priority": "P0",
       "weight": 5,
       "paths": [
@@ -676,10 +679,12 @@
         "Final integration: mobile lint and typecheck passed and live-mode Expo JavaScript exports succeeded for Android and iOS. Expo Web Cash smoke passed against disposable PostgreSQL.",
         "Integration remediation: mobile lint, typecheck, session lifecycle and native command-store simulation passed. Installed Android and iOS acceptance remains open.",
         "Integration remediation af58b04: mobile lint, typecheck, session lifecycle and command-store checks passed. Disposable PostgreSQL 18.4 mobile integration suite passed 32 checks at 0022_mobile_order_recovery. Installed Android and iOS acceptance remains open.",
-        "2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update."
+        "2026-11-28: mock-safe mentor/judge checklist added at docs/appquest/DEMO-CHECKLIST.md and linked from QA-TEST-PLAN.md. No device/emulator acceptance run claimed in this update.",
+        "Financial AI local verification: full backend suite on 6e48316 passed 838 tests with ORDERFIT_MOBILE_TEST_DOCKER=1. Policy ticket 03 passed 11 focused engine/adapter tests and two disposable PostgreSQL API tests on 24eec42. Installed Android/iOS, hosted, and live-provider checks have separate open gates.",
+        "Financial AI release implementation a946300: 856 backend tests passed with disposable PostgreSQL, including a populated 0030-to-0034 upgrade. Backend Ruff, mobile lint/typecheck and reproducible OpenAPI declarations passed. Installed-app and hosted checks remain open in ticket 08."
       ],
       "notes": "Mock-safe demo script is ready. Installed Android/iOS acceptance and a recorded pass on both platforms remain external evidence for done_when.",
-      "updated_at": "2026-11-28T15:42:00+06:00",
+      "updated_at": "2026-12-04T15:50:08+06:00",
       "priority": "P1",
       "weight": 2,
       "paths": [

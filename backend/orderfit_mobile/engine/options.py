@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from orderfit_mobile.engine.constants import BASE_SC
 from orderfit_mobile.engine.models import Strategy
+from orderfit_mobile.engine.terms import deposit_levers
 from orderfit_mobile.engine.timeline import scenario_metrics
 
 
@@ -17,7 +18,7 @@ def enumerate_strategies(case: dict, cache: dict):
         x for x in case["financing_offers"] if x["offer_id"] in sp.get("offer_ids", [])
     ]
     for defer in sp.get("defer_days", [0]):
-        for dep in sp.get("deposit_pcts", [0]):
+        for dep in deposit_levers(case):
             for ex in exts:
                 for stg in sp.get("stages", [1]):
                     for off in offers:

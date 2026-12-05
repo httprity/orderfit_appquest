@@ -1,9 +1,11 @@
+import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 
-import { CashBaseline, CompactAction, ObligationDetails, ValuePanel } from '@/components/FinancialSummary';
+import { BusinessCashForecast } from '@/components/BusinessCashForecast';
+import { CompactAction, ObligationDetails, ValuePanel } from '@/components/FinancialSummary';
 import { CashEntrySheet, type CashEntryTarget } from '@/components/CashEntrySheet';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { ChequeSection } from '@/components/ChequeSection';
@@ -79,7 +81,7 @@ function LiveCash() {
 
   return (
     <Screen title={t('cash')} right={<CompactAction label={t('cashSettingsLabel')} onPress={() => router.push('/more/settings')} />}>
-      <CashBaseline />
+      <BusinessCashForecast />
       {cashManager ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <View style={{ flexGrow: 1, flexBasis: 126 }}>
@@ -343,9 +345,12 @@ function ObligationDateSheet({ obligation, onClose }: { obligation: MobileObliga
       return mutate(path, 'POST', body, { idempotencyKey: command.current.key });
     },
     onSuccess: async () => {
-      await Promise.all(['obligation-date-revisions', 'mobile-obligations', 'order-review', 'order', 'orders', 'cash-settings', 'mobile-evaluation'].map(
-        (key) => queryClient.invalidateQueries({ queryKey: [key, b] }),
-      ));
+      const keys = [
+        cashForecastKey(b),
+        ...['obligation-date-revisions', 'mobile-obligations', 'order-review', 'order',
+          'orders', 'cash-settings', 'mobile-evaluation'].map((key) => [key, b]),
+      ];
+      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
       onClose();
     },
     onError: (error) => {

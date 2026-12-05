@@ -4,12 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
+from orderfit_mobile.contracts.financial_views import FinancialSummaryResponse
 from orderfit_mobile.contracts.orders import (
     CalendarDate,
     HashHex,
     NonnegativeMinorUnits,
     ReviewFinding,
 )
+from orderfit_mobile.engine.integration import CoverageRequirement
 
 SignedMinorUnits = Annotated[str, StringConstraints(pattern=r"^-?(0|[1-9][0-9]{0,18})$")]
 
@@ -106,7 +108,7 @@ class CounterTermOptionView(BaseModel):
     deposit_pct: int
     extension_days: int
     extension_surcharge_bps: int
-    resilience_level: Annotated[int, Field(ge=0, le=3)]
+    resilience_level: Annotated[int, Field(ge=0, le=3)] | None
     net_revenue_minor: NonnegativeMinorUnits
     concession_minor: NonnegativeMinorUnits
     surcharge_minor: NonnegativeMinorUnits
@@ -122,6 +124,13 @@ class CounterTermOptionView(BaseModel):
     scenarios: list[ScenarioSummaryView]
 
 
+class OrderCoverageRequirementView(BaseModel):
+    input_version: int
+    financial_revision: int
+    requirement: CoverageRequirement | None = None
+    findings: list[ReviewFinding]
+
+
 class EvaluationView(BaseModel):
     id: UUID
     business_id: UUID
@@ -134,8 +143,11 @@ class EvaluationView(BaseModel):
     reference_input_hash: HashHex
     currency: Literal["BDT"] = "BDT"
     evaluated_at: datetime
-    decision: Literal["accept_as_is", "accept_with_changes", "decline_or_renegotiate"]
-    risk_level: Literal["safe", "conditional", "unsafe"]
+    decision: Literal[
+        "accept_as_is", "accept_with_changes", "decline_or_renegotiate", "needs_input"
+    ]
+    summary: FinancialSummaryResponse | None = None
+    risk_level: Literal["safe", "conditional", "unsafe", "review"]
     target_resilience_level: Annotated[int, Field(ge=1, le=3)]
     reason_codes: list[str]
     baseline: list[ScenarioSummaryView]

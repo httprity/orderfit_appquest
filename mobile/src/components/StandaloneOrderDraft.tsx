@@ -1,3 +1,5 @@
+import { ConfirmedOrderAsk } from '@/components/ConfirmedOrderAsk';
+import { ConfirmedOrderFit } from '@/components/ConfirmedOrderFit';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -8,6 +10,7 @@ import { Packaging } from './Packaging';
 import { normalizeEntry, type Currency } from '@/lib/currency';
 import { useRates } from '@/lib/use-rates';
 import { CompactAction, FactGrid, LedgerRow, ValuePanel } from '@/components/FinancialSummary';
+import { costedSupplierId, explicitDraftFromOrder, minorToTakaInput, OrderTermsFields, orderTermsPayload, orderCostLabel, takaToMinor, validDate, withCostedSupplier, type OrderTermsDraft } from '@/components/OrderTermsFields';
 import { ResultChart } from '@/components/CashResult';
 import { ResultSummary } from '@/components/ResultSummary';
 import { Banner, Button, Card, Field, Heading, List, Pill, QueryBoundary, Row, Screen, Sheet, SummaryRow, T } from '@/components/ui';
@@ -28,6 +31,7 @@ import {
   useMobileObligations,
   useMobileSeries,
   useOrderCancellations,
+  useOrderCoverageRequirement,
   useOrderOperations,
   useRecordOrderCancellation,
   useCorrectOrderCancellation,
@@ -55,17 +59,13 @@ function isTerminalClientError(error: unknown): boolean {
   );
 }
 
-function minorToTakaInput(minor: string): string {
-  const padded = minor.padStart(3, '0');
-  const whole = padded.slice(0, -2);
-  const frac = padded.slice(-2);
-  return frac === '00' ? whole : `${whole}.${frac}`;
-}
-
-function validDate(value: string) {
-  if (value.startsWith('0000-') || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(value + 'T00:00:00Z');
-  return !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+/** The single dated supplier payable apparel costing describes (legacy or explicit). */
+function costedSupplier(o: MobileOrderView): { amount_minor: string | null; date: string } | null {
+  if (o.costs) {
+    const lines = o.costs.filter((line) => line.kind === 'supplier_payment');
+    return lines.length === 1 ? { amount_minor: lines[0].amount_minor ?? null, date: lines[0].date } : null;
+  }
+  return o.supplier_cost ? { amount_minor: o.supplier_cost.amount_minor, date: o.supplier_cost.event_date } : null;
 }
 
 type EditDraft = {
@@ -77,7 +77,8 @@ type EditDraft = {
   ref: string;
   customerId: string;
   orderValueTaka: string;
-  paymentDays: string;
+  terms: OrderTermsDraft;
+  version: number;
   orderDate: string;
   deliveryDate: string;
   costTaka: string;
@@ -91,10 +92,12 @@ type RecoverableWrite =
 type PendingWrite = RecoverableWrite & PendingOrderCommand;
 
 function draftFromOrder(o: MobileOrderView): EditDraft {
+  const supplierCost = costedSupplier(o);
+  const supplierMinor = supplierCost?.amount_minor ?? null;
   return {
     ref: o.public_ref,
-    packaging: o.costing?.packaging && o.supplier_cost ? {
-      items:o.costing.packaging.items, amount_minor:(BigInt(o.supplier_cost.amount_minor)-BigInt(o.costing.packaging.other_supplier_minor)).toString(),
+    packaging: o.costing?.packaging && supplierMinor ? {
+      items:o.costing.packaging.items, amount_minor:(BigInt(supplierMinor)-BigInt(o.costing.packaging.other_supplier_minor)).toString(),
     } : null,
     orderCurrency: o.costing?.revenue_fx?.currency ?? 'BDT',
     costCurrency: o.costing?.cost_fx?.currency ?? 'BDT',
@@ -102,11 +105,12 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
     fabric: o.costing?.fabric_minor ? minorToTakaInput(o.costing.fabric_minor) : '',
     customerId: o.customer_id,
     orderValueTaka: minorToTakaInput(o.costing?.revenue_fx?.original_minor ?? o.order_value_minor),
-    paymentDays: String(o.payment_days),
+    terms: explicitDraftFromOrder(o),
+    version: o.version,
     orderDate: o.order_date,
     deliveryDate: o.delivery_date,
-    costTaka: o.costing?.packaging?.other_supplier_minor === '0' ? '' : o.supplier_cost ? minorToTakaInput(o.costing?.cost_fx?.original_minor ?? o.costing?.packaging?.other_supplier_minor ?? o.supplier_cost.amount_minor) : '',
-    costDate: o.supplier_cost ? o.supplier_cost.event_date : '',
+    costTaka: o.costing?.packaging?.other_supplier_minor === '0' ? '' : supplierMinor ? minorToTakaInput(o.costing?.cost_fx?.original_minor ?? o.costing?.packaging?.other_supplier_minor ?? supplierMinor) : '',
+    costDate: supplierCost?.date ?? '',
   };
 }
 
@@ -117,6 +121,10 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const userScope = sessionState.status === 'signed-in' ? sessionState.userId : '';
   const businessId = useBusinessId();
   const review = useStandaloneOrderReview(id);
+  const reviewable = review.data?.order.status !== 'accepted';
+  const coverage = useOrderCoverageRequirement(
+    id, reviewable ? review.data?.input_version : undefined, review.data?.financial_revision,
+  );
   const orderBundles = useMobileOrderBundles(id);
   const confirm = useConfirmOrderInputs(id);
   const evaluate = useEvaluateOrder(id);
@@ -372,8 +380,26 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               <FactGrid items={[
                 { label: t('dateOrder'), value: formatDay(o.order_date, lang, true) },
                 { label: t('deliveryDate'), value: formatDay(o.delivery_date, lang, true) },
-                { label: t('paymentDay'), value: `${o.payment_days} ${t('day')}`, note: t('paymentAnchor') },
-                ...(o.supplier_cost ? [{ label: t('costAmount'), value: formatMoney(o.supplier_cost.amount_minor, o.currency), note: formatDay(o.supplier_cost.event_date, lang, true) }] : []),
+                ...(o.payment_terms ? [
+                  {
+                    label: lang === 'bn' ? '\u0985\u0997\u09cd\u09b0\u09bf\u09ae' : 'Advance',
+                    value: o.payment_terms.advance_bps != null ? (o.payment_terms.advance_bps / 100) + '%'
+                      : formatMoney(o.payment_terms.advance_amount_minor ?? '0', 'BDT'),
+                    note: o.payment_terms.advance_date ? formatDay(o.payment_terms.advance_date, lang, true) : undefined,
+                  },
+                  {
+                    label: t('dueDate'),
+                    value: o.payment_terms.remaining_date ? formatDay(o.payment_terms.remaining_date, lang, true) : '\u2014',
+                  },
+                  ...(o.costs ?? []).map((line) => ({
+                    label: orderCostLabel(line.kind, lang),
+                    value: line.amount_minor == null ? t('missing') : formatMoney(line.amount_minor, 'BDT'),
+                    note: formatDay(line.date, lang, true),
+                  })),
+                ] : [
+                  { label: t('paymentDay'), value: String(o.payment_days) + ' ' + t('day'), note: t('paymentAnchor') },
+                  ...(o.supplier_cost ? [{ label: t('costAmount'), value: formatMoney(o.supplier_cost.amount_minor, o.currency), note: formatDay(o.supplier_cost.event_date, lang, true) }] : []),
+                ]),
               ]} />
 
               {o.costing && <Card>
@@ -404,39 +430,39 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
               ) : null}
 
               {editing && editDraft && writable && !accepted && !nextStoredWrite ? (() => {
-                const setField = (k: keyof EditDraft) => (v: string) =>
+                const setField = (k: Exclude<keyof EditDraft, 'terms' | 'version'>) => (v: string) =>
                   setEditDraft((prev) => (prev ? { ...prev, [k]: v } : prev));
-                const setNum = (k: keyof EditDraft) => (v: string) => setField(k)(asciiDigits(v));
+                const setNum = (k: Exclude<keyof EditDraft, 'terms' | 'version'>) => (v: string) => setField(k)(asciiDigits(v));
+                const setTerms = (terms: OrderTermsDraft) =>
+                  setEditDraft((prev) => prev ? { ...prev, terms } : prev);
                 const ref = editDraft.ref.trim();
                 const revenue = normalizeEntry(editDraft.orderValueTaka, editDraft.orderCurrency, rates.data, o.costing?.revenue_fx);
-                const supplier = normalizeEntry(editDraft.costTaka, editDraft.costCurrency, rates.data, o.costing?.cost_fx);
+                // Apparel costing edits the order's only supplier payment line; with several
+                // supplier lines, those lines are edited in OrderTermsFields instead.
+                const supplierId = costedSupplierId(editDraft.terms);
+                const supplier = supplierId ? normalizeEntry(editDraft.costTaka, editDraft.costCurrency, rates.data, o.costing?.cost_fx) : null;
+                const packaging = supplierId ? editDraft.packaging : null;
                 const orderMinor = revenue?.minor;
-                const {costMinor, valid:costingValid, costing} = orderCosting(revenue,supplier,editDraft.fabric,editDraft.quantity,editDraft.packaging);
-                const paymentDays = Number(editDraft.paymentDays);
-                const validPaymentDays = /^\d{1,3}$/.test(editDraft.paymentDays);
-                const validOrderDate = validDate(editDraft.orderDate);
-                const paymentDateOutOfRange =
-                  validOrderDate &&
-                  validPaymentDays &&
-                  Date.parse(editDraft.orderDate) + paymentDays * 86_400_000 > Date.parse('9999-12-31');
-                const validDetails =
-                  !!ref &&
+                const {costMinor, valid:costingValid, costing} = orderCosting(revenue,supplier,supplierId ? editDraft.fabric : '',editDraft.quantity,packaging);
+                const zeroSupplier = !packaging && takaToMinor(editDraft.costTaka) === '0';
+                const explicit = orderTermsPayload(
+                  withCostedSupplier(editDraft.terms, supplierId, editDraft.costDate, editDraft.costTaka, costMinor, !!packaging),
+                  editDraft.orderDate,
+                );
+                const staleEdit = editDraft.version !== r.version;
+                const canSubmitEdit = costingValid && !staleEdit && !!ref &&
+                  (!supplierId || !editDraft.costTaka || !!supplier || zeroSupplier) &&
                   !/[\u0000-\u001f\u007f]/.test(ref) &&
-                  !!editDraft.customerId &&
-                  !!orderMinor &&
-                  validPaymentDays &&
-                  validOrderDate &&
-                  !paymentDateOutOfRange &&
+                  !!editDraft.customerId && !!orderMinor &&
+                  validDate(editDraft.orderDate) &&
                   validDate(editDraft.deliveryDate) &&
-                  editDraft.deliveryDate >= editDraft.orderDate;
-                const noCost = !editDraft.packaging && !editDraft.costTaka.trim() && !editDraft.costDate.trim();
-                const validCost =
-                  noCost || (!!costMinor && validDate(editDraft.costDate) && editDraft.costDate >= editDraft.orderDate);
-                const canSubmitEdit = costingValid && validDetails && validCost && (!editDraft.costTaka || !!supplier) && !sendingWrite;
+                  editDraft.deliveryDate >= editDraft.orderDate &&
+                  !!explicit && !sendingWrite;
 
                 return (
                   <Card style={{ gap: 10 }}>
                     <T style={{ color: colors.accentInk, fontFamily: fonts.textBold }}>{t('editOrder')}</T>
+                    {staleEdit ? <Banner tone="warn">{t('conflict')}</Banner> : null}
                     <Button label="Currency converter" variant="outline" onPress={()=>router.push('/more/currency')} />
                     <Field label={t('orderCode')} value={editDraft.ref} onChangeText={setField('ref')} autoCapitalize="characters" maxLength={64} />
                     <CurrencyPicker label="Buyer currency" value={editDraft.orderCurrency} onChange={setField('orderCurrency')} />
@@ -445,8 +471,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                       ? <T>Using the reviewed buyer rate shown above.</T> : <RateInfo query={rates} from={editDraft.orderCurrency} to="BDT" />)}
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
                     <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
-                    <Field label={t('paymentDay')} value={editDraft.paymentDays} onChangeText={setNum('paymentDays')} keyboardType="number-pad" suffix={t('day')} />
-                    {paymentDateOutOfRange ? <Banner tone="warn">{t('paymentDateRange')}</Banner> : null}
+                    <OrderTermsFields section="payments" value={editDraft.terms} onChange={setTerms} prefilled={!o.payment_terms} />
                     <QueryBoundary q={customersQuery}>
                       {({ items }) => (
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -461,33 +486,38 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         </View>
                       )}
                     </QueryBoundary>
-                    <Packaging order={ref} value={editDraft.packaging} onApply={packaging => setEditDraft(prev=>prev && {...prev,packaging})} />
-                    <CurrencyPicker label="Supplier currency" value={editDraft.costCurrency} onChange={setField('costCurrency')} />
-                    <Field label={editDraft.packaging ? 'Supplier cost excluding packaging' : t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix={editDraft.costCurrency} />
-                    {editDraft.costCurrency !== 'BDT' && (o.costing?.cost_fx?.currency === editDraft.costCurrency
-                      ? <T>Using the reviewed supplier rate shown above.</T> : <RateInfo query={rates} from={editDraft.costCurrency} to="BDT" />)}
-                    <Field label="Fabric included in supplier cost (BDT, optional)" value={editDraft.fabric} onChangeText={setNum('fabric')} keyboardType="decimal-pad" />
+                    {supplierId ? (
+                      <>
+                        <Packaging order={ref} value={editDraft.packaging} onApply={packaging => setEditDraft(prev=>prev && {...prev,packaging})} />
+                        <CurrencyPicker label="Supplier currency" value={editDraft.costCurrency} onChange={setField('costCurrency')} />
+                        <Field label={editDraft.packaging ? 'Supplier cost excluding packaging' : t('costAmount')} value={editDraft.costTaka} onChangeText={setNum('costTaka')} keyboardType="decimal-pad" suffix={editDraft.costCurrency} />
+                        {editDraft.costCurrency !== 'BDT' && (o.costing?.cost_fx?.currency === editDraft.costCurrency
+                          ? <T>Using the reviewed supplier rate shown above.</T> : <RateInfo query={rates} from={editDraft.costCurrency} to="BDT" />)}
+                        <Field label="Fabric included in supplier cost (BDT, optional)" value={editDraft.fabric} onChangeText={setNum('fabric')} keyboardType="decimal-pad" />
+                      </>
+                    ) : null}
                     <Field label="Order quantity (pieces, optional)" value={editDraft.quantity} onChangeText={setNum('quantity')} keyboardType="number-pad" />
                     {!costingValid && <Banner tone="warn">Check the piece count and fabric share of supplier cost.</Banner>}
-                    <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" />
+                    {supplierId ? <Field label={t('paymentDate')} value={editDraft.costDate} onChangeText={setNum('costDate')} placeholder="YYYY-MM-DD" /> : null}
+                    <OrderTermsFields section="costs" value={editDraft.terms} onChange={setTerms} externalCostId={supplierId} />
+                    {updateOrder.error instanceof ApiError && updateOrder.error.status === 422 ? (
+                      <Banner tone="bad">{updateOrder.error.message}</Banner>
+                    ) : null}
                     <Button
                       label={t('saveOrderChanges')}
                       busy={sendingWrite}
                       disabled={!canSubmitEdit}
                       onPress={() => {
-                        if (!orderMinor) return;
+                        if (!orderMinor || !explicit) return;
                         const body = {
                           public_ref: ref,
                           customer_id: editDraft.customerId,
                           order_date: editDraft.orderDate,
                           delivery_date: editDraft.deliveryDate,
-                          payment_days: paymentDays,
                           order_value_minor: orderMinor,
                           costing,
-                          supplier_cost: costMinor
-                            ? { amount_minor: costMinor, event_date: editDraft.costDate }
-                            : null,
-                          expected_version: r.version,
+                          ...explicit,
+                          expected_version: editDraft.version,
                         };
                         void sendWrite({ operation: 'update_order', body });
                       }}
@@ -839,7 +869,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                         (entry) => entry.id === correctingCancellationId,
                       );
                       const baseBody = {
-                        unrecovered_spend: previousCancellation?.unrecovered_spend ?? 'open' as const,
+                        unrecovered_spend: previousCancellation?.unrecovered_spend ?? "open",
                         written_off_amount_minor: previousCancellation?.written_off_amount_minor,
                         expected_version: r.version,
                         expected_financial_revision: r.financial_revision,
@@ -888,11 +918,63 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                 <Banner key={`${finding.code}-${idx}`} tone={finding.blocking ? 'bad' : 'warn'}>{finding.message}</Banner>
               ))}
 
+              {!accepted && coverage.data?.input_version === r.input_version &&
+              coverage.data.financial_revision === r.financial_revision ? (
+                <>
+                  {coverage.data.requirement?.required_through ? (
+                    <Banner tone={coverage.data.requirement.blocking ? 'warn' : 'soft'}>
+                      {t('recordsRequiredThrough')} {formatDay(coverage.data.requirement.required_through, lang, true)}
+                      {coverage.data.requirement.required_by ? ` · ${coverage.data.requirement.required_by}` : ''}
+                    </Banner>
+                  ) : (
+                    coverage.data.findings.filter((finding) => !r.findings.some((item) => item.code === finding.code))
+                      .map((finding) => <Banner key={finding.code} tone="warn">{finding.message}</Banner>)
+                  )}
+                </>
+              ) : null}
+              {!accepted && coverage.isError ? (
+                <Button variant="outline" label={t('cashSettingsReload')} onPress={() => {
+                  void review.refetch();
+                  void coverage.refetch();
+                }} />
+              ) : null}
               {accepted ? null : r.confirmed_snapshot ? (
                 <>
                   <Banner tone="good">
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
                   </Banner>
+
+                  {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+                    <ConfirmedOrderAsk
+                      key={`${commandScope}:${role}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
+                      businessId={businessId}
+                      review={r}
+                      onRefresh={() => void review.refetch()}
+                    />
+                  ) : null}
+
+                  {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+                    <ConfirmedOrderFit
+                      key={`${commandScope}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
+                      businessId={businessId}
+                      review={r}
+                      onRefresh={() => void review.refetch()}
+                      onEdit={(proposal, costDates) => {
+                        updateOrder.reset();
+                        reopenOrder.reset();
+                        const draft = draftFromOrder(o);
+                        setEditDraft({
+                          ...draft,
+                          terms: {
+                            ...draft.terms,
+                            ...proposal,
+                            costs: draft.terms.costs.map((cost) => ({ ...cost, date: costDates[cost.id] ?? cost.date })),
+                          },
+                        });
+                        setEditing(true);
+                      }}
+                    />
+                  ) : null}
 
                   {evaluate.error ? (
                     <Banner tone="bad">
@@ -958,19 +1040,38 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                   {evalId ? (
                     <QueryBoundary q={evaluation}>
                       {(ev) => {
-                        const asIsBase = ev.as_is.scenarios.find((s) => s.scenario === 'base') ?? ev.as_is.scenarios[0];
+                        const savedPlan = ev.summary?.current_plan;
+                        const scenarioLabels = {
+                          base: 'scenarioBase', downside: 'scenarioDownside', severe: 'scenarioSevere',
+                        } as const;
+                        const headlineScenario = savedPlan?.headline.scenario ?? 'base';
+                        const savedPlanScenario = ev.as_is.scenarios.find((s) => s.scenario === headlineScenario) ?? ev.as_is.scenarios[0];
                         const verdictKeys = {
                           accept_as_is: 'verdictAcceptAsIs',
                           accept_with_changes: 'verdictAcceptWithChanges',
                           decline_or_renegotiate: 'verdictDecline',
+                          needs_input: 'verdictWithheld',
                         } as const;
-                        const canAccept = canApprove(role) && ev.decision === 'accept_as_is' &&
-                          ev.risk_level === 'safe' && !ev.is_stale && ev.id === o.live_evaluation_id &&
+                        const summaryVerdicts = {
+                          safe: 'verdictAcceptAsIs',
+                          adjust: 'verdictAcceptWithChanges',
+                          unsafe: 'verdictDecline',
+                          not_safe: 'verdictDecline',
+                          review: 'verdictWithheld',
+                        } as const;
+                        const withheld = ev.summary ? ev.summary.verdict === 'withheld' : ev.decision === 'needs_input';
+                        const legacyRecommendation = !ev.summary || ev.summary.legacy?.consistent
+                          ? ev.recommended_option_key
+                          : null;
+                        const canAccept = !!o.payment_terms && canApprove(role) &&
+                          ev.summary?.verdict === 'final' && savedPlan?.eligible_to_accept === true &&
+                          !ev.is_stale && ev.id === o.live_evaluation_id &&
                           ev.snapshot_id === r.confirmed_snapshot?.snapshot_id;
                         const riskMeta = {
                           safe: { tone: 'good' as const, key: 'safe' as const },
                           conditional: { tone: 'warn' as const, key: 'conditionalRisk' as const },
                           unsafe: { tone: 'bad' as const, key: 'unsafe' as const },
+                          review: { tone: 'warn' as const, key: 'verdictWithheld' as const },
                         }[ev.risk_level];
                         const activeOption =
                           activeOptionKey === 'accept_as_is'
@@ -986,36 +1087,79 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                               <Banner tone="warn">{t('stale')}</Banner>
                             ) : null}
 
+                            {withheld ? (
+                              <Banner tone="warn">
+                                {ev.summary?.coverage.blocking && ev.summary.coverage.required_through
+                                  ? `${t('recordsRequiredThrough')} ${formatDay(ev.summary.coverage.required_through, lang, true)}. ${ev.summary.coverage.covered_through
+                                    ? `${t('recordsCoverageDate')} ${formatDay(ev.summary.coverage.covered_through, lang, true)}.`
+                                    : t('recordsCoverageUnknown')}`
+                                  : ev.summary?.messages[0]?.message ?? t('verdictWithheld')}
+                              </Banner>
+                            ) : null}
                             <Card style={{ gap: 8 }}>
+                              <T style={{ fontFamily: fonts.textBold }}>
+                                {!ev.summary ? t('historicalFigures') : t('savedPlanResult')}
+                              </T>
+                              <T>{t(scenarioLabels[headlineScenario])}</T>
                               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>{t(verdictKeys[ev.decision])}</T>
-                                <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill>
+                                <T style={{ fontFamily: fonts.textBold, fontSize: 15, flex: 1 }}>
+                                  {t(ev.summary ? summaryVerdicts[ev.summary.status] : verdictKeys[ev.decision])}
+                                </T>
+                                {!ev.summary ? <Pill tone={riskMeta.tone}>{t(riskMeta.key)}</Pill> : null}
                               </View>
-                              <SummaryRow
+                              {savedPlan || !ev.summary ? <SummaryRow
                                 label={t('minCash')}
-                                value={formatMoney(asIsBase.lowest_balance_minor, ev.currency)}
-                              />
-                              <SummaryRow
+                                value={formatMoney(savedPlan?.headline.lowest_cash_minor ?? savedPlanScenario.lowest_balance_minor, ev.currency)}
+                              /> : null}
+                              {savedPlan || !ev.summary ? <SummaryRow
                                 label={t('fundingGap')}
-                                value={formatMoney(asIsBase.max_funding_gap_minor, ev.currency)}
-                                last={!asIsBase.first_reserve_shortfall_date && !asIsBase.first_order_caused_breach_date}
-                              />
-                              {asIsBase.first_reserve_shortfall_date ? (
+                                value={formatMoney(savedPlan?.headline.extra_cash_needed_minor ?? savedPlanScenario.max_funding_gap_minor, ev.currency)}
+                              /> : null}
+                              {savedPlan?.headline.first_shortfall_date ? (
+                                <SummaryRow label={t('firstOrderBreach')}
+                                  value={formatDay(savedPlan.headline.first_shortfall_date, lang, true)} />
+                              ) : null}
+                              {savedPlan ? <SummaryRow
+                                label={lang === 'bn' ? 'নিট মুনাফা' : 'Net profit'}
+                                value={formatMoney(savedPlan.net_profit_minor, ev.currency)}
+                                last
+                              /> : null}
+                              {!ev.summary && savedPlanScenario.first_reserve_shortfall_date ? (
                                 <SummaryRow
                                   label={t('firstReserveShortfall')}
-                                  value={formatDay(asIsBase.first_reserve_shortfall_date, lang, true)}
-                                  last={!asIsBase.first_order_caused_breach_date}
+                                  value={formatDay(savedPlanScenario.first_reserve_shortfall_date, lang, true)}
+                                  last={!savedPlanScenario.first_order_caused_breach_date}
                                 />
                               ) : null}
-                              {asIsBase.first_order_caused_breach_date ? (
+                              {!ev.summary && savedPlanScenario.first_order_caused_breach_date ? (
                                 <SummaryRow
                                   label={t('firstOrderBreach')}
-                                  value={formatDay(asIsBase.first_order_caused_breach_date, lang, true)}
+                                  value={formatDay(savedPlanScenario.first_order_caused_breach_date, lang, true)}
                                   last
                                 />
                               ) : null}
                             </Card>
 
+                            {savedPlan?.policy_violations.map((violation) => (
+                              <Banner key={String(violation.rule)} tone="warn">
+                                {violation.rule === 'MAX_ADVANCE' ? t('cashAdvanceCapExceeded')
+                                  : violation.rule === 'RESERVE_BUFFER' ? t('cashReserveBufferBreached')
+                                  : String(violation.message ?? violation.rule)}
+                              </Banner>
+                            ))}
+                            {savedPlan?.scenarios.filter((scenario) => scenario.scenario !== headlineScenario).map((scenario) => (
+                              <Card key={scenario.scenario} style={{ gap: 8 }}>
+                                <T style={{ fontFamily: fonts.textBold }}>{t(scenarioLabels[scenario.scenario])}</T>
+                                <SummaryRow label={t('minCash')} value={formatMoney(scenario.lowest_cash_minor, ev.currency)} />
+                                <SummaryRow label={t('fundingGap')} value={formatMoney(scenario.extra_cash_needed_minor, ev.currency)} last />
+                              </Card>
+                            ))}
+
+                            {ev.summary ? (
+                              <T style={{ color: colors.muted }}>
+                                {lang === 'bn' ? 'পুরোনো হিসাবের তুলনা' : 'Legacy comparison figures'}
+                              </T>
+                            ) : null}
                             {activeBase.cancellations && activeBase.cancellations.length > 0 ? (
                               <Card style={{ gap: 8 }}>
                                 <T style={{ fontFamily: fonts.textBold, fontSize: 14, color: colors.accentInk }}>
@@ -1055,7 +1199,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                     points={chart.points}
                                     firstBreach={activeBase.first_breach_date}
                                     minimum={activeBase.lowest_balance_minor}
-                                    unsafe={!activeBase.hard_feasible}
+                                    unsafe={!ev.summary && !withheld && !activeBase.hard_feasible}
                                     currency={ev.currency}
                                     markers={[]}
                                     showBaseline
@@ -1066,7 +1210,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
 
                             {ev.counter_terms.length > 0 ? (
                               <View style={{ gap: 6 }}>
-                                <T style={{ color: colors.accentInk }}>{t('counterTerms')}</T>
+                                <T style={{ color: colors.accentInk }}>{ev.summary ? (lang === 'bn' ? 'বিকল্প শর্তের তুলনা' : 'Compare counter-terms') : t('counterTerms')}</T>
                                 <List>
                                   <Row
                                     icon={ev.as_is.meets_target ? 'check' : 'alert'}
@@ -1085,7 +1229,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                         key={opt.option_key}
                                         icon={opt.meets_target ? 'check' : 'alert'}
                                         title={label}
-                                        sub={opt.option_key === ev.recommended_option_key ? t('recommended') : opt.option_key}
+                                        sub={opt.option_key === legacyRecommendation ? t('recommended') : opt.option_key}
                                         right={<T fig style={{ color: selected ? colors.accentInk : colors.ink }}>{formatMoney(opt.base_incremental_profit_minor, ev.currency)}</T>}
                                         onPress={() => setSelectedOption(opt.option_key)}
                                       />
@@ -1109,19 +1253,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 `${t(verdictKeys[ev.decision])} (${t(riskMeta.key)})`,
                                 `${t('currencyLabel')}: ${ev.currency}`,
                                 `${t('savedAt')}: ${ev.evaluated_at}`,
-                                `${t('minCash')}: ${formatMoney(activeBase.lowest_balance_minor, ev.currency)}`,
-                                `${t('fundingGap')}: ${formatMoney(activeBase.max_funding_gap_minor, ev.currency)}`,
-                                activeBase.first_reserve_shortfall_date
-                                  ? `${t('firstReserveShortfall')}: ${formatDay(activeBase.first_reserve_shortfall_date, lang, true)}`
+                                `${t('minCash')}: ${formatMoney(savedPlanScenario.lowest_balance_minor, ev.currency)}`,
+                                `${t('fundingGap')}: ${formatMoney(savedPlanScenario.max_funding_gap_minor, ev.currency)}`,
+                                savedPlanScenario.first_reserve_shortfall_date
+                                  ? `${t('firstReserveShortfall')}: ${formatDay(savedPlanScenario.first_reserve_shortfall_date, lang, true)}`
                                   : null,
-                                activeBase.first_order_caused_breach_date
-                                  ? `${t('firstOrderBreach')}: ${formatDay(activeBase.first_order_caused_breach_date, lang, true)}`
+                                savedPlanScenario.first_order_caused_breach_date
+                                  ? `${t('firstOrderBreach')}: ${formatDay(savedPlanScenario.first_order_caused_breach_date, lang, true)}`
                                   : null,
                               ]
                                 .filter(Boolean)
                                 .join('\n')}
                             />
-                            {canAccept && activeOptionKey === 'accept_as_is' ? (
+                            {canAccept ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
                                 <Sheet

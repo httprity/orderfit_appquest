@@ -27,8 +27,9 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `POST /businesses/{business_id}/obligations/{obligation_id}/cheques` | `RecordCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record a cheque received against an incoming obligation. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/transitions` | `TransitionCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record deposit, clearance or dishonour. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/replacement-payments` | `RecordSettlement`, UUID idempotency key | `201 ReplacementPaymentView` | Owner or risk officer | Preserve the actual credit and flag any amount above outstanding principal. |
-| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `financial_revision`) | Current member of `business_id` | Safe read. |
-| `PATCH /businesses/{business_id}/cash-settings` | `CashSettingsUpdate` with optional `opening_reconciliation` posting decisions | `200 CashSettingsView` | `owner` or `risk_officer` | Financial revision and the exact pre-cutoff posting set must match. |
+| `GET /businesses/{business_id}/cash-forecast` | Optional `days` (1-366, default 30) | `200 CashForecastView` | Current member of `business_id` | Calculated series or blocked cash record state. Concurrent ledger changes can return `409 CASH_FORECAST_CHANGED`. |
+| `GET /businesses/{business_id}/cash-settings` | — | `200 CashSettingsView` (`opening_cash`, `reserve_policy`, `records_coverage`, `max_advance_bps`, `reserve_buffer_minor`, `financial_revision`) | Current member of `business_id` | Safe read. |
+| `PATCH /businesses/{business_id}/cash-settings` | `CashSettingsUpdate` with optional `opening_reconciliation` posting decisions | `200 CashSettingsView` | `owner` or `risk_officer`; coverage requires `owner` | Financial revision and any submitted pre-cutoff posting set must match. |
 | `GET /businesses/{business_id}/cash-settings/opening-reconciliation` | `cutoff` calendar date | `200 OpeningCashReconciliationView` | Current member of `business_id` | Lists actual postings before the start-of-day cutoff and any saved dispositions. |
 | `GET /businesses/{business_id}/obligations/{obligation_id}/date-revisions` | — | `200 ObligationDateRevisionView[]` | Current member of `business_id` | Returns immutable expected-date evidence in revision order. |
 | `POST /businesses/{business_id}/obligations/{obligation_id}/date-revisions` | `RecordObligationDateRevision`, UUID idempotency key | `201 ObligationDateRevisionView` | Owner or risk officer | Exact retry recovers the same revision. A stale revision returns `409`. |
@@ -46,7 +47,8 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 | `GET /businesses/{business_id}/orders/{order_id}/operations` | — | `200 list[OperationView]` | Current member of `business_id` | Safe read. Lists durable evaluation operations for the order so interrupted evaluations can be discovered after restart. |
 | `GET /businesses/{business_id}/operations/{operation_id}` | — | `200 OperationView` | Current member of `business_id` | Safe read. Recovers durable operation status, lease/retry state, and `evaluation_id`. |
 | `POST /businesses/{business_id}/operations/{operation_id}/resume` | — | `202 OperationView` | `owner`, `risk_officer`, or `commercial_lead` | Claims/resumes an interrupted evaluation operation via expiring leases and guarded finalization without overwriting `live_evaluation_id` with stale results. |
-| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Safe read. Returns persisted verdict, risk level, as-is summary (`first_reserve_shortfall_date` separate from `first_order_caused_breach_date`), and counter-terms. |
+| `GET /businesses/{business_id}/orders/{order_id}/coverage-requirement` | — | `200 OrderCoverageRequirementView` | Current member of `business_id` | Computes the required records date and basis against the current review candidate. Returns versions and any blocking input findings. |
+| `GET /businesses/{business_id}/evaluations/{evaluation_id}` | — | `200 EvaluationView` | Current member of `business_id` | Returns stored figures, risk and `summary` when present. A withheld result has `decision=needs_input`, `risk_level=review` and no recommended legacy option. |
 | `GET /businesses/{business_id}/evaluations/{evaluation_id}/series` | Optional `option_key`, `scenario` | `200 CashSeriesView` | Current member of `business_id` | Safe read. Returns dated cash timeline points for the requested option and scenario. |
 | `GET /businesses/{business_id}/orders/{order_id}/bundles` | — | `200 list[BundleView]` | Current member of `business_id` | Safe read. Lists active and historical/superseded bundles and execution receipts for order-scoped approver handoff and receipt discovery. |
 | `POST /businesses/{business_id}/orders/{order_id}/bundles` | `PrepareBundleRequest` (`extra="forbid"`) + `Idempotency-Key` UUID header | `201 BundleView` | `owner`, `risk_officer`, or `commercial_lead` | Exact retry returns original `201 BundleView`. Same key with different payload returns `409`. |
@@ -85,6 +87,89 @@ Example `CreateOrder` request body:
   "supplier_cost": {"amount_minor": "90000000", "event_date": "2026-12-01"}
 }
 ```
+
+### Explicit order terms and costs
+
+New drafts and corrections can supply `payment_terms` and `costs` in place of the legacy
+`payment_days` and `supplier_cost` fields. Legacy drafts remain readable. Editing a legacy draft in
+mobile pre-fills the old receipt date and supplier cost for review before saving explicit terms.
+Saving changes increments the input version. Confirm and evaluate the new snapshot to assess it.
+
+- Use either `advance_amount_minor` (a BDT minor-unit string) or `advance_bps` (an integer from 0 to
+  10,000). If neither is supplied, the advance is zero. Enter `advance_date` for a positive advance
+  and `remaining_date` for a positive remaining balance. Dates are ISO calendar days in order.
+- Each cost has an `id` unique within the order, `kind`, `date` and `amount_minor`. Keep a
+  `supplier_payment` line, even if its amount is unknown. Specify `null` for unknown or `"0"`
+  for no cost. An unknown amount withholds the verdict. A zero amount creates no cash movement.
+- The evaluation summary's `current_plan` describes the saved plan. Its headline uses Downside
+  and its contractual cash schedule uses Normal. Order listings expose the applicable
+  `assessment_status`. Read older assessments through their original evaluation IDs.
+- The v1 what-if route uses the order snapshot's format. On explicit terms, a customer delay
+  changes the remaining receipt date. A supplier-specific change needs one supplier payment
+  line to identify its target.
+
+```json
+{
+  "public_ref": "PO-841",
+  "customer_id": "a63f6905-187b-4cc8-9297-a4a57b6a9d48",
+  "order_date": "2026-12-05",
+  "delivery_date": "2026-12-10",
+  "order_value_minor": "1000000",
+  "payment_terms": {
+    "advance_bps": 1000,
+    "advance_date": "2026-12-07",
+    "remaining_date": "2026-12-24"
+  },
+  "costs": [
+    {"id": "supplier", "kind": "supplier_payment", "date": "2026-12-08", "amount_minor": "400000"}
+  ]
+}
+```
+
+### Fit confirmed terms
+
+`POST /api/v1/businesses/{business_id}/orders/{order_id}/fit` is a read-only preview for owners,
+risk officers and commercial leads. Send the latest confirmed snapshot ID, input version and
+financial revision. Refresh and confirm again after a stale-context `409`.
+
+```json
+{
+  "snapshot_id": "a63f6905-187b-4cc8-9297-a4a57b6a9d48",
+  "expected_input_version": 3,
+  "expected_financial_revision": 8,
+  "request": {
+    "mode": "preview",
+    "advance": { "amount_minor": 125000, "date": "2026-12-05" },
+    "remaining": { "date": "2027-01-05" }
+  }
+}
+```
+
+Enter exact minor units or basis points for the advance. In `minimum_advance` mode omit
+`advance` and optionally provide `advance_date`. Fit returns the frozen policy, saved and proposed
+financial summaries, comparisons by scenario, a minimum where requested and notices. Fit labels
+figures with currency and the confirmed forecast reference date. Evaluation summaries and Fit
+response figures use decimal strings for exact minor units, including cash schedules and series. Invalid
+inputs return a `422` with a code and a message. Hypothetical financing is available in preview mode
+and creates no commitment. To use a supported proposal, review it in order edit, save, confirm,
+then reevaluate the new terms.
+
+
+### Ask about a confirmed order
+
+`POST /api/v1/businesses/{business_id}/orders/{order_id}/ask` shares Fit's owner, risk officer
+and commercial lead access. Ask v2 requires a current confirmed snapshot with explicit payment
+terms. Send a question and `context` with `order_id`, `snapshot_id`, `input_version` and
+`financial_revision` from the current order review. If supplied, `context.saved_input_hash`
+must match the saved engine input. Use `reply_language` of `en`, `bn` or `auto`.
+
+The `agent.ask.v2` response includes answer text, interpretation provenance, changes, notices
+and policy warnings. When `status` is `needs_clarification`, echo its `pending` object alongside
+the next question. Drop pending data when the order context changes. An authorized stale or
+wrong-order context, or a confirmed snapshot using legacy terms, returns HTTP 200 with
+`status: rejected` and an error code. The existing `/whatifs` route retains its v1 contract. Access failures
+retain the HTTP status. Ask never changes the order, and financing and action requests return
+`unsupported`. Template mode works without provider credentials.
 
 ## Mobile client inventory
 
@@ -154,6 +239,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Cash | `useCashObligationHistory` | `GET /businesses/{b}/cash-obligations` | **Available** | Active and superseded manual expected obligations with linked correction history. |
 | Cash | `useSaveCashEntry` | `POST /businesses/{b}/cash-obligations`, `POST /businesses/{b}/cash-obligations/{id}/corrections` | **Available** | Records or replaces a standalone expected receivable or payable. |
 | Cash | `useSaveCashEntry` | `POST /businesses/{b}/cash-postings`, `POST /businesses/{b}/cash-postings/{id}/reversals` | **Available** | Records or reverses an actual dated cash entry. |
+| Home and Cash | Shared cash forecast | `GET /businesses/{b}/cash-forecast` | **Available** | Normal headline, Downside and Severe stresses, engine-provided reserve metrics and coverage wording. |
 | Cash | `cashSettings`, `saveCashSettings` | `GET/PATCH /businesses/{b}/cash-settings` | **Available** | Dated opening cash and active reserve in More > Settings. |
 | Cash | Opening balance editor | `GET /businesses/{b}/cash-settings/opening-reconciliation` | **Available** | Pre-cutoff actuals are reviewed before saving a replacement opening balance. |
 | Cash | Expected date editor | `GET/POST /businesses/{b}/obligations/{id}/date-revisions` | **Available** | Reads immutable forecast date history and records a revised date with reason, latest revision and an idempotency key. |
@@ -240,8 +326,14 @@ obligations, and a reserve policy revision from the business. Confirmation binds
 the order revision and those exact inputs. Changes to terms, opening cash,
 obligations, or reserve require fresh review. An exact confirmation retry
 still returns its original receipt after the inputs change.
-If a required input or coverage is missing, return a finding for the user to
-resolve before evaluation. The engine owns the persisted verdict and cash series.
+The coverage requirement read returns `input_version`, `financial_revision`,
+and a `requirement` with the engine's `required_through`, `required_by`,
+`covered_through`, `status` and `blocking`. If the order cannot be assessed,
+check its `findings`. The confirmed snapshot freezes the records statement and
+its attribution. Missing coverage still permits an evaluation and the operation
+succeeds if figures are available. Inspect `summary.status`, `summary.verdict`
+and `summary.coverage`. A withheld result cannot be accepted. Historical
+evaluations may have a null `summary`.
 An exact evaluation retry returns the same operation and resumes work if it
 was interrupted. Review blocks confirmation for payment terms beyond 365 days
 and engine dates outside 2000–2100. Supplier payments stay on their confirmed
@@ -287,7 +379,19 @@ Signup accepts optional `cash_settings` with either or both of these records:
 
 For example, `{"opening_cash":{"amount_minor":"1250000","as_of_date":"2026-11-25","source":"Cash ledger"},"reserve_policy":{"min_reserve_minor":"500000","effective_date":"2026-11-25","source":"Owner policy"}}` records BDT 12,500.00 and BDT 5,000.00. Signup persists the provided records in the account creation transaction.
 
-`GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one complete record. Omitted or null records leave that input unchanged. A stale revision returns 409. An identical save at the current revision has no financial side effects. After an uncertain response, reload the saved settings before retrying.
+`GET /api/v1/businesses/{business_id}/cash-settings` returns both records (null when unavailable) and `financial_revision` to business members. `PATCH` at the same path requires owner or risk officer authority, `expected_financial_revision`, and at least one setting. Omitted or null opening cash and reserve records leave those settings unchanged.
+
+The order policy fields are `max_advance_bps` (integer from 0 to 10,000) and `reserve_buffer_minor`
+(nonnegative BDT minor units as a decimal string). Omission preserves the saved value. Explicit
+`null` clears the limit, while a zero advance cap permits only a zero advance. Changes are audited,
+advance the financial revision and invalidate prior confirmations. A confirmed order stores a copy of
+the policy for assessment. Downside governs the headline and eligibility, and the cash schedule
+retains the Normal scenario's contractual dates.
+An owner may also send `"records_coverage":{"complete_through":"2027-01-27"}`.
+Use a valid calendar date from 2000 through 2100. Sending `complete_through:null`
+clears the statement. Omitting `records_coverage` preserves it. A change records
+the owner and timestamp, advances the financial revision, and invalidates active
+decisions. A risk officer's mixed request containing coverage fails as a whole. A stale revision returns 409. An identical save at the current revision has no financial side effects. After an uncertain response, reload the saved settings before retrying.
 
 Use `opening-reconciliation?cutoff=YYYY-MM-DD` before replacing opening cash. For every posting strictly before the cutoff, send its ID and either `included` (already reflected in the reported balance) or `apply` (add its signed movement to the balance used by the engine). The reported amount stays unchanged. Cutoff-day postings remain dated movements. A newly recorded backdated posting blocks confirmation until reviewed. Outstanding principal is independent of these posting dispositions.
 
@@ -299,9 +403,9 @@ A changed reserve retires the previous active rows and creates a new revision. E
 ### Accept original order terms
 
 `POST /businesses/{b}/orders/{id}/accept` records an internal commitment. It requires owner or risk-officer membership, a UUID `Idempotency-Key`, and a body such as `{"evaluation_id":"0d77c09d-a3ae-4a01-97a4-870a154b45ee"}`.
-The evaluation must belong to the order, match its current confirmed snapshot and business financial revision, and have the `accept_as_is` decision with `safe` risk. An outdated or ineligible evaluation returns 409. Other roles receive 403.
+The evaluation must match the order's current confirmed snapshot, input version, financial revision, and forecast date. An order without explicit saved terms needs updated terms, confirmation, and a fresh evaluation. These cases return `409 STALE_EVALUATION`. A current assessment requires a final stored summary and an eligible saved plan. An ineligible plan, unresolved prior payment, or unsupported schedule returns `409 ORDER_TERMS_INELIGIBLE`. Other roles receive 403.
 
-The response is the saved acceptance receipt with order and evaluation UUIDs and the UTC acceptance timestamp. Exact retries recover that receipt. The same order and evaluation can also recover the receipt with a new key after an app restart. An order can be accepted once. The transaction records the actor, writes the scheduled BDT receivable and any supplier payable as positive integer minor units, and invalidates competing order evaluations through the existing financial revision. Dates follow the evaluated original terms. No communication or settlement is initiated.
+The response is the saved acceptance receipt with order and evaluation UUIDs and the UTC acceptance timestamp. Exact retries recover that receipt. The same order and evaluation can also recover the receipt with a new key after an app restart. An order can be accepted once. One transaction records the receipt, order transition, audit entry, and one Cash obligation per positive line in the saved Normal schedule. Each obligation keeps its schedule line identity and contractual date. The new obligations invalidate competing evaluations through the existing financial revision. Acceptance creates outstanding commitments.
 
 ### Settlements and shared cash postings
 

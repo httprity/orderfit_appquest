@@ -43,6 +43,11 @@ This is a plan, not a change. Nothing here has been implemented.
 
 ### P-06: missing baseline data treated as zero (High for real use)
 
+**Status (2026-12-03):** engine side implemented as `engine-0.5.0` on `dev/financial-ai`, not
+merged. The rules were revised from this plan: verdicts are withheld (not only warned) until
+records are confirmed or the gap is acknowledged. Backend and app integration are release
+prerequisites. See [P-06-COVERAGE-HANDOFF.md](P-06-COVERAGE-HANDOFF.md).
+
 | | |
 |---|---|
 | Problem | When entered cash events end before the order's last possible receipt, later obligations are treated as zero. Only `W-BASELINE-COVERAGE` is raised. `ConfirmedInputV1.coverage_acknowledgement` exists, but the legacy store always writes it as `null` and nothing enforces it. |
@@ -80,8 +85,8 @@ This is a plan, not a change. Nothing here has been implemented.
 | P-02 | Report per-scenario profit; decide with the owner policy whether the profit floor applies to the target scenario | engine-0.3.0 |
 | P-03 | Decide whether the customer delay and haircut should touch other orders' receipts; if not, limit them to `scope == "order"` | engine-0.3.0 |
 | P-04 | Round the concession bps with the single half-up rule, or document the truncation as intended | engine-0.3.0 if changed |
-| P-07, P-09 | Remove the dead certainty branch; skip zero-amount receipts in the schedule | no output change for P-07; P-09 changes `events` |
-| P-08 | Document overrun-on-surcharge, or exclude the surcharge from overrun | engine-0.3.0 if changed |
+| P-07, P-09 | Remove the dead certainty branch; skip zero-amount receipts in the schedule | no output change for P-07; P-09 changes `events`. **engine-0.6.0:** explicit payment plans create no zero receipt or zero/missing cost event; legacy inputs unchanged |
+| P-08 | Document overrun-on-surcharge, or exclude the surcharge from overrun. **Done in engine-0.7.0 (Q9):** the surcharge is a separate fixed event and never overrun; no golden changed ([handoff](ENGINE-0.7.0-HANDOFF.md)) | engine-0.7.0 |
 | P-10 | Align the mock with the required `deposit_lead_days`, or remove it with P-11 | none |
 | P-13 | Fill `SensitivityResult.profit_minor` from the engine runs or drop the field | contract |
 | M-01 (EN-06) | Cancellation scenario with the inputs in the methodology, section 7 | engine-0.3.0 |

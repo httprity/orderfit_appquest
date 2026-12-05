@@ -5,6 +5,10 @@
 **Done when (BE-09):** a what-if from the app shows the "AI live" provenance badge. That
 needs the three integration steps below; the agent itself is ready and tested.
 
+> **v2:** the Ask OrderFit v2 route, contract and mobile steps are in the consolidated
+> [Integration guide](../INTEGRATION-GUIDE.md) (sections 5.5, 6 and 7) and [ASK-V2.md](ASK-V2.md).
+> This page remains the v1 handoff.
+
 ---
 
 ## Pantha: API route

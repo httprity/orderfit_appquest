@@ -16,6 +16,7 @@ from orderfit_mobile.api.routes import (
     bundles,
     cancellations,
     cash_entries,
+    cash_forecast,
     cash_settings,
     cheques,
     evaluations,
@@ -102,6 +103,7 @@ def create_app(
     app.include_router(rates.router, prefix="/api/v1", responses=errors)
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
+    app.include_router(cash_forecast.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
     app.include_router(orders.router, prefix="/api/v1", responses=errors)
     app.include_router(cancellations.router, prefix="/api/v1", responses=errors)
@@ -137,8 +139,30 @@ def create_app(
         )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request: Request, _error: RequestValidationError) -> JSONResponse:
-        return await api_error(request, ApiError(422, "INVALID_INPUT", "Invalid request fields."))
+    async def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+        message = "Invalid request fields."
+        if request.scope.get("endpoint") in (orders.save_draft, orders.correct_draft):
+            first = error.errors()[0]
+            location = first["loc"]
+            # Keep client-controlled field names and submitted input out of the error envelope.
+            if location[:1] == ("body",) and first["type"] != "extra_forbidden":
+                field = ".".join(str(part) for part in location[1:])
+                reason = first["msg"].removeprefix("Value error, ")
+                message = f"{field}: {reason}" if field else reason
+        if request.scope.get("endpoint") is whatifs.preview_order_fit:
+            first = error.errors()[0]
+            # A dynamic cost ID can appear in loc. Display the enclosing Fit field only.
+            fields = first["loc"][1:3] if first["loc"][:1] == ("body",) else ()
+            field = ".".join(str(part) for part in fields)
+            if first["type"] == "extra_forbidden":
+                field = ""
+            if field:
+                reason = first["msg"].removeprefix("Value error, ")
+                message = f"{field}: {reason}"
+            else:
+                message = "Check the Fit request fields. Use preview or minimum_advance."
+            return await api_error(request, ApiError(422, "FIT_INVALID_INPUT", message))
+        return await api_error(request, ApiError(422, "INVALID_INPUT", message))
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, _error: SQLAlchemyError) -> JSONResponse:

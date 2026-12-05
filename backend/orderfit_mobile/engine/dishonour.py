@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from orderfit_mobile.engine.models import ORDER_RECEIPT_TARGETS
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.money import apply_bps
+from orderfit_mobile.engine.terms import deposit_target_date, final_receipt_date
 from orderfit_mobile.engine.utilities import d
 
 OUT, IN = "out", "in"
@@ -161,14 +162,12 @@ def _target(case: dict, x: dict):
         if event is None or event["direction"] != IN or event["kind"] in EXCLUDED_TARGET_KINDS:
             return None, None, "target is not a baseline receipt"
         return d(event["date"]), event["amount"], None
-    order, space = case["order"], case["strategy_space"]
     if x["target_event_id"] == ORDER_RECEIPT_TARGETS[0]:
-        if not any(space["deposit_pcts"]) or not order["anchor_dates"].get("order"):
+        deposit = deposit_target_date(case)
+        if deposit is None:
             return None, None, "no plan has a customer deposit"
-        return d(order["anchor_dates"]["order"]) + timedelta(days=space["deposit_lead_days"]), \
-            None, None
-    anchor = order["anchor_dates"].get(order["terms"]["anchor"])
-    return d(anchor) + timedelta(days=order["terms"]["days"]), None, None
+        return deposit, None, None
+    return final_receipt_date(case), None, None
 
 
 def validate_dishonours(case: dict) -> tuple[list[dict], list[dict]]:

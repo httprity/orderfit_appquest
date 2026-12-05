@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from orderfit_mobile.engine.cancellation import cancellation_dates
 from orderfit_mobile.engine.dishonour import dishonour_dates
 from orderfit_mobile.engine.stress import SHIFTED_BY_ORDER_DELAY
+from orderfit_mobile.engine.terms import deposit_dates, payment_plan, receipt_anchor
 from orderfit_mobile.engine.utilities import d
 
 
@@ -18,7 +19,7 @@ def horizon_end(case):
     start = d(case["as_of"])
     order = case["order"]
     space = case["strategy_space"]
-    anchor = order["anchor_dates"].get(order["terms"]["anchor"])
+    anchor, receipt_days = receipt_anchor(case)
     if anchor is None:
         raise ValueError("missing anchor")
     scenarios = case["scenarios"].values()
@@ -27,7 +28,7 @@ def horizon_end(case):
     )
     ar = max(s.get("ar_delay_days", 0) for s in scenarios)
     extension = max(e["days"] for e in space["extensions"])
-    ends = [start, d(anchor) + timedelta(days=order["terms"]["days"] + delay)]
+    ends = [start, d(anchor) + timedelta(days=receipt_days + delay)]
     def baseline_shift(e):
         # Mirror stress.apply_scenario: unconfirmed baseline events of an order class
         # move with the order-receipt delay, so the horizon must cover that shift.
@@ -47,6 +48,9 @@ def horizon_end(case):
         ends.append(
             d(order["anchor_dates"]["order"]) + timedelta(days=space["deposit_lead_days"] + delay)
         )
+    if payment_plan(case) is not None:
+        # Explicit advance dates (engine-0.6.0); the advance follows the customer delay.
+        ends += [day + timedelta(days=delay) for day in deposit_dates(case)]
     for offer in case["financing_offers"]:
         if offer["offer_id"] not in space["offer_ids"]:
             continue
@@ -56,6 +60,9 @@ def horizon_end(case):
         if offer.get("valid_until") and draw > d(offer["valid_until"]):
             continue
         ends.append(draw + timedelta(days=offer["term_days"]))
+    if case.get("hypothetical_financing"):
+        # engine-0.7.0: the explicit repayment date is always inside the horizon.
+        ends.append(d(case["hypothetical_financing"]["repayment_date"]))
     # Every dishonour reversal, recovery and charge date (EN-07) must be inside the horizon.
     ends += dishonour_dates(case)
     # Every cancellation refund, charge, compensation and resale date (EN-06) too.
@@ -70,6 +77,6 @@ def horizon_end(case):
         [start, d(anchor)] + [d(e["date"]) for e in case["baseline_events"] + order["costs"]]
     )
     shift = max(delay, ar)
-    legacy = latest + timedelta(days=order["terms"]["days"] + shift + extension + 30)
+    legacy = latest + timedelta(days=receipt_days + shift + extension + 30)
     fin = max([o["term_days"] + o["lead_days"] + 30 for o in case["financing_offers"]] + [0])
     return max(required, min(ceiling, max(legacy, start + timedelta(days=fin))))

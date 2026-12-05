@@ -5,7 +5,20 @@ import { CompactAction, LedgerRow } from '@/components/FinancialSummary';
 import { canWrite, useOrders, useRole } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatMoney } from '@/lib/format';
+import type { MobileOrderView } from '@/lib/api/orderfit';
 import { usePrefs } from '@/lib/i18n';
+
+function orderBadge(order: MobileOrderView) {
+  if (order.status === 'accepted') return { tone: 'good', label: 'orderAccepted' } as const;
+  switch (order.assessment_status) {
+    case 'safe': return { tone: 'good', label: 'safe' } as const;
+    case 'review': return { tone: 'warn', label: 'verdictWithheld' } as const;
+    case 'adjust': return { tone: 'warn', label: 'conditionalRisk' } as const;
+    case 'unsafe':
+    case 'not_safe': return { tone: 'bad', label: 'unsafe' } as const;
+    default: return { tone: 'neutral', label: order.status === 'draft' ? 'orderDraft' : 'orderConfirmed' } as const;
+  }
+}
 
 export function StandaloneOrders() {
   const { t } = usePrefs();
@@ -33,17 +46,20 @@ export function OrderRegister({ preview = false }: { preview?: boolean }) {
         return (
           <>
             <List>
-              {items.map((draft) => (
+              {items.map((draft) => {
+                const badge = orderBadge(draft);
+                return (
                 <LedgerRow
                   key={draft.id}
                   title={names[draft.customer_id] || draft.public_ref}
                   subtitle={names[draft.customer_id] ? draft.public_ref : undefined}
                   initial={names[draft.customer_id]}
                   amount={formatMoney(draft.order_value_minor, draft.currency)}
-                  status={<Pill tone={draft.status === 'draft' ? 'neutral' : 'good'}>{t(draft.status === 'accepted' ? 'orderAccepted' : draft.status === 'confirmed' ? 'orderConfirmed' : 'orderDraft')}</Pill>}
+                  status={<Pill tone={badge.tone}>{t(badge.label)}</Pill>}
                   onPress={() => router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
                 />
-              ))}
+                );
+              })}
             </List>
             {!preview && drafts.isFetchNextPageError ? <Banner tone="warn">{t('errorGeneric')}</Banner> : null}
             {!preview && drafts.hasNextPage ? (
