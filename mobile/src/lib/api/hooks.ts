@@ -33,7 +33,7 @@ import {
   type MobileWhatIfResponse,
 } from '@/lib/api/orderfit';
 import { dispatchSandboxBundle } from '@/lib/api/sandbox-execution';
-import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/generated-api';
+import type { BundleView, CashEventInput, CashEventView, DealView, DraftInputs, EvaluationResultV1, ExpectedVersions, Review, SnapshotConfirmed, Operation, OperationAccepted, PreparationState, PreparedMessage, ReplyDecision, Series, Strategy } from '@/lib/api/screen-types';
 import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import { mockApparelPreview, mockOrderBook, type Scenario } from '@/lib/mock/apparel-what-if';

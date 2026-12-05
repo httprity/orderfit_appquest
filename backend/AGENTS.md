@@ -5,8 +5,7 @@ psycopg and manual Alembic migrations. See [setup](README.md) and the
 [AppQuest system design](../docs/appquest/SYSTEM-DESIGN.md).
 
 - Keep runtime and migration configuration distinct. Use only a database
-  provisioned for the mobile app. Treat the legacy backend as reference code for
-  deliberate ports and evaluate each port against the mobile contract.
+  provisioned for the mobile app, and verify behavior against the mobile contract.
 - Add routes, services and persistence together with their first use case.
   Validate typed request/response contracts at the HTTP boundary, enforce
   authorization and freshness on the server, and give transactions to services.

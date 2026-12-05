@@ -2,12 +2,11 @@
  * MOCK SERVER storage for the business advance-payment policy (EXPO_PUBLIC_DATA_MODE=mock).
  *
  * The backend business profile has no advance-policy field yet, so the mock server keeps it
- * per business on the device: localStorage on web, the keystore on native. It therefore
+ * per business in the device keystore. It therefore
  * survives sign-out, sign-in and reloads, like a server record would. Screens reach it only
  * through hooks.ts.
  */
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 
 import type { AdvancePolicy } from '@/lib/mock/order-fitting';
 
@@ -32,7 +31,7 @@ function parse(raw: string | null): StoredPolicy | null {
 export async function readPolicy(businessId: string): Promise<StoredPolicy> {
   const cached = memory.get(businessId);
   if (cached) return cached;
-  const raw = Platform.OS === 'web' ? globalThis.localStorage?.getItem(key(businessId)) ?? null : await SecureStore.getItemAsync(key(businessId));
+  const raw = await SecureStore.getItemAsync(key(businessId));
   const value = parse(raw) ?? UNSPECIFIED;
   memory.set(businessId, value);
   return value;
@@ -44,8 +43,7 @@ export async function writePolicy(businessId: string, policy: AdvancePolicy, exp
   if (current.version !== expectedVersion) throw new Error('VERSION_CONFLICT');
   const next: StoredPolicy = { policy, version: current.version + 1, updatedAt: new Date().toISOString() };
   const raw = JSON.stringify(next);
-  if (Platform.OS === 'web') globalThis.localStorage?.setItem(key(businessId), raw);
-  else await SecureStore.setItemAsync(key(businessId), raw);
+  await SecureStore.setItemAsync(key(businessId), raw);
   memory.set(businessId, next);
   return next;
 }

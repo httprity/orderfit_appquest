@@ -2,7 +2,7 @@
 
 This runbook covers preparing, validating, operating, and recovering the standalone OrderFit mobile API (`backend/`) and its dedicated PostgreSQL database (`orderfit_mobile`).
 
-> **Scope boundary:** The legacy web backend (`backend_legacy/`) and its deployment guides (`docs/deployment/`) are separate. Do not share databases, migration URLs, or environment variables between `backend_legacy/` and `backend/`. This runbook records local disposable validation only and does not deploy to a hosted environment.
+Use the dedicated mobile database and separate migration and runtime logins. The validation evidence in this runbook comes from a disposable local stack.
 
 ---
 
@@ -16,7 +16,7 @@ Defined in [`backend/orderfit_mobile/config.py`](../../backend/orderfit_mobile/c
 |---|---|---|
 | `ORDERFIT_MOBILE_DATABASE_URL` | API process (`orderfit_mobile.api.main:app`) | `postgresql+psycopg://` connection string for the restricted `mobile_runtime` role. Remote databases must use verified TLS (e.g., `?sslmode=verify-full`). |
 | `ORDERFIT_MOBILE_MIGRATION_URL` | Alembic (`alembic upgrade head`) & CLI (`provision_demo`) | `postgresql+psycopg://` connection string for the non-superuser `mobile_migrator` role. **Never** pass this variable to the long-running API process. |
-| `ORDERFIT_MOBILE_CORS_ORIGINS` | API process | JSON array of exact Expo Web origins (e.g., `'["http://127.0.0.1:8081","http://localhost:8081"]'`). Native iOS/Android clients do not use CORS. |
+| `ORDERFIT_MOBILE_CORS_ORIGINS` | API process | Optional JSON allowlist for browser-based API tools. Use an empty list for native clients. |
 | `ORDERFIT_MOBILE_BOOTSTRAP_PASSWORD` | Local Compose `db` init only | Password for `mobile_bootstrap` when initializing a fresh `postgres:17-alpine` volume. |
 | `ORDERFIT_MOBILE_MIGRATOR_PASSWORD` | Local Compose `db` init & `migrate` | Password for `mobile_migrator`. |
 | `ORDERFIT_MOBILE_RUNTIME_PASSWORD` | Local Compose `db` init & `api` | Password for `mobile_runtime`. |
@@ -81,10 +81,10 @@ Set `EXPO_PUBLIC_DATA_MODE=live` and `EXPO_PUBLIC_API_URL` according to the clie
 
 | Target | `EXPO_PUBLIC_API_URL` | Notes |
 |---|---|---|
-| Host browser (Expo Web) | `http://127.0.0.1:8001` | Default in `mobile/.env.example`. |
+| iOS Simulator | `http://127.0.0.1:8001` | Default in `mobile/.env.example`. |
 | Android Studio emulator | `http://10.0.2.2:8001` | Run Metro on host; `10.0.2.2` routes to host loopback. |
-| Physical phone on trusted LAN | `http://<computer-LAN-IP>:8001` | Set `ORDERFIT_MOBILE_BIND_ADDRESS=<LAN-IP>` and `ORDERFIT_MOBILE_CLIENT_HOST=<LAN-IP>` in `backend/.env`; allow inbound TCP `8001` & `8081` on the private network firewall; add Expo Web LAN origin to `ORDERFIT_MOBILE_CORS_ORIGINS` if testing web over LAN. |
-| Hosted deployment | `https://<public-api-domain>` | Native apps do not require CORS; Expo Web requires the exact HTTPS origin in `ORDERFIT_MOBILE_CORS_ORIGINS`. |
+| Physical phone on trusted LAN | `http://<computer-LAN-IP>:8001` | Set `ORDERFIT_MOBILE_BIND_ADDRESS=<LAN-IP>` and `ORDERFIT_MOBILE_CLIENT_HOST=<LAN-IP>` in `backend/.env`. Allow inbound TCP `8001` and `8081` on the private network firewall. |
+| Hosted deployment | `https://<public-api-domain>` | Native apps do not require CORS. |
 
 ---
 

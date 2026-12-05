@@ -2,7 +2,7 @@
 
 > The frontend now consumes the existing capability-gated admin read DTOs with bounded continuation, exact currency totals, explicit errors, and real signout. This checkout still requires schema head `0023_account_access`; the backend enablement/deployment gates below remain separate.
 
-Prepared 18 October 2026 from `4578538`. **Backend implemented; deployment and frontend integration pending.** Schema head: `0021_admin_reads`. Reads default disabled via `ADMIN_READS_ENABLED=false`. Companion: [backend fix plan](../admin_backend_fix_plan_2026-10-18.md), [deployment runbook](../deployment/admin-reads.md), [synthetic response fixtures](admin.example.json). Verification evidence is recorded in the backend progress file.
+Prepared 18 October 2026 from `4578538`. **Backend implemented; deployment and frontend integration pending.** Schema head: `0021_admin_reads`. Reads default disabled via `ADMIN_READS_ENABLED=false`. Companion: [backend fix plan](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/admin_backend_fix_plan_2026-10-18.md), [deployment runbook](https://github.com/httprity/orderfit_appquest/blob/ad3ab4634fd9d395dded84f931440855d8a17c09/docs/deployment/admin-reads.md), [synthetic response fixtures](admin.example.json). Verification evidence is recorded in the backend progress file.
 
 Local evidence: 757 full backend tests passed (1 live test deselected; 3 deprecation
 warnings), plus 131 final focused admin/runtime/contract tests passed. These used

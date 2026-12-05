@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,17 +25,6 @@ import tasks as registry
 README = registry.ROOT / "README.md"
 START = "<!-- TEAM_PROGRESS_START -->"
 END = "<!-- TEAM_PROGRESS_END -->"
-ORDER = ["blocked", "in_progress", "review", "todo", "done"]
-
-
-def weight(task: dict) -> int:
-    return int(task.get("weight", 1))
-
-
-def percent(tasks: list[dict]) -> int:
-    total = sum(weight(t) for t in tasks)
-    done = sum(weight(t) for t in tasks if t["status"] == "done")
-    return round(100 * done / total) if total else 0
 
 
 def _bar(pct: int) -> str:
@@ -49,36 +39,32 @@ def _cell(text: str) -> str:
 def _row(t: dict, extra: str = "") -> str:
     link = f"[{t['id']}](TASKS.html#{t['id']})"
     tail = f" | {_cell(extra)}" if extra else ""
-    return f"| {link} | {t['owner']} | {t.get('priority', '')} | {weight(t)} | {_cell(t['title'])}{tail} |"
+    return f"| {link} | {t['owner']} | {t.get('priority', '')} | {registry.task_weight(t)} | {_cell(t['title'])}{tail} |"
 
 
-def _table(rows: list[dict], with_note: str | None = None) -> list[str]:
+def _table(rows: list[dict], notes: tuple[str, Callable[[dict], str]] | None = None) -> list[str]:
     head = "| Task | Owner | Priority | Weight | Title |"
     sep = "|---|---|---|---:|---|"
-    if with_note:
-        head += f" {with_note} |"
-        sep += "---|"
-    out = [head, sep]
-    for t in rows:
-        note = ""
-        if with_note == "Blocked by":
-            waiting = ", ".join(t["depends_on"])
-            note = t["notes"] or (f"waiting on {waiting}" if waiting else "no reason recorded")
-        elif with_note == "Waiting on":
-            note = ", ".join(t.get("_waiting", [])) or "-"
-        out.append(_row(t, note) if with_note else _row(t))
-    return out
+    if notes is None:
+        return [head, sep, *(_row(task) for task in rows)]
+    label, note_for = notes
+    return [f"{head} {label} |", f"{sep}---|", *(_row(task, note_for(task)) for task in rows)]
+
+
+def _blocked_note(task: dict) -> str:
+    dependencies = ", ".join(task["depends_on"])
+    return task["notes"] or (f"waiting on {dependencies}" if dependencies else "no reason recorded")
 
 
 def render_section(data: dict) -> str:
     tasks = data["tasks"]
     by_id = {t["id"]: t for t in tasks}
-    for t in tasks:
-        t["_waiting"] = [d for d in t["depends_on"] if by_id.get(d, {}).get("status") != "done"]
+    waiting_by_task = {
+        t["id"]: ", ".join(d for d in t["depends_on"] if by_id.get(d, {}).get("status") != "done")
+        for t in tasks
+    }
     latest = max((t["updated_at"] for t in tasks), default="")[:10]
-    done_w = sum(weight(t) for t in tasks if t["status"] == "done")
-    total_w = sum(weight(t) for t in tasks)
-    overall = percent(tasks)
+    done_w, total_w, overall = registry.weighted_progress(tasks)
 
     lines = [
         START,
@@ -94,7 +80,7 @@ def render_section(data: dict) -> str:
     for p in data["people"]:
         mine = [t for t in tasks if t["owner"] == p["name"]]
         c = {s: sum(t["status"] == s for t in mine) for s in registry.STATUSES}
-        pct = percent(mine)
+        _, _, pct = registry.weighted_progress(mine)
         lines.append(
             f"| {p['name']} | {p['role']} | {c['done']} | {c['in_progress']} | {c['review']} | "
             f"{c['blocked']} | {c['todo']} | **{pct}%** `{_bar(pct)}` |"
@@ -112,7 +98,7 @@ def render_section(data: dict) -> str:
 
     blocked = group("blocked")
     lines += ["", f"#### Blocked ({len(blocked)})", ""]
-    lines += _table(blocked, "Blocked by") if blocked else ["Nothing is marked blocked."]
+    lines += _table(blocked, ("Blocked by", _blocked_note)) if blocked else ["Nothing is marked blocked."]
 
     active = group("in_progress") + group("review")
     lines += ["", f"#### In progress and in review ({len(active)})", ""]
@@ -120,21 +106,19 @@ def render_section(data: dict) -> str:
         lines += ["| Task | Owner | Status | Priority | Title | Waiting on |", "|---|---|---|---|---|---|"]
         for t in active:
             lines.append(f"| [{t['id']}](TASKS.html#{t['id']}) | {t['owner']} | {registry.LABEL[t['status']]} | "
-                         f"{t.get('priority', '')} | {_cell(t['title'])} | {', '.join(t['_waiting']) or '-'} |")
+                         f"{t.get('priority', '')} | {_cell(t['title'])} | {waiting_by_task[t['id']] or '-'} |")
     else:
         lines.append("Nothing is in progress.")
 
     todo = group("todo")
     lines += ["", "<details>", f"<summary><strong>Pending ({len(todo)})</strong></summary>", ""]
-    lines += _table(todo, "Waiting on") if todo else ["Nothing pending."]
+    lines += _table(todo, ("Waiting on", lambda t: waiting_by_task[t["id"]] or "-")) if todo else ["Nothing pending."]
     lines += ["", "</details>"]
 
     done = group("done")
     lines += ["", "<details>", f"<summary><strong>Completed ({len(done)})</strong></summary>", ""]
     lines += _table(done) if done else ["Nothing completed yet."]
     lines += ["", "</details>", "", END]
-    for t in tasks:
-        t.pop("_waiting", None)
     return "\n".join(lines)
 
 
@@ -146,20 +130,24 @@ def updated_readme(text: str, section: str) -> str:
     return head + section + tail
 
 
-def expected_readme() -> str:
-    return updated_readme(README.read_text(encoding="utf-8"), render_section(registry.effective(registry.load())))
+def expected_readme(text: str, data: dict | None) -> str:
+    if data is None:
+        data = registry.effective(registry.load())
+    return updated_readme(text, render_section(data))
 
 
-def write() -> bool:
-    new = expected_readme()
-    changed = new != README.read_text(encoding="utf-8")
+def write(data: dict | None = None) -> bool:
+    current = README.read_text(encoding="utf-8")
+    new = expected_readme(current, data)
+    changed = new != current
     if changed:
         README.write_text(new, encoding="utf-8", newline="\n")
     return changed
 
 
-def is_current() -> bool:
-    return expected_readme() == README.read_text(encoding="utf-8")
+def is_current(data: dict | None = None) -> bool:
+    current = README.read_text(encoding="utf-8")
+    return expected_readme(current, data) == current
 
 
 def main(argv: list[str] | None = None) -> None:

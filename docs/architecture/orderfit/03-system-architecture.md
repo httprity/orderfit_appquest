@@ -70,7 +70,7 @@ recordings is not proof of live multilingual quality. Guards flag problems; they
 not silently rewrite original evidence or financial inputs.
 
 See [AI evaluation](../../evaluation.md) for the synthetic corpus and
-[AI proposals](../../AI_WORKFLOW_PLAN.md) for explicitly unimplemented additions.
+[AI proposals](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/AI_WORKFLOW_PLAN.md) for explicitly unimplemented additions.
 
 ## Historical design rationale
 
@@ -81,10 +81,10 @@ Current code/contracts and ADRs 0007–0010 supersede conflicting implementation
 # 14 October design baseline
 
 > Historical design baseline: the implementation now exists. Follow the later
-> [plan](../../initial_backend_implementation_plan.md) and accepted ADRs 0007–0010
+> [plan](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/initial_backend_implementation_plan.md) and accepted ADRs 0007–0010
 > for the eight-state workflow, existing SQL entities, strict RLS and restricted
 > runtime roles. In particular, recorded mode never silently calls a live provider.
-> See the [current audit](../../evidence/reports/orderfit_audit_2026-10-16.md) for verified boundaries
+> See the [current audit](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/orderfit_audit_2026-10-16.md) for verified boundaries
 > and partial acceptance. Diagrams below retain their original design vocabulary.
 
 Part of the [OrderFit design set](README.md). Calculation semantics, entities and API payloads are in [04](04-decision-engine-and-data-contracts.md); threats, tests and fixtures in [05](05-security-and-evaluation.md); requirements and the demo in [01](01-requirements-scenario-edge-cases.md). This document is written so that sections 1 to 9 can become competition deliverable 1 (technical documentation) with light editing.

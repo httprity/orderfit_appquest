@@ -4,7 +4,7 @@ OrderFit Mobile has a standalone FastAPI service and PostgreSQL database. The cu
 [backend](../../backend/README.md) provides health checks, Bearer sessions and order drafts. The
 diagram describes the target design. AI proposes, a deterministic engine owns financial
 figures, a durable PostgreSQL-backed worker runs background jobs, and writes are idempotent.
-The legacy implementation in `backend_legacy/` is a reference for ports.
+The original web implementation is available in Git history.
 
 ## First live milestone
 

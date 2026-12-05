@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 import { hostedApiUrl, resolveApiUrl, resolveDataMode } from '../src/lib/config.ts';
-import {
-  clearWebSessionToken,
-  readWebSessionToken,
-  writeWebSessionToken,
-} from '../src/lib/auth/web-session.ts';
 
 assert.equal(resolveDataMode(undefined, 'development'), 'mock');
 assert.equal(resolveDataMode(undefined, 'test'), 'mock');
@@ -19,18 +17,32 @@ assert.equal(resolveApiUrl('https://orderfit-api.onrender.com/', 'live'), hosted
 assert.equal(resolveApiUrl('http://10.0.2.2:8001', 'live'), 'http://10.0.2.2:8001');
 
 const saved = new Map();
-const storage = {
-  getItem: (key) => (saved.has(key) ? saved.get(key) : null),
-  setItem: (key, value) => saved.set(key, value),
-  removeItem: (key) => saved.delete(key),
+const secureStore = {
+  async getItemAsync(key) { return saved.get(key) ?? null; },
+  async setItemAsync(key, value) { saved.set(key, value); },
+  async deleteItemAsync(key) { saved.delete(key); },
 };
-assert.equal(readWebSessionToken(storage), null);
-writeWebSessionToken(storage, '');
-assert.equal(readWebSessionToken(storage), null);
-writeWebSessionToken(storage, 'session-token');
-assert.equal(readWebSessionToken(storage), 'session-token');
-clearWebSessionToken(storage);
-assert.equal(readWebSessionToken(storage), null);
-assert.equal(readWebSessionToken(null), null);
+const source = await readFile(new URL('../src/lib/auth/token-store.ts', import.meta.url), 'utf8');
+const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+function loadTokens() {
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require(name) {
+      assert.equal(name, 'expo-secure-store');
+      return secureStore;
+    },
+  });
+  return exports;
+}
+const tokens = loadTokens();
+assert.equal(await tokens.getToken(), null);
+await tokens.setToken('session-token');
+assert.equal(tokens.isCurrentToken('session-token'), true);
+const restarted = loadTokens();
+assert.equal(await restarted.getToken(), 'session-token');
+await restarted.clearToken();
+assert.equal(restarted.isCurrentToken('session-token'), false);
+assert.equal(await loadTokens().getToken(), null);
 
-console.log('Live client config and web session storage checks passed.');
+console.log('Live client config and native session storage checks passed.');

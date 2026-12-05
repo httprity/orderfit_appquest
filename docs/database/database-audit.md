@@ -5,7 +5,7 @@
 _Status as of 15 Oct 2026, branch `database` (migration `0001_core_schema`)._
 
 Application examples below are historical guidance. For implementation, use the
-[backend plan](../initial_backend_implementation_plan.md) and
+[backend plan](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/initial_backend_implementation_plan.md) and
 [P0 contracts](../contracts/README.md), including the DB-01–DB-30 dispositions.
 In particular, do not adopt checkpoint setup, the filtered 540-day view as the
 complete input source, reply-driven round increments, bare approval-hash sends,
@@ -19,7 +19,7 @@ This document has two parts:
 
 Related documents:
 - [database.md](database.md): design and the frontend/engine mapping.
-- [../database-verification-report.md](../evidence/reports/database-verification-report.md): the full independent review of the first version and the fixes made since.
+- [../database-verification-report.md](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/database-verification-report.md): the full independent review of the first version and the fixes made since.
 
 ---
 

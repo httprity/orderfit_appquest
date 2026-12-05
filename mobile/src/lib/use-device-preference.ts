@@ -1,6 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 
 /** Persists a single device display setting. The first allowed value is the default. */
 export function useDevicePreference<T extends string>(key: string, choices: readonly T[]) {
@@ -12,7 +11,7 @@ export function useDevicePreference<T extends string>(key: string, choices: read
     async function restore() {
       let restored = choices[0];
       try {
-        const raw = Platform.OS === 'web' ? globalThis.localStorage?.getItem(key) : await SecureStore.getItemAsync(key);
+        const raw = await SecureStore.getItemAsync(key);
         restored = choices.find((choice) => choice === raw) ?? restored;
       } catch {
         // Restricted storage still allows in-session preferences.
@@ -26,8 +25,7 @@ export function useDevicePreference<T extends string>(key: string, choices: read
   const select = useCallback((next: T) => {
     setValue(next);
     pendingWrite.current = pendingWrite.current.then(async () => {
-      if (Platform.OS === 'web') globalThis.localStorage?.setItem(key, next);
-      else await SecureStore.setItemAsync(key, next);
+      await SecureStore.setItemAsync(key, next);
     }).catch(() => undefined);
   }, [key]);
 

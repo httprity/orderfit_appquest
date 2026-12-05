@@ -3,17 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { getToken, isCurrentToken } from '@/lib/auth/token-store';
 import { config } from '@/lib/config';
 
-/**
- * Typed fetch wrapper for the OrderFit API, ported from web/lib/orderfit-api.ts.
- *
- * Differences from the web client:
- * - Auth is `Authorization: Bearer <token>` from SecureStore, not an HttpOnly cookie.
- * - No CSRF round-trip. CSRF only defends cookie sessions; the backend must accept Bearer
- *   writes without it (task BE-01). Until BE-01 lands, live writes fail with CSRF_REJECTED.
- *
- * Kept from the web client: every write carries an Idempotency-Key, and a write whose
- * response was lost reuses the same key on retry (pass `idempotencyKey` back in).
- */
+/** Bearer-authenticated mobile API client. Reuse the idempotency key when retrying a write. */
 export type ErrorEnvelope = { error?: { code?: string; message?: string } };
 
 export class ApiError extends Error {

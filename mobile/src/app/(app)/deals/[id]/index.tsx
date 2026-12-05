@@ -13,7 +13,7 @@ import { BigNumber, Disclosure } from '@/components/OrderFitting';
 import { Banner, Button, Field, List, Pill, QueryBoundary, Row, Screen, Segmented, Sheet, StickyBar, SummaryRow, T } from '@/components/ui';
 import { StandaloneOrderDraft } from '@/components/StandaloneOrderDraft';
 import { fonts } from '@/constants/theme';
-import type { SeriesPoint } from '@/lib/api/generated-api';
+import type { SeriesPoint } from '@/lib/api/screen-types';
 import {
   approvalOf, canApprove, canWrite, cashDifference, fitCurrent, fitInput, useCashEvents, useDeal, useEvaluation, useFitPreview, useReopenOrder, useRole, useSaveFitPlan, useSavedFitPlan, useSeries,
   type FitResult,

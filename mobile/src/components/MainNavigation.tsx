@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/Icon';
 import { fonts } from '@/constants/theme';
 import { usePrefs, type StringKey } from '@/lib/i18n';
-import { useTabKeyboard } from '@/lib/use-tab-keyboard';
 
 const TABS: readonly { href: '/' | '/orders' | '/cash' | '/more'; label: StringKey; icon: IconName }[] = [
   { href: '/', label: 'overview', icon: 'home' },
@@ -19,7 +18,6 @@ export function MainNavigation() {
   const router = useRouter();
   const { colors, scheme, t } = usePrefs();
   const insets = useSafeAreaInsets();
-  const keyboard = useTabKeyboard();
   const inBusiness = path === '/plan' || path.startsWith('/more/');
   const destination = inBusiness ? '/more' : path;
   const selected = TABS.findIndex((tab) => tab.href === destination);
@@ -27,13 +25,13 @@ export function MainNavigation() {
 
   return (
     <View pointerEvents="box-none" style={{ backgroundColor: colors.nav, borderTopColor: colors.lineSoft, borderTopWidth: 1, paddingBottom: Math.max(insets.bottom, 4) }}>
-      <View {...keyboard.listProps} nativeID={`orderfit-navigation-${scheme}`} accessibilityRole="tablist"
+      <View nativeID={`orderfit-navigation-${scheme}`} accessibilityRole="tablist"
         style={{ alignSelf: 'center', width: '100%', maxWidth: 540 }}>
         <View style={{ flexDirection: 'row' }}>
           {TABS.map((tab) => {
             const on = tab.href === destination;
             return (
-              <Pressable key={tab.href} {...keyboard.itemProps(tab.href, on)} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => {
+              <Pressable key={tab.href} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => {
                 if (inBusiness) router.dismissTo(tab.href);
                 else if (!on) router.navigate(tab.href);
               }} style={{ flex: 1, minHeight: 52, borderRadius: 28, alignItems: 'center', justifyContent: 'center', gap: 3 }}>

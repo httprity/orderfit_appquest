@@ -1,5 +1,8 @@
 # API contracts
 
+This directory records the original web API design. For the current iOS and
+Android app and its backend, see the [mobile API contract](../appquest/MOBILE-API.md).
+
 Typed backend contracts generate OpenAPI, the ownership catalogue, and both
 TypeScript declaration copies. A target contract does not establish registration,
 enablement, deployment, or acceptance: inspect actual routers and capabilities.
@@ -224,7 +227,7 @@ combinations × (scan+3) × max(1,event count,horizon days) × (1+sum sensitivit
 100,000,000 units. This is a conservative contract admission count, not a measured
 timeout guarantee. P2 adds a stricter engine admission estimate, a shared actual
 work counter and a 500,000-point output ceiling; see the
-[P2 engine contract and measurements](../evidence/reports/p2_engine_verification.md). P3 must apply
+[P2 engine contract and measurements](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/p2_engine_verification.md). P3 must apply
 bounded worker execution before enabling queued compute. Expanded monetary bounds account
 for 100% extension surcharge + 100% stress overrun and fees/interest. Full horizon
 includes late offer funding/repayment, extended costs, shifted receipts/deposits,

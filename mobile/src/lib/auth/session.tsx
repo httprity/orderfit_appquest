@@ -2,7 +2,6 @@ import {mockSectorProfiles} from '@/lib/sectors';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError, onSessionExpired } from '@/lib/api/client';
-import { clearBrowserOrderCommands, removeLegacyBrowserOrderCommands } from '@/lib/api/order-command-store';
 import { orderfitApi, type MobileSignUp } from '@/lib/api/orderfit';
 import {
   createSessionLifecycle,
@@ -50,7 +49,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       revokeServer: (token) => orderfitApi.signOut(token),
       onStateChange: setState,
       onClearCaches: () => {
-        clearBrowserOrderCommands();
         // React Query cache is cleared in RootLayout whenever active businessId changes or signs out.
       },
     }),
@@ -62,15 +60,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [lifecycle]);
 
-  const accountEmail = state.status === 'signed-in' || state.status === 'select-business' ? state.email : null;
-  useEffect(() => {
-    if (accountEmail) removeLegacyBrowserOrderCommands(accountEmail);
-  }, [accountEmail]);
-
   const signOut = useCallback(async (): Promise<SignOutOutcome> => {
     if (config.dataMode === 'mock') {
       mockEpochRef.current += 1;
-      clearBrowserOrderCommands();
       setState({ status: 'signed-out' });
       return { localCleared: true, serverRevoked: true };
     }
@@ -81,7 +73,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return onSessionExpired(() => {
       if (config.dataMode === 'mock') {
         mockEpochRef.current += 1;
-        clearBrowserOrderCommands();
         setState({ status: 'signed-out' });
         return;
       }

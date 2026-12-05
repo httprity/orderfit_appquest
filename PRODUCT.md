@@ -6,12 +6,12 @@
 
 ## Platform
 
-mobile (iOS and Android, React Native) for AppQuest 2.0; the original web app in `web/` is the reference
+iOS and Android with React Native and Expo for AppQuest 2.0
 
 ## Users
 
 - **Primary:** owners and operators of small and medium businesses (manufacturers, traders, suppliers) who must decide whether they can afford a large customer order. **[inferred]** The demo narrative is a small Bangladeshi manufacturer.
-- **Secondary roles inside a business:** Owner, Risk officer, Commercial lead, Auditor, Viewer. Their permissions are in the role matrix in `docs/qa_frontend_workflow_handoff.md`.
+- **Secondary roles inside a business:** Owner, Risk officer, Commercial lead, Auditor, Viewer. Their permissions are in the [workflow role matrix](docs/workflows.md#roles-and-scope).
 - **Platform admin:** an internal operator of the service, not a customer.
 
 ## Product Purpose
@@ -26,9 +26,9 @@ OrderFit helps a business decide whether it can afford an order, compare revised
 
 ## Operating Context
 
-- Work happens in a web browser, often on a phone or a small laptop, in a business setting where the owner juggles several documents (purchase orders, supplier offers, bank statements).
+- Work happens in the mobile app, in a business setting where the owner juggles several documents (purchase orders, supplier offers, bank statements).
 - The core journey: set a cash baseline and constraints, create or upload an order, review and confirm inputs, read the persisted evaluation and decision guide, run a separate what-if or negotiation, prepare an exact bundle, step-up approve, sandbox-execute, record acceptance, approve commit, and export the audit trail.
-- Account access: sign-up, sign-in with passkeys, invitations, and (when the backend capability is on) password recovery and email verification.
+- Account access uses mobile sign-up and email-and-password sign-in.
 
 ## Capabilities and Constraints
 
@@ -37,7 +37,7 @@ OrderFit helps a business decide whether it can afford an order, compare revised
 - AI capabilities are off by default and are labelled with provenance badges. Live model quality is not yet accepted.
 - OCR and docx/xlsx documents are unsupported. The UI must say so.
 - Real email, bank, payment and lender integrations do not exist. Any screen that implies they do is wrong.
-- The current frontend is `web/` (Next.js 16 App Router, React 19, Tailwind 4).
+- See the [mobile API contract](docs/appquest/MOBILE-API.md) for supported workflows.
 
 ## Brand Commitments
 
@@ -47,8 +47,8 @@ OrderFit helps a business decide whether it can afford an order, compare revised
 
 ## Evidence on Hand
 
-- Demo data and fixtures: `data/demo/`, `docs/architecture/orderfit/fixtures/`.
-- Recorded AI evaluation: `data/ai_workflow/report.json`. It replays authored outputs and is not live model acceptance.
+- Demo data and fixtures live in `mobile/src/lib/mock/` and `docs/architecture/orderfit/fixtures/`.
+- Mobile AI tests and provider limits are documented in the [agent guide](docs/appquest/ai-agent/README.md).
 - No customer testimonials, logos, benchmarks, pricing or live-demo bookings exist. Do not invent any of them.
 
 ## Product Principles

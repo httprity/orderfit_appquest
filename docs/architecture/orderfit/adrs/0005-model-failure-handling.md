@@ -1,12 +1,12 @@
 # ADR 0005: Model failure handling and LLM modes
 
 Status: proposed historical design, superseded for runtime behavior by the
-[implementation plan](../../../initial_backend_implementation_plan.md), especially
+[implementation plan](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/initial_backend_implementation_plan.md), especially
 sections 11 and 13.2. Current modes are `off`, `recorded` and explicit `live`;
 recorded misses fall back visibly without automatic provider traffic. `local`
 Ollama is not implemented. The original proposal below is retained as rationale,
 not a promise that all four modes or live acceptance exist. See the
-[audit matrix](../../../evidence/reports/orderfit_audit_2026-10-16.md).
+[audit matrix](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/orderfit_audit_2026-10-16.md).
 
 ## Context
 

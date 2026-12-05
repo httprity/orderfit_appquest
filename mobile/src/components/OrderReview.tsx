@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import type { DealView } from '@/lib/api/generated-api';
+import type { DealView } from '@/lib/api/screen-types';
 import { useConfirmEvaluation, useOrderReview } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
 import { formatDay, formatMoney } from '@/lib/format';

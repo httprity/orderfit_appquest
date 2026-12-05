@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop, Text as SvgText } from 'react-native-svg';
 
 import { fonts } from '@/constants/theme';
-import type { SeriesPoint } from '@/lib/api/generated-api';
+import type { SeriesPoint } from '@/lib/api/screen-types';
 import { formatDay } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 

@@ -1,10 +1,10 @@
 # OrderFit repository instructions
 
-These instructions apply throughout the repository. Read additional `AGENTS.md` files in the directories you change: `backend/AGENTS.md` supplements this file for backend work; `web/AGENTS.md` contains the frontend's version-specific instructions. Follow the user's current request over repository guidance when they conflict.
+These instructions apply throughout the repository. Read additional `AGENTS.md` files in the directories you change: `backend/AGENTS.md` supplements this file for backend work, and `mobile/AGENTS.md` contains Expo instructions. Follow the user's current request over repository guidance when they conflict.
 
 ## AppQuest 2.0 (mobile + Applink)
 
-The React Native app in `mobile/` (read `mobile/AGENTS.md`) has a dedicated API and PostgreSQL database. Develop the mobile API and Applink integration in `backend/` (read `backend/AGENTS.md`). The original web app and its backend live in `web/` and `backend_legacy/`. Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
+The React Native app in `mobile/` (read `mobile/AGENTS.md`) has a dedicated API and PostgreSQL database. Develop the mobile API and Applink integration in `backend/` (read `backend/AGENTS.md`). Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
 
 Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html` and the README progress section (`scripts/update_progress.py`). Roles are in `TEAM_ASSIGNMENT.md`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json`, `TASKS.html` and `README.md` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` or the generated README section by hand.
 
@@ -13,7 +13,7 @@ Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html` 
 Start with [Development](docs/development.md), [Workflows](docs/workflows.md), and
 the relevant current contract. For continuation work, read the concise
 [development context skill](.agents/skills/orderfit-development-context/SKILL.md).
-Reconcile its snapshot with the checkout; it describes the pre-AppQuest web project.
+Reconcile it with the current checkout.
 AppQuest progress is tracked only in `docs/appquest/tasks.json` / `TASKS.html`.
 
 ## Agent skills
@@ -51,16 +51,15 @@ When sources disagree, separate the current implementation from the intended beh
 ## Repository map
 
 - `backend/`: Mobile Python API, PostgreSQL migrations and tests.
-- `backend_legacy/`: Original web API, worker, financial engine and database migrations.
 - `mobile/`: React Native (Expo) app for iOS and Android; the AppQuest deliverable.
-- `web/`: Next.js web app; the reference the mobile screens are ported from.
 - `docs/appquest/` and `TASKS.html`: AppQuest roles, tasks, Applink integration and system design.
 - `docs/architecture/orderfit/`: revised requirements, architecture, ADRs and financial contracts.
 - `docs/architecture/orderfit/fixtures/`: executable reference calculator, cases and expected results.
 - `docs/database/`: database design.
 - `data/` and `scripts/`: synthetic/demo inputs and helper scripts; inspect for stubs before relying on them.
 - `backend/compose.yaml`: Local mobile API and its dedicated PostgreSQL.
-- `docker-compose.yml`: Local legacy web runtime. CI is switched off for now; run the checks in `README.md` locally before pushing.
+- `render.yaml`: Blueprint for the hosted mobile API.
+- `scripts/task_tracker.html`: Source template for the generated root `TASKS.html`. Run `python scripts/tasks.py render` after changing the template and `python scripts/tasks.py check` to verify both generated outputs.
 
 ## Shared development rules
 
@@ -72,7 +71,7 @@ When sources disagree, separate the current implementation from the intended beh
 - Execution is sandbox-only under the current plan. Real email, bank, payment or lender integrations require separately authorized scope and contracts.
 - Authentication, tenant isolation, human approval, stale-input rejection and audit requirements are system invariants. They cannot be disabled by a UI toggle, AI instruction or generic override.
 - Keep frontend types and API contracts aligned. Clear authenticated caches on logout/business change. A demo timer, localStorage flag or health response is not proof of a persisted business operation.
-- Follow `web/AGENTS.md` before frontend edits and consult the installed framework documentation it identifies. Do not modify its generated guidance as part of unrelated backend work.
+- Follow `mobile/AGENTS.md` before app edits and consult the matching Expo documentation.
 
 ## Secrets, data and infrastructure
 

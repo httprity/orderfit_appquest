@@ -1,7 +1,7 @@
 import { useIsFocused, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { useId, useState, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type TextInputProps, type ViewStyle } from 'react-native';
+import { useState, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputInstance, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
@@ -9,7 +9,6 @@ import { OrderFitLogo } from '@/components/OrderFitLogo';
 import { fonts, layout, radius, shadow } from '@/constants/theme';
 import { NetworkError } from '@/lib/api/client';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
-import { useTabKeyboard } from '@/lib/use-tab-keyboard';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 /* ---------- text ---------- */
@@ -113,11 +112,11 @@ export function Screen({ title, back, right, children, bar, belowHeader, scroll 
   const insets = useSafeAreaInsets();
   const active = useIsFocused();
   return (
-    <View aria-hidden={!active} style={{ display: Platform.OS === 'web' && !active ? 'none' : 'flex', flex: 1, alignSelf: 'center', width: '100%', maxWidth: layout.readingWidth, backgroundColor: colors.paper, paddingTop: insets.top }}>
+    <View aria-hidden={!active} style={{ flex: 1, alignSelf: 'center', width: '100%', maxWidth: layout.readingWidth, backgroundColor: colors.paper, paddingTop: insets.top }}>
       <Topbar title={title} back={back} right={right} />
       {belowHeader}
       {scroll ? (
-        <ScrollView tabIndex={Platform.OS === 'web' ? 0 : undefined} automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: layout.gutter, paddingBottom: 24 + (fab ? 60 : bar ? 0 : insets.bottom), gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: layout.gutter, paddingBottom: 24 + (fab ? 60 : bar ? 0 : insets.bottom), gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
       ) : (
@@ -227,7 +226,6 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
 /* ---------- form ---------- */
 export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: TextInputProps & { label: string; suffix?: string; error?: string; ref?: Ref<TextInputInstance> }) {
   const { colors, t } = usePrefs();
-  const errorId = useId();
   const [focus, setFocus] = useState(false);
   const [revealed, setRevealed] = useState(false);
   return (
@@ -240,7 +238,6 @@ export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: Text
           secureTextEntry={secureTextEntry && !revealed}
           accessibilityLabel={label}
           accessibilityHint={error ?? p.accessibilityHint}
-          {...(Platform.OS === 'web' && error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
           placeholderTextColor={colors.muted}
           underlineColorAndroid="transparent"
           onFocus={(e) => { setFocus(true); p.onFocus?.(e); }}
@@ -260,7 +257,7 @@ export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: Text
         )}
         {focus && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.field - 1, borderWidth: 1, borderColor: colors.accent }]} />}
       </View>
-      {error && <Text nativeID={errorId} style={{ fontFamily: fonts.textSemi, fontSize: 14, color: colors.redInk }}>{error}</Text>}
+      {error && <Text style={{ fontFamily: fonts.textSemi, fontSize: 14, color: colors.redInk }}>{error}</Text>}
     </View>
   );
 }
@@ -277,13 +274,12 @@ export function ProgressBar({ step, of }: { step: number; of: number }) {
 /* ---------- segmented / chips / slider ---------- */
 export function Segmented<K extends string>({ value, onChange, items, variant = 'inset' }: { value: K; onChange: (k: K) => void; items: readonly { key: K; label: string; sub?: string }[]; variant?: 'inset' | 'tiles' | 'filters' }) {
   const { colors } = usePrefs();
-  const keyboard = useTabKeyboard();
   return (
-    <View {...keyboard.listProps} style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: radius.pill, padding: variant === 'inset' ? 4 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
+    <View style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: radius.pill, padding: variant === 'inset' ? 4 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} {...keyboard.itemProps(it.key, on)} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: variant === 'tiles' ? radius.card : radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? colors.accentSoft : colors.surface, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
+          <Pressable key={it.key} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: variant === 'tiles' ? radius.card : radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? colors.accentSoft : colors.surface, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
             <Text style={{ fontSize: 13, textAlign: 'center', color: on ? colors.accentInk : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
             {it.sub ? <Text style={{ fontSize: 10, textAlign: 'center', color: colors.muted, fontFamily: fonts.figSemi }}>{it.sub}</Text> : null}
           </Pressable>
@@ -450,7 +446,6 @@ const s = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.field, borderWidth: 1 },
   fieldInput: {
     flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14, paddingVertical: 9, fontSize: 16,
-    ...Platform.select({ web: { outlineStyle: 'solid' as const, outlineWidth: 0 } }),
   },
   center: { alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 48, paddingHorizontal: 24 },
 });

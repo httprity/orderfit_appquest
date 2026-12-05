@@ -8,7 +8,7 @@ import { isFeatureAvailable } from '@/lib/api/availability';
 import { canApprove, canPrepare, canPrepareTerms, useDeal, useMockDispatch, usePreparation, useReplyWorkflow, useRole } from '@/lib/api/hooks';
 import { formatDay } from '@/lib/format';
 import { ApiError, newIdempotencyKey } from '@/lib/api/client';
-import type { PreparedMessage, ReplyView } from '@/lib/api/generated-api';
+import type { PreparedMessage, ReplyView } from '@/lib/api/screen-types';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 import { dealStatus } from '@/lib/status';

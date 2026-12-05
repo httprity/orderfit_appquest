@@ -284,7 +284,7 @@ Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](
 - `mobile/src/app/(app)/more/[kind].tsx`: `customers` uses standalone `mobileCustomers` and `createCustomer`.
 - `mobile/src/app/(app)/(tabs)/index.tsx`: In live mode, links directly to `/orders` without calling `overview` or `deals`.
 
-### Screens & components still using legacy bindings (`generated-api.d.ts`)
+### Screens and components using compatibility types (`screen-types.d.ts`)
 
 - `mobile/src/app/(app)/(tabs)/cash.tsx`: Live mode uses standalone obligations, cash postings, settlements, and standalone cash-entry/cheque commands. The mock Cash view retains `cashFlow`, `cashEvents`, `createCashEvent` and `overview`.
 - `mobile/src/app/(app)/deals/[id]/negotiate.tsx`: `deal`, `evaluation`, `series`, `messages`, `draft` (plus mock-only `OrderFitting`).
@@ -311,7 +311,7 @@ uv run --locked python -c "from orderfit_mobile.api.main import app; import json
 npm exec --yes --package=openapi-typescript@7.10.1 -- openapi-typescript .venv/mobile-openapi.json -o ../mobile/src/lib/api/mobile-generated-api.d.ts
 ```
 
-Generate declarations from the current checkout and review the diff against the changed API routes. `mobile/src/lib/api/generated-api.d.ts` supplies the older
+Generate declarations from the current checkout and review the diff against the changed API routes. `mobile/src/lib/api/screen-types.d.ts` supplies the older
 screen bindings; migrate each screen to `mobile-generated-api.d.ts` alongside
 its backend slice.
 

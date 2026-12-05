@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 
 import { newIdempotencyKey } from '@/lib/api/client';
 
@@ -15,33 +14,6 @@ export type PendingOrderCommand<TBody = unknown> = {
   readonly body: TBody;
   readonly createdAt: string;
 };
-
-const memory = new Map<string, PendingOrderCommand>();
-
-export function clearBrowserOrderCommands(): void {
-  memory.clear();
-}
-
-export function removeLegacyBrowserOrderCommands(email: string): void {
-  if (Platform.OS !== 'web' || !email) return;
-  const prefix = `orderfit.cmd.${email.replace(/[^A-Za-z0-9_@.-]/g, '_')}.`;
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return;
-    for (let index = storage.length - 1; index >= 0; index -= 1) {
-      const key = storage.key(index);
-      if (!key?.startsWith(prefix)) continue;
-      const value = storage.getItem(key);
-      try {
-        if (value && JSON.parse(value)?.userScope === email) storage.removeItem(key);
-      } catch {
-        // An unreadable entry cannot be attributed to the signed-in account.
-      }
-    }
-  } catch {
-    // Browser storage may be inaccessible even though the app can sign in.
-  }
-}
 
 function storageKey(userScope: string, businessId: string, orderId: string, op: OrderCommandOp): string {
   const encode = (segment: string) => segment.replace(/[^A-Za-z0-9-]/g, (c) =>
@@ -66,9 +38,6 @@ export async function getPendingOrderCommand<TBody = unknown>(
 ): Promise<PendingOrderCommand<TBody> | null> {
   if (!userScope || !businessId || !orderId) return null;
   const k = storageKey(userScope, businessId, orderId, operation);
-  if (Platform.OS === 'web') {
-    return (memory.get(k) as PendingOrderCommand<TBody> | undefined) ?? null;
-  }
   const raw = await SecureStore.getItemAsync(k);
   if (!raw) return null;
   try {
@@ -126,11 +95,7 @@ export async function prepareOrderCommand<TBody>(input: {
     createdAt: new Date().toISOString(),
   };
   const k = storageKey(input.userScope, input.businessId, input.orderId, input.operation);
-  if (Platform.OS === 'web') {
-    memory.set(k, next);
-  } else {
-    await SecureStore.setItemAsync(k, JSON.stringify(next));
-  }
+  await SecureStore.setItemAsync(k, JSON.stringify(next));
   return next;
 }
 
@@ -146,9 +111,5 @@ export async function clearOrderCommand(
     return;
   }
   const k = storageKey(userScope, businessId, orderId, operation);
-  if (Platform.OS === 'web') {
-    memory.delete(k);
-  } else {
-    await SecureStore.deleteItemAsync(k);
-  }
+  await SecureStore.deleteItemAsync(k);
 }

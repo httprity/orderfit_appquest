@@ -1,7 +1,6 @@
 # OrderFit Mobile Backend
 
-This service owns the new mobile API and PostgreSQL schema. The legacy web
-service and its migrations live in [backend_legacy](../backend_legacy/).
+This service owns the mobile API and dedicated PostgreSQL schema.
 
 ## Start and stop the mobile stack
 
@@ -33,7 +32,7 @@ for a quick restart. Use it again after source or dependency changes. To start
 only the API and database for host-based Expo development, add `api` to the
 end of the `up` command.
 
-Open Expo Web at `http://127.0.0.1:8081`. The API is available at
+Connect a native Expo client to Metro on port 8081. The API is available at
 `http://127.0.0.1:8001` by default. Compose initializes
 the `orderfit_mobile` database in its own named volume and runs migrations before
 starting the API. PostgreSQL has no published host port. Its bootstrap login

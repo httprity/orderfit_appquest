@@ -45,7 +45,7 @@ privileged-tail protection are separate operational concerns. Never claim tamper
 - [Runtime roles and sessions](../architecture/orderfit/adrs/0009-runtime-roles-and-sessions.md)
 - [Passkey contract](../contracts/passkey-mfa.md)
 - [Account-access contract](../contracts/account-access-v1.md)
-- [Controlled external acceptance](../deployment/external-acceptance.md)
+- [Controlled external acceptance](https://github.com/httprity/orderfit_appquest/blob/ad3ab4634fd9d395dded84f931440855d8a17c09/docs/deployment/external-acceptance.md)
 
 The original team's dated audit records are not carried into this repository. Nothing
 here is evidence that a current deployment or credentials were verified.

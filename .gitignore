@@ -6,6 +6,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
+/backend/dist/
 
 # Runtime data
 *.db
@@ -22,12 +23,10 @@ var/
 
 # Node
 node_modules/
-.next/
 out/
 test-results/
 playwright-report/
 *.tsbuildinfo
-next-env.d.ts
 
 # OS / editor
 .DS_Store

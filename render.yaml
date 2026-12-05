@@ -15,8 +15,6 @@
 #   - This file is the intended git blueprint. Syncing it does not by itself
 #     prove Neon connectivity, a green /ready, or a deployed SHA.
 #
-# Legacy web API (backend_legacy/) is not deployed by this blueprint.
-
 services:
   - type: web
     name: orderfit-api
@@ -43,7 +41,7 @@ services:
         sync: false
       - key: ORDERFIT_MOBILE_DATABASE_NAME
         value: orderfit_mobile
-      # Exact Expo Web origins as a JSON list. Native clients do not use CORS.
+      # Optional allowlist for browser-based API tools. Native clients do not use CORS.
       - key: ORDERFIT_MOBILE_CORS_ORIGINS
         sync: false
       # psycopg bundled libpq needs the system CA bundle for sslrootcert=system.

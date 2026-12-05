@@ -29,7 +29,7 @@ import {
   useCancellationFlows,
   useRecordCancellationFlowPosting,
 } from '@/lib/api/hooks';
-import { type CashEventView } from '@/lib/api/generated-api';
+import { type CashEventView } from '@/lib/api/screen-types';
 import type { MobileCancellationFlowView, MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
 import { ApiError, get, mutate, newIdempotencyKey } from '@/lib/api/client';
 import type { components } from '@/lib/api/mobile-generated-api';

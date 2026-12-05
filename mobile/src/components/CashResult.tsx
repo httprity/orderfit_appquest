@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { Banner, Card, InlineAction, Pill, Sheet, T } from '@/components/ui';
 import { fonts, shadow } from '@/constants/theme';
-import type { SeriesPoint } from '@/lib/api/generated-api';
+import type { SeriesPoint } from '@/lib/api/screen-types';
 import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 

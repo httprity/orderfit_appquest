@@ -22,8 +22,8 @@ existing obligations, availability, and repayments. The production horizon ceili
 is 1,095 days, with additional strategy/output/work admission bounds; rejection is
 `analysis_limit`, not a financial decline. Do not substitute the old fixed 180-day
 summary for current typed bounds. See [ADR 0010](adrs/0010-pure-engine-and-analysis-bounds.md),
-[models](../../../backend_legacy/orderfit/engine/models.py), and
-[ranking](../../../backend_legacy/orderfit/engine/rank.py).
+[models](https://github.com/httprity/orderfit_appquest/blob/ad3ab4634fd9d395dded84f931440855d8a17c09/backend_legacy/orderfit/engine/models.py), and
+[ranking](https://github.com/httprity/orderfit_appquest/blob/ad3ab4634fd9d395dded84f931440855d8a17c09/backend_legacy/orderfit/engine/rank.py).
 
 ## Reference changes and tests
 
@@ -48,11 +48,11 @@ historical examples retain their original financial meaning and source provenanc
 # Reference decision-engine design
 
 > Historical reference design: the production engine is now implemented and tested.
-> The later [plan](../../initial_backend_implementation_plan.md), current contracts
+> The later [plan](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/initial_backend_implementation_plan.md), current contracts
 > and ADR 0010 resolve implementation-specific differences, including daily
 > baseline-relative feasibility and versioned calculation corrections. Preserve
 > the reference outputs below as historical fixtures; see the
-> [audit](../../evidence/reports/orderfit_audit_2026-10-16.md) for application evidence and limits.
+> [audit](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/orderfit_audit_2026-10-16.md) for application evidence and limits.
 
 Part of the [OrderFit design set](README.md). This document defines every calculation, constraint, entity and API payload. The architecture that hosts it is in [03](03-system-architecture.md); threats and tests are in [05](05-security-and-evaluation.md).
 

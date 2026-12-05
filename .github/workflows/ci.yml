@@ -90,3 +90,4 @@ jobs:
           node --experimental-strip-types scripts/check-availability.mjs
           node --experimental-strip-types scripts/check-sandbox-execution.mjs
           node --experimental-strip-types scripts/check-live-client.mjs
+          node --experimental-strip-types scripts/check-order-command-store.mjs

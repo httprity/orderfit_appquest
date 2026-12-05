@@ -47,4 +47,4 @@ Docs: https://docs.expo.dev/eas/index.md
 - Never call Applink from the app and never handle Applink credentials, `referenceNo`, `requestCorrelator` or `subscriberId`.
 - Applink OTP links a number to a subscription; it is not a sign-in method.
 - Every write goes through `src/lib/api/client.ts` (`mutate`) so it carries an `Idempotency-Key`.
-- Do not port the web "AI Document Intake (Auto)" screens; they are UI mocks.
+- Supported platforms are iOS and Android. File-route conventions apply to both.

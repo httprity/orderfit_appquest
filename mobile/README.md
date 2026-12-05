@@ -26,7 +26,7 @@ npm start
   The `@rahmantraders.example` accounts use `rafiq` for owner, `risk` for risk officer,
   `sales` for commercial lead, `audit` for auditor, and `nasrin` for viewer.
 - `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. Use `http://127.0.0.1:8001`
-  for host browser development. For an Android Studio emulator, use
+  for the iOS Simulator. For an Android Studio emulator, use
   `http://10.0.2.2:8001` and launch Metro on the host.
 - For Expo Go on a phone, connect both devices to the same trusted network. In
   `backend/.env`, set `ORDERFIT_MOBILE_BIND_ADDRESS` and `ORDERFIT_MOBILE_CLIENT_HOST`
@@ -34,8 +34,7 @@ npm start
   `http://<computer-LAN-IP>:8001`, matching the configured API port. Run Compose
   `up` again to apply the changes, then open `exp://<computer-LAN-IP>:8081`
   in Expo Go. Allow inbound TCP 8081 and the API port on the private network
-  if Windows Firewall blocks access. For Expo Web over LAN, also add its exact
-  origin to `ORDERFIT_MOBILE_CORS_ORIGINS`.
+  if Windows Firewall blocks access.
 - Never put secrets in `EXPO_PUBLIC_*`: they are bundled into the app. Applink credentials live
   only on the backend. See the [prototype review](../docs/appquest/MOBILE-DESIGN-REVIEW.md)
   for verified behavior and live acceptance gaps.
@@ -63,5 +62,7 @@ node --experimental-strip-types scripts/check-order-fitting.mjs
 | `src/lib/auth/` | SecureStore token and session provider |
 | `src/lib/mock/` | Synthetic demo data |
 
-`src/lib/api/generated-api.d.ts` currently comes from the legacy web API. Its exporter
-runs in `backend_legacy/`. BE-11 will regenerate the types from the mobile API contract.
+The standalone API declarations are in `src/lib/api/mobile-generated-api.d.ts`.
+`src/lib/api/screen-types.d.ts` supplies compatibility types used by the mobile
+screens and mock data. See the [mobile API contract](../docs/appquest/MOBILE-API.md)
+for the current HTTP bindings and generation command.

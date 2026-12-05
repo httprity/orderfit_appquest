@@ -1,4 +1,4 @@
-import type { DealView, EvaluationResultV1 } from '../api/generated-api';
+import type { DealView, EvaluationResultV1 } from '../api/screen-types';
 import type { MobileCreateOrder } from '../api/orderfit';
 import { formatMoney } from '../format.ts';
 import { dayOfDate, evaluatePlan, type EngineInput } from './order-fitting.ts';

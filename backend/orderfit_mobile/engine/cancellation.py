@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.diagnostics import deduplicate_diagnostics
 from orderfit_mobile.engine.dishonour import recovery_amounts
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.money import apply_bps
@@ -379,12 +380,8 @@ def validate_cancellations(case: dict):
         if len(flow_refs) != len(set(flow_refs)):
             blocks.append({"code": "E-DUPLICATE-CANCELLATION-FLOW",
                            "message": f"a cancellation flow ref is used twice in {name}"})
-    return _unique(flags), _unique(blocks), _unique(needs)
-
-
-def _unique(items):
-    out = []
-    for item in items:
-        if item not in out:
-            out.append(item)
-    return out
+    return (
+        deduplicate_diagnostics(flags),
+        deduplicate_diagnostics(blocks),
+        deduplicate_diagnostics(needs),
+    )

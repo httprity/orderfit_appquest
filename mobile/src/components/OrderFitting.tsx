@@ -11,7 +11,7 @@ import { Icon, type IconName } from '@/components/Icon';
 import { Banner, Button, Card, List, Loading, Pill, Sheet, StopSlider, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError } from '@/lib/api/client';
-import type { DealView, EvaluationResultV1, SeriesPoint } from '@/lib/api/generated-api';
+import type { DealView, EvaluationResultV1, SeriesPoint } from '@/lib/api/screen-types';
 import {
   approvalOf, canManagePolicy, canWrite, fitCurrent, fitInput, orderFittingAvailable, quoteFit, useAdvancePolicy, useEvaluateFitPlan, useFitOrder, useFitPreview,
   useRecommendedTerms, useRole, useSaveFitPlan, useSavedFitPlan,

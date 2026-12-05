@@ -1,8 +1,12 @@
 # Architecture and financial reference
 
-Start with the current implementation sections in the following guides. OrderFit
-uses a modular monolith, a separate durable worker, one pure financial engine,
-bounded AI proposals, human approval, and sandbox-only commercial execution.
+For the Expo app and its dedicated API, start with the [AppQuest system design](../../appquest/SYSTEM-DESIGN.md)
+and [mobile API contract](../../appquest/MOBILE-API.md). The mobile financial engine
+and AI integration are documented in the [engine and AI completion report](../../appquest/ENGINE-AI-V2-COMPLETION-REPORT.md).
+
+The following guides cover the original web stack and its financial reference.
+The web stack uses a modular monolith, a separate durable worker, bounded AI
+proposals, human approval, and sandbox-only commercial execution.
 
 | Document | Responsibility |
 |---|---|
@@ -34,7 +38,7 @@ deadlines, and “not built” statements do not describe the current checkout.
 - [Market research](_work/research-market.md), [technical research](_work/research-technical.md),
   and [competitive summary](02-competitive-research.md)
 - [Competition requirements and historical submission plan](06-roadmap-and-submission-plan.md)
-- [Original discussion sources](../../discussion/)
+- [Original discussion sources](https://github.com/httprity/orderfit_appquest/tree/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/discussion)
 
 These retain unique rationale and provenance. They are not current installation
 instructions, live-provider evaluation, user validation, or submission evidence.

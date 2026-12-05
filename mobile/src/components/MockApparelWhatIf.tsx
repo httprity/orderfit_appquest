@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Banner, Button, Card, Field, Heading, T } from './ui';
 import { ConsultButton } from './ConsultButton';
 import { canPrepare, useMockApparelPreview, useRole } from '@/lib/api/hooks';
-import type { DealView, EvaluationResultV1 } from '@/lib/api/generated-api';
+import type { DealView, EvaluationResultV1 } from '@/lib/api/screen-types';
 import { asciiDigits } from '@/lib/format';
 import { apparelVariables, type ApparelVariable } from '@/lib/mock/apparel-what-if';
 

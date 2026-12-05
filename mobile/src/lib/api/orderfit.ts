@@ -51,7 +51,7 @@ import type {
   SnapshotConfirmed,
   StepUp,
   StepUpView,
-} from '@/lib/api/generated-api';
+} from '@/lib/api/screen-types';
 
 type MobileSchema = MobileContract['schemas'];
 export type MobileSession = MobileSchema['MobileSession'];

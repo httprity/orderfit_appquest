@@ -17,7 +17,7 @@
  *
  * Money is integer minor units. Only type imports from '@/…' so node can run the check script.
  */
-import type { Breach, CashEventView, DealView, EvaluationResultV1, Series, SeriesPoint } from '@/lib/api/generated-api';
+import type { Breach, CashEventView, DealView, EvaluationResultV1, Series, SeriesPoint } from '@/lib/api/screen-types';
 
 const ORDER_RECEIPT_KINDS = ['order_deposit', 'order_receipt', 'order_final_receipt', 'order_stage_receipt'];
 const DAY_MS = 86_400_000;

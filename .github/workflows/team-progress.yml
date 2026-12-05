@@ -9,6 +9,7 @@ on:
     paths:
       - docs/appquest/tasks.json
       - scripts/tasks.py
+      - scripts/task_tracker.html
       - scripts/update_progress.py
       - README.md
   workflow_dispatch:

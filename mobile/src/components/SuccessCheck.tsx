@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Platform } from 'react-native';
+import { AccessibilityInfo, Animated } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { usePrefs } from '@/lib/i18n';
@@ -10,7 +10,7 @@ export function SuccessCheck() {
 
   useEffect(() => {
     let active = true;
-    const animation = Animated.spring(scale, { toValue: 1, friction: 6, useNativeDriver: Platform.OS !== 'web' });
+    const animation = Animated.spring(scale, { toValue: 1, friction: 6, useNativeDriver: true });
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (active && !reduce) {
         scale.setValue(0.72);

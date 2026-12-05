@@ -1,5 +1,5 @@
 import type { Tone } from '@/components/ui';
-import type { DealView } from '@/lib/api/generated-api';
+import type { DealView } from '@/lib/api/screen-types';
 import type { StringKey } from '@/lib/i18n';
 
 /** Presentation mapping of the server's business-workflow state. It is not a financial verdict. */

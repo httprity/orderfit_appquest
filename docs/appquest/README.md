@@ -41,8 +41,7 @@ Problem-solution fit 10%, Presentation 5%.
 OrderFit's backend, engine, AI boundary and web app were built before AppQuest 2.0 (the
 `Order_Fit` repository, October 2026, for an earlier FinTechathon). Work done for AppQuest
 starts at branch `appquest/scaffold` with the Expo app, Applink stubs and project docs.
-The original web API and the early Applink stubs are in `backend_legacy/`. New mobile API,
-database and integration work lives in `backend/`. Keep this boundary visible in git history.
+The original web API and early Applink stubs are available in [Git history](https://github.com/httprity/orderfit_appquest/tree/ad3ab4634fd9d395dded84f931440855d8a17c09/backend_legacy). The mobile API, database and integration work live in `backend/`.
 
 ## Tools
 

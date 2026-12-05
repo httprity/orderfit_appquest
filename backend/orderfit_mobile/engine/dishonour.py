@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from orderfit_mobile.engine.diagnostics import deduplicate_diagnostics
 from orderfit_mobile.engine.models import ORDER_RECEIPT_TARGETS
 from orderfit_mobile.engine.models import CashEvent as Ev
 from orderfit_mobile.engine.money import apply_bps
@@ -231,15 +232,7 @@ def validate_dishonours(case: dict) -> tuple[list[dict], list[dict]]:
             refs = [i[key] for x in group for i in x[items] if i.get(key)]
             if len(refs) != len(set(refs)):
                 blocks.append({"code": code, "message": f"a {key} is used twice in {name}"})
-    return _unique(flags), _unique(blocks)
-
-
-def _unique(items):
-    out = []
-    for item in items:
-        if item not in out:
-            out.append(item)
-    return out
+    return deduplicate_diagnostics(flags), deduplicate_diagnostics(blocks)
 
 
 def _legal_warnings(x: dict) -> list[dict]:

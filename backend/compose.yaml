@@ -33,7 +33,7 @@ services:
     image: orderfit-mobile-api:local
     environment:
       ORDERFIT_MOBILE_DATABASE_URL: postgresql+psycopg://mobile_runtime:${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}@db:5432/orderfit_mobile
-      ORDERFIT_MOBILE_CORS_ORIGINS: '${ORDERFIT_MOBILE_CORS_ORIGINS:-["http://127.0.0.1:8081","http://localhost:8081"]}'
+      ORDERFIT_MOBILE_CORS_ORIGINS: '${ORDERFIT_MOBILE_CORS_ORIGINS:-[]}'
       EXCHANGE_RATE_API_KEY: ${EXCHANGE_RATE_API_KEY:-}
       ORDERFIT_MOBILE_AI_MODE: ${ORDERFIT_MOBILE_AI_MODE:-template}
       ORDERFIT_MOBILE_AI_API_KEY: ${ORDERFIT_MOBILE_AI_API_KEY:-}

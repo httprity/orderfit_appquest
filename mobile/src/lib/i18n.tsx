@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { Platform, useColorScheme } from 'react-native';
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { useColorScheme } from 'react-native';
 
 import { palettes, type Palette } from '@/constants/theme';
 import { useDevicePreference } from './use-device-preference';
@@ -93,8 +93,6 @@ const bn = {
   noPreparedMessage: 'এই শর্তের জন্য পাঠানোর মতো কোনো যাচাইযোগ্য বার্তা প্রস্তুত নেই।',
   shareSummary: 'হিসাবরক্ষকের জন্য সারাংশ',
   shareResult: 'সারাংশ শেয়ার করুন',
-  copySummary: 'সারাংশ কপি করুন',
-  summaryCopied: 'সারাংশ কপি হয়েছে',
   savedAt: 'শেষ হিসাব',
   riskOnly: 'এই কাজের অনুমতি আপনার নেই।',
   sandboxSuccess: 'স্যান্ডবক্সে পাঠানো হয়েছে',
@@ -722,8 +720,6 @@ const en: Record<StringKey, string> = {
   noPreparedMessage: 'There is no current message ready for review for these terms.',
   shareSummary: 'Summary for your bookkeeper',
   shareResult: 'Share summary',
-  copySummary: 'Copy summary',
-  summaryCopied: 'Summary copied',
   savedAt: 'Last saved result',
   riskOnly: 'Your role does not have access to this action.',
   sandboxSuccess: 'Sent in sandbox',
@@ -1285,9 +1281,6 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const [lang, setLang, languageReady] = useDevicePreference('orderfit.display.language', languages);
   const [themePref, setThemePref, themeReady] = useDevicePreference('orderfit.display.theme', themes);
-  useEffect(() => {
-    if (Platform.OS === 'web' && languageReady) document.documentElement.lang = lang;
-  }, [lang, languageReady]);
   const scheme: 'light' | 'dark' = themePref === 'system' ? (system === 'dark' ? 'dark' : 'light') : themePref;
   const t = useCallback((key: StringKey) => dictionaries[lang][key], [lang]);
   const value = useMemo(

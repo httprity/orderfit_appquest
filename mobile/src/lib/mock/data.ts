@@ -19,7 +19,7 @@ import type {
   PreparedMessage,
   Series,
   SeriesPoint,
-} from '@/lib/api/generated-api';
+} from '@/lib/api/screen-types';
 import type { ChargeView, SubscriptionView } from '@/lib/api/applink';
 
 export const mockSession = { email: 'rafiq@rahmantraders.example', businessId: '00000000-0000-4000-8000-000000000001' };

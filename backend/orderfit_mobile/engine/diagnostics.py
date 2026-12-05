@@ -9,6 +9,15 @@ from orderfit_mobile.engine.terms import final_receipt_date
 from orderfit_mobile.engine.utilities import d, deep_copy, set_path
 
 
+def deduplicate_diagnostics(items: list[dict]) -> list[dict]:
+    """Preserve first occurrence and compare complete diagnostic records."""
+    unique = []
+    for item in items:
+        if item not in unique:
+            unique.append(item)
+    return unique
+
+
 def coverage_and_duplicate_warnings(case: dict) -> list[dict]:
     """Warnings only (never blocking): baseline data ends before the last possible order event; a possible duplicate without invoice_ref."""
     flags = []
