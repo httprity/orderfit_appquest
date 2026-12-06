@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import { deleteDeviceValue, getDeviceValue, setDeviceValue } from '@/lib/device-store';
 
 import { newIdempotencyKey } from '@/lib/api/client';
 
@@ -38,7 +38,7 @@ export async function getPendingOrderCommand<TBody = unknown>(
 ): Promise<PendingOrderCommand<TBody> | null> {
   if (!userScope || !businessId || !orderId) return null;
   const k = storageKey(userScope, businessId, orderId, operation);
-  const raw = await SecureStore.getItemAsync(k);
+  const raw = await getDeviceValue(k);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as PendingOrderCommand<TBody>;
@@ -95,7 +95,7 @@ export async function prepareOrderCommand<TBody>(input: {
     createdAt: new Date().toISOString(),
   };
   const k = storageKey(input.userScope, input.businessId, input.orderId, input.operation);
-  await SecureStore.setItemAsync(k, JSON.stringify(next));
+  await setDeviceValue(k, JSON.stringify(next));
   return next;
 }
 
@@ -111,5 +111,5 @@ export async function clearOrderCommand(
     return;
   }
   const k = storageKey(userScope, businessId, orderId, operation);
-  await SecureStore.deleteItemAsync(k);
+  await deleteDeviceValue(k);
 }
