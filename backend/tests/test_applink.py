@@ -21,7 +21,7 @@ from pydantic import SecretStr
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.callbacks import _memory_ussd_sessions, redact_payload
 from orderfit_mobile.applink.client import ApplinkClient
-from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
+from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings, allows_direct_sms
 from orderfit_mobile.applink.models import (
     BROADCAST_CONFIRMATION,
     CaasBalanceRequest,
@@ -42,6 +42,7 @@ from orderfit_mobile.applink.status import (
     ApplinkNotProvisioned,
     ApplinkPlatformError,
     ApplinkTimeoutError,
+    ApplinkTransportError,
 )
 
 BACKEND_PKG = Path(__file__).resolve().parents[1] / "orderfit_mobile"
@@ -112,6 +113,94 @@ def _settings_for_prefix(base: str, prefix: str = "") -> ApplinkSettings:
         caas_balance_url=f"{base}{p}/caas/get/balance",
         timeout_seconds=0.5 if prefix == "timeout" else 5.0,
     )
+
+
+def test_direct_sms_url_rejects_malformed_and_unauthorized_hosts():
+    assert allows_direct_sms("https://api.applink.com.bd/sms/send")
+    assert allows_direct_sms("https://api.applink.com.bd/sms/send/")
+    assert allows_direct_sms("https://api.applink.com.bd:443/sms/send")
+    assert allows_direct_sms("http://127.0.0.1:8089/sms/send")
+    assert allows_direct_sms("http://127.0.0.1:8089/fail-E1317/sms/send")
+    assert allows_direct_sms("http://[::1]:8089/sms/send")
+    rejected = [
+        None,
+        "",
+        "   ",
+        "http://api.applink.com.bd/sms/send",
+        "https://evil.example/sms/send",
+        "https://api.applink.com.bd.evil.example/sms/send",
+        "https://user:secret@api.applink.com.bd/sms/send",
+        "https://api.applink.com.bd/sms/send?next=https://evil.example",
+        "https://api.applink.com.bd/sms/send#@evil.example",
+        "https://api.applink.com.bd/sms/send/extra",
+        "https://api.applink.com.bd:444/sms/send",
+        "http://localhost/sms/send",
+        "http://0.0.0.0/sms/send",
+        "http://127.0.0.1/sms/send/extra",
+        "http://127.0.0.1/not-sms/send",
+        "https://api.applink.com.bd/sms/%73end",
+        "https://api.applink.com.bd\\@evil.example/sms/send",
+        "http://127.0.0.1:0/sms/send",
+        "http://127.0.0.1:8089/sms/send/../admin",
+    ]
+    assert [url for url in rejected if allows_direct_sms(url)] == []
+
+
+def test_sms_client_does_not_follow_redirects():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    hits: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(self.path)
+            if self.path != "/sms/send":
+                body = b'{"statusCode":"S1000","requestId":"redirected"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            port = self.server.server_address[1]
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{port}/taken")
+            self.end_headers()
+
+        def log_message(self, fmt, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        client = ApplinkClient(
+            ApplinkSettings(
+                app_id="APP_019222",
+                password="test-secret-password",
+                sms_send_url=f"http://127.0.0.1:{port}/sms/send",
+                timeout_seconds=2,
+            )
+        )
+        with pytest.raises(ApplinkTransportError, match="Redirect refused"):
+            client.send_sms(
+                SmsSendRequest(message="Hello", destinationAddresses=["tel:8801912345678"])
+            )
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+    assert hits == ["/sms/send"]
+
+
+def test_sms_timeout_is_not_a_successful_send(mock_applink_server):
+    client = ApplinkClient(_settings_for_prefix(mock_applink_server, "timeout"))
+    with pytest.raises(ApplinkTimeoutError):
+        client.send_sms(
+            SmsSendRequest(message="Hello", destinationAddresses=["tel:8801912345678"])
+        )
 
 
 def test_address_and_money_helpers():

@@ -1068,6 +1068,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/applink/alerts/sms/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Unresolved Sms Commands */
+        get: operations["read_unresolved_sms_commands_api_v1_applink_alerts_sms_commands_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/applink/callbacks/sms/mo": {
         parameters: {
             query?: never;
@@ -4492,10 +4509,52 @@ export interface components {
         SmsAlertResultView: {
             /** Sent */
             sent: boolean;
+            /** Accepted */
+            accepted: boolean;
+            /**
+             * Delivery Confirmed
+             * @default false
+             */
+            delivery_confirmed: boolean;
             /** Request Id */
             request_id?: string | null;
             /** Masked Address */
             masked_address: string;
+        };
+        /**
+         * SmsCommandView
+         * @description A direct SMS command whose carrier outcome is not settled.
+         */
+        SmsCommandView: {
+            /**
+             * Command Key
+             * Format: uuid
+             */
+            command_key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "PENDING" | "UNKNOWN";
+            /** Stale */
+            stale: boolean;
+            /** Masked Address */
+            masked_address: string;
+            /** Request Id */
+            request_id?: string | null;
+            /** Carrier Status */
+            carrier_status?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Delivery Confirmed
+             * @default false
+             * @constant
+             */
+            delivery_confirmed: false;
         };
         /** StepUpRequest */
         StepUpRequest: {
@@ -11103,6 +11162,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SmsAlertResultView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    read_unresolved_sms_commands_api_v1_applink_alerts_sms_commands_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Business-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsCommandView"][];
                 };
             };
             /** @description Unauthorized */

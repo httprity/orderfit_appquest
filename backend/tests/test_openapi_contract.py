@@ -79,6 +79,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/applink/charges/{charge_id}/otp": {"post"},
         "/api/v1/applink/charges/{charge_id}": {"get"},
         "/api/v1/applink/alerts/sms": {"post"},
+        "/api/v1/applink/alerts/sms/commands": {"get"},
         "/applink/callbacks/sms/mo": {"post"},
         "/applink/callbacks/sms/delivery-report": {"post"},
         "/applink/callbacks/ussd": {"post"},

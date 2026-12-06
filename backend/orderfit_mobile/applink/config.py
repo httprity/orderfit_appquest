@@ -9,6 +9,49 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+OFFICIAL_SMS_SEND = "https://api.applink.com.bd/sms/send"
+
+
+def allows_direct_sms(url: str | None) -> bool:
+    """Permit the official SMS endpoint, or loopback HTTP for the official mock.
+
+    HTTPS is one exact host and path. Userinfo, a query, a fragment, a backslash,
+    or a percent-encoded character cannot retarget it. Loopback paths may end in
+    ``/sms/send`` so mock prefixes such as ``/fail-E1317/sms/send`` still work.
+    """
+    if url is None or any(char.isspace() or ord(char) < 32 or char in "%\\" for char in url):
+        return False
+    try:
+        parts = urlsplit(url.strip())
+        port = parts.port
+    except ValueError:
+        return False
+    host = parts.hostname
+    if (
+        not host
+        or parts.username is not None
+        or parts.password is not None
+        or parts.query
+        or parts.fragment
+        or ".." in parts.path
+        or port == 0
+    ):
+        return False
+    path = parts.path.rstrip("/") or "/"
+    if (
+        parts.scheme == "https"
+        and host == "api.applink.com.bd"
+        and port in {None, 443}
+        and path == "/sms/send"
+    ):
+        return True
+    return (
+        parts.scheme == "http"
+        and host in {"127.0.0.1", "::1"}
+        and (path == "/sms/send" or path.endswith("/sms/send"))
+    )
+
+
 class ApplinkService(StrEnum):
     SMS_SEND = "sms_send"
     USSD_SEND = "ussd_send"
@@ -73,6 +116,10 @@ class ApplinkSettings(BaseSettings):
     def is_enabled(self, service: ApplinkService) -> bool:
         pwd = self.password.get_secret_value().strip() if self.password is not None else ""
         return bool((self.app_id or "").strip() and pwd and self.url_for(service))
+
+    def allows_direct_sms(self) -> bool:
+        """True only for the official SMS host or the loopback mock."""
+        return allows_direct_sms(self.sms_send_url)
 
     def has_secure_endpoint(self, service: ApplinkService) -> bool:
         raw = self.url_for(service)
