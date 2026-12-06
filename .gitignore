@@ -46,3 +46,5 @@ Thumbs.db
 id_rsa*
 .npmrc
 .uv-cache/
+
+.vercel
