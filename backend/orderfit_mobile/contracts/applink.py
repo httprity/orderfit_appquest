@@ -124,6 +124,23 @@ class SmsAlertRequest(BaseModel):
 
 
 class SmsAlertResultView(BaseModel):
+    """Carrier acceptance. ``delivery_confirmed`` stays false until a delivery report."""
+
     sent: bool
+    accepted: bool
+    delivery_confirmed: bool = False
     request_id: str | None = None
     masked_address: str
+
+
+class SmsCommandView(BaseModel):
+    """A direct SMS command whose carrier outcome is not settled."""
+
+    command_key: UUID
+    state: Literal["PENDING", "UNKNOWN"]
+    stale: bool
+    masked_address: str
+    request_id: str | None = None
+    carrier_status: str | None = None
+    created_at: datetime
+    delivery_confirmed: Literal[False] = False

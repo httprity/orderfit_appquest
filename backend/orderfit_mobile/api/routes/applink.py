@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Annotated
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -12,7 +11,7 @@ from sqlalchemy import Connection, text
 
 from orderfit_mobile.api.deps import Actor, BearerDigest, Database, SignedIn
 from orderfit_mobile.applink.client import ApplinkClient
-from orderfit_mobile.applink.config import ApplinkSettings
+from orderfit_mobile.applink.config import ApplinkSettings, allows_direct_sms
 from orderfit_mobile.contracts.applink import (
     CancelSubscriptionRequest,
     ChargeOtpRequest,
@@ -23,12 +22,16 @@ from orderfit_mobile.contracts.applink import (
     ReportPurchaseView,
     SmsAlertRequest,
     SmsAlertResultView,
+    SmsCommandView,
     SubscriptionOtpRequest,
     SubscriptionOtpVerifyRequest,
     SubscriptionView,
 )
-from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.applink_service import send_reserve_breach_alert
+from orderfit_mobile.errors import ApiError, ErrorEnvelope
+from orderfit_mobile.services.applink_service import (
+    list_unresolved_sms_commands,
+    send_reserve_breach_alert,
+)
 from orderfit_mobile.services.decision_reports import (
     confirm_caas_charge,
     get_caas_charge,
@@ -130,6 +133,26 @@ def _signup_owner(
 
 
 SignupOwner = Annotated[SignupIdentity, Depends(_signup_owner)]
+
+
+@dataclass(frozen=True)
+class AlertCaller:
+    user_id: UUID
+    business_id: UUID
+
+
+def _alert_caller(
+    digest: BearerDigest,
+    engine: Database,
+    business_header: Annotated[UUID | None, Header(alias="X-Business-Id")] = None,
+) -> AlertCaller:
+    with engine.begin() as db:
+        ctx = _business_context(Actor(db, authenticate(db, digest)), business_header)
+        _require_manager(ctx)
+        return AlertCaller(ctx.user_id, ctx.business_id)
+
+
+AlertManager = Annotated[AlertCaller, Depends(_alert_caller)]
 
 
 def _require_manager(ctx: ApplinkBusinessContext) -> None:
@@ -298,22 +321,36 @@ def read_charge(charge_id: str, ctx: ApplinkActor) -> ChargeView:
     return get_caas_charge(ctx.db, business_id=ctx.business_id, charge_id=charge_id)
 
 
-@router.post("/alerts/sms", response_model=SmsAlertResultView)
+@router.post(
+    "/alerts/sms",
+    response_model=SmsAlertResultView,
+    responses={502: {"model": ErrorEnvelope}},
+)
 def send_sms_alert(
     body: SmsAlertRequest,
     key: CommandKey,
-    ctx: ApplinkActor,
+    caller: AlertManager,
+    engine: Database,
     request: Request,
 ) -> SmsAlertResultView:
-    _ = key
-    _require_manager(ctx)
-    settings = _applink_settings(request)
-    endpoint = urlsplit(settings.sms_send_url or "")
-    if endpoint.scheme != "http" or endpoint.hostname not in {"127.0.0.1", "::1"}:
-        raise ApiError(409, "APPLINK_UNAVAILABLE", "Direct alerts are available in the mock only.")
+    if not allows_direct_sms(_applink_settings(request).sms_send_url):
+        raise ApiError(
+            409,
+            "APPLINK_UNAVAILABLE",
+            "Direct SMS is not configured for an approved endpoint.",
+        )
     return send_reserve_breach_alert(
-        ctx.db,
-        business_id=ctx.business_id,
+        engine,
+        business_id=caller.business_id,
+        user_id=caller.user_id,
+        command_key=key,
         message=body.message,
         client=_applink_client(request),
+    )
+
+
+@router.get("/alerts/sms/commands", response_model=list[SmsCommandView])
+def read_unresolved_sms_commands(caller: AlertManager, engine: Database) -> list[SmsCommandView]:
+    return list_unresolved_sms_commands(
+        engine, business_id=caller.business_id, user_id=caller.user_id
     )

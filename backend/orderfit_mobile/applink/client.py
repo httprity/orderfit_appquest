@@ -47,6 +47,14 @@ from orderfit_mobile.applink.status import (
 
 TResponse = TypeVar("TResponse", bound=BaseModel)
 
+_NO_REDIRECT_SERVICES = frozenset(
+    {
+        ApplinkService.SMS_SEND,
+        ApplinkService.CAAS_DEBIT,
+        ApplinkService.CAAS_OTP_VERIFY,
+    }
+)
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -91,8 +99,8 @@ class ApplinkClient:
         try:
             if self._opener is not None:
                 resp = self._opener.open(req, timeout=self.settings.timeout_seconds)
-            elif service in (ApplinkService.CAAS_DEBIT, ApplinkService.CAAS_OTP_VERIFY):
-                # A configured loopback mock cannot redirect billing off the host.
+            elif service in _NO_REDIRECT_SERVICES:
+                # SMS and charging must not follow a redirect onto another host.
                 opener = urllib.request.build_opener(
                     urllib.request.ProxyHandler({}),
                     _NoRedirect(),
@@ -108,6 +116,8 @@ class ApplinkClient:
             with resp:
                 text = resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                raise ApplinkTransportError(service, "Redirect refused") from exc
             # Applink normally uses HTTP 200 even for errors; still parse body if JSON.
             text = exc.read().decode("utf-8", errors="replace")
         except urllib.error.URLError as exc:
