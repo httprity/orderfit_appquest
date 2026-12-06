@@ -17,12 +17,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useSession } from '@/lib/auth/session';
 import { PrefsProvider, usePrefs } from '@/lib/i18n';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 void SplashScreen.preventAutoHideAsync();
 
 function Guarded() {
   const { state } = useSession();
   const { colors, scheme } = usePrefs();
+  const reduceMotion = useReducedMotion();
   const [client] = useState(() => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
     queryClient.setQueryDefaults(['order-draft-attempt'], { gcTime: Infinity });
@@ -53,7 +55,14 @@ function Guarded() {
   return (
     <QueryClientProvider client={client}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.paper } }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.paper },
+          animation: reduceMotion ? 'none' : 'fade',
+          animationDuration: 200,
+        }}
+      >
         <Stack.Protected guard={signedOut}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="sign-up" />

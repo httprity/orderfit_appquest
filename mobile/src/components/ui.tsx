@@ -31,8 +31,8 @@ export function Heading({ title, subtitle, centered = false }: { title: string; 
   const textAlign = centered ? 'center' : 'left';
   return (
     <View style={{ gap: 4 }}>
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 24, lineHeight: 32, textAlign }}>{title}</Text>
-      {subtitle ? <Text style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 20, textAlign }}>{subtitle}</Text> : null}
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fonts.textBold, fontSize: 28, lineHeight: 38, textAlign }}>{title}</Text>
+      {subtitle ? <Text style={{ color: colors.muted, fontFamily: fonts.text, fontSize: 15, lineHeight: 22, textAlign }}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -92,14 +92,15 @@ export function Topbar({ title, back, right }: { title: string; back?: boolean |
         <>
           <View style={{ width: 48 }}>
             {back ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={[s.iconBtn, { borderRadius: 24, backgroundColor: colors.accentSoft }]}>
-                <Icon name="back" color={colors.accentInk} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={typeof back === 'function' ? back : () => (router.canGoBack() ? router.back() : router.replace('/'))} style={({ pressed }) => [s.iconBtn, { borderRadius: 24, backgroundColor: colors.accentSoft, opacity: pressed ? 0.55 : 1 }]}>
+                <Icon name="back" size={25} color={colors.accentInk} />
               </Pressable>
             ) : (
               <Image accessible={false} accessibilityLabel="" source={require('../../assets/brand/orderfit-symbol-orange.svg')} contentFit="contain" style={s.brand} />
             )}
           </View>
-          <Text accessibilityRole="header" numberOfLines={2} style={{ flex: 1, paddingLeft: 6, color: colors.ink, fontFamily: fonts.textBold, fontSize: 20 }}>{title}</Text>
+          <Text accessibilityRole="header" style={{ flex: 1, paddingHorizontal: 6, paddingVertical: 6, textAlign: back && !right ? 'center' : 'left', color: colors.ink, fontFamily: fonts.textBold, fontSize: back ? 19 : 26 }}>{title}</Text>
+          {back && !right ? <View style={{ width: 48 }} /> : null}
         </>
       )}
       {right ? <View style={{ maxWidth: '35%', alignItems: 'flex-end' }}>{right}</View> : null}
@@ -149,7 +150,7 @@ export function Card({ children, style, tone }: { children: ReactNode; style?: V
   const { colors } = usePrefs();
   const bg = tone === 'soft' ? colors.accentSoft : tone === 'warn' ? colors.amberSoft : tone === 'bad' ? colors.redSoft : tone === 'good' ? colors.greenSoft : tone === 'tip' ? colors.tipBg : colors.surface;
   const bd = tone === 'bad' ? colors.redBorder : tone === 'tip' ? colors.tipBorder : tone ? 'transparent' : colors.lineSoft;
-  return <View style={[{ backgroundColor: bg, borderColor: bd, borderWidth: 1, borderRadius: radius.card, padding: 16 }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: bg, borderColor: bd, borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous', borderRadius: radius.card, padding: 16 }, style]}>{children}</View>;
 }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
@@ -190,7 +191,7 @@ export function Row({ icon, title, sub, right, onPress }: { icon: IconName | 'la
 
 export function List({ children }: { children: ReactNode }) {
   const { colors } = usePrefs();
-  return <View style={[{ backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.lineSoft, overflow: 'hidden' }, shadow.card]}>{children}</View>;
+  return <View style={{ backgroundColor: colors.surface, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>{children}</View>;
 }
 
 /* ---------- buttons ---------- */
@@ -209,7 +210,6 @@ export function Button({ label, onPress, variant = 'primary', disabled, busy, to
       style={({ pressed }) => [
         s.btn,
         primary ? { backgroundColor: off ? colors.disabled : colors.accent } : { borderWidth: 1, borderColor: tone === 'danger' ? colors.redBorder : colors.highlight, backgroundColor: colors.surface },
-        primary && !off ? shadow.button : null,
         pressed && { opacity: 0.84 },
       ]}
     >
@@ -228,11 +228,13 @@ export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: Text
   const { colors, t } = usePrefs();
   const [focus, setFocus] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const borderColor = error ? colors.redInk : focus ? colors.accent : colors.inputBorder;
   return (
     <View style={{ gap: 5 }}>
       <Text style={{ color: colors.ink, fontFamily: fonts.textSemi, fontSize: 14 }}>{label}</Text>
-      <View style={[s.field, { backgroundColor: focus ? colors.surface : colors.paper, borderColor: focus ? colors.accent : error ? colors.redInk : colors.inputBorder }]}>
+      <View style={[s.field, { backgroundColor: p.editable === false ? colors.disabled : focus ? colors.surface : colors.paper, borderColor }]}>
         <TextInput
+          selectionColor={colors.accent}
           {...p}
           ref={ref}
           secureTextEntry={secureTextEntry && !revealed}
@@ -255,9 +257,9 @@ export function Field({ label, suffix, ref, secureTextEntry, error, ...p }: Text
             <Icon name={revealed ? 'eyeOff' : 'eye'} color={colors.muted} size={20} />
           </Pressable>
         )}
-        {focus && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.field - 1, borderWidth: 1, borderColor: colors.accent }]} />}
+        {focus && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.field - 1, borderWidth: 1, borderColor }]} />}
       </View>
-      {error && <Text style={{ fontFamily: fonts.textSemi, fontSize: 14, color: colors.redInk }}>{error}</Text>}
+      {error && <Text accessibilityLiveRegion="polite" style={{ fontFamily: fonts.textSemi, fontSize: 14, color: colors.redInk }}>{error}</Text>}
     </View>
   );
 }
@@ -275,11 +277,11 @@ export function ProgressBar({ step, of }: { step: number; of: number }) {
 export function Segmented<K extends string>({ value, onChange, items, variant = 'inset' }: { value: K; onChange: (k: K) => void; items: readonly { key: K; label: string; sub?: string }[]; variant?: 'inset' | 'tiles' | 'filters' }) {
   const { colors } = usePrefs();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: radius.pill, padding: variant === 'inset' ? 4 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
+    <View style={{ flexDirection: 'row', backgroundColor: variant === 'inset' ? colors.tabsBg : 'transparent', borderRadius: 13, padding: variant === 'inset' ? 3 : 0, gap: variant === 'inset' ? 4 : 8 }} accessibilityRole="tablist">
       {items.map((it) => {
         const on = it.key === value;
         return (
-          <Pressable key={it.key} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: variant === 'tiles' ? radius.card : radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? colors.accentSoft : colors.surface, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
+          <Pressable key={it.key} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} onPress={() => onChange(it.key)} style={{ flex: 1, minWidth: 48, minHeight: 48, borderRadius: variant === 'tiles' ? radius.card : variant === 'inset' ? 10 : radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: variant === 'inset' ? on ? colors.surface : 'transparent' : on ? colors.accentSoft : colors.surface, paddingHorizontal: 5, borderWidth: variant === 'inset' ? 0 : on ? 2 : 1, borderColor: on ? colors.accent : colors.line, ...(variant === 'inset' && on ? shadow.segment : {}) }}>
             <Text style={{ fontSize: 13, textAlign: 'center', color: on ? colors.accentInk : colors.muted, fontFamily: on ? fonts.textBold : fonts.textSemi }}>{it.label}</Text>
             {it.sub ? <Text style={{ fontSize: 10, textAlign: 'center', color: colors.muted, fontFamily: fonts.figSemi }}>{it.sub}</Text> : null}
           </Pressable>
@@ -345,16 +347,19 @@ export function Sheet({ open, onClose, title, children, closeLabel, icon }: { op
     <Modal visible={open} transparent animationType={reduceMotion ? 'none' : 'slide'} accessibilityLabel={title} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
         <Pressable accessible={false} focusable={false} tabIndex={-1} style={StyleSheet.absoluteFill} onPress={onClose} />
-        <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}
-          contentContainerStyle={{ paddingTop: 10, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
-          <View style={{ alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: colors.line }} />
-          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', marginVertical: 4 }}>
-            {icon ? <IconTile name={icon} size={42} /> : null}
+        <View accessibilityViewIsModal style={{ width: '100%', maxWidth: layout.readingWidth, alignSelf: 'center', maxHeight: '90%', overflow: 'hidden', backgroundColor: colors.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet }}>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingHorizontal: 20, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.lineSoft }}>
+            {icon ? <IconTile name={icon} size={36} /> : null}
             <Text accessibilityRole="header" style={{ flex: 1, color: colors.ink, fontFamily: fonts.textBold, fontSize: 20 }}>{title}</Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => ({ minHeight: 48, minWidth: 48, maxWidth: '40%', justifyContent: 'center', alignItems: 'flex-end', opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: colors.accentInk, textAlign: 'right', fontFamily: fonts.textSemi, fontSize: 16 }}>{closeLabel}</Text>
+            </Pressable>
           </View>
-          {children}
-          <Button variant="outline" label={closeLabel} onPress={onClose} />
-        </ScrollView>
+          <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}
+            contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 20, paddingBottom: 22 + insets.bottom, gap: 12 }}>
+            {children}
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );
@@ -436,11 +441,11 @@ export function QueryBoundary<D>({ q, children }: { q: { isLoading: boolean; err
 export const labelOf = (t: (k: StringKey) => string, k: StringKey) => t(k);
 
 const s = StyleSheet.create({
-  topbar: { minHeight: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: 1 },
+  topbar: { minHeight: layout.topbar, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   brand: { width: 27, height: 27, marginLeft: 6 },
   iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   fab: { position: 'absolute', right: 18, bottom: layout.fabBottom, height: 48, borderRadius: 24, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  row: { minHeight: 68, paddingVertical: 13, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1 },
+  row: { minHeight: 64, paddingVertical: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   tile: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   btn: { minHeight: 50, borderRadius: radius.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 17 },
   field: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.field, borderWidth: 1 },

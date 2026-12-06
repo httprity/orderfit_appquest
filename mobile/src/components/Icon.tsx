@@ -1,3 +1,5 @@
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { Platform } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 export type IconName =
@@ -5,6 +7,16 @@ export type IconName =
   | 'list' | 'cash' | 'more' | 'order' | 'bag' | 'phone' | 'lock' | 'user' | 'info' | 'close' | 'eye' | 'eyeOff';
 
 type Shape = { d: string } | { circle: [number, number, number] };
+
+const symbols: Record<IconName, SFSymbol> = {
+  home: 'house', plus: 'plus', message: 'bubble.left', wallet: 'wallet.pass',
+  back: 'chevron.backward', check: 'checkmark', alert: 'exclamationmark.triangle',
+  clock: 'clock', send: 'paperplane', shield: 'shield', chevron: 'chevron.forward',
+  signal: 'chart.bar', store: 'building.2', receipt: 'doc.text', list: 'list.bullet',
+  cash: 'banknote', more: 'ellipsis', order: 'doc.text', bag: 'bag', phone: 'iphone',
+  lock: 'lock', user: 'person', info: 'info.circle', close: 'xmark',
+  eye: 'eye', eyeOff: 'eye.slash',
+};
 
 const home: Shape[] = [{ d: 'M3 10.5 12 3l9 7.5' }, { d: 'M5.5 9.5V21h13V9.5M9 21v-7h6v7' }];
 const wallet: Shape[] = [{ d: 'M4 6.5h14a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12' }, { d: 'M16 11h5v5h-5a2.5 2.5 0 0 1 0-5Z' }];
@@ -42,6 +54,9 @@ const shapes: Record<IconName, Shape[]> = {
 };
 
 export function Icon({ name, size = 20, color = '#000', stroke = 1.8 }: { name: IconName; size?: number; color?: string; stroke?: number }) {
+  if (Platform.OS === 'ios') {
+    return <SymbolView name={symbols[name]} size={size} tintColor={color} weight={stroke >= 2 ? 'semibold' : 'regular'} />;
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       {shapes[name].map((s, i) =>
