@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import * as SecureStore from 'expo-secure-store';
+import { getDeviceValue, setDeviceValue } from '@/lib/device-store';
 import { get } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { converter, currencies, validRates, type Currency } from './currency';
@@ -9,7 +9,7 @@ const day = 86400;
 async function load() {
   let cached: unknown;
   try {
-    const raw = await SecureStore.getItemAsync(key);
+    const raw = await getDeviceValue(key);
     cached = raw && JSON.parse(raw);
   } catch {
     /* Storage may be unavailable. */
@@ -31,7 +31,7 @@ async function load() {
     const compact = { ...rates, rates: Object.fromEntries(currencies.map((c) => [c, rates.rates[c]])) };
     try {
       const raw = JSON.stringify(compact);
-      await SecureStore.setItemAsync(key, raw);
+      await setDeviceValue(key, raw);
     } catch {
       /* A live table still works for this session. */
     }
