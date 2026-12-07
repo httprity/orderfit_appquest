@@ -27,6 +27,7 @@ from orderfit_mobile.applink.models import (
     CaasBalanceRequest,
     CaasDebitRequest,
     CaasOtpVerifyRequest,
+    ChargingInfoResponse,
     OtpApplicationMetaData,
     OtpRequest,
     OtpVerifyRequest,
@@ -193,6 +194,100 @@ def test_sms_client_does_not_follow_redirects():
         thread.join(timeout=2)
         server.server_close()
     assert hits == ["/sms/send"]
+
+
+def test_charging_info_keeps_documented_fields():
+    parsed = ChargingInfoResponse.model_validate(
+        {
+            "statusCode": "S1000",
+            "statusDetail": "Success.",
+            "destinationResponses": [
+                {
+                    "subscriberId": "tel:8801973579363",
+                    "subscriptionStatus": "REGISTERED",
+                    "lastChargedDate": "2020-01-23 22:03:22",
+                    "lastChargedAmount": "30.00 BDT",
+                    "numberType": "postpaid",
+                    "statusCode": "S1000",
+                    "statusDetail": "Request was successfully processed",
+                }
+            ],
+        }
+    )
+    entry = parsed.subscriberChargingInfo[0]
+    assert entry.subscriberId == "tel:8801973579363"
+    assert entry.subscriptionStatus == "REGISTERED"
+    assert entry.lastChargedDate == "2020-01-23 22:03:22"
+    assert entry.lastChargedAmount == "30.00 BDT"
+    assert entry.numberType == "postpaid"
+    assert entry.statusCode == "S1000"
+    assert entry.statusDetail == "Request was successfully processed"
+    assert entry.lastChargedTimeStamp is None
+
+
+def test_charging_info_does_not_follow_redirects():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    hits: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(self.path)
+            if self.path != "/subscription/getSubscriberChargingInfo":
+                body = b'{"statusCode":"S1000","destinationResponses":[]}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            port = self.server.server_address[1]
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{port}/taken")
+            self.end_headers()
+
+        def log_message(self, fmt, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        client = ApplinkClient(
+            ApplinkSettings(
+                app_id="APP_019222",
+                password="test-secret-password",
+                subscription_charging_info_url=(
+                    f"http://127.0.0.1:{port}/subscription/getSubscriberChargingInfo"
+                ),
+                timeout_seconds=2,
+            )
+        )
+        with pytest.raises(ApplinkTransportError, match="Redirect refused"):
+            client.charging_info(["01912345678"])
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+    assert hits == ["/subscription/getSubscriberChargingInfo"]
+
+
+def test_subscription_check_migration_branches_before_sms_command():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    check = path / "0037_mobile_subscription_check.py"
+    sms = path / "0036_mobile_sms_command.py"
+    spec = importlib.util.spec_from_file_location("subscription_check_migration", check)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    sms_text = sms.read_text(encoding="utf-8")
+    assert module.down_revision == "0035_merge_apparel"
+    assert "0036_mobile_sms_command" not in module.down_revision
+    assert 'down_revision = "0035_merge_apparel"' in sms_text
 
 
 def test_sms_timeout_is_not_a_successful_send(mock_applink_server):

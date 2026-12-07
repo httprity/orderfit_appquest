@@ -149,7 +149,7 @@ def mobile_database_at_revision(revision):
 
 @pytest.fixture(scope="module")
 def database():
-    with mobile_database_at_revision("head") as database:
+    with mobile_database_at_revision("heads") as database:
         yield database
 
 
@@ -259,7 +259,7 @@ def test_financial_ai_forward_upgrade_preserves_existing_order_evidence():
                 for table in evidence_tables
             }
 
-        upgrade_mobile_database(admin.url.render_as_string(hide_password=False), "head")
+        upgrade_mobile_database(admin.url.render_as_string(hide_password=False), "heads")
 
         runtime = create_engine(runtime_url, hide_parameters=True)
         try:
