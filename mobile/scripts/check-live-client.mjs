@@ -24,13 +24,24 @@ const secureStore = {
 };
 const source = await readFile(new URL('../src/lib/auth/token-store.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
+const deviceSource = await readFile(new URL('../src/lib/device-store.ts', import.meta.url), 'utf8');
+const deviceCode = ts.transpileModule(deviceSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 function loadTokens() {
+  const deviceStore = {};
+  runInNewContext(deviceCode, {
+    exports: deviceStore,
+    require(name) {
+      if (name === 'react-native') return { Platform: { OS: 'android' } };
+      assert.equal(name, 'expo-secure-store');
+      return secureStore;
+    },
+  });
   const exports = {};
   runInNewContext(outputText, {
     exports,
     require(name) {
-      assert.equal(name, 'expo-secure-store');
-      return secureStore;
+      assert.equal(name, '@/lib/device-store');
+      return deviceStore;
     },
   });
   return exports;

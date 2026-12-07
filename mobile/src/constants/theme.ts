@@ -155,7 +155,7 @@ export const fonts = {
   figXBold: 'Inter_800ExtraBold',
 } as const;
 
-export const layout = { topbar: 64, bottomNav: 76, fabBottom: 24, gutter: 16, scrollBottom: 110, readingWidth: 760 } as const;
+export const layout = { topbar: 56, bottomNav: 76, fabBottom: 24, gutter: 18, scrollBottom: 110, readingWidth: 760 } as const;
 
 export const shadow = {
   segment: { boxShadow: '0 2px 7px rgba(22,50,46,0.09)' },

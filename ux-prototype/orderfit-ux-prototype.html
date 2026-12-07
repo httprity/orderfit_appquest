@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#FAF8F5">
+<title>OrderFit — Mobile UX prototype</title>
+<style>
+/* ==========================================================================
+   OrderFit mobile UX prototype — design tokens
+   Every value here is documented in DESIGN-SPEC.md. Keep the two in sync.
+   ========================================================================== */
+:root {
+  /* Brand (PLACEHOLDER — replace with the existing OrderFit tokens, see DESIGN-SPEC §2) */
+  --brand: #F26A1B;          /* accent fills: slider fill, focus ring tint */
+  --brand-strong: #C4470A;   /* primary button background (4.9:1 with white) */
+  --brand-pressed: #A93C08;  /* primary button pressed */
+  --brand-ink: #B23F08;      /* orange text links on white (5.8:1) */
+  --brand-tint: #FFF1E7;     /* Ask OrderFit badge, user chat bubble */
+  --brand-tint-border: #F6D3BA;
+
+  /* Neutrals (light mode only) */
+  --bg: #FAF8F5;             /* warm off-white app background */
+  --surface: #FFFFFF;        /* tiles, inputs, sheets */
+  --surface-2: #F3F0EB;      /* quiet neutral surface (policy note, context strip) */
+  --text: #1F1D1A;           /* charcoal primary text (16.5:1 on --bg) */
+  --text-2: #57524B;         /* secondary text (7.7:1 on white) */
+  --text-3: #6F6961;         /* tertiary / meta text (5.4:1 on white) */
+  --border: #E8E3DB;
+  --border-strong: #D5CEC3;
+  --disabled-bg: #E9E4DC;
+  --disabled-text: #8A837A;
+
+  /* Financial states */
+  --safe-bg: #EAF5EE;   --safe-border: #CDE5D5;   --safe-ink: #1D6A3D;   --safe-dot: #2F8F5B;
+  --adjust-bg: #FFF3E5; --adjust-border: #F5DBBB; --adjust-ink: #8F4409; --adjust-dot: #E07B12;
+  --risk-bg: #FDEDEC;   --risk-border: #F3CFCC;   --risk-ink: #A1292A;   --risk-dot: #D2433F;
+
+  /* Type */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Noto Sans Bengali", "Nirmala UI", sans-serif;
+
+  /* Radii */
+  --r-surface: 20px;
+  --r-tile: 16px;
+  --r-control: 14px;
+  --r-pill: 999px;
+
+  /* Motion */
+  --t-fast: 160ms;
+  --t-screen: 220ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  color: var(--text);
+  background: #E6E2DC;               /* desktop stage only */
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 24px;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; text-align: inherit; }
+input { font: inherit; color: inherit; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 3px solid rgba(196, 71, 10, .45); outline-offset: 2px; border-radius: 8px; }
+
+/* ==========================================================================
+   App viewport (desktop: centered phone-sized viewport; mobile: full screen)
+   ========================================================================== */
+.device {
+  position: relative;
+  flex: none;
+  width: var(--app-w, 390px);
+  height: min(844px, calc(100vh - 48px));
+  min-height: 560px;
+  background: var(--bg);
+  border: 1px solid #D2CBC1;
+  border-radius: 28px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(46, 36, 24, .10);
+  container-type: inline-size;
+  container-name: app;
+}
+.screens { position: absolute; inset: 0; --pad: 20px; }
+@container app (max-width: 340px) { .screens { --pad: 16px; } }
+
+@media (max-width: 859px) {
+  body { padding: 0; display: block; background: var(--bg); }
+  .device { width: 100%; height: 100vh; height: 100dvh; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .dev { display: none !important; }
+}
+
+/* ---------- Screen scaffold: header / one scrolling main / footer ---------- */
+.screen {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+}
+.screen.enter-fwd  { animation: inFwd var(--t-screen) var(--ease) both; z-index: 2; }
+.screen.enter-back { animation: inBack var(--t-screen) var(--ease) both; z-index: 2; }
+.screen.leaving    { animation: fadeOut var(--t-fast) linear both; z-index: 1; pointer-events: none; }
+@keyframes inFwd  { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes inBack { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes fadeUp { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.hdr {
+  flex: none;
+  padding-top: env(safe-area-inset-top);
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--t-fast);
+}
+.hdr.is-scrolled { border-bottom-color: var(--border); }
+.hdr-row { height: 56px; display: flex; align-items: center; gap: 4px; padding: 0 calc(var(--pad) - 12px); }
+.icon-btn {
+  width: 44px; height: 44px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 12px; color: var(--text);
+}
+.icon-btn:active { background: var(--surface-2); }
+.hdr-titles { min-width: 0; flex: 1; }
+.hdr-title { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr-sub { font-size: 14px; line-height: 18px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-head { padding: 20px var(--pad) 12px; }
+.home-head h1 { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.01em; }
+.home-head p { margin-top: 4px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+
+.main {
+  flex: 1; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px var(--pad) 32px;
+}
+.ftr {
+  flex: none;
+  padding: 12px var(--pad) calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 52px; padding: 0 20px;
+  border-radius: var(--r-control);
+  font-size: 17px; line-height: 1; font-weight: 600;
+  transition: background-color var(--t-fast), transform 80ms;
+}
+.btn:active { transform: scale(.985); }
+.btn-primary { background: var(--brand-strong); color: #fff; }
+.btn-primary:active { background: var(--brand-pressed); }
+.btn-primary:disabled { background: var(--disabled-bg); color: var(--disabled-text); transform: none; cursor: not-allowed; }
+.btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); height: 48px; }
+.btn-secondary:active { background: var(--surface-2); }
+.btn-ghost { color: var(--text); height: 48px; }
+.link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px;
+  color: var(--brand-ink); font-size: 15px; font-weight: 600;
+  text-decoration: underline; text-decoration-color: rgba(178, 63, 8, .35); text-underline-offset: 3px;
+}
+
+/* ---------- Financial assessment surfaces ---------- */
+.assess { border-radius: var(--r-surface); padding: 20px; border: 1px solid; }
+.assess.is-safe   { background: var(--safe-bg);   border-color: var(--safe-border); }
+.assess.is-adjust { background: var(--adjust-bg); border-color: var(--adjust-border); }
+.assess.is-risk   { background: var(--risk-bg);   border-color: var(--risk-border); }
+.assess-title { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; }
+.is-safe .assess-title   { color: var(--safe-ink); }
+.is-adjust .assess-title { color: var(--adjust-ink); }
+.is-risk .assess-title   { color: var(--risk-ink); }
+.assess-copy { margin-top: 4px; font-size: 16px; line-height: 24px; color: #3D3A35; }
+.figure-block { margin-top: 18px; }
+.figure-label { font-size: 14px; line-height: 20px; font-weight: 500; color: #3D3A35; }
+.figure { font-size: clamp(32px, 9.4cqi, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* ---------- Sections & headings ---------- */
+.section { margin-top: 28px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.section-title { font-size: 20px; line-height: 26px; font-weight: 650; letter-spacing: -.005em; }
+.section-sub { font-size: 16px; line-height: 24px; color: var(--text-2); }
+.subhead { font-size: 16px; line-height: 22px; font-weight: 600; }
+
+/* ---------- Order identity ---------- */
+.identity { padding-top: 4px; }
+.id-name { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -.01em; }
+.id-meta { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 15px; color: var(--text-2); }
+.id-value { font-size: 20px; line-height: 26px; font-weight: 700; color: var(--text); }
+
+/* ---------- Bento 2 x 2 ---------- */
+.bento { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-tile); padding: 14px 16px; min-height: 92px; min-width: 0; }
+.tile-label { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.tile-value { margin-top: 4px; font-size: 18px; line-height: 24px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile-meta { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+
+/* ---------- Row links (secondary actions list) ---------- */
+.rows { margin-top: 12px; border-top: 1px solid var(--border); }
+.row-link {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  min-height: 56px; padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 16px; line-height: 22px; font-weight: 500;
+}
+.row-link > span { flex: 1; min-width: 0; }
+.row-link small { display: block; font-size: 14px; line-height: 20px; color: var(--text-3); font-weight: 400; margin-top: 2px; }
+.row-link svg { flex: none; color: var(--text-3); }
+.row-link:active { background: var(--surface-2); }
+
+/* ---------- Ask OrderFit badge ---------- */
+.badge-ask {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 32px; padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--brand-tint); border: 1px solid var(--brand-tint-border);
+  color: var(--brand-ink); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.badge-ask::after { content: ""; position: absolute; inset: -6px -2px; } /* 44px hit area */
+.badge-ask:active { background: #FFE6D4; }
+
+/* ---------- Percentage control ---------- */
+.solve-lead { margin-top: 2px; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text); }
+.pct-control { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.step {
+  width: 48px; height: 48px; flex: none; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+}
+.step:active { background: var(--surface-2); }
+.step:disabled { color: var(--disabled-text); background: var(--bg); cursor: not-allowed; }
+.pct-display {
+  display: inline-flex; align-items: baseline; justify-content: center;
+  min-width: 120px; padding: 0 4px 2px;
+  border-bottom: 2px solid var(--border-strong);
+  cursor: text;
+}
+.pct-display:focus-within { border-bottom-color: var(--brand-strong); }
+.pct-input {
+  border: 0; outline: 0; background: transparent; padding: 0; margin: 0;
+  width: 2ch; text-align: right;
+  font-size: clamp(52px, 15cqi, 60px); line-height: 1.05; font-weight: 750; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums; color: var(--text);
+  caret-color: var(--brand-strong);
+}
+.pct-sign { font-size: clamp(30px, 8.5cqi, 34px); font-weight: 700; color: var(--text); margin-left: 2px; }
+.pct-caption { margin-top: 6px; text-align: center; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.pct-status { margin-top: 4px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.tag {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border-radius: var(--r-pill); font-size: 14px; font-weight: 600;
+  background: var(--surface-2); color: var(--text-2);
+}
+.tag.is-rec { background: var(--safe-bg); color: var(--safe-ink); }
+
+.slider { position: relative; margin-top: 4px; padding: 26px 0 30px; }
+.range {
+  -webkit-appearance: none; appearance: none;
+  display: block; width: 100%; height: 44px; margin: 0;
+  background: transparent; cursor: pointer;
+  --fill: 0%;
+}
+.range:focus-visible { outline: none; }
+.range::-webkit-slider-runnable-track {
+  height: 8px; border-radius: var(--r-pill);
+  background: linear-gradient(to right, var(--brand) 0 var(--fill), #E6E0D7 var(--fill) 100%);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 28px; height: 28px; margin-top: -10px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--brand-strong);
+  box-shadow: 0 1px 3px rgba(31, 29, 26, .25);
+}
+.range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 6px rgba(242, 106, 27, .25); }
+.range::-moz-range-track { height: 8px; border-radius: var(--r-pill); background: #E6E0D7; }
+.range::-moz-range-progress { height: 8px; border-radius: var(--r-pill); background: var(--brand); }
+.range::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid var(--brand-strong); box-shadow: 0 1px 3px rgba(31, 29, 26, .25); }
+.marker {
+  position: absolute; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+  font-size: 13px; line-height: 16px; font-weight: 600; white-space: nowrap;
+}
+.marker-rec { bottom: 0; color: var(--safe-ink); min-height: 32px; justify-content: flex-end; padding-bottom: 2px; }
+.marker-rec::before { content: ""; width: 2px; height: 10px; background: var(--safe-dot); border-radius: 1px; margin-bottom: 4px; }
+.marker-policy { top: 2px; color: var(--text-2); }
+.marker-policy::after { content: ""; width: 2px; height: 10px; background: var(--text-3); border-radius: 1px; margin-top: 3px; }
+.slider-ends { position: absolute; left: 0; right: 0; top: 4px; display: flex; justify-content: space-between; font-size: 13px; color: var(--text-3); pointer-events: none; }
+
+/* ---------- Payment breakdown ---------- */
+.pay {
+  margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-tile);
+}
+.pay > div { padding: 14px 16px; min-width: 0; }
+.pay > div + div { border-left: 1px solid var(--border); }
+.pay-label { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.pay-value { margin-top: 2px; font-size: 20px; line-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pay-meta { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+@container app (max-width: 340px) {
+  .pay > div, .tile { padding: 12px; }
+  .pay-label, .tile-label { font-size: 13px; }
+  .pct-control { gap: 12px; }
+}
+
+/* ---------- Plan result ---------- */
+.result {
+  border-radius: var(--r-surface); border: 1px solid var(--border);
+  background: var(--surface); padding: 18px 20px; min-height: 120px;
+  transition: background-color var(--t-fast), border-color var(--t-fast);
+}
+.result.is-safe   { background: var(--safe-bg);   border-color: var(--safe-border); }
+.result.is-adjust { background: var(--adjust-bg); border-color: var(--adjust-border); }
+.result.is-risk   { background: var(--risk-bg);   border-color: var(--risk-border); }
+.result-body { animation: fadeUp var(--t-fast) var(--ease) both; }
+.result-title { font-size: 20px; line-height: 26px; font-weight: 700; }
+.result.is-safe .result-title { color: var(--safe-ink); }
+.result.is-adjust .result-title, .result.is-risk .result-title { color: var(--adjust-ink); }
+.result.is-risk .result-title { color: var(--risk-ink); }
+.result-figure { margin-top: 2px; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.result-text { margin-top: 4px; font-size: 15px; line-height: 22px; color: var(--text-2); }
+.result .figure-label { margin-top: 10px; }
+.loading-row { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; color: var(--text-2); }
+.spinner { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid #E6E0D7; border-top-color: var(--brand-strong); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skeleton { margin-top: 16px; height: 12px; width: 46%; border-radius: 6px; background: #EFEBE5; }
+.skeleton + .skeleton { margin-top: 10px; height: 24px; width: 34%; }
+.result-action { margin-top: 10px; }
+.chip-btn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+  border-radius: var(--r-pill); border: 1px solid var(--border-strong); background: var(--surface);
+  font-size: 15px; font-weight: 600;
+}
+.chip-btn:active { background: var(--surface-2); }
+
+/* ---------- Policy note (separate from financial safety) ---------- */
+.policy {
+  margin-top: 10px; display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px 16px; border-radius: var(--r-tile); background: var(--surface-2);
+  font-size: 15px; line-height: 22px; color: var(--text);
+}
+.policy svg { flex: none; margin-top: 1px; color: var(--text-2); }
+.policy strong { font-weight: 650; }
+
+/* ---------- Review ---------- */
+.review-pct { margin-top: 16px; font-size: clamp(40px, 12cqi, 48px); line-height: 1.05; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.review-pct span { font-size: 20px; font-weight: 600; letter-spacing: 0; color: var(--text-2); margin-left: 6px; }
+.kv { margin-top: 16px; border-top: 1px solid var(--border); }
+.kv-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.kv-row dt { font-size: 16px; line-height: 22px; color: var(--text-2); }
+.kv-row dt small { display: block; font-size: 14px; color: var(--text-3); margin-top: 2px; }
+.kv-row dd { font-size: 18px; line-height: 24px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.checks { margin-top: 12px; display: grid; gap: 2px; }
+.check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; }
+.check-icon { width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.check-icon.ok { background: var(--safe-bg); color: var(--safe-ink); }
+.check-icon.no { background: var(--risk-bg); color: var(--risk-ink); }
+.check-icon.wait { background: var(--surface-2); color: var(--text-3); }
+.check-name { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.check-text { font-size: 16px; line-height: 22px; font-weight: 600; }
+.blocked {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 12px 14px; border-radius: var(--r-control);
+  background: var(--surface-2); font-size: 15px; line-height: 22px;
+}
+.blocked svg { flex: none; margin-top: 1px; color: var(--text-2); }
+
+/* ---------- Success ---------- */
+.success { padding-top: 48px; text-align: center; }
+.success-mark { width: 72px; height: 72px; margin: 0 auto; border-radius: 50%; background: var(--safe-bg); color: var(--safe-ink); display: flex; align-items: center; justify-content: center; animation: pop 280ms var(--ease) both; }
+@keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.success h1 { margin-top: 20px; font-size: 26px; line-height: 32px; font-weight: 700; }
+.success > p { margin-top: 6px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+.success .kv { text-align: left; margin-top: 28px; }
+.proto-note { margin-top: 20px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+
+/* ---------- Home list ---------- */
+.order-list { border-top: 1px solid var(--border); margin-top: 4px; }
+.order-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.order-row:active { background: var(--surface-2); }
+.order-main { flex: 1; min-width: 0; }
+.order-name { font-size: 17px; line-height: 22px; font-weight: 600; }
+.order-meta { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.vchip { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); font-size: 14px; font-weight: 600; }
+.vchip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.vchip.safe   { background: var(--safe-bg);   color: var(--safe-ink); }
+.vchip.adjust { background: var(--adjust-bg); color: var(--adjust-ink); }
+.vchip.risk   { background: var(--risk-bg);   color: var(--risk-ink); }
+.vchip.done   { background: var(--surface-2); color: var(--text-2); }
+.order-row > svg { color: var(--text-3); flex: none; }
+
+/* ---------- Unsafe: no-solution block ---------- */
+.nosolve { margin-top: 16px; padding: 0 2px; }
+.nosolve p { margin-top: 4px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+
+/* ---------- Unsafe: "What you can do" next-step bento ---------- */
+.next { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.next-card {
+  position: relative; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 14px 16px; border-radius: var(--r-tile);
+  background: var(--surface); border: 1px solid var(--border);
+  transition: background-color var(--t-fast), transform 80ms;
+}
+.next-card:active { background: var(--surface-2); transform: scale(.985); }
+.next-card.is-ask { grid-column: 1 / -1; background: var(--brand-tint); border-color: var(--brand-tint-border); padding-right: 44px; }
+.next-card.is-ask:active { background: #FFE6D4; }
+.next-head { display: flex; align-items: center; gap: 8px; }
+.next-icon { display: inline-flex; flex: none; color: var(--text-2); }
+.next-card:not(.is-ask) .next-icon { margin-bottom: 2px; }
+.is-ask .next-icon, .next-arrow { color: var(--brand-ink); }
+.next-title { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.next-text { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.next-arrow { position: absolute; top: 14px; right: 14px; display: inline-flex; }
+.next-link {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: 0 4px; margin-top: 2px; border-radius: 12px;
+  font-size: 15px; font-weight: 600; color: var(--text);
+  transition: background-color var(--t-fast);
+}
+.next-link:active { background: var(--surface-2); }
+.next-link .next-icon { color: var(--text-3); }
+.next-link-label { flex: 1; min-width: 0; }
+.next-link > svg { flex: none; color: var(--text-3); }
+@container app (max-width: 340px) {
+  .next-card { padding: 14px; }
+  .next-card.is-ask { padding-right: 40px; }
+  .next-title { font-size: 15px; line-height: 21px; }
+}
+
+/* ---------- Financial details ---------- */
+.screen[data-screen="details"] .main { scrollbar-width: none; }
+.screen[data-screen="details"] .main::-webkit-scrollbar { display: none; }
+.fd-plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-top: 4px; }
+.fd-plan-text { min-width: 0; }
+.fd-plan-label { font-size: 16px; line-height: 22px; font-weight: 600; }
+.fd-plan-sub { font-size: 14px; line-height: 20px; color: var(--text-3); }
+.fd-pill { flex: none; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fd-grid { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fd-hero { grid-column: 1 / -1; padding: 16px; border-radius: var(--r-tile); border: 1px solid; }
+.fd-hero.is-safe   { background: var(--safe-bg);   border-color: var(--safe-border); }
+.fd-hero.is-adjust { background: var(--adjust-bg); border-color: var(--adjust-border); }
+.fd-hero.is-risk   { background: var(--risk-bg);   border-color: var(--risk-border); }
+.fd-hero.is-none   { background: var(--surface);   border-color: var(--border); }
+.fd-hero-label { font-size: 15px; line-height: 22px; font-weight: 600; color: #3D3A35; }
+.fd-hero-value { margin-top: 2px; font-size: clamp(30px, 9cqi, 36px); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fd-hero.is-safe .fd-hero-value   { color: var(--safe-ink); }
+.fd-hero.is-adjust .fd-hero-value { color: var(--adjust-ink); }
+.fd-hero.is-risk .fd-hero-value   { color: var(--risk-ink); }
+.fd-hero-text { margin-top: 6px; font-size: 14px; line-height: 20px; color: #3D3A35; }
+.fd-card { min-width: 0; padding: 14px; border-radius: var(--r-tile); background: var(--surface); border: 1px solid var(--border); }
+.fd-card-label { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.fd-grid > .fd-card:not(.fd-date), .fd-cmp > .fd-card { display: flex; flex-direction: column; } /* keep values aligned when a label wraps */
+.fd-grid > .fd-card:not(.fd-date) .fd-card-value { margin-top: auto; padding-top: 4px; }
+.fd-card-sub { font-size: 13px; line-height: 18px; color: var(--text-3); }
+.fd-card-value { margin-top: 4px; font-size: clamp(19px, 6cqi, 24px); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fd-card-value.is-neg { color: var(--risk-ink); }
+.fd-date { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.fd-date-icon { width: 36px; height: 36px; flex: none; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--risk-bg); color: var(--risk-ink); }
+.fd-date-value { display: block; font-size: 16px; line-height: 22px; font-weight: 650; }
+.fd-section { margin-top: 24px; }
+.fd-section .section-title { font-size: 19px; line-height: 25px; }
+.fd-cmp { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fd-cmp-name { font-size: 15px; line-height: 21px; font-weight: 600; }
+.fd-status { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-3); }
+.fd-status-icon { width: 18px; height: 18px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.fd-status-icon svg { width: 11px; height: 11px; }
+.fd-status.ok { color: var(--safe-ink); } .fd-status.ok .fd-status-icon { background: var(--safe-bg); }
+.fd-status.no { color: var(--risk-ink); } .fd-status.no .fd-status-icon { background: var(--risk-bg); }
+.fd-impact { margin-top: 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: var(--r-tile); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--text-2); }
+.fd-impact b { font-size: 16px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container app (max-width: 340px) { .fd-cmp { grid-template-columns: 1fr; } }
+.fd-chart { margin-top: 12px; padding: 12px; border-radius: var(--r-tile); background: var(--surface); border: 1px solid var(--border); }
+.fd-readout { min-height: 62px; padding: 0 4px; font-size: 14px; line-height: 20px; color: var(--text-2); display: flex; flex-wrap: wrap; align-content: center; gap: 2px 12px; }
+.fd-readout strong { color: var(--text); font-weight: 650; flex-basis: 100%; }
+.fd-ro-item { display: inline-flex; align-items: center; gap: 6px; }
+.fd-ro-item i { width: 8px; height: 8px; border-radius: 50%; }
+.fd-ro-item b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.fd-chart-svg { display: block; width: 100%; margin-top: 4px; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.fd-chart-svg:focus-visible { outline: 3px solid rgba(196, 71, 10, .45); outline-offset: 2px; }
+.fd-legend { list-style: none; margin: 8px 0 0; padding: 0 4px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.fd-legend li { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.fd-legend svg { flex: none; }
+.fd-swatch { width: 24px; height: 10px; border-radius: 3px; opacity: .22; flex: none; }
+.fd-chart-note { margin-top: 10px; padding: 0 4px; font-size: 14px; line-height: 20px; color: var(--text); }
+.fd-proto { margin-top: 2px; display: flex; align-items: center; padding-left: 4px; font-size: 13px; line-height: 18px; color: var(--text-3); }
+.fd-info-btn { width: 44px; height: 44px; margin: -6px 0 -6px -6px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); border-radius: 12px; }
+.fd-info-btn svg { width: 18px; height: 18px; }
+.fd-proto-more { padding: 0 4px 2px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+.next-card.is-tint { grid-column: 1 / -1; background: var(--brand-tint); border-color: var(--brand-tint-border); }
+.next-card.is-tint:active { background: #FFE6D4; }
+.next-card.is-tint .next-icon { margin-bottom: 0; color: var(--brand-ink); }
+.fd-help { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 4px; margin-top: 2px; border-radius: 12px; transition: background-color var(--t-fast); }
+.fd-help:active { background: var(--surface-2); }
+.fd-help .next-icon { color: var(--text-3); }
+.fd-help-text { flex: 1; min-width: 0; }
+.fd-help-title { display: block; font-size: 15px; line-height: 21px; font-weight: 600; }
+.fd-help-sub { display: block; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.fd-help > svg { flex: none; color: var(--text-3); }
+.ex-list { margin-top: 12px; border-top: 1px solid var(--border); }
+.ex-item { border-bottom: 1px solid var(--border); }
+.ex-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 0; }
+.ex-name { flex: 1; min-width: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
+.ex-val { font-size: 16px; line-height: 22px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ex-val.is-neg { color: var(--risk-ink); }
+.ex-btn > svg { flex: none; color: var(--text-3); transition: transform var(--t-fast); }
+.ex-btn[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.ex-panel { padding: 0 0 14px; font-size: 15px; line-height: 22px; color: var(--text-2); animation: fadeUp var(--t-fast) var(--ease) both; }
+.ex-sum { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 6px; font-size: 14px; line-height: 20px; }
+.ex-sum > div { display: flex; justify-content: space-between; gap: 12px; }
+.ex-sum b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ex-sum .ex-total { padding-top: 6px; border-top: 1px solid var(--border-strong); color: var(--text); font-weight: 600; }
+.disclosure { margin-top: 24px; font-size: 14px; line-height: 21px; color: var(--text-3); }
+.inline-note { margin-top: 10px; font-size: 15px; line-height: 22px; color: var(--text-2); }
+
+/* ---------- Ask OrderFit chat ---------- */
+.ctx { margin-top: 4px; padding: 12px 14px; border-radius: var(--r-tile); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--text-2); }
+.ctx strong { color: var(--text); font-weight: 650; }
+.chat-intro { margin-top: 20px; }
+.chat-intro h1 { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -.01em; }
+.chat-intro > p { margin-top: 4px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+.suggests { margin-top: 16px; display: grid; gap: 8px; }
+.suggest {
+  display: flex; align-items: center; width: 100%; min-height: 52px; padding: 12px 16px;
+  border-radius: var(--r-tile); border: 1px solid var(--border-strong); background: var(--surface);
+  font-size: 16px; line-height: 22px; font-weight: 500;
+}
+.suggest:active { background: var(--surface-2); }
+.advisory { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--text-3); }
+.msgs { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; }
+.msg { animation: fadeUp var(--t-fast) var(--ease) both; max-width: 100%; }
+.msg-user { align-self: flex-end; max-width: 85%; background: var(--brand-tint); border: 1px solid var(--brand-tint-border); border-radius: 18px 18px 6px 18px; padding: 10px 14px; font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+.msg-ai { align-self: stretch; font-size: 16px; line-height: 24px; }
+.msg-ai > p + p, .msg-ai > p + .compare, .msg-ai > .compare + p { margin-top: 10px; }
+.prov { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; margin-bottom: 6px; border-radius: var(--r-pill); font-size: 13px; font-weight: 600; }
+.prov::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.prov.live { background: var(--brand-tint); color: var(--brand-ink); }
+.prov.template { background: var(--surface-2); color: var(--text-2); }
+.compare { border: 1px solid var(--border); border-radius: var(--r-tile); background: var(--surface); overflow: hidden; }
+.cmp-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px 12px; font-size: 14px; line-height: 20px; }
+.cmp-row + .cmp-row { border-top: 1px solid var(--border); }
+.cmp-row.head { background: var(--surface-2); font-weight: 650; color: var(--text-2); }
+.cmp-row span:first-child { color: var(--text-2); }
+.cmp-row b { font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.v-safe { color: var(--safe-ink); } .v-adjust { color: var(--adjust-ink); } .v-risk { color: var(--risk-ink); }
+.unchanged { display: flex; gap: 8px; align-items: center; font-size: 15px; font-weight: 600; color: var(--text); }
+.unchanged svg { color: var(--safe-dot); flex: none; }
+.typing { display: inline-flex; gap: 4px; padding: 10px 0; }
+.typing i { width: 8px; height: 8px; border-radius: 50%; background: #CFC8BD; animation: blink 1s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+.composer { display: flex; gap: 8px; align-items: center; }
+.input {
+  flex: 1; min-width: 0; height: 48px; padding: 0 16px;
+  border-radius: var(--r-control); border: 1px solid var(--border-strong); background: var(--surface);
+  font-size: 16px; color: var(--text);
+}
+.input:focus { outline: none; border-color: var(--brand-strong); box-shadow: 0 0 0 3px rgba(242, 106, 27, .18); }
+.input:disabled { background: var(--surface-2); color: var(--disabled-text); }
+.send { width: 48px; height: 48px; flex: none; border-radius: var(--r-control); background: var(--brand-strong); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.send:disabled { background: var(--disabled-bg); color: var(--disabled-text); }
+
+/* ---------- Bottom sheet ---------- */
+.scrim { position: absolute; inset: 0; background: rgba(31, 29, 26, .4); z-index: 20; animation: fadeIn var(--t-fast) linear both; }
+@keyframes fadeIn { from { opacity: 0; } }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 21;
+  background: var(--surface); border-radius: 24px 24px 0 0;
+  padding: 8px var(--pad, 20px) calc(16px + env(safe-area-inset-bottom));
+  max-height: 90%; overflow-y: auto;
+  animation: sheetUp var(--t-screen) var(--ease) both;
+  --pad: 20px;
+}
+@container app (max-width: 340px) { .sheet { --pad: 16px; } }
+@keyframes sheetUp { from { transform: translateY(100%); } }
+.sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 0 auto 16px; }
+.sheet h2 { font-size: 20px; line-height: 26px; font-weight: 650; }
+.sheet-intro { margin-top: 4px; font-size: 15px; line-height: 22px; color: var(--text-2); }
+.field { display: block; margin-top: 20px; }
+.field-label { display: block; font-size: 16px; line-height: 22px; font-weight: 600; }
+.field-hint { display: block; font-size: 14px; line-height: 20px; color: var(--text-3); margin-bottom: 8px; }
+.field .input { width: 100%; }
+.field-error { margin-top: 12px; font-size: 15px; line-height: 22px; color: var(--risk-ink); font-weight: 600; }
+.sheet-actions { margin-top: 24px; display: grid; gap: 8px; }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 30;
+  margin: 0 auto; max-width: 360px;
+  background: #2A2723; color: #fff; border-radius: 12px;
+  padding: 12px 16px; font-size: 15px; line-height: 21px;
+  opacity: 0; transform: translateY(8px); pointer-events: none;
+  transition: opacity var(--t-fast), transform var(--t-fast);
+}
+.toast.show { opacity: 1; transform: none; }
+.toast b { font-weight: 650; color: #FFD9BF; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* ==========================================================================
+   Developer-only prototype controls (outside the app viewport, desktop only)
+   ========================================================================== */
+.dev {
+  width: 272px; flex: none; align-self: center;
+  max-height: calc(100vh - 48px); overflow-y: auto;
+  font: 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #2E2B27;
+  background: #F7F5F2; border: 1px dashed #B9B1A5; border-radius: 12px; padding: 14px;
+}
+.dev-head strong { display: block; font-size: 14px; }
+.dev-head span { display: block; color: #6C665E; margin-top: 2px; }
+.dev-group { margin-top: 14px; }
+.dev-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #7A7369; margin-bottom: 6px; }
+.dev-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dev button {
+  width: 100%; min-height: 30px; padding: 5px 8px; border-radius: 7px;
+  background: #fff; border: 1px solid #D6CFC4; font-size: 12.5px; line-height: 1.25; text-align: left;
+}
+.dev button:hover { border-color: #A79E91; }
+.dev button[aria-pressed="true"] { background: #2E2B27; color: #fff; border-color: #2E2B27; }
+.dev .dev-reset { margin-top: 14px; text-align: center; font-weight: 600; background: #FBE9E7; border-color: #E9B9B2; }
+.dev-readout { margin-top: 12px; padding: 8px; border-radius: 7px; background: #fff; border: 1px solid #E3DDD4; font: 11.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #4A453F; }
+@media (min-width: 860px) and (max-width: 1060px) { body { gap: 20px; } .dev { width: 236px; } }
+</style>
+</head>
+<body>
+
+<div class="device" id="device">
+  <div class="screens" id="screens"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<aside class="dev" id="dev" aria-label="Prototype controls (reviewer only, not part of the app)">
+  <div class="dev-head"><strong>Prototype controls</strong><span>For reviewers only. Not part of the OrderFit app UI.</span></div>
+
+  <div class="dev-group">
+    <div class="dev-label">Open order</div>
+    <div class="dev-grid" style="grid-template-columns:1fr">
+      <button data-dev="order" data-id="karim">Safe order · Karim Garments</button>
+      <button data-dev="order" data-id="rahman">Accept with changes · Rahman Traders</button>
+      <button data-dev="order" data-id="noor">Unsafe order · Noor Fabrics</button>
+    </div>
+  </div>
+
+  <div class="dev-group">
+    <div class="dev-label">States (toggle)</div>
+    <div class="dev-grid">
+      <button data-dev="flag" data-flag="policy" aria-pressed="false">Policy restriction</button>
+      <button data-dev="flag" data-flag="noApproval" aria-pressed="false">Approval restriction</button>
+      <button data-dev="flag" data-flag="forceLoading" aria-pressed="false">Loading state</button>
+      <button data-dev="flag" data-flag="forceFailure" aria-pressed="false">Calculation failure</button>
+    </div>
+  </div>
+
+  <div class="dev-group">
+    <div class="dev-label">Ask OrderFit provenance</div>
+    <div class="dev-grid">
+      <button data-dev="ai" data-mode="live" aria-pressed="true">AI live demo</button>
+      <button data-dev="ai" data-mode="template" aria-pressed="false">Template demo</button>
+    </div>
+  </div>
+
+  <div class="dev-group">
+    <div class="dev-label">Jump to screen</div>
+    <div class="dev-grid">
+      <button data-dev="jump" data-to="home">Order verdicts</button>
+      <button data-dev="jump" data-to="A">A · Safe</button>
+      <button data-dev="jump" data-to="B">B · Make it work</button>
+      <button data-dev="jump" data-to="C">C · Unsafe</button>
+      <button data-dev="jump" data-to="D">D · Ask OrderFit</button>
+      <button data-dev="jump" data-to="E">E · Payment dates</button>
+      <button data-dev="jump" data-to="F">F · Financial details</button>
+      <button data-dev="jump" data-to="G">G · Review plan</button>
+      <button data-dev="jump" data-to="G-ok">G · Confirmed</button>
+      <button data-dev="jump" data-to="B-custom">B · Custom 40%</button>
+    </div>
+  </div>
+
+  <div class="dev-group">
+    <div class="dev-label">Viewport width</div>
+    <div class="dev-grid" style="grid-template-columns:repeat(4,1fr)">
+      <button data-dev="width" data-w="320">320</button>
+      <button data-dev="width" data-w="375">375</button>
+      <button data-dev="width" data-w="390" aria-pressed="true">390</button>
+      <button data-dev="width" data-w="430">430</button>
+    </div>
+  </div>
+
+  <button class="dev-reset" data-dev="reset">Reset prototype</button>
+  <div class="dev-readout" id="devReadout" aria-live="off"></div>
+</aside>
+
+<noscript><p style="padding:20px">This prototype needs JavaScript enabled.</p></noscript>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   DEMO DATA — the single source of every number shown in the prototype.
+   src: 'screenshot' = verified value from the supplied application screenshots
+        'synthetic'  = invented ONLY to demonstrate UI states. Not engine output.
+   No financial result is computed by this file. Only the payment split
+   (order value × selected %) is arithmetic, as allowed by the brief.
+   Fixture shape: [lowestProjectedCash, cashVsReserve, verdict, firstDayBelowReserve, src]
+   ========================================================================== */
+const DEMO = {
+  policy: { maxUpfrontPct: 30, src: 'synthetic' },
+  orders: {
+    karim: {
+      customer: 'Karim Garments', value: 150000, verdict: 'safe', delivery: '2026-07-12',
+      reserve: 40000,
+      terms: { upfrontPct: 20, dates: { upfront: '2026-06-15', remaining: '2026-08-12' } },
+      recommendedPct: null,
+      fixtures: {
+        0:   [ 95000,  55000, 'safe', null, 'synthetic'],
+        10:  [110000,  70000, 'safe', null, 'synthetic'],
+        20:  [125000,  85000, 'safe', null, 'synthetic'],
+        30:  [140000, 100000, 'safe', null, 'synthetic'],
+        40:  [150000, 110000, 'safe', null, 'synthetic'],
+        50:  [150000, 110000, 'safe', null, 'synthetic'],
+        60:  [150000, 110000, 'safe', null, 'synthetic'],
+        70:  [150000, 110000, 'safe', null, 'synthetic'],
+        80:  [150000, 110000, 'safe', null, 'synthetic'],
+        90:  [150000, 110000, 'safe', null, 'synthetic'],
+        100: [150000, 110000, 'safe', null, 'synthetic'],
+      },
+      withoutOrder: { lowest: 178000, belowReserve: false },
+      supplier: { cost: 90000, plus5: [120500, 80500, 'safe', null, 'synthetic'] },
+      suggestions: ['What if my customer pays only 10% upfront?', 'What if my supplier charges 5% more?'],
+      chart: {                                            // synthetic, illustrative shape only
+        x: ['2026-06-01', '2026-06-15', '2026-07-01', '2026-07-12', '2026-07-25', '2026-08-12', '2026-08-25'],
+        without: [200000, 195000, 190000, 185000, 180000, 178000, 185000],
+        plans: {                                          // keyed by upfront %; lowest points match fixtures
+          20: [200000, 225000, 160000, 125000, 140000, 260000, 265000],
+        },
+      },
+    },
+
+    rahman: {
+      customer: 'Rahman Traders',                         // screenshot
+      value: 300000,                                      // screenshot
+      verdict: 'adjust',
+      delivery: '2026-06-20',                             // synthetic (not in brief)
+      reserve: 50000,                                     // screenshot
+      terms: { upfrontPct: 0, dates: { upfront: '2026-06-10', remaining: '2026-07-20' } }, // synthetic assumption
+      recommendedPct: 34,                                 // screenshot
+      assessment: { lowest: -50000, gap: 100000, firstBelow: '2026-06-25' }, // screenshot
+      fixtures: {
+        0:   [ -50000, -100000, 'adjust', '2026-06-25', 'screenshot'],
+        5:   [ -35000,  -85000, 'adjust', '2026-06-25', 'synthetic'],
+        10:  [ -20000,  -70000, 'adjust', '2026-06-25', 'synthetic'],
+        15:  [  -5000,  -55000, 'adjust', '2026-06-25', 'synthetic'],
+        20:  [  10000,  -40000, 'adjust', '2026-06-25', 'synthetic'],
+        25:  [  25000,  -25000, 'adjust', '2026-06-25', 'synthetic'],
+        30:  [  40000,  -10000, 'adjust', '2026-06-25', 'synthetic'],
+        34:  [  52000,    2000, 'safe',   null,         'screenshot'],
+        35:  [  55000,    5000, 'safe',   null,         'synthetic'],
+        40:  [  70000,   20000, 'safe',   null,         'screenshot'],
+        45:  [  85000,   35000, 'safe',   null,         'synthetic'],
+        50:  [ 100000,   50000, 'safe',   null,         'synthetic'],
+        55:  [ 115000,   65000, 'safe',   null,         'synthetic'],
+        60:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        65:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        70:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        75:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        80:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        85:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        90:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        95:  [ 120000,   70000, 'safe',   null,         'synthetic'],
+        100: [ 120000,   70000, 'safe',   null,         'synthetic'],
+      },
+      withoutOrder: { lowest: 150000, belowReserve: false }, // synthetic
+      supplier: { cost: 180000, plus5: [-59000, -109000, 'adjust', '2026-06-23', 'synthetic'] },
+      suggestions: ['What if my customer pays only 10% upfront?', 'What if my supplier charges 5% more?'],
+      chart: {                                            // synthetic, illustrative shape only
+        x: ['2026-06-01', '2026-06-10', '2026-06-18', '2026-06-25', '2026-07-05', '2026-07-20', '2026-08-05'],
+        without: [180000, 175000, 160000, 150000, 165000, 170000, 185000],
+        plans: {                                          // keyed by upfront %; lowest points match fixtures
+          0:  [180000, 170000,  60000, -50000, -30000, 270000, 280000],
+          34: [180000, 272000, 162000,  52000,  72000, 270000, 280000],
+          40: [180000, 290000, 180000,  70000,  90000, 270000, 280000],
+        },
+      },
+    },
+
+    noor: {
+      customer: 'Noor Fabrics', value: 600000, verdict: 'risk', delivery: '2026-07-30',
+      reserve: 60000,
+      terms: { upfrontPct: 10, dates: { upfront: '2026-06-12', remaining: '2026-08-30' } },
+      recommendedPct: null,                               // engine found no feasible plan
+      fixtures: {
+        0:   [-300000, -360000, 'risk', '2026-06-14', 'synthetic'],
+        10:  [-240000, -300000, 'risk', '2026-06-18', 'synthetic'],
+        20:  [-180000, -240000, 'risk', '2026-06-18', 'synthetic'],
+        30:  [-130000, -190000, 'risk', '2026-06-22', 'synthetic'],
+        40:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        50:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        60:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        70:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        80:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        90:  [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+        100: [-110000, -170000, 'risk', '2026-06-22', 'synthetic'],
+      },
+      withoutOrder: { lowest: 225000, belowReserve: false },
+      supplier: { cost: 480000, plus5: [-264000, -324000, 'risk', '2026-06-16', 'synthetic'] },
+      suggestions: ['What if my customer pays 50% upfront?', 'What if my supplier charges 5% more?'],
+      chart: {                                            // synthetic, illustrative shape only
+        x: ['2026-06-01', '2026-06-12', '2026-06-18', '2026-07-01', '2026-07-15', '2026-07-30', '2026-08-30'],
+        without: [260000, 250000, 240000, 235000, 230000, 225000, 240000],
+        plans: {                                          // keyed by upfront %; lowest points match fixtures
+          10: [260000, 320000, -240000, -200000, -150000, -120000, 420000],
+        },
+      },
+    },
+  },
+};
+
+/* ==========================================================================
+   Formatting helpers
+   ========================================================================== */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function groupIN(n) { // South Asian digit grouping: 3,00,000
+  const s = String(Math.abs(Math.round(n)));
+  if (s.length <= 3) return s;
+  return s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + s.slice(-3);
+}
+function taka(n) { return (n < 0 ? '−' : '') + '৳' + groupIN(n); }
+function takaCompact(n) {
+  if (n === 0) return '৳0';
+  const l = Math.abs(n) / 100000;
+  const t = (Math.round(l * 10) / 10).toString();
+  return (n < 0 ? '−' : '') + '৳' + t + 'L';
+}
+function fmtDate(iso, short) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return short ? `${d} ${MONTHS[m - 1]}` : `${d} ${MONTHS[m - 1]} ${y}`;
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fx(arr) { return arr ? { lowest: arr[0], vsReserve: arr[1], verdict: arr[2], firstBelow: arr[3], src: arr[4] } : null; }
+function splitAmounts(value, pct) { const up = Math.round(value * pct / 100); return { up, rem: value - up }; }
+const VERDICT_LABEL = { safe: 'Safe', adjust: 'Needs changes', risk: 'Risky' };
+
+const ICON = {
+  back: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chev: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  checkBig: '<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  cross: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  dots: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="18" cy="12" r="2" fill="currentColor"/></svg>',
+  spark: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" fill="currentColor"/></svg>',
+  spark20: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" fill="currentColor"/></svg>',
+  arrowUR: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sliders: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h3M13 17h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+  branch: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3M7 13c0-3.3 2.7-6 6-6h5M15 4l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chart: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7.5 16v-4M12 16V8M16.5 16V5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  calendar: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  book: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.3 5.2 7.8 4.6 4.5 4.8v13.4c3.3-.2 5.8.4 7.5 1.7 1.7-1.3 4.2-1.9 7.5-1.7V4.8c-3.3-.2-5.8.4-7.5 1.7zM12 6.5v13.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  calc: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  download: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  help: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18.5V7a2.5 2.5 0 012.5-2.5h9A2.5 2.5 0 0119 7v6.5a2.5 2.5 0 01-2.5 2.5H9l-4 2.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 9.5h6M9 12.5h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  info: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5M12 7.6v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  lock: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
+  shield: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  minus: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  send: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+/* ==========================================================================
+   State
+   ========================================================================== */
+const CHECK_DELAY = 450; // simulated engine round-trip after the last change (ms)
+let S;
+function initialState() {
+  return {
+    stack: [],
+    el: null,
+    plans: {},          // per-order unsaved payment adjustments
+    chats: {},          // per-order conversations (never shared between orders)
+    confirmed: {},
+    flags: { policy: false, noApproval: false, forceLoading: false, forceFailure: false, ai: 'live' },
+    width: 390,
+  };
+}
+
+function order(id) { return DEMO.orders[id]; }
+function baselinePct(id) { const o = order(id); return o.recommendedPct != null ? o.recommendedPct : o.terms.upfrontPct; }
+function plan(id) {
+  if (!S.plans[id]) {
+    const o = order(id);
+    const p = { pct: baselinePct(id), dates: { ...o.terms.dates }, check: null, timer: null };
+    S.plans[id] = p;
+    p.check = resolveNow(id); // the first result is already known when the order opens
+  }
+  return S.plans[id];
+}
+function datesChanged(id) { const o = order(id), p = plan(id); return p.dates.upfront !== o.terms.dates.upfront || p.dates.remaining !== o.terms.dates.remaining; }
+function checkKey(id) { const p = S.plans[id]; return `${p.pct}|${p.dates.upfront}|${p.dates.remaining}`; }
+
+/* "Engine" lookup: returns a fixture or reports that the engine would be required. */
+function resolveNow(id) {
+  const o = order(id), p = S.plans[id], key = checkKey(id);
+  if (S.flags.forceLoading) return { status: 'loading', key };
+  if (S.flags.forceFailure) return { status: 'failed', key };
+  if (datesChanged(id)) return { status: 'na', reason: 'dates', key };
+  const r = fx(o.fixtures[p.pct]);
+  return r ? { status: 'done', result: r, key } : { status: 'na', reason: 'pct', key };
+}
+function requestCheck(id) {
+  const p = plan(id);
+  clearTimeout(p.timer);
+  const key = checkKey(id);
+  p.check = { status: 'loading', key };
+  updatePlanUI();
+  p.timer = setTimeout(() => {
+    if (checkKey(id) !== key) return;          // a newer change superseded this one
+    p.check = resolveNow(id);
+    updatePlanUI();
+    if (S.el && S.el.dataset.screen === 'details' && curId() === id) rerender();
+    updateDev();
+  }, CHECK_DELAY);
+  updateDev();
+}
+function checkState(id) {
+  const p = plan(id);
+  if (!p.check || p.check.key !== checkKey(id)) return { status: 'loading' }; // never show a stale result
+  return p.check;
+}
+function nearestFixture(id, pct) {
+  const keys = Object.keys(order(id).fixtures).map(Number);
+  return keys.reduce((a, b) => Math.abs(b - pct) < Math.abs(a - pct) ? b : a, keys[0]);
+}
+function chat(id) { return S.chats[id] || (S.chats[id] = { msgs: [], awaiting: null, busy: false }); }
+
+/* ==========================================================================
+   Navigation
+   ========================================================================== */
+const screensEl = document.getElementById('screens');
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function cur() { return S.stack[S.stack.length - 1]; }
+function curId() { return cur() && cur().params && cur().params.id; }
+function go(name, params = {}) { S.stack.push({ name, params, scroll: 0 }); render('fwd'); }
+function back() { if (S.stack.length > 1) { S.stack.pop(); render('back'); } }
+function replace(name, params = {}) { S.stack[S.stack.length - 1] = { name, params, scroll: 0 }; render('fwd'); }
+function setStack(entries) { S.stack = entries.map(([name, params]) => ({ name, params: params || {}, scroll: 0 })); render('none'); }
+function rerender() { render('same'); }
+
+function render(dir) {
+  closeSheet(true);
+  const entry = cur();
+  const def = SCREENS[entry.name];
+  const el = document.createElement('section');
+  el.className = 'screen';
+  el.dataset.screen = entry.name;
+  el.innerHTML = def.render(entry.params);
+  const old = S.el;
+  screensEl.appendChild(el);
+  S.el = el;
+  const main = el.querySelector('.main');
+  const hdr = el.querySelector('.hdr');
+  if (main) {
+    main.addEventListener('scroll', () => {
+      entry.scroll = main.scrollTop;
+      if (hdr) hdr.classList.toggle('is-scrolled', main.scrollTop > 2);
+    }, { passive: true });
+  }
+  if (def.mount) def.mount(el, entry.params);
+  if (main && (dir === 'back' || dir === 'same')) { main.scrollTop = entry.scroll || 0; }
+  if (hdr && main) hdr.classList.toggle('is-scrolled', main.scrollTop > 2);
+  if (old) {
+    if (dir === 'none' || dir === 'same' || reduceMotion) old.remove();
+    else {
+      el.classList.add(dir === 'back' ? 'enter-back' : 'enter-fwd');
+      old.classList.add('leaving');
+      old.setAttribute('aria-hidden', 'true');
+      setTimeout(() => old.remove(), 240);
+    }
+  }
+  if (dir === 'fwd' || dir === 'back') {
+    const focusTarget = el.querySelector('[data-focus]') || el.querySelector('.hdr-title') || el.querySelector('h1');
+    if (focusTarget) { focusTarget.setAttribute('tabindex', '-1'); focusTarget.focus({ preventScroll: true }); }
+  }
+  updateDev();
+}
+
+function openOrder(id) {
+  const v = order(id).verdict;
+  plan(id);
+  go(v === 'safe' ? 'safe' : v === 'adjust' ? 'plan' : 'risky', v === 'adjust' ? { id, mode: 'full' } : { id });
+}
+
+/* ==========================================================================
+   Shared markup
+   ========================================================================== */
+function header(title, sub) {
+  return `<header class="hdr"><div class="hdr-row">
+    <button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button>
+    <div class="hdr-titles"><div class="hdr-title">${esc(title)}</div>${sub ? `<div class="hdr-sub">${esc(sub)}</div>` : ''}</div>
+  </div></header>`;
+}
+function bento(o) {
+  const { up, rem } = splitAmounts(o.value, o.terms.upfrontPct);
+  return `<div class="bento">
+    <div class="tile"><div class="tile-label">Order value</div><div class="tile-value">${taka(o.value)}</div></div>
+    <div class="tile"><div class="tile-label">Delivery</div><div class="tile-value">${fmtDate(o.delivery)}</div></div>
+    <div class="tile"><div class="tile-label">Upfront payment</div><div class="tile-value">${taka(up)}</div><div class="tile-meta">${o.terms.upfrontPct}% · by ${fmtDate(o.terms.dates.upfront, true)}</div></div>
+    <div class="tile"><div class="tile-label">Remaining payment</div><div class="tile-value">${taka(rem)}</div><div class="tile-meta">${100 - o.terms.upfrontPct}% · by ${fmtDate(o.terms.dates.remaining, true)}</div></div>
+  </div>`;
+}
+function rowLink(act, label, sub, extra = '') {
+  return `<button class="row-link" data-act="${act}" ${extra}><span>${label}${sub ? `<small>${sub}</small>` : ''}</span>${ICON.chev}</button>`;
+}
+const DEMO_MSG = {
+  calc: 'Demo only. In OrderFit this opens the existing full calculation.',
+  pdf: 'Demo only. In OrderFit this downloads the existing decision report (PDF).',
+  consult: 'Demo only. In OrderFit this opens the existing consultant support.',
+  options: 'Demo only. In OrderFit this opens other supported options, such as financing, where available.',
+};
+
+/* ==========================================================================
+   Screens
+   ========================================================================== */
+const SCREENS = {};
+
+/* ---------- Entry: Latest order verdicts ---------- */
+SCREENS.home = {
+  render() {
+    const rows = ['karim', 'rahman', 'noor'].map(id => {
+      const o = order(id);
+      const done = S.confirmed[id];
+      const chip = done ? `<span class="vchip done">Confirmed</span>`
+        : o.verdict === 'safe' ? `<span class="vchip safe">Safe</span>`
+        : o.verdict === 'adjust' ? `<span class="vchip adjust">Accept with changes</span>`
+        : `<span class="vchip risk">Risky</span>`;
+      return `<button class="order-row" data-act="open-order" data-id="${id}">
+        <span class="order-main"><span class="order-name" style="display:block">${o.customer}</span>
+          <span class="order-meta" style="display:block">${taka(o.value)} · Delivery ${fmtDate(o.delivery, true)}</span>${chip}</span>${ICON.chev}</button>`;
+    }).join('');
+    return `<header class="hdr"><div class="home-head"><h1 data-focus>Latest order verdicts</h1><p>Tap an order to see what to do next.</p></div></header>
+      <main class="main"><div class="order-list">${rows}</div></main>`;
+  },
+};
+
+/* ---------- Screen A: Safe order ---------- */
+SCREENS.safe = {
+  render({ id }) {
+    const o = order(id), r = fx(o.fixtures[o.terms.upfrontPct]);
+    const p = plan(id);
+    const unsaved = p.pct !== o.terms.upfrontPct || datesChanged(id);
+    return `${header('Order details', o.customer)}
+    <main class="main">
+      <section class="assess is-safe" aria-label="Assessment">
+        <h2 class="assess-title">You're good to go.</h2>
+        <p class="assess-copy">You have enough cash to complete this order.</p>
+        <div class="figure-block"><div class="figure-label">Cash above your reserve</div><div class="figure">${taka(r.vsReserve)}</div></div>
+      </section>
+      <section class="section" aria-labelledby="sumT">
+        <h2 class="section-title" id="sumT">Order summary</h2>
+        ${bento(o)}
+        ${unsaved ? `<p class="inline-note">You have unsaved payment changes (${p.pct}% upfront). <button class="link" data-act="edit-terms">Continue editing</button></p>` : ''}
+      </section>
+      <div class="rows" style="margin-top:20px">
+        ${rowLink('edit-terms', 'Edit payment terms')}
+        ${rowLink('details', 'See financial details')}
+      </div>
+    </main>
+    <footer class="ftr"><button class="btn btn-primary" data-act="review-saved">Confirm order</button></footer>`;
+  },
+};
+
+/* ---------- Screen C: Unsafe order ---------- */
+SCREENS.risky = {
+  render({ id }) {
+    const o = order(id), r = fx(o.fixtures[o.terms.upfrontPct]);
+    const best = fx(o.fixtures[100]);
+    return `${header('Order details', o.customer)}
+    <main class="main">
+      <section class="assess is-risk" aria-label="Assessment">
+        <h2 class="assess-title">This order is risky.</h2>
+        <p class="assess-copy">Your current payment terms could leave your business short of cash.</p>
+        <div class="figure-block"><div class="figure-label">Extra cash you need</div><div class="figure">${taka(-r.vsReserve)}</div></div>
+      </section>
+      ${o.recommendedPct == null ? `<div class="nosolve">
+        <h2 class="subhead">We couldn't find a payment plan that makes this order safe.</h2>
+        <p>Even if your customer paid everything upfront, your cash would still be ${taka(-best.vsReserve)} below your reserve.</p>
+      </div>` : ''}
+      <section class="section" aria-labelledby="sumT">
+        <h2 class="section-title" id="sumT">Order summary</h2>
+        ${bento(o)}
+      </section>
+      <section class="section" aria-labelledby="whatT">
+        <h2 class="section-title" id="whatT">What you can do</h2>
+        <div class="next">
+          <button class="next-card is-ask" data-act="chat">
+            <span class="next-head"><span class="next-icon">${ICON.spark20}</span><span class="next-title">Ask OrderFit</span></span>
+            <span class="next-text">See what happens if something changes.</span>
+            <span class="next-arrow">${ICON.arrowUR}</span>
+          </button>
+          <button class="next-card" data-act="edit-terms">
+            <span class="next-icon">${ICON.sliders}</span>
+            <span class="next-title">Change payment terms</span>
+            <span class="next-text">Try a different payment plan.</span>
+          </button>
+          <button class="next-card" data-act="demo" data-msg="${DEMO_MSG.options}">
+            <span class="next-icon">${ICON.branch}</span>
+            <span class="next-title">Other options</span>
+            <span class="next-text">Find another way forward.</span>
+          </button>
+          <button class="next-link" data-act="details">
+            <span class="next-icon">${ICON.chart}</span><span class="next-link-label">See financial details</span>${ICON.chev}
+          </button>
+        </div>
+      </section>
+    </main>
+    <footer class="ftr"><button class="btn btn-secondary" data-act="demo" data-msg="${DEMO_MSG.consult}">Talk to a consultant</button></footer>`;
+  },
+};
+
+/* ---------- Screen B: Accept with changes (and Edit payment terms) ---------- */
+SCREENS.plan = {
+  render({ id, mode }) {
+    const o = order(id), p = plan(id), full = mode === 'full';
+    const base = baselinePct(id);
+    const baseName = o.recommendedPct != null ? 'Recommended' : 'Current';
+    const pol = S.flags.policy ? DEMO.policy.maxUpfrontPct : null;
+    const pos = v => `calc(14px + (100% - 28px) * ${v / 100})`;
+    return `${header(full ? 'Order details' : 'Edit payment terms', full ? '' : '')}
+    <main class="main">
+      <div class="identity">
+        <h1 class="id-name">${o.customer}</h1>
+        <div class="id-meta"><span class="id-value">${taka(o.value)}</span><span aria-hidden="true">·</span><span>Delivery ${fmtDate(o.delivery)}</span></div>
+      </div>
+
+      ${full ? `<section class="assess is-adjust" style="margin-top:20px" aria-label="Assessment">
+        <h2 class="assess-title">Almost good to go.</h2>
+        <p class="assess-copy">A small change to your payment terms could make this order safe.</p>
+        <div class="figure-block"><div class="figure-label">Extra cash you need</div><div class="figure">${taka(o.assessment.gap)}</div></div>
+      </section>` : ''}
+
+      <section class="section" aria-labelledby="solveT">
+        <div class="section-head">
+          <h2 class="section-title" id="solveT">${full ? 'Make it work' : 'Payment terms'}</h2>
+          <button class="badge-ask" data-act="chat" aria-label="Ask OrderFit about this order">${ICON.spark}Ask OrderFit</button>
+        </div>
+        <p class="solve-lead">${full ? 'Get some money upfront' : 'Choose how much your customer pays upfront'}</p>
+
+        <div class="pct-control">
+          <button class="step" data-act="pct-dec" aria-label="Decrease upfront payment by 1%">${ICON.minus}</button>
+          <label class="pct-display">
+            <input class="pct-input" data-ref="pctInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" enterkeyhint="done" autocomplete="off" aria-label="Upfront payment percentage">
+            <span class="pct-sign" aria-hidden="true">%</span>
+          </label>
+          <button class="step" data-act="pct-inc" aria-label="Increase upfront payment by 1%">${ICON.plus}</button>
+        </div>
+        <p class="pct-caption">of the order value, paid upfront</p>
+        <div class="pct-status" data-ref="pctStatus"></div>
+
+        <div class="slider">
+          ${pol != null ? `<div class="marker marker-policy" style="left:${pos(pol)}">Your limit ${pol}%</div>` : ''}
+          <input class="range" data-ref="range" type="range" min="0" max="100" step="1" aria-label="Upfront payment percentage" aria-valuetext="">
+          <button class="marker marker-rec" data-act="reset" data-ref="recMarker" style="left:${pos(base)}" aria-label="Set to ${baseName.toLowerCase()} ${base}%">${baseName} ${base}%</button>
+          <div class="slider-ends" aria-hidden="true"><span>0%</span><span>100%</span></div>
+        </div>
+      </section>
+
+      <section class="section" style="margin-top:12px" aria-labelledby="payT">
+        <div class="section-head">
+          <h3 class="subhead" id="payT">Payments</h3>
+          <button class="link" data-act="edit-dates">Edit payment dates</button>
+        </div>
+        <div class="pay">
+          <div><div class="pay-label">Upfront payment</div><div class="pay-value" data-ref="upAmt"></div><div class="pay-meta" data-ref="upMeta"></div></div>
+          <div><div class="pay-label">Remaining payment</div><div class="pay-value" data-ref="remAmt"></div><div class="pay-meta" data-ref="remMeta"></div></div>
+        </div>
+      </section>
+
+      <section class="section" style="margin-top:20px" aria-label="Result for this plan">
+        <div class="result" data-ref="result" aria-live="polite" aria-atomic="true"></div>
+        <div data-ref="policy"></div>
+      </section>
+
+      <div class="rows" style="margin-top:24px">
+        ${rowLink('details', 'See financial details')}
+        ${rowLink('demo', 'Explore other options', 'Such as financing, where available', `data-msg="${DEMO_MSG.options}"`)}
+      </div>
+    </main>
+    <footer class="ftr"><button class="btn btn-primary" data-act="review" data-ref="reviewBtn">Review payment plan</button></footer>`;
+  },
+  mount(el, { id }) {
+    const range = el.querySelector('[data-ref="range"]');
+    const input = el.querySelector('[data-ref="pctInput"]');
+    range.addEventListener('input', () => setPct(id, Number(range.value)));
+    input.addEventListener('input', () => {
+      const digits = input.value.replace(/\D/g, '').slice(0, 3);
+      if (input.value !== digits) input.value = digits;
+      sizePctInput(input);
+      if (digits === '') return;
+      const v = Math.min(100, Number(digits));
+      if (String(v) !== digits) input.value = String(v);
+      setPct(id, v);
+    });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('blur', () => { input.value = String(plan(id).pct); sizePctInput(input); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') input.blur();
+      if (e.key === 'ArrowUp') { e.preventDefault(); setPct(id, plan(id).pct + 1); input.value = String(plan(id).pct); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setPct(id, plan(id).pct - 1); input.value = String(plan(id).pct); }
+    });
+    S.lastResultSig = null;
+    updatePlanUI();
+  },
+};
+
+function sizePctInput(input) { input.style.width = Math.max(1, input.value.length) + 'ch'; }
+function setPct(id, v) {
+  v = Math.max(0, Math.min(100, Math.round(v)));
+  const p = plan(id);
+  if (p.pct === v) { updatePlanUI(); return; }
+  p.pct = v;
+  requestCheck(id);
+}
+
+function resultHTML(id, c) {
+  if (c.status === 'loading') {
+    return { cls: '', html: `<div class="loading-row"><span class="spinner" aria-hidden="true"></span>Checking your payment plan…</div><div class="skeleton"></div><div class="skeleton"></div>` };
+  }
+  if (c.status === 'failed') {
+    return { cls: '', html: `<div class="result-title">We couldn't check this plan.</div>
+      <p class="result-text">This isn't a problem with your order. Please try again.</p>
+      <div class="result-action"><button class="chip-btn" data-act="retry">Try again</button></div>` };
+  }
+  if (c.status === 'na') {
+    if (c.reason === 'dates') {
+      return { cls: '', html: `<div class="result-title">New dates need a fresh check.</div>
+        <p class="result-text">Prototype: date changes aren't modelled. In OrderFit, saving new dates rechecks your plan.</p>
+        <div class="result-action"><button class="chip-btn" data-act="restore-dates">Use original dates</button></div>` };
+    }
+    const n = nearestFixture(id, plan(id).pct);
+    return { cls: '', html: `<div class="result-title">This plan needs a fresh check.</div>
+      <p class="result-text">Prototype: only some upfront amounts have demo results. In OrderFit, every amount is checked.</p>
+      <div class="result-action"><button class="chip-btn" data-act="set-pct" data-pct="${n}">Show ${n}% instead</button></div>` };
+  }
+  const r = c.result;
+  if (r.verdict === 'safe') {
+    return { cls: 'is-safe', html: `<div class="result-title">This plan works.</div>
+      <div class="figure-label">Cash above your reserve</div><div class="result-figure">${taka(r.vsReserve)}</div>` };
+  }
+  return { cls: r.verdict === 'risk' ? 'is-risk' : 'is-adjust', html: `<div class="result-title">This plan still needs changes.</div>
+    <div class="figure-label">Extra cash you still need</div><div class="result-figure">${taka(-r.vsReserve)}</div>` };
+}
+
+function updatePlanUI() {
+  const el = S.el;
+  if (!el || el.dataset.screen !== 'plan') return;
+  const id = curId(), o = order(id), p = plan(id);
+  const q = r => el.querySelector(`[data-ref="${r}"]`);
+  const input = q('pctInput'), range = q('range');
+  if (document.activeElement !== input) input.value = String(p.pct);
+  sizePctInput(input);
+  range.value = String(p.pct);
+  range.style.setProperty('--fill', `calc(14px + (100% - 28px) * ${p.pct / 100})`);
+  range.setAttribute('aria-valuetext', `${p.pct}% upfront`);
+  el.querySelector('[data-act="pct-dec"]').disabled = p.pct <= 0;
+  el.querySelector('[data-act="pct-inc"]').disabled = p.pct >= 100;
+
+  const base = baselinePct(id), isRec = o.recommendedPct != null;
+  q('pctStatus').innerHTML = p.pct === base
+    ? `<span class="tag ${isRec ? 'is-rec' : ''}">${isRec ? ICON.check + 'Recommended' : 'Current terms'}</span>`
+    : `<span class="tag">Your choice</span><button class="link" data-act="reset">Reset to ${isRec ? 'recommended' : 'current'}</button>`;
+  // The baseline marker only appears when the thumb has moved away from it (avoids repeating the tag).
+  q('recMarker').style.visibility = p.pct === base ? 'hidden' : 'visible';
+
+  const { up, rem } = splitAmounts(o.value, p.pct);
+  q('upAmt').textContent = taka(up);
+  q('remAmt').textContent = taka(rem);
+  q('upMeta').textContent = p.pct === 0 ? 'No upfront payment' : `${p.pct}% · by ${fmtDate(p.dates.upfront, true)}`;
+  q('remMeta').textContent = `${100 - p.pct}% · by ${fmtDate(p.dates.remaining, true)}`;
+
+  const c = checkState(id);
+  const sig = c.status === 'loading' ? 'loading' : `${c.status}|${c.key}|${c.reason || ''}`;
+  if (sig !== S.lastResultSig) {
+    S.lastResultSig = sig;
+    const { cls, html } = resultHTML(id, c);
+    const box = q('result');
+    box.className = 'result ' + cls;
+    box.setAttribute('aria-busy', c.status === 'loading' ? 'true' : 'false');
+    box.innerHTML = `<div class="result-body">${html}</div>`;
+  }
+
+  const pol = S.flags.policy ? DEMO.policy.maxUpfrontPct : null;
+  q('policy').innerHTML = pol == null ? '' : p.pct > pol
+    ? `<div class="policy">${ICON.info}<span><strong>Above your business limit.</strong> Your business allows up to ${pol}% upfront. This plan asks for ${p.pct}%, so it can't be confirmed.</span></div>`
+    : `<div class="policy">${ICON.info}<span>Within your business limit. Your business allows up to ${pol}% upfront.</span></div>`;
+
+  q('reviewBtn').disabled = c.status !== 'done';
+}
+
+/* ---------- Screen D: Ask OrderFit ---------- */
+SCREENS.chat = {
+  render({ id }) {
+    const o = order(id), p = plan(id), c = chat(id);
+    const unsaved = p.pct !== o.terms.upfrontPct || datesChanged(id);
+    return `${header('Ask OrderFit', o.customer)}
+    <main class="main" data-ref="chatMain">
+      <div class="ctx">About <strong>${o.customer}</strong> · ${taka(o.value)} order.<br>${unsaved ? `Your unsaved plan (${p.pct}% upfront) is kept for when you go back.` : `Current terms: ${o.terms.upfrontPct}% upfront.`}</div>
+      <div class="chat-intro">
+        <h1 data-focus>Let's make this order work.</h1>
+        <p>Ask what would happen if something changes.</p>
+        <div class="suggests">${o.suggestions.map(s => `<button class="suggest" data-act="suggest" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+        <p class="advisory">Answers are advice only. Nothing here changes your order.</p>
+      </div>
+      <div class="msgs" data-ref="msgs" aria-live="polite">${c.msgs.map(m => msgHTML(id, m)).join('')}</div>
+    </main>
+    <footer class="ftr">
+      <form class="composer" data-ref="composer" autocomplete="off">
+        <input class="input" data-ref="chatInput" type="text" enterkeyhint="send" placeholder="Ask a what-if question" aria-label="Ask a what-if question about this order" ${c.busy ? 'disabled' : ''}>
+        <button class="send" type="submit" aria-label="Send" ${c.busy ? 'disabled' : ''}>${ICON.send}</button>
+      </form>
+    </footer>`;
+  },
+  mount(el, { id }) {
+    const form = el.querySelector('[data-ref="composer"]');
+    const input = el.querySelector('[data-ref="chatInput"]');
+    form.addEventListener('submit', e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; input.value = ''; sendChat(id, t); });
+    if (chat(id).msgs.length) scrollChat(el);
+  },
+};
+
+function scrollChat(el) { const m = (el || S.el).querySelector('[data-ref="chatMain"]'); if (m) m.scrollTop = m.scrollHeight; }
+function refreshChat(id) {
+  if (!S.el || S.el.dataset.screen !== 'chat' || curId() !== id) return;
+  const c = chat(id);
+  S.el.querySelector('[data-ref="msgs"]').innerHTML = c.msgs.map(m => msgHTML(id, m)).join('');
+  const input = S.el.querySelector('[data-ref="chatInput"]'), send = S.el.querySelector('.send');
+  input.disabled = c.busy; send.disabled = c.busy;
+  if (!c.busy) input.focus({ preventScroll: true });
+  scrollChat();
+}
+function sendChat(id, text) {
+  const c = chat(id);
+  if (c.busy) return;
+  c.msgs.push({ role: 'user', text });
+  c.msgs.push({ role: 'typing' });
+  c.busy = true;
+  refreshChat(id);
+  setTimeout(() => {
+    c.msgs = c.msgs.filter(m => m.role !== 'typing');
+    c.msgs.push(answer(id, text));
+    c.busy = false;
+    refreshChat(id);
+  }, 700);
+}
+function parseAmount(t) { const d = t.replace(/[^\d]/g, ''); return d ? Number(d) : null; }
+
+/* Scripted, order-specific answers. Financial figures come only from DEMO fixtures. */
+function answer(id, text) {
+  const o = order(id), c = chat(id), mode = S.flags.ai, t = text.toLowerCase();
+  const original = fx(o.fixtures[o.terms.upfrontPct]);
+  if (c.awaiting === 'supplierCost') {
+    const n = parseAmount(text);
+    if (n !== null && /\d/.test(text) && !/%/.test(text)) {
+      c.awaiting = null;
+      if (n === o.supplier.cost) {
+        const w = fx(o.supplier.plus5), extra = Math.round(o.supplier.cost * 0.05);
+        const explain = mode === 'live'
+          ? `If your supplier charges 5% more (${taka(extra)} extra), your lowest cash would be ${taka(w.lowest)}. ${w.verdict === 'safe' ? 'You would still stay above your reserve.' : 'That is below your reserve.'}`
+          : `What-if result: supplier cost +5% (${taka(extra)}).`;
+        return { role: 'ai', kind: 'whatif', mode, explain, original, whatif: w, label: 'Supplier +5%' };
+      }
+      return { role: 'ai', kind: 'text', mode, text: `Prototype: there is only a demo result for a supplier cost of ${taka(o.supplier.cost)}. In OrderFit, your own figure would be checked by the engine.` };
+    }
+  }
+  const pctM = t.match(/(\d{1,3})\s*(%|percent)/);
+  if (pctM && /(upfront|advance|pay|deposit)/.test(t) && !/supplier/.test(t)) {
+    const pct = Math.min(100, Number(pctM[1]));
+    const w = fx(o.fixtures[pct]);
+    if (!w) return { role: 'ai', kind: 'text', mode, text: `Prototype: there's no demo result for ${pct}% upfront. Try 10%, 25% or 50%. In OrderFit, any amount is checked by the engine.` };
+    const { up } = splitAmounts(o.value, pct);
+    let explain;
+    if (mode === 'live') {
+      explain = w.verdict === 'safe'
+        ? `With ${pct}% upfront (${taka(up)}), your cash stays above your reserve. The lowest it gets is ${taka(w.lowest)}.`
+        : `With ${pct}% upfront (${taka(up)}), your cash would still fall below your reserve, to ${taka(w.lowest)} at its lowest.`;
+    } else {
+      explain = `What-if result: customer pays ${pct}% upfront (${taka(up)}).`;
+    }
+    return { role: 'ai', kind: 'whatif', mode, explain, original, whatif: w, label: `${pct}% upfront` };
+  }
+  if (/(supplier|material|fabric|cost)/.test(t)) {
+    if (pctM && Number(pctM[1]) !== 5) {
+      return { role: 'ai', kind: 'text', mode, text: 'Prototype: only the "5% more" supplier question has a demo result.' };
+    }
+    c.awaiting = 'supplierCost';
+    return { role: 'ai', kind: 'missing', mode,
+      text: mode === 'live'
+        ? 'I can check that, but I need one more thing: how much is your supplier charging for this order?'
+        : 'Missing information: supplier cost for this order.',
+      quick: taka(o.supplier.cost) };
+  }
+  return { role: 'ai', kind: 'unsupported', mode,
+    text: mode === 'live'
+      ? "I can't answer that one. I can only check what-if questions about this order, like a different upfront payment or supplier cost."
+      : 'Unsupported question. Ask about upfront payment or supplier cost for this order.' };
+}
+
+function verdictCell(r) { return `<b class="v-${r.verdict}">${VERDICT_LABEL[r.verdict]}</b>`; }
+function belowCell(r) { return r.firstBelow ? `<b class="v-risk">Yes, from ${fmtDate(r.firstBelow, true)}</b>` : `<b class="v-safe">No</b>`; }
+function msgHTML(id, m) {
+  if (m.role === 'user') return `<div class="msg msg-user">${esc(m.text)}</div>`;
+  if (m.role === 'typing') return `<div class="msg msg-ai" aria-label="OrderFit is typing"><span class="typing"><i></i><i></i><i></i></span></div>`;
+  const prov = m.mode === 'live'
+    ? `<span class="prov live" title="Prototype demonstration: scripted, not a live AI service">AI live · prototype demo</span>`
+    : `<span class="prov template" title="Prototype demonstration of the template fallback">Template · prototype demo</span>`;
+  let body = '';
+  if (m.kind === 'whatif') {
+    body = `<p>${esc(m.explain)}</p>
+      <div class="compare" role="table" aria-label="Original compared with what-if">
+        <div class="cmp-row head" role="row"><span role="columnheader"></span><span role="columnheader">Original</span><span role="columnheader">${esc(m.label)}</span></div>
+        <div class="cmp-row" role="row"><span role="rowheader">Verdict</span>${verdictCell(m.original)}${verdictCell(m.whatif)}</div>
+        <div class="cmp-row" role="row"><span role="rowheader">Lowest projected cash</span><b>${taka(m.original.lowest)}</b><b>${taka(m.whatif.lowest)}</b></div>
+        <div class="cmp-row" role="row"><span role="rowheader">Falls below reserve</span>${belowCell(m.original)}${belowCell(m.whatif)}</div>
+      </div>
+      <p class="unchanged">${ICON.shield}Your original order hasn't changed.</p>`;
+  } else if (m.kind === 'missing') {
+    body = `<p>${esc(m.text)}</p><p><button class="chip-btn" data-act="suggest" data-q="${esc(m.quick)}">${esc(m.quick)}</button> <span style="font-size:14px;color:var(--text-3)">demo supplier cost</span></p>`;
+  } else if (m.kind === 'unsupported') {
+    body = `<p>${esc(m.text)}</p><p><button class="chip-btn" data-act="demo" data-msg="${DEMO_MSG.consult}">Talk to a consultant</button></p>`;
+  } else {
+    body = `<p>${esc(m.text)}</p>`;
+  }
+  return `<div class="msg msg-ai">${prov}${body}</div>`;
+}
+
+/* ---------- Screen F: Financial details ---------- */
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function fmtDateLong(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} ${MONTHS_LONG[m - 1]} ${y}`; }
+function takaSigned(n) { return n > 0 ? '+' + taka(n) : taka(n); }
+const VERDICT_TONE = { safe: 'is-safe', adjust: 'is-adjust', risk: 'is-risk' };
+const VERDICT_LINE = { safe: '#2F8F5B', adjust: '#E07B12', risk: '#D2433F' };
+let fdSeq = 0;
+
+/* Everything the screen shows, read from the selected order and its active scenario (draft plan). */
+function detailsModel(id) {
+  const o = order(id), p = plan(id), c = checkState(id);
+  const saved = o.terms.upfrontPct;
+  const adjusted = p.pct !== saved || datesChanged(id);
+  const r = c.status === 'done' ? c.result : null;
+  return { o, p, c, r, saved, adjusted };
+}
+
+function fdHero(m) {
+  const { r, c } = m;
+  if (!r) {
+    const failed = c.status === 'failed';
+    return `<div class="fd-hero is-none">
+      <div class="fd-hero-label">${failed ? "We couldn't check this plan." : 'This plan hasn’t been checked yet.'}</div>
+      <p class="fd-hero-text">${failed ? 'This isn’t a problem with your order. Go back and try again.' : 'Go back to your payment plan to see its figures.'}</p></div>`;
+  }
+  if (r.vsReserve < 0) {
+    return `<div class="fd-hero ${VERDICT_TONE[r.verdict] || 'is-risk'}">
+      <div class="fd-hero-label">Extra money you need</div>
+      <div class="fd-hero-value">${taka(-r.vsReserve)}</div>
+      <p class="fd-hero-text">You need this amount to complete the order while protecting your minimum cash reserve.</p></div>`;
+  }
+  return `<div class="fd-hero is-safe">
+    <div class="fd-hero-label">Cash above your reserve</div>
+    <div class="fd-hero-value">${taka(r.vsReserve)}</div>
+    <p class="fd-hero-text">Your cash stays this much above the amount your business needs to keep.</p></div>`;
+}
+
+function fdStatus(ok) {
+  if (ok === null) return `<span class="fd-status">Not checked</span>`;
+  return ok
+    ? `<span class="fd-status ok"><span class="fd-status-icon">${ICON.check}</span>Enough cash</span>`
+    : `<span class="fd-status no"><span class="fd-status-icon">${ICON.cross}</span>Not enough cash</span>`;
+}
+
+/* Chart model: which illustrative lines exist for this scenario. No line is ever derived or interpolated. */
+function fdChartModel(m) {
+  const { o, p, r, saved, adjusted } = m;
+  const ch = o.chart;
+  const lines = [{ key: 'without', label: 'Without this order', short: 'Without order', values: ch.without, color: '#8F887E', width: 2, dash: '' }];
+  const selValues = r ? ch.plans[p.pct] : null;  // r is null whenever dates changed or the check isn't done
+  if (adjusted && ch.plans[saved]) {
+    const sv = fx(o.fixtures[saved]).verdict;
+    lines.push({ key: 'saved', label: `Saved terms (${saved}% upfront)`, short: 'Saved terms', values: ch.plans[saved], color: VERDICT_LINE[sv], width: 2, dash: '6 4' });
+  }
+  let sel = null;
+  if (selValues) {
+    sel = { key: 'sel', label: `With this order (${p.pct}% upfront)`, short: 'With order', values: selValues, color: VERDICT_LINE[r.verdict], width: 3, dash: '' };
+    lines.push(sel);
+  }
+  const shade = !!(sel && Math.min(...sel.values) < o.reserve);
+  return { x: ch.x, reserve: o.reserve, lines, sel, shade, missing: !!r && !selValues, verdict: r && r.verdict };
+}
+
+function fdChartSVG(cm, W) {
+  const H = 200, L = 50, R = 10, T = 16, B = 28;
+  const vals = cm.lines.flatMap(l => l.values).concat([cm.reserve, 0]);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const steps = [50000, 100000, 200000, 250000, 500000];
+  const step = steps.find(st => (hi - lo) / st <= 3) || 500000;
+  const min = Math.floor(lo / step) * step, max = Math.ceil(hi / step) * step;
+  const n = cm.x.length;
+  const x = i => L + (W - L - R) * i / (n - 1);
+  const y = v => T + (H - T - B) * (max - v) / (max - min);
+  const halo = 'paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round"';
+  let g = '';
+  for (let v = min; v <= max; v += step) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#D5CEC3' : '#F1EEE9'}" stroke-width="1"/>`;
+    g += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#6F6961">${takaCompact(v)}</text>`;
+  }
+  [0, Math.floor((n - 1) / 2), n - 1].forEach(i => {
+    g += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" font-size="12" fill="#6F6961">${fmtDate(cm.x[i], true)}</text>`;
+  });
+  const yr = y(cm.reserve);
+  if (cm.shade) {
+    const pts = cm.sel.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' L');
+    const clipId = 'fdclip' + (++fdSeq);
+    g += `<clipPath id="${clipId}"><rect x="${L}" y="${yr}" width="${W - L - R}" height="${H - B - yr}"/></clipPath>`;
+    g += `<path d="M${pts} L${x(n - 1)},${yr} L${x(0)},${yr} Z" fill="${cm.sel.color}" fill-opacity=".14" clip-path="url(#${clipId})"/>`;
+  }
+  g += `<line x1="${L}" x2="${W - R}" y1="${yr}" y2="${yr}" stroke="#6F6961" stroke-width="1.25" stroke-dasharray="3 3"/>`;
+  g += `<text x="${W - R}" y="${yr - 6}" text-anchor="end" font-size="12" font-weight="600" fill="#57524B" ${halo}>Minimum to keep</text>`;
+  cm.lines.forEach(l => {
+    const pts = l.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    g += `<polyline points="${pts}" fill="none" stroke="${l.color}" stroke-width="${l.width}" stroke-dasharray="${l.dash}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  });
+  if (cm.sel) {
+    const v = Math.min(...cm.sel.values), i = cm.sel.values.indexOf(v);
+    const cx = x(i), cy = y(v);
+    const below = cy < T + 30;
+    const tx = Math.max(L + 58, Math.min(W - R - 58, cx));
+    g += `<circle cx="${cx}" cy="${cy}" r="5" fill="#fff" stroke="${cm.sel.color}" stroke-width="2.5"/>`;
+    g += `<text x="${tx}" y="${below ? cy + 20 : cy - 11}" text-anchor="middle" font-size="12" font-weight="700" fill="#1F1D1A" ${halo}>Lowest ${taka(v)}</text>`;
+  }
+  g += `<g data-ref="hover"></g>`;
+  const desc = cm.lines.map(l => `${l.label}: lowest ${taka(Math.min(...l.values))}`).join('; ');
+  return {
+    svg: `<svg class="fd-chart-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img"
+      aria-label="Illustrative cash chart. ${esc(desc)}. Minimum to keep ${taka(cm.reserve)}. Use the left and right arrow keys to read each date.">${g}</svg>`,
+    geo: { x, y, n, L, R, T, B, H, W },
+  };
+}
+
+function bindFdChart(box, cm) {
+  const W = Math.max(240, box.clientWidth || 300);
+  const { svg, geo } = fdChartSVG(cm, W);
+  box.innerHTML = svg;
+  const el = box.querySelector('svg');
+  const hover = el.querySelector('[data-ref="hover"]');
+  const readout = box.parentElement.querySelector('[data-ref="readout"]');
+  let idx = -1, down = false;
+  const show = i => {
+    idx = Math.max(0, Math.min(geo.n - 1, i));
+    const gx = geo.x(idx);
+    hover.innerHTML = `<line x1="${gx}" x2="${gx}" y1="${geo.T - 6}" y2="${geo.H - geo.B}" stroke="#57524B" stroke-width="1"/>` +
+      cm.lines.map(l => `<circle cx="${gx}" cy="${geo.y(l.values[idx])}" r="4.5" fill="${l.color}" stroke="#fff" stroke-width="2"/>`).join('');
+    readout.innerHTML = `<strong>${fmtDate(cm.x[idx])}</strong>` + cm.lines.slice().reverse().map(l =>
+      `<span class="fd-ro-item"><i style="background:${l.color}"></i>${l.short} <b>${taka(l.values[idx])}</b></span>`).join('');
+  };
+  const at = e => {
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * (geo.W / rect.width);
+    return Math.round((px - geo.L) / (geo.W - geo.L - geo.R) * (geo.n - 1));
+  };
+  el.addEventListener('pointerdown', e => { down = true; show(at(e)); });
+  el.addEventListener('pointermove', e => { if (down || e.pointerType === 'mouse') show(at(e)); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, () => { down = false; }));
+  el.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); show(idx < 0 ? 0 : idx + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx < 0 ? geo.n - 1 : idx - 1); }
+  });
+}
+
+SCREENS.details = {
+  render({ id }) {
+    const m = detailsModel(id), { o, p, r, saved, adjusted } = m;
+    const w = o.withoutOrder;
+    const cm = fdChartModel(m);
+    const moreId = 'fdmore' + (++fdSeq);
+    const planSub = !adjusted ? '' : p.pct !== saved ? `Not saved · saved terms are ${saved}% upfront` : 'Not saved · new payment dates';
+    const legend = cm.lines.slice().reverse().map(l => `<li><svg width="24" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" stroke="${l.color}" stroke-width="${Math.min(l.width, 2.5)}" stroke-dasharray="${l.dash}" stroke-linecap="round"/></svg>${esc(l.label)}</li>`).join('')
+      + `<li><svg width="24" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" stroke="#6F6961" stroke-width="1.25" stroke-dasharray="3 3"/></svg>Minimum cash to keep (${taka(o.reserve)})</li>`
+      + (cm.shade ? `<li><span class="fd-swatch" style="background:${cm.sel.color}"></span>Below what you need to keep</li>` : '');
+    const note = cm.shade ? 'The shaded area shows when your cash falls below the amount your business needs to keep.'
+      : cm.sel ? 'Your cash stays above the dashed line, the amount your business needs to keep.'
+      : cm.missing ? `Prototype: there is no illustrative line for ${p.pct}% upfront.`
+      : 'This plan hasn’t been checked yet, so only the lines that have been checked are shown.';
+    const withOk = r ? !r.firstBelow : null;
+    return `${header('Financial details', o.customer)}
+    <main class="main">
+      <div class="fd-plan">
+        <div class="fd-plan-text"><div class="fd-plan-label">${adjusted ? 'Your adjusted payment plan' : 'Your current payment plan'}</div>${planSub ? `<div class="fd-plan-sub">${planSub}</div>` : ''}</div>
+        <span class="fd-pill">${p.pct}% upfront</span>
+      </div>
+
+      <div class="fd-grid" aria-label="Financial overview">
+        ${fdHero(m)}
+        <div class="fd-card"><div class="fd-card-label">Lowest cash balance</div><div class="fd-card-value ${r && r.lowest < 0 ? 'is-neg' : ''}">${r ? taka(r.lowest) : '—'}</div></div>
+        <div class="fd-card"><div class="fd-card-label">Minimum cash to keep</div><div class="fd-card-value">${taka(o.reserve)}</div></div>
+        ${r && r.firstBelow ? `<div class="fd-card fd-date"><span class="fd-date-icon">${ICON.calendar}</span><span><span class="fd-card-label" style="display:block">Cash falls below your reserve from</span><span class="fd-date-value">${fmtDateLong(r.firstBelow)}</span></span></div>` : ''}
+      </div>
+
+      <section class="fd-section" aria-labelledby="fdCmpT">
+        <h2 class="section-title" id="fdCmpT">What happens if you take this order?</h2>
+        <div class="fd-cmp">
+          <div class="fd-card"><div class="fd-cmp-name">Without this order</div><div class="fd-card-sub">Lowest cash balance</div>
+            <div class="fd-card-value ${w.lowest < 0 ? 'is-neg' : ''}">${taka(w.lowest)}</div>${fdStatus(!w.belowReserve)}</div>
+          <div class="fd-card"><div class="fd-cmp-name">With this order</div><div class="fd-card-sub">Lowest cash balance${adjusted ? ` · ${p.pct}% plan` : ''}</div>
+            <div class="fd-card-value ${r && r.lowest < 0 ? 'is-neg' : ''}">${r ? taka(r.lowest) : '—'}</div>${fdStatus(withOk)}</div>
+        </div>
+        ${r ? `<div class="fd-impact"><span>Impact on your lowest cash balance</span><b>${takaSigned(r.lowest - w.lowest)}</b></div>` : ''}
+      </section>
+
+      <section class="fd-section" aria-labelledby="fdChartT">
+        <h2 class="section-title" id="fdChartT">How your cash changes</h2>
+        <div class="fd-chart">
+          <p class="fd-readout" data-ref="readout" aria-live="polite">Touch the chart to see each date.</p>
+          <div data-ref="chart"></div>
+          <ul class="fd-legend">${legend}</ul>
+          <p class="fd-chart-note">${note}</p>
+          <div class="fd-proto"><span>Illustrative forecast · Prototype data</span>
+            <button class="fd-info-btn" data-act="acc" aria-expanded="false" aria-controls="${moreId}" aria-label="About this chart">${ICON.info}</button></div>
+          <p class="fd-proto-more" id="${moreId}" hidden>The line shapes are made up for this prototype. Only the lowest points match the demo figures. In OrderFit, this chart shows your real forecast.</p>
+        </div>
+      </section>
+
+      <section class="fd-section" aria-labelledby="fdUndT">
+        <h2 class="section-title" id="fdUndT">Understand your finances</h2>
+        <div class="next">
+          <button class="next-card is-tint" data-act="explain">
+            <span class="next-head"><span class="next-icon">${ICON.book}</span><span class="next-title">What do these numbers mean?</span></span>
+            <span class="next-text">Understand your cash and financial risk in simple words.</span>
+          </button>
+          <button class="next-card" data-act="demo" data-msg="${DEMO_MSG.calc}">
+            <span class="next-icon">${ICON.calc}</span><span class="next-title">Full calculation</span><span class="next-text">How we worked it out</span>
+          </button>
+          <button class="next-card" data-act="demo" data-msg="${DEMO_MSG.pdf}">
+            <span class="next-icon">${ICON.download}</span><span class="next-title">Download report</span><span class="next-text">Save as PDF</span>
+          </button>
+          <button class="fd-help" data-act="demo" data-msg="${DEMO_MSG.consult}">
+            <span class="next-icon">${ICON.help}</span>
+            <span class="fd-help-text"><span class="fd-help-title">Need some help?</span><span class="fd-help-sub">Talk to a consultant</span></span>${ICON.chev}
+          </button>
+        </div>
+      </section>
+
+      <p class="disclosure">Projections are estimates based on the information you confirmed. They are not a guarantee or financial advice. You decide whether to accept this order.<br><em>Prototype placeholder: production keeps the existing mandatory disclosure text unchanged.</em></p>
+    </main>`;
+  },
+  mount(el, { id }) {
+    bindFdChart(el.querySelector('[data-ref="chart"]'), fdChartModel(detailsModel(id)));
+  },
+};
+
+/* ---------- Financial explanation bottom sheet ---------- */
+function explainItems(m) {
+  const { o, r } = m;
+  const items = [];
+  if (r.lowest < 0) {
+    items.push({ name: 'Lowest cash balance', value: taka(r.lowest), neg: true,
+      text: `At its lowest, your cash would go below zero. You would be ${taka(-r.lowest)} short, before keeping anything aside.` });
+  } else {
+    items.push({ name: 'Lowest cash balance', value: taka(r.lowest),
+      text: 'This is the least cash your business would have at any point while doing this order.' });
+  }
+  items.push({ name: 'Minimum cash to keep', value: taka(o.reserve),
+    text: 'The money your business wants to keep aside at all times, for bills and emergencies.' });
+  if (r.vsReserve < 0) {
+    const gap = -r.vsReserve;
+    let text = 'This is the extra money you would need so your cash never drops below the amount you want to keep.';
+    let breakdown = '';
+    // Only explain the parts when the engine's own figures add up exactly; never assume the split.
+    if (r.lowest < 0 && -r.lowest + o.reserve === gap) {
+      breakdown = `<div class="ex-sum">
+        <div><span>To get your cash back to ${taka(0)}</span><b>${taka(-r.lowest)}</b></div>
+        <div><span>To keep your minimum cash</span><b>${taka(o.reserve)}</b></div>
+        <div class="ex-total"><span>Extra money you need</span><b>${taka(gap)}</b></div></div>`;
+    } else if (r.lowest >= 0 && o.reserve - r.lowest === gap) {
+      text = `Your cash would drop to ${taka(r.lowest)}. That is ${taka(gap)} less than the ${taka(o.reserve)} you want to keep.`;
+    }
+    items.push({ name: 'Extra money you need', value: taka(gap), text, breakdown });
+  } else {
+    const text = r.lowest - o.reserve === r.vsReserve
+      ? `Your lowest cash (${taka(r.lowest)}) stays ${taka(r.vsReserve)} above the ${taka(o.reserve)} you want to keep.`
+      : 'This is how far your lowest cash stays above the amount you want to keep.';
+    items.push({ name: 'Cash above your reserve', value: taka(r.vsReserve), text });
+  }
+  return items;
+}
+function openExplainSheet(id) {
+  const m = detailsModel(id), { o, p, r, adjusted } = m;
+  closeSheet(true);
+  sheetReturnFocus = document.activeElement;
+  const device = document.getElementById('device');
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim'; scrim.dataset.act = 'sheet-cancel';
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', 'exTitle');
+  const body = r ? `<div class="ex-list">${explainItems(m).map((it, i) => {
+      const pid = 'ex' + (++fdSeq);
+      return `<div class="ex-item">
+        <button class="ex-btn" data-act="acc" aria-expanded="${i === 0}" aria-controls="${pid}">
+          <span class="ex-name">${it.name}</span><span class="ex-val ${it.neg ? 'is-neg' : ''}">${it.value}</span>${ICON.chev}</button>
+        <div class="ex-panel" id="${pid}" ${i === 0 ? '' : 'hidden'}><p>${it.text}</p>${it.breakdown || ''}</div></div>`;
+    }).join('')}</div>`
+    : `<p class="sheet-intro" style="margin-top:16px">This plan hasn’t been checked yet. Go back to your payment plan to see its numbers.</p>`;
+  sheet.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="exTitle">Let's understand your numbers</h2>
+    <p class="sheet-intro">${esc(o.customer)} · ${p.pct}% upfront${adjusted ? ' (not saved)' : ''}</p>
+    ${body}
+    <div class="sheet-actions"><button class="btn btn-primary" data-act="sheet-cancel">Got it</button></div>`;
+  device.appendChild(scrim);
+  device.appendChild(sheet);
+  S.el.setAttribute('inert', '');
+  const first = sheet.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+  updateDev();
+}
+
+/* ---------- Screen G: Review payment plan ---------- */
+function reviewModel(id, saved) {
+  const o = order(id);
+  if (saved) {
+    const pct = o.terms.upfrontPct;
+    return { pct, dates: o.terms.dates, status: 'done', result: fx(o.fixtures[pct]) };
+  }
+  const p = plan(id), c = checkState(id);
+  return { pct: p.pct, dates: p.dates, status: c.status, result: c.result };
+}
+function reviewChecks(m) {
+  const pol = S.flags.policy ? DEMO.policy.maxUpfrontPct : null;
+  return {
+    cash: m.status === 'done' ? (m.result.verdict === 'safe' ? 'ok' : 'no') : 'wait',
+    policy: pol == null || m.pct <= pol ? 'ok' : 'no',
+    perm: S.flags.noApproval ? 'no' : 'ok',
+    pol,
+  };
+}
+SCREENS.review = {
+  render({ id, saved }) {
+    const o = order(id), m = reviewModel(id, saved), k = reviewChecks(m);
+    const { up, rem } = splitAmounts(o.value, m.pct);
+    const r = m.result;
+    const ico = s => `<span class="check-icon ${s}">${s === 'ok' ? ICON.check : s === 'no' ? ICON.cross : ICON.dots}</span>`;
+    const cashText = k.cash === 'wait' ? 'Not checked yet'
+      : k.cash === 'ok' ? `Enough cash · ${taka(r.vsReserve)} above your reserve`
+      : `Short of cash · ${taka(-r.vsReserve)} below your reserve`;
+    const policyText = k.pol == null ? 'No upfront limit set'
+      : k.policy === 'ok' ? `Within your ${k.pol}% upfront limit` : `Above your ${k.pol}% upfront limit`;
+    const permText = k.perm === 'ok' ? 'You can confirm orders' : "You can view this plan, but you can't confirm orders";
+    const allOk = k.cash === 'ok' && k.policy === 'ok' && k.perm === 'ok';
+
+    let footer;
+    if (allOk) {
+      footer = `<button class="btn btn-primary" data-act="confirm">Confirm order</button>
+        <button class="btn btn-ghost" data-act="back">${saved ? 'Back' : 'Edit plan'}</button>`;
+    } else {
+      const reasons = [];
+      if (k.cash === 'no') reasons.push('This plan leaves you short of cash.');
+      if (k.cash === 'wait') reasons.push('This plan needs to be checked first.');
+      if (k.policy === 'no') reasons.push(`Your business allows up to ${k.pol}% upfront.`);
+      if (k.perm === 'no') reasons.push('Ask your business owner to confirm this order.');
+      const fixable = k.cash !== 'ok' || k.policy === 'no';
+      footer = `<div class="blocked" role="note">${k.perm === 'no' && !fixable ? ICON.lock : ICON.info}<span><strong>You can't confirm this plan yet.</strong> ${reasons.join(' ')}</span></div>
+        ${fixable
+          ? `<button class="btn btn-primary" data-act="${saved ? 'edit-terms' : 'back'}">Change payment plan</button>`
+          : `<button class="btn btn-secondary" data-act="back">${saved ? 'Back' : 'Back to plan'}</button>`}`;
+    }
+
+    const res = k.cash === 'wait' ? '' : `<div class="result ${k.cash === 'ok' ? 'is-safe' : 'is-adjust'}" style="margin-top:16px;min-height:0">
+        <div class="result-title">${k.cash === 'ok' ? 'This plan works.' : 'This plan still needs changes.'}</div>
+        <div class="figure-label">${k.cash === 'ok' ? 'Cash above your reserve' : 'Extra cash you still need'}</div>
+        <div class="result-figure">${taka(Math.abs(r.vsReserve))}</div></div>`;
+
+    return `${header('Review', o.customer)}
+    <main class="main">
+      <h1 class="id-name" data-focus>Review payment plan</h1>
+      <p class="section-sub" style="margin-top:4px">${o.customer} · ${taka(o.value)} order</p>
+      <div class="review-pct">${m.pct}%<span>upfront</span></div>
+      <dl class="kv">
+        <div class="kv-row"><dt>Upfront payment<small>${m.pct === 0 ? 'None' : 'by ' + fmtDate(m.dates.upfront)}</small></dt><dd>${taka(up)}</dd></div>
+        <div class="kv-row"><dt>Remaining payment<small>by ${fmtDate(m.dates.remaining)}</small></dt><dd>${taka(rem)}</dd></div>
+      </dl>
+      ${res}
+      <div class="checks" aria-label="Checks before confirming">
+        <div class="check">${ico(k.cash)}<div><div class="check-name">Cash safety</div><div class="check-text">${cashText}</div></div></div>
+        <div class="check">${ico(k.policy)}<div><div class="check-name">Business policy</div><div class="check-text">${policyText}</div></div></div>
+        <div class="check">${ico(k.perm)}<div><div class="check-name">Your permission</div><div class="check-text">${permText}</div></div></div>
+      </div>
+    </main>
+    <footer class="ftr">${footer}</footer>`;
+  },
+};
+
+/* ---------- Confirmation success ---------- */
+SCREENS.success = {
+  render({ id }) {
+    const o = order(id), d = S.confirmed[id];
+    const { up, rem } = splitAmounts(o.value, d.pct);
+    return `<main class="main" style="padding-top:calc(8px + env(safe-area-inset-top))">
+      <div class="success">
+        <div class="success-mark">${ICON.checkBig}</div>
+        <h1 data-focus>Order confirmed</h1>
+        <p>${o.customer} · ${d.pct}% upfront</p>
+        <dl class="kv">
+          <div class="kv-row"><dt>Upfront payment<small>${d.pct === 0 ? 'None' : 'by ' + fmtDate(d.dates.upfront)}</small></dt><dd>${taka(up)}</dd></div>
+          <div class="kv-row"><dt>Remaining payment<small>by ${fmtDate(d.dates.remaining)}</small></dt><dd>${taka(rem)}</dd></div>
+        </dl>
+        <p class="proto-note">Prototype: nothing was saved or sent.</p>
+      </div>
+    </main>
+    <footer class="ftr"><button class="btn btn-primary" data-act="home">Back to orders</button></footer>`;
+  },
+};
+
+/* ==========================================================================
+   Screen E: Payment date editor (bottom sheet)
+   ========================================================================== */
+let sheetReturnFocus = null;
+function openDateSheet(id) {
+  const o = order(id), p = plan(id);
+  const { up, rem } = splitAmounts(o.value, p.pct);
+  closeSheet(true);
+  sheetReturnFocus = document.activeElement;
+  const device = document.getElementById('device');
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim'; scrim.dataset.act = 'sheet-cancel';
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', 'sheetTitle');
+  sheet.innerHTML = `<div class="sheet-handle" aria-hidden="true"></div>
+    <h2 id="sheetTitle">Payment dates</h2>
+    <p class="sheet-intro">When should your customer pay? Changing a date means OrderFit checks your plan again.</p>
+    <label class="field"><span class="field-label">Upfront payment date</span>
+      <span class="field-hint">${p.pct === 0 ? 'No upfront payment in this plan' : `${taka(up)} · ${p.pct}%`}</span>
+      <input class="input" type="date" data-ref="dUp" value="${p.dates.upfront}" ${p.pct === 0 ? 'disabled' : ''}></label>
+    <label class="field"><span class="field-label">Remaining payment date</span>
+      <span class="field-hint">${taka(rem)} · ${100 - p.pct}%</span>
+      <input class="input" type="date" data-ref="dRem" value="${p.dates.remaining}"></label>
+    <p class="field-error" data-ref="dErr" role="alert" hidden></p>
+    <div class="sheet-actions">
+      <button class="btn btn-primary" data-act="sheet-save">Save dates</button>
+      <button class="btn btn-ghost" data-act="sheet-cancel">Cancel</button>
+    </div>`;
+  sheet.dataset.id = id;
+  device.appendChild(scrim);
+  device.appendChild(sheet);
+  S.el.setAttribute('inert', '');
+  const first = sheet.querySelector('input:not([disabled])');
+  if (first) first.focus({ preventScroll: true });
+  updateDev();
+}
+function closeSheet(silent) {
+  const device = document.getElementById('device');
+  device.querySelectorAll('.scrim, .sheet').forEach(n => n.remove());
+  if (S && S.el) S.el.removeAttribute('inert');
+  if (!silent && sheetReturnFocus && sheetReturnFocus.isConnected) sheetReturnFocus.focus({ preventScroll: true });
+  sheetReturnFocus = null;
+}
+function saveDateSheet() {
+  const sheet = document.querySelector('.sheet');
+  const id = sheet.dataset.id, p = plan(id);
+  const up = sheet.querySelector('[data-ref="dUp"]').value;
+  const rem = sheet.querySelector('[data-ref="dRem"]').value;
+  const err = sheet.querySelector('[data-ref="dErr"]');
+  if (!rem || (p.pct > 0 && !up)) { err.textContent = 'Please choose both dates.'; err.hidden = false; return; }
+  if (p.pct > 0 && rem < up) { err.textContent = 'The remaining payment can’t be before the upfront payment.'; err.hidden = false; return; }
+  const changed = up !== p.dates.upfront || rem !== p.dates.remaining;
+  p.dates = { upfront: up || p.dates.upfront, remaining: rem };
+  closeSheet(false);
+  if (changed) { requestCheck(id); toast('Dates saved. Checking your plan again.'); }
+}
+
+/* ==========================================================================
+   Actions (event delegation)
+   ========================================================================== */
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.innerHTML = esc(msg).replace(/^Demo only\./, '<b>Demo only.</b>');
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+const ACTIONS = {
+  back: () => back(),
+  home: () => setStack([['home']]),
+  'open-order': t => openOrder(t.dataset.id),
+  chat: () => go('chat', { id: curId() }),
+  details: () => go('details', { id: curId() }),
+  'edit-terms': () => go('plan', { id: curId(), mode: 'edit' }),
+  review: () => go('review', { id: curId() }),
+  'review-saved': () => go('review', { id: curId(), saved: true }),
+  'pct-dec': () => setPct(curId(), plan(curId()).pct - 1),
+  'pct-inc': () => setPct(curId(), plan(curId()).pct + 1),
+  reset: () => setPct(curId(), baselinePct(curId())),
+  'set-pct': t => setPct(curId(), Number(t.dataset.pct)),
+  retry: () => requestCheck(curId()),
+  'restore-dates': () => { const id = curId(); plan(id).dates = { ...order(id).terms.dates }; requestCheck(id); },
+  'edit-dates': () => openDateSheet(curId()),
+  explain: () => openExplainSheet(curId()),
+  'sheet-cancel': () => closeSheet(false),
+  'sheet-save': () => saveDateSheet(),
+  suggest: t => sendChat(curId(), t.dataset.q),
+  demo: t => toast(t.dataset.msg),
+  acc: t => {
+    const open = t.getAttribute('aria-expanded') === 'true';
+    t.setAttribute('aria-expanded', String(!open));
+    document.getElementById(t.getAttribute('aria-controls')).hidden = open;
+  },
+  confirm: () => {
+    const { id, saved } = cur().params;
+    const m = reviewModel(id, saved), k = reviewChecks(m);
+    if (!(k.cash === 'ok' && k.policy === 'ok' && k.perm === 'ok')) return; // defensive: never confirm a blocked plan
+    S.confirmed[id] = { pct: m.pct, dates: { ...m.dates } };
+    S.stack = [{ name: 'home', params: {}, scroll: 0 }];
+    S.stack.push({ name: 'success', params: { id }, scroll: 0 });
+    render('fwd');
+  },
+};
+document.getElementById('device').addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || t.disabled) return;
+  const fn = ACTIONS[t.dataset.act];
+  if (fn) { e.preventDefault(); fn(t, e); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.querySelector('.sheet')) closeSheet(false);
+});
+
+/* ==========================================================================
+   Developer-only control panel
+   ========================================================================== */
+function syncDevButtons() {
+  document.querySelectorAll('[data-dev="flag"]').forEach(b => b.setAttribute('aria-pressed', String(!!S.flags[b.dataset.flag])));
+  document.querySelectorAll('[data-dev="ai"]').forEach(b => b.setAttribute('aria-pressed', String(S.flags.ai === b.dataset.mode)));
+  document.querySelectorAll('[data-dev="width"]').forEach(b => b.setAttribute('aria-pressed', String(S.width === Number(b.dataset.w))));
+}
+function updateDev() {
+  const out = document.getElementById('devReadout');
+  if (!out || !S) return;
+  const e = cur();
+  const lines = [`screen: ${e ? e.name : '-'}${document.querySelector('.sheet') ? ' + date sheet' : ''}`];
+  const id = curId();
+  if (id) {
+    const p = S.plans[id];
+    lines.push(`order: ${order(id).customer}`);
+    if (p) {
+      const c = checkState(id);
+      lines.push(`upfront: ${p.pct}%  dates edited: ${datesChanged(id) ? 'yes' : 'no'}`);
+      lines.push(`check: ${c.status}${c.reason ? ' (' + c.reason + ')' : ''}`);
+      if (c.result) lines.push(`result source: ${c.result.src === 'screenshot' ? 'SCREENSHOT (verified)' : 'synthetic fixture'}`);
+    }
+    lines.push(`chat messages: ${S.chats[id] ? S.chats[id].msgs.length : 0}`);
+  }
+  const f = S.flags;
+  lines.push(`policy limit: ${f.policy ? DEMO.policy.maxUpfrontPct + '%' : 'off'}  can approve: ${f.noApproval ? 'no' : 'yes'}`);
+  lines.push(`force loading: ${f.forceLoading}  force failure: ${f.forceFailure}  AI: ${f.ai}`);
+  out.textContent = lines.join('\n');
+}
+function ensureRahmanPlan() { plan('rahman'); return [['home'], ['plan', { id: 'rahman', mode: 'full' }]]; }
+document.getElementById('dev').addEventListener('click', e => {
+  const b = e.target.closest('[data-dev]');
+  if (!b) return;
+  const kind = b.dataset.dev;
+  if (kind === 'order') {
+    const id = b.dataset.id; plan(id);
+    const v = order(id).verdict;
+    setStack([['home'], v === 'safe' ? ['safe', { id }] : v === 'adjust' ? ['plan', { id, mode: 'full' }] : ['risky', { id }]]);
+  }
+  if (kind === 'flag') {
+    const f = b.dataset.flag;
+    S.flags[f] = !S.flags[f];
+    if (f === 'forceLoading' && S.flags[f]) S.flags.forceFailure = false;
+    if (f === 'forceFailure' && S.flags[f]) S.flags.forceLoading = false;
+    if (f === 'noApproval') {
+      setStack([...ensureRahmanPlan(), ['review', { id: 'rahman' }]]);
+    } else {
+      const onPlan = cur() && cur().name === 'plan';
+      if (!onPlan) setStack(ensureRahmanPlan()); else rerender();
+      if (f === 'forceLoading' || f === 'forceFailure') requestCheck(curId());
+    }
+  }
+  if (kind === 'ai') {
+    S.flags.ai = b.dataset.mode;
+    if (!(cur() && cur().name === 'chat')) setStack([...ensureRahmanPlan(), ['chat', { id: 'rahman' }]]);
+    else rerender();
+  }
+  if (kind === 'jump') {
+    const to = b.dataset.to;
+    const map = {
+      home: [['home']],
+      A: [['home'], ['safe', { id: 'karim' }]],
+      B: ensureRahmanPlan(),
+      C: [['home'], ['risky', { id: 'noor' }]],
+      D: [...ensureRahmanPlan(), ['chat', { id: 'rahman' }]],
+      E: ensureRahmanPlan(),
+      F: [...ensureRahmanPlan(), ['details', { id: 'rahman' }]],
+      G: [...ensureRahmanPlan(), ['review', { id: 'rahman' }]],
+      'B-custom': ensureRahmanPlan(),
+    };
+    plan('karim'); plan('noor');
+    if (to === 'B-custom') { setStack(map[to]); setPct('rahman', 40); }
+    else if (to === 'G-ok') {
+      S.confirmed.rahman = { pct: plan('rahman').pct, dates: { ...plan('rahman').dates } };
+      setStack([['home'], ['success', { id: 'rahman' }]]);
+    } else {
+      setStack(map[to]);
+      if (to === 'E') openDateSheet('rahman');
+    }
+  }
+  if (kind === 'width') {
+    S.width = Number(b.dataset.w);
+    document.getElementById('device').style.setProperty('--app-w', S.width + 'px');
+    rerender();
+  }
+  if (kind === 'reset') {
+    Object.values(S.plans).forEach(p => clearTimeout(p.timer));
+    const w = S.width;
+    S = initialState(); S.width = w;
+    screensEl.innerHTML = '';
+    setStack([['home']]);
+  }
+  syncDevButtons();
+  updateDev();
+});
+
+/* ==========================================================================
+   Boot
+   ========================================================================== */
+S = initialState();
+setStack([['home']]);
+syncDevButtons();
+</script>
+</body>
+</html>
