@@ -69,6 +69,15 @@ class SubscriptionOtpRequest(BaseModel):
     terms_version: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
+class SubscriptionVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    msisdn: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, pattern=r"^(?:\+?880|0)1[0-9]{9}$"),
+    ]
+
+
 class SubscriptionOtpVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

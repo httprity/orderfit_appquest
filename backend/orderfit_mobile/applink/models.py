@@ -156,9 +156,12 @@ class SubscriberChargingEntry(BaseModel):
     model_config = ConfigDict(extra="ignore", coerce_numbers_to_str=True)
     subscriberId: str | None = None
     subscriptionStatus: str | None = None
+    lastChargedDate: str | None = None
     lastChargedAmount: str | None = None
     lastChargedTimeStamp: str | None = None
+    numberType: str | None = None
     statusCode: str | None = None
+    statusDetail: str | None = None
 
 
 class ChargingInfoResponse(_Response):
