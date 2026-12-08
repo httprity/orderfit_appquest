@@ -5,9 +5,13 @@ cursor:
 
 # AWS access verification
 
-Verdict: **HOST ACCESS BLOCKED**. Image digest: not read.
+Verdict: **HOST ACCESS CONFIRMED** through the browser. Direct local SSH remains **unavailable**. Image digest: not read by this session.
 
-At 4:29 PM Asia/Dhaka on 8 December 2026 three temporary `/32` rules were added on `sg-000bf9b26e4da03b1`. SSH to `54.206.191.253` port 22 timed out, so the host was not inspected. All three rules were removed by 4:34 PM and confirmed gone. Prefix-list rule `sgr-0396b1d0acb8817aa` is still present. See "Temporary /32 rules" below.
+At about 4:43 PM Asia/Dhaka on 8 December 2026, browser EC2 Instance Connect logged in to `i-03d3a54237b893c02` as `ubuntu`. That path uses prefix-list rule `sgr-0396b1d0acb8817aa` (`13.239.158.0/29`), which is still in place. This PC's OpenSSH client still cannot open port 22, and the three temporary `/32` rules from 4:29 PM remain removed. No IAM change was made.
+
+AppLink development does not wait on Session Manager. Subscription verification on this branch stays as committed in `0b589f5`. Do not apply migration `0037`, restart containers, or call live AppLink until the image digest below is known and a new database snapshot exists.
+
+At 4:29 PM Asia/Dhaka three temporary `/32` rules were added on `sg-000bf9b26e4da03b1`. Direct SSH to `54.206.191.253` port 22 timed out. All three rules were removed by 4:34 PM and confirmed gone. See "Temporary /32 rules" below.
 
 Rechecked 8 December 2026, 4:24 PM Asia/Dhaka, on DESKTOP-DOVVO71. The approved source `103.91.231.225` is not this PC's current public IPv4. Three reads in that minute:
 
@@ -97,7 +101,7 @@ Rotation procedure, not performed:
 
 `C:\Users\User\.ssh\orderfit-sydney-ed25519` is a different key (SHA256 `ZdrQukwmglJ9Z6wx/RAdrgtzCm1sTNxXCpx56Eo+HnY`). It was not proven to be installed on the instance, so it is not yet the tested replacement.
 
-This session did not reach the host, so the rotation procedure was not run and `orderfit-sydney.pem` was not revoked or read.
+The browser login was not used to rotate keys. `orderfit-sydney.pem` was not read or revoked.
 
 ## Temporary /32 rules
 
@@ -131,6 +135,95 @@ Console host key fingerprints, recorded from cloud-init before any accept:
 
 No AMI and no snapshot of `vol-01e68bb7489978e03` were found earlier, and none were created. There is still no disk or container rollback target that this session could name.
 
+## Safe host inspection
+
+Paste this in the browser Instance Connect shell as `ubuntu`. It prints names and digests only. It does not restart, deploy, migrate, or call AppLink. Do not add `echo` of a value, and do not run `env` or `docker exec ... env`.
+
+```bash
+set +e
+if docker info >/dev/null 2>&1; then D=docker; else D="sudo -n docker"; fi
+echo "DOCKER $D"
+$D ps -a --format '{{.Names}}|{{.Image}}|{{.Status}}|{{.Ports}}'
+for c in orderfit-api-1 orderfit-caddy-1; do
+  echo "=== $c ==="
+  $D inspect --format 'Status={{.State.Status}} Started={{.State.StartedAt}} Image={{.Image}}' "$c"
+  img=$($D inspect --format '{{.Image}}' "$c")
+  $D image inspect "$img" --format 'Id={{.Id}} Created={{.Created}} Tags={{json .RepoTags}} Digests={{json .RepoDigests}}'
+  $D inspect --format '{{json .Config.Labels}}' "$c"
+  $D inspect --format 'Entrypoint={{json .Config.Entrypoint}} Cmd={{json .Config.Cmd}}' "$c"
+done
+echo "=== IMAGES ==="
+$D images --digests --format '{{.Repository}}|{{.Tag}}|{{.Digest}}|{{.ID}}|{{.CreatedSince}}'
+echo "=== DF ==="
+df -h
+echo "=== FREE ==="
+free -h
+echo "=== ENV NAMES ==="
+$D exec orderfit-api-1 python -c 'import os
+keys=sorted(os.environ)
+print("APPLINK")
+for k in keys:
+    if "APPLINK" in k.upper():
+        print(k)
+print("RELATED")
+for k in keys:
+    ku=k.upper()
+    if ku.startswith("ORDERFIT_") or "PROXY" in ku or "FORWARDED" in ku or k in {"PORT","RENDER","DATABASE_URL"}:
+        print(k+"=set")
+print("MIGRATION_URL_ABSENT", "ORDERFIT_MOBILE_MIGRATION_URL" not in keys)
+'
+python3 - << "PY"
+import pathlib, re
+root = pathlib.Path("/opt/orderfit")
+print("=== FILES ===")
+for p in sorted(root.rglob("*")):
+    if not p.is_file() or ".git" in p.parts:
+        continue
+    rel = str(p.relative_to(root))
+    interesting = any(x in rel.lower() for x in (".env", "compose", "caddy", "dockerfile")) or p.suffix.lower() in {".yml", ".yaml"}
+    if not interesting:
+        continue
+    print(f"FILE {rel} {p.stat().st_size}")
+    if p.name.lower().startswith(".env") or "secret" in p.name.lower():
+        print("SKIP_VALUES")
+        continue
+    for line in p.read_text(errors="replace").splitlines():
+        low = line.lower()
+        if any(k in low for k in ("password", "secret", "token", "api_key", "private")):
+            m = re.match(r"\s*-?\s*([A-Za-z0-9_]+)", line.strip())
+            print("SECRET_KEY " + (m.group(1) if m else "unnamed"))
+            continue
+        m = re.match(r"\s*-?\s*([A-Z][A-Z0-9_]+)\s*=", line)
+        if m:
+            print("ENVKEY " + m.group(1))
+            continue
+        if any(k in low for k in ("image:", "container_name:", "trusted_proxies", "reverse_proxy", "forwarded")) or line.strip().endswith(":"):
+            print(line.rstrip()[:240])
+PY
+```
+
+Record the API `Digests` line. That is the rollback target for the running container. `GET https://54.206.191.253.sslip.io/health` and `/ready` can be repeated from the laptop. They do not name the image. `ORDERFIT_MOBILE_MIGRATION_URL` must be absent on `orderfit-api-1`.
+
+## Session Manager, not yet applied
+
+This is the path that lets Cursor open a shell without a changing public IPv4 and without inbound port 22. Nothing in this section has been created. Do not attach a role or install the agent until that change is approved.
+
+The instance has no IAM instance profile and is not a managed node. `session-manager-plugin` is not on PATH on DESKTOP-DOVVO71. Egress from `sg-000bf9b26e4da03b1` already allows all outbound traffic, which covers HTTPS to the public Session Manager endpoints. Do not add a VPC endpoint for this. That would be a new resource. Do not open `0.0.0.0/0` or a `/32` on port 22 for it.
+
+After approval, the change is only:
+
+1. Create a role trusted by `ec2.amazonaws.com` with `AmazonSSMManagedInstanceCore` and no other policy. Attach it as the instance profile on `i-03d3a54237b893c02`.
+2. In the browser session, see whether `amazon-ssm-agent` is already running (`snap services amazon-ssm-agent` or `systemctl status amazon-ssm-agent`). Install it only if it is missing, then start it. Do not restart `orderfit-api-1` or `orderfit-caddy-1`.
+3. On this PC, install the Session Manager plugin. It is a local client, not an AWS plan change.
+4. Confirm the node, then connect:
+
+```powershell
+aws ssm describe-instance-information --region ap-southeast-2 --filters "Key=InstanceIds,Values=i-03d3a54237b893c02"
+aws ssm start-session --region ap-southeast-2 --target i-03d3a54237b893c02
+```
+
+Keep `sgr-0396b1d0acb8817aa` so the browser can still connect. Leave `orderfit-sydney.pem` unused until a replacement key has logged in.
+
 ## What was not done
 
-No IAM change, no Instance Connect Endpoint, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The three temporary `/32` rules do not remain.
+No IAM change, no Instance Connect Endpoint, no Session Manager plugin install, no agent install, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The three temporary `/32` rules do not remain.
