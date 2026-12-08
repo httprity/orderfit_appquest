@@ -355,28 +355,26 @@ def test_subscriber_notification_drops_password():
     assert "password" not in parsed.model_dump()
 
 
-def test_subscription_callback_requires_source_allowlist(monkeypatch, caplog):
+def test_empty_allowlist_accepts_fcrdns_and_secret(monkeypatch, caplog):
     monkeypatch.delenv("RENDER", raising=False)
 
-    class _ConfirmsPeer:
-        def __init__(self) -> None:
-            self.ip = ""
-
+    class _LoopbackOnly:
         def reverse(self, ip: str) -> str:
-            self.ip = ip
-            return "cb.applink.com.bd"
+            return "cb.applink.com.bd" if ip == "127.0.0.1" else "other.example"
 
         def forward(self, hostname: str) -> set[str]:
-            return {self.ip} if hostname == "cb.applink.com.bd" else set()
+            return {"127.0.0.1"} if hostname == "cb.applink.com.bd" else set()
 
     settings = ApplinkSettings(
         app_id="APP_019222",
         password="test-secret-password",
         allowed_source_ips=[],
         callback_subscription_token=CALLBACK_SUBSCRIPTION_TOKEN,
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
     )
     app = create_app(applink_settings=settings)
-    app.state.applink_dns = _ConfirmsPeer()
+    app.state.applink_dns = _LoopbackOnly()
     client = TestClient(app, client=("127.0.0.1", 50000))
     body = {
         "applicationId": "APP_019222",
@@ -385,19 +383,44 @@ def test_subscription_callback_requires_source_allowlist(monkeypatch, caplog):
         "status": "REGISTERED",
         "timeStamp": "20261126120000",
     }
-    # Empty allow-list fails closed even after the token and DNS checks pass.
-    assert client.post(SUBSCRIPTION_CALLBACK, json=body).json() == ACK_BODY
-    assert "applink_callback_rejected" in caplog.text
-    assert "reason=allowlist_empty" in caplog.text
+    # Empty allow-list plus valid FCrDNS and secret reaches storage. No database means 503.
+    accepted = client.post(SUBSCRIPTION_CALLBACK, json=body)
+    assert accepted.status_code == 503
+    assert "reason=allowlist_empty" not in caplog.text
     assert "test-secret-password" not in caplog.text
     assert CALLBACK_SUBSCRIPTION_TOKEN not in caplog.text
+    wrong = {**body, "password": "not-the-password"}
+    assert client.post(SUBSCRIPTION_CALLBACK, json=wrong).json() == ACK_BODY
+    assert "reason=subscription_auth" in caplog.text
+    assert "not-the-password" not in caplog.text
     # A tokenless route never processes the body.
     assert client.post("/applink/callbacks/subscription/notification", json=body).json() == ACK_BODY
     assert "reason=legacy_route" in caplog.text
     foreign_app = create_app(applink_settings=settings)
-    foreign_app.state.applink_dns = _ConfirmsPeer()
+    foreign_app.state.applink_dns = _LoopbackOnly()
     foreign = TestClient(foreign_app, client=("203.0.113.9", 50000))
     assert foreign.post(SUBSCRIPTION_CALLBACK, json=body).json() == ACK_BODY
+    assert "reason=dns_rejected" in caplog.text
+    listed = settings.model_copy(update={"allowed_source_ips": ["203.0.113.10"]})
+    listed_app = create_app(applink_settings=listed)
+    listed_app.state.applink_dns = _LoopbackOnly()
+    listed_client = TestClient(listed_app, client=("127.0.0.1", 50000))
+    assert listed_client.post(SUBSCRIPTION_CALLBACK, json=body).json() == ACK_BODY
+    assert "reason=source_not_allowed" in caplog.text
+    mo = {
+        "applicationId": "APP_019222",
+        "sourceAddress": "tel:8801912345678",
+        "message": "STATUS",
+        "requestId": f"req-status-{uuid4().hex}",
+    }
+    assert client.post(SMS_MO_CALLBACK, json=mo).status_code == 503
+    assert client.post(f"/applink/callbacks/sms/mo/{'ab' * 32}", json=mo).json() == ACK_BODY
+    report = {"requestId": f"dlr-{uuid4().hex}", "deliveryStatus": "DELIVRD"}
+    assert client.post(DELIVERY_CALLBACK, json=report).status_code == 503
+    unknown = {**report, "requestId": f"dlr-{uuid4().hex}", "deliveryStatus": "E1951"}
+    assert client.post(DELIVERY_CALLBACK, json=unknown).status_code == 503
+    assert CALLBACK_SMS_MO_TOKEN not in caplog.text
+    assert CALLBACK_DELIVERY_TOKEN not in caplog.text
 
 
 def test_callback_rate_limit_acks_without_processing(monkeypatch):

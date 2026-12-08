@@ -133,14 +133,21 @@ def _production_host() -> bool:
 def _is_allowed_source(
     request: Request, settings: ApplinkSettings, *, require_allowlist: bool = False
 ) -> bool:
+    """A non-empty static list still restricts the peer.
+
+    Callback routes call this only after forward-confirmed reverse DNS and the
+    matching secret succeed. An empty list then adds nothing: those two checks
+    already failed closed. A populated list still rejects a peer that is absent.
+    """
     peer = request.client.host if request.client else ""
-    if not settings.allowed_source_ips:
-        # Local mock/dev may omit the list. Render and explicit callers fail closed.
-        allowed = not (require_allowlist or _production_host())
-        reason = "allowlist_empty"
-    else:
+    if settings.allowed_source_ips:
         allowed = peer in settings.allowed_source_ips
         reason = "source_not_allowed"
+    elif require_allowlist:
+        return True
+    else:
+        allowed = not _production_host()
+        reason = "allowlist_empty"
     if not allowed:
         # Still ACKed by callers (S1000); log so a silently dropped delivery is diagnosable.
         logger.warning(
@@ -294,6 +301,7 @@ def _handle_sms_mo(engine: Engine | None, client: ApplinkClient, cb: SmsMoCallba
 def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
     status = (cb.deliveryStatus or "").strip().upper()
     status = DELIVERY_STATUS.get(status, status)
+    # Codes outside this set, including E1951, stay unresolved. They are not delivery.
     if status not in {
         "DELIVERED",
         "EXPIRED",
@@ -487,6 +495,20 @@ async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse
     return _ack()
 
 
+def _canonical_stamp(value: str) -> str:
+    """Compare 10-, 12-, and 14-digit AppLink timestamps on one scale.
+
+    A 10-digit value is yyMMddHHmm and a 12-digit value is yyMMddHHmmss. Prefixing
+    ``20`` is valid for the years this integration records. A 14-digit value is
+    already yyyyMMddHHmmss.
+    """
+    if len(value) == 10:
+        return "20" + value + "00"
+    if len(value) == 12:
+        return "20" + value
+    return value
+
+
 def _record_subscription_notification(engine: Engine, body: SubscriberNotificationCallback) -> None:
     payload = body.model_dump(exclude_none=True)
     identity = json.dumps([body.subscriberId, body.status, body.timeStamp], separators=(",", ":"))
@@ -496,6 +518,7 @@ def _record_subscription_notification(engine: Engine, body: SubscriberNotificati
         "key": sha256(identity.encode()).hexdigest(),
         "payload": json.dumps(payload),
         "subscriber": body.subscriberId,
+        "stamp": _canonical_stamp(body.timeStamp),
     }
     with engine.begin() as db:
         claimed = db.execute(
@@ -506,7 +529,7 @@ def _record_subscription_notification(engine: Engine, body: SubscriberNotificati
         ).scalar_one()
         if claimed and body.status == "UNREGISTERED":
             db.execute(
-                text("SELECT mobile.applink_note_unregistered(:subscriber)"),
+                text("SELECT mobile.applink_note_unregistered(:subscriber, :stamp)"),
                 values,
             )
         elif claimed:
@@ -535,7 +558,7 @@ async def subscriber_notification(token: str, request: Request) -> JSONResponse:
         return _ack()
     if not _callback_authorized(request, settings, "subscription_notification", token):
         return _ack()
-    # Password and the source allow-list both remain required.
+    # The subscription password stays required. A non-empty IP list stays required.
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)

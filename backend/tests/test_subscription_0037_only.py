@@ -135,9 +135,10 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
             assert other.status_code == 200, other.text
             assert other.json()["plan"] == {
                 "name": "OrderFit Pro",
-                "amount_bdt": "TBD",
-                "frequency": "monthly",
+                "amount_bdt": "1.39",
+                "frequency": "daily",
             }
+            assert other.json()["plan"]["amount_bdt"] != "2.00"
             with admin.begin() as db:
                 db.execute(
                     text("DELETE FROM mobile.applink_subscription WHERE business_id = :b"),
