@@ -250,3 +250,86 @@ Not executed. The one controlled MT, MO, and DLR check is the consented test pat
 The operator approves the window, confirms the test business already has a local `REGISTERED` or `TRIAL` subscriber, and confirms any charge before the one live MT. Then run the named migration, remove `request.uri`, set the two callback secrets, and register only the two placeholder URLs. Do not set `APPLINK_SMS_DISPATCH_ENABLED` for that deploy. The live MT, `STATUS` MO, and DLR in the consented test path stay unexecuted.
 
 AppLink needs to confirm the 503 retry behaviour for each callback, and to explain `E1951` for request IDs `1120616450566402` and `1120616570597670`. Outbound SMS is allowed only from `54.206.191.253`. That address was the host's egress at 2:26 AM Asia/Dhaka. Whether AppLink's allow-list already contains it is their confirmation, not something this check can see.
+
+## Deployment review at about 3:17 AM Asia/Dhaka on 9 December 2026
+
+Read-only. No deploy, migration, restart, env edit, Caddy edit, or SMS. Branch `cursor/applink-callback-readiness-8b6b` at `9db6139`. Decision: **NO-GO**.
+
+### A. Verified facts
+
+Production `br-odd-mountain-bitcs98e`, database `orderfit_mobile`, `alembic_version` `0035_merge_apparel`. Counts: subscriptions 0, SMS logs 0, alerts 0, delivery reports 0. Backup `br-green-hall-bisoamu1` (`orderfit-backup-20261208`) is `ready`, parent `br-odd-mountain-bitcs98e`, `written_data_bytes` 0, and its `alembic_version` is also `0035_merge_apparel`. Snapshot `snap-polished-rain-bimt2m1i` is still listed. Nothing was deleted.
+
+Session Manager `fcb55217-43bb-4499-a514-6cfba3a136bc` printed one API image: repository `orderfit-mobile-api`, tag `sydney`, id `51332a8f1db4`, digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. No `before-sms` tag was present. `APPLINK_SMS_DISPATCH_ENABLED` is absent on `orderfit-api-1`. The Caddyfile is the site `54.206.191.253.sslip.io`, and line 7 is `format json`. There is no `request>uri delete`.
+
+This branch's callback router is mounted at `/applink/callbacks` with `POST /sms/mo/{token}` and `POST /sms/delivery-report/{token}`. `0040_mobile_sms_delivery_keep` follows `0036_mobile_sms_command` only. `0037`–`0039` are not ancestors. SMS send reads no BDT amount. `subscription_amount_bdt` and `caas_report_amount_bdt` are different settings. The AppLink SMS note says the platform splits a long message and charges per part. This repo has no SMS unit price.
+
+The financial engine was not edited. The 492-pass run that finished at 2:36 AM Asia/Dhaka was not repeated.
+
+### B. Remaining blockers
+
+There is no consented recipient. The running image is not this branch, and the database is not `0040`. Caddy would store a callback path. No SMS unit price is stored, so a carrier charge cannot be confirmed from these records. `E1951` and the HTTP 503 retry policy are still unspecified. AppLink's allow-list was not read.
+
+### C. Migration and rollback risks
+
+`python -m alembic upgrade 0040_mobile_sms_delivery_keep` from `0035` applies `0036`, then `0040`. It does not apply `0037`, `0038`, or `0039`. Those three stay unapplied. An `UNREGISTERED` subscription notice needs `0039` and is not required to send an SMS. With the tables empty, this upgrade adds tables, a nullable `message_id`, and two replacement functions. It does not delete the current SMS rows, because there are none.
+
+`downgrade 0036_mobile_sms_command` drops `message_id` and restores the older delivery functions. The older prune can delete a direct-SMS report after one day when no alert has that id. `downgrade 0035_merge_apparel` drops `mobile.applink_sms_command` and `mobile.applink_sms_attempt`. That is the data loss. It does not drop `applink_sms_log`, `applink_alert`, or `applink_delivery_report`. Do not run `alembic upgrade head` or `heads`.
+
+`docker tag orderfit-mobile-api:sydney orderfit-mobile-api:before-sms` and the reverse tag do not restore a different image. The host has one API image. Both names would point at `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. The tag is a second name, not a second copy. It becomes a rollback only after a different image is placed on `sydney` while `before-sms` still names this digest. That second image does not exist.
+
+### D. Commands for approval only
+
+Do not run these now.
+
+```text
+docker tag orderfit-mobile-api:sydney orderfit-mobile-api:before-sms
+python -m alembic upgrade 0040_mobile_sms_delivery_keep
+```
+
+Replace only Caddyfile line 7, `format json`, with:
+
+```text
+format filter {
+    wrap json
+    fields {
+        request>uri delete
+    }
+}
+```
+
+```text
+docker exec orderfit-caddy-1 caddy validate --config /opt/orderfit/Caddyfile
+```
+
+Do not reload Caddy in this review. After a later approval, reload only if that validate succeeds, then register:
+
+```text
+https://54.206.191.253.sslip.io/applink/callbacks/sms/mo/<secret>
+https://54.206.191.253.sslip.io/applink/callbacks/sms/delivery-report/<secret>
+```
+
+Leave `APPLINK_SMS_DISPATCH_ENABLED` unset. Recreate only the API service from `/opt/orderfit` after the new image is a different digest:
+
+```text
+docker compose up -d --no-deps api
+```
+
+Confirm `/health` and `/ready` are 200, and confirm `alembic_version` is `0040_mobile_sms_delivery_keep`. Do not call the SMS endpoint.
+
+Rollback, only if `before-sms` still names the digest above and `sydney` names a different image:
+
+```text
+docker tag orderfit-mobile-api:before-sms orderfit-mobile-api:sydney
+docker compose up -d --no-deps api
+python -m alembic downgrade 0035_merge_apparel
+```
+
+### E. Approvals still required
+
+Approve the named `0040` upgrade, a real second image, the Caddy line change, and the two callback secrets. Confirm the carrier's per-part SMS charge before any send. Name an existing business whose local row is `REGISTERED` or `TRIAL` and has `subscriber_id`. Do not insert one. The send also requires the owner or risk officer, and `https://api.applink.com.bd/sms/send`. The code does not also require `consented_at`. That column is nullable. A missing or ineligible row returns 409 `SUBSCRIBER_NOT_CONSENTED` and does not call the carrier.
+
+### F. Decision
+
+**NO-GO.** The branch can be reviewed. It is not ready to run on production. The database is `0035`, the only API image is the current one, there is no recipient, Caddy still logs the request path, and no SMS price is configured here.
+
+Not verified this turn: the carrier's per-part tariff, AppLink's IP allow-list, whether the running image serves these callback routes, untagged dangling images outside the `orderfit-mobile-api` filter, the values of existing env vars, and the meaning of `E1951` or an HTTP 503 retry.
