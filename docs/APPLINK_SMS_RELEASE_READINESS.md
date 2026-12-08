@@ -9,7 +9,7 @@ Verdict: **SMS NOT READY**.
 
 Direct SMS, its callbacks, and migration `0040` are ready to review in this branch. Production is still the previous image and database. Do not deploy, migrate, restart, change environment variables, call AppLink, or send an SMS until the blockers below are cleared.
 
-Checked at about 10:42 PM Asia/Dhaka on 8 December 2026. The SMS fix and this note are commit `591d3a8`. The subscription confirmation-text change was discarded before this work. Existing subscription commits, including `c15cf9f`, stay as they are. Nothing was pushed.
+Checked again at about 11:27 PM Asia/Dhaka on 8 December 2026, from commit `591d3a8`. Subscription, OTP, pricing, USSD, CaaS, and RDS were not changed. Nothing was pushed.
 
 This note reuses [docs/APPLINK_COMPLETE_RELEASE_READINESS.md](APPLINK_COMPLETE_RELEASE_READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
 
@@ -31,7 +31,9 @@ The acknowledgement for an accepted or ignored MO or DLR is HTTP 200 and `{"stat
 
 `node tools/applink.mjs code E1951` returns: unknown, not in the published list, retry no, escalate to AppLink support with the `requestId`. It is absent from the SMS send status list and from the delivery-status enum. The `+` retry instruction is written for `E1325`. It does not define `E1951`.
 
-The existing evidence for this code is that a send addressed `tel:880...` and a send addressed `tel:+880...` both failed. This checkout does not contain those provider response bodies. No meaning is assigned here. The handler returns before storage, so `E1951` is not written as `DELIVERED`. The disposable test posted `E1951` after a real `DELIVRD` and the stored status stayed `DELIVERED`; a second report whose only status was `E1951` created no delivered row.
+The request IDs named for this evidence are `1120616450566402` and `1120616570597670`. They are not in this checkout, the project store, GitHub code, or GitHub issues. A read of production `mobile.applink_delivery_report`, `mobile.applink_sms_log`, and `mobile.applink_alert` returned no row for either id. The earlier note said both a `tel:880` form and a `tel:+880` form failed. It did not record which request ID used which form, or a `statusDetail`. Those details are not restored. No meaning is assigned.
+
+The handler returns before storage, so `E1951` is not written as `DELIVERED`. The disposable test posted `E1951` after a real `DELIVRD` and the stored status stayed `DELIVERED`. A second report whose only status was `E1951` created no delivered row.
 
 ## Callback authentication
 
@@ -46,13 +48,45 @@ Unchanged from the branch, and covered again by `test_callback_auth.py` and `tes
 
 The subscription notification route is unchanged. It still requires its own secret, the subscription password, and the same DNS check. This work does not add a confirmation SMS or another carrier call.
 
+## Revision dependencies
+
+`python` reading the Alembic script directory, without upgrading a database, printed two heads: `0039_mobile_unregistered_local` and `0040_mobile_sms_delivery_keep`.
+
+The SMS chain is:
+
+```text
+0035_merge_apparel
+  down_revision: 0031_apparel and 0034_mobile_accepted_schedule
+  -> 0036_mobile_sms_command
+       -> 0040_mobile_sms_delivery_keep
+```
+
+`0037_mobile_subscription_check` also descends from `0035_merge_apparel`. `0038_mobile_unregistered_note` follows `0037`. `0039_mobile_unregistered_local` follows `0038`. None of those three is an ancestor of `0036` or `0040`.
+
+Production is at `0035_merge_apparel`, so the SMS delta is `0036` and then `0040`. Direct SMS, MO, and DLR use these objects:
+
+| Object | Revision already required |
+| --- | --- |
+| `mobile.applink_sms_log`, `record_applink_sms_event`, `record_applink_webhook` | `0021_mobile_applink`, already under `0035` |
+| `mobile.applink_request_opt_out` for an MO `STOP` | `0028_mobile_pro_cancellation`, already under `0035` |
+| `mobile.applink_delivery_report` and the delivery functions | `0029_mobile_pro_sms`, already under `0035`; `0040` replaces the two function bodies |
+| `mobile.applink_sms_command`, `mobile.applink_sms_attempt`, and their functions | `0036_mobile_sms_command` |
+
+`0037`, `0038`, and `0039` are not required for SMS. The disposable database upgraded only to `0040` still sent one mocked SMS, stored a `DELIVRD` report, and left verify and the subscription notice closed.
+
 ## What 0036 and 0040 do
 
 `0036_mobile_sms_command` is the sibling of `0037`. `0040_mobile_sms_delivery_keep` follows `0036` only. A named upgrade to `0040_mobile_sms_delivery_keep` applies `0036` and then `0040`. It leaves `0037`, `0038`, and `0039` unapplied.
 
 `0036` records the command as `PENDING` before the carrier call. The same idempotency key replays the stored result. A different message for that key is `409 IDEMPOTENCY_CONFLICT`. A timeout or lost response becomes `UNKNOWN` and is not sent again. Consent requires a `REGISTERED` or `TRIAL` subscriber with `consented_at` already stored. The rate function allows 5 attempts per user per 10 minutes and 20 per business per hour, then returns `429 APPLINK_RATE_LIMIT`. The client timeout is the configured `timeout_seconds` (default 15, and startup rejects a value outside 0 to 60).
 
-`0040` is the SMS defect fixed in this pass. A delivery report was stored only in `mobile.applink_delivery_report`. The alert cleanup deleted a report older than one day unless an alert row had the same `requestId`. A direct SMS id lives on `mobile.applink_sms_log` and `mobile.applink_sms_command`, so that cleanup could drop the only copy of the report. `0040` keeps a report that matches either of those tables, and copies the stored delivery status onto the MT log row. A later `ACCEPTED` or `UNKNOWN` does not replace a final status. `E1951` still never reaches that function.
+`0040` keeps a direct-SMS delivery report with the send. The alert cleanup used to delete a report older than one day unless an alert row had the same id. `0040` also keeps a report whose id is on `mobile.applink_sms_log` or `mobile.applink_sms_command`, and copies that status onto the MT log row. A later `ACCEPTED` or `UNKNOWN` does not replace a final status. `E1951` still never reaches that function.
+
+The published send response has a top-level `requestId` and a per-recipient `messageId`. The sample uses the same digits for both. The delivery report's correlator is `requestId`, described as the id of the original send. OrderFit stores `result.requestId`. It does not store `messageId`. A disposable case returned `requestId` `request-id-kept` and `messageId` `message-id-ignored` for the same accepted recipient. The log and the `DELIVRD` report followed `request-id-kept`. A report posted with the message id did not attach to that log row.
+
+The recipient check stays exact. The echoed destination, after `to_tel_address`, must equal the consented subscriber. A response whose address was `tel:88019XXXXX376` was `502 APPLINK_REJECTED` even though its status was `S1000`. The stored command id was `request-id-masked`, not the message id, the command stayed `REJECTED`, and the replay did not send a second time. A masked value is not accepted as the recipient.
+
+Process start does not send SMS. The background loop no longer calls `dispatch_alert`. An alert leaves only when that function is called explicitly, and a status reply leaves only after an MO `STATUS`. `test_process_start_does_not_send_sms` ran one loop pass and recorded no send.
 
 ## 0037, 0038, and 0039 can stay unapplied
 
@@ -69,23 +103,29 @@ An authenticated `UNREGISTERED` notice therefore does not grant access and does 
 
 ## Egress
 
-Session Manager on `i-03d3a54237b893c02` ran `curl -fsS --max-time 15 https://checkip.amazonaws.com` at about 10:42 PM Asia/Dhaka. The output was `54.206.191.253`. That host is the check-ip service. No AppLink host was called.
+Session Manager on `i-03d3a54237b893c02` ran `curl -fsS --max-time 15 https://checkip.amazonaws.com` again at about 11:15 PM Asia/Dhaka. The output was `54.206.191.253`. That host is the check-ip service. No AppLink host was called.
 
-The last container inspection remains the one in the complete readiness note, at about 10:14 PM Asia/Dhaka: image digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`, and the three callback token names absent on `orderfit-api-1`. This turn did not open the container again. Neon was not queried again. The last read of production and of backup branch `br-green-hall-bisoamu1` was `0035_merge_apparel`.
+The container was not opened again. The 10:14 PM Asia/Dhaka inspection still stands: image digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`, and the three callback token names absent on `orderfit-api-1`. The app redaction filter remains on `uvicorn`, `uvicorn.access`, `uvicorn.error`, `httpx`, and `httpcore`, and it replaces a hex path segment of 32 or more characters. Caddy's `/data/access.log` still includes `request.uri` until the filter in the release steps is applied. Secret URLs stay unregistered until that field is removed.
+
+## Backup
+
+Branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, was read again. It is `ready`, parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka on 8 December 2026, `init_source` `parent-data`, `written_data_bytes` 0. Its `alembic_version` is `0035_merge_apparel`. Production's `alembic_version` is the same. The backup has no `mobile.applink_sms_command`, no `mobile.applink_subscription_check`, and no `mobile.applink_note_unregistered(text, text)`. Snapshot `snap-polished-rain-bimt2m1i` (`pre-0035-migration`) is still present. It was created at 6:12 AM Asia/Dhaka on 6 December 2026 and expires at 6:11 AM Asia/Dhaka on 20 December 2026. It was not deleted. No production row was written. No new branch was created.
 
 ## Tests
 
 Disposable Docker Postgres `postgres:17-alpine` only. No Neon write. No live carrier call. Assertions were not weakened.
 
-`27 passed` in 134.66 seconds:
+This turn, disposable Docker Postgres only: `20 passed, 1 failed` in 259.84 seconds. The failure was `test_sms_rate_limit_is_per_user_and_business` at sign-in, HTTP 503 `DATABASE_UNAVAILABLE`, before the rate-limit assertion. The same two tests, the new correlation case and the rate-limit case, were run again: `2 passed` in 106.41 seconds. No assertion was changed.
 
+The 20 passing tests were:
+
+- `tests/test_sms_autostart.py` — process start does not call the alert sender
 - `tests/test_sms_0036_only.py` — named upgrade to `0040`, with `0037`–`0039` absent
-- `tests/test_sms_alert.py` — idempotency, rejection, timeout, partial acceptance, rate limit, consent, host check, concurrency
-- `tests/test_pro_sms.py` — alert DLR correlation, including `DELIVRD` stored as `DELIVERED`
+- `tests/test_sms_alert.py` except the one sign-in 503, including `requestId` versus `messageId` and the masked-address rejection
+- `tests/test_pro_sms.py` — an explicit `dispatch_alert` still correlates `DELIVRD` to `DELIVERED`
 - `tests/test_callback_auth.py` and `test_empty_allowlist_accepts_fcrdns_and_secret`
-- `tests/test_engine_compute.py` — financial reference cases
 
-`python -m ruff check` passed on the new migration and the new test.
+`python -m ruff check` passed on the reconciler and `tests/test_sms_autostart.py`. The earlier 27-pass run, including the financial reference file, remains the previous turn's result. It was not repeated.
 
 ## SMS-only release steps
 
@@ -133,7 +173,7 @@ https://54.206.191.253.sslip.io/applink/callbacks/sms/delivery-report/<secret>
 
 Leave the subscription notification URL unregistered for this release. Leave USSD and CaaS unused.
 
-7. Start the new API image only after the named migration has succeeded and Caddy no longer stores `request.uri`. Keep `--proxy-headers --forwarded-allow-ips 172.28.0.10`. Confirm `/health` and `/ready` return 200.
+7. Start the new API image only after the named migration has succeeded and Caddy no longer stores `request.uri`. Keep `--proxy-headers --forwarded-allow-ips 172.28.0.10`. Confirm `/health` and `/ready` return 200. Starting the process does not send an SMS. An alert is sent only by an explicit call, and a status reply is sent only after an MO `STATUS`.
 
 Rollback before traffic switches: run the tagged previous image again.
 
@@ -157,16 +197,16 @@ python -m alembic downgrade 0036_mobile_sms_command
 
 Not executed. Use the existing eligible test number only. Send one message. Do not print the callback secrets or the full handset number.
 
-1. MT: one reserve-breach alert from an owner session for a business that already has that consented subscriber. Expect one provider `requestId`, `accepted` true, and `delivery_confirmed` false. The outbound address is `tel:` and digits, with `deliveryStatusRequest` `1`.
-2. MO: one `STATUS` and one unrelated word to the shortcode. Expect HTTP 200 and `S1000`. A repeated `requestId` stays one event. Expect no charge and no new subscription.
-3. DLR: the report for that `requestId` becomes the stored status on `mobile.applink_delivery_report` and on the MT log row. A report whose status is `E1951` stays unresolved and is not `DELIVERED`.
+1. MT: one reserve-breach alert from an owner session for a business that already has that consented subscriber. Expect one provider `requestId`, `accepted` true, and `delivery_confirmed` false. Store that `requestId`. Do not treat `messageId` as the correlator when it differs. The outbound address is `tel:` and digits, with `deliveryStatusRequest` `1`. If the echoed address is masked and is not the consented subscriber, the command stays rejected and is not sent again.
+2. MO: one `STATUS` to the shortcode. Expect HTTP 200 and `S1000`, one status reply, and no charge.
+3. DLR: one report for that same `requestId`. Its status becomes the stored status on `mobile.applink_delivery_report` and on the MT log row. A report whose status is `E1951`, including request IDs `1120616450566402` and `1120616570597670` if they appear, stays unresolved and is not `DELIVERED`.
 
 Stop there. Do not run OTP, a new subscription, a cancel, a charge, or an eligibility bypass.
 
 ## Blockers
 
-1. Neon production is still `0035_merge_apparel` on the last read. `0036` and `0040` are not applied. The SMS upgrade has to be the named revision `0040_mobile_sms_delivery_keep`.
-2. The Sydney container is still the digest recorded at 10:14 PM Asia/Dhaka, and the callback token names were absent. This branch is not that image.
-3. Caddy logs `request.uri`. The MO and DLR secrets must not be registered until that field is removed.
-4. `E1951` has no published meaning. Both the `tel:880` form and the `tel:+880` form failed in the existing evidence. The catalog says to escalate with the `requestId` and not to retry. A live send stays blocked until AppLink identifies that code.
+1. Neon production was read again at about 11:20 PM Asia/Dhaka and is still `0035_merge_apparel`. `0036` and `0040` are not applied. The SMS upgrade is the named revision `0040_mobile_sms_delivery_keep`.
+2. The Sydney container is still the digest recorded at 10:14 PM Asia/Dhaka, and the callback token names were absent. This branch is not that image. This turn did not open the container.
+3. Caddy logs `request.uri`. The app filter redacts token-shaped paths in Uvicorn and httpx. The proxy file does not. The MO and DLR secrets must not be registered until that field is removed.
+4. `E1951` has no published meaning. Request IDs `1120616450566402` and `1120616570597670` are not in the stored reports or the production SMS tables, so the address form and `statusDetail` for each id were not restored. The catalog says to escalate with the `requestId` and not to retry.
 5. AppLink has not said whether an HTTP 503 is retried for SMS MO or the delivery report, how many times, or on what interval.
