@@ -16,13 +16,13 @@ Checked at about 6:13 PM Asia/Dhaka on 8 December 2026. Neon was read at about 5
 | Commit | Where it stands |
 | --- | --- |
 | `57474fa` | Present. It is the recorded main base. |
-| `2506dee` | Still absent. A second search on 8 December 2026, about 6:20 PM Asia/Dhaka, did not find object `2506dee2377599c3f02d07a7e982f886c2f303ea`. Recovery stopped. |
+| `2506dee` | Applied. The exported patch of `2506dee2377599c3f02d07a7e982f886c2f303ea` is commit `959a6ff` on this branch. The original object is not the parent of `6880b2f`; `git am` replayed it on top of `765d351`. |
 | `789582d`, `0636df7` | Present on `cursor/applink-subscription-verify-31bf` and on this branch. They were not rewritten. |
 | `0b589f5` | Subscription verification. A callback or a carrier status still does not prove handset ownership. |
 
 This branch is `cursor/applink-callback-readiness-8b6b`, created from `0636df7`. SSM was not repeated. The verified role is `orderfit-sydney-ssm`. The running API image is `orderfit-mobile-api:sydney`, digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`.
 
-`2506dee` was not cherry-picked. It is not in any local branch, the reflog, the stash, unreachable objects from `git fsck`, or the only worktree (`D:\sample\orderfit_appquest2` at `6880b2f`). The branch name `cursor/migration-0037-readiness-67b4` is not on disk under this user profile or `D:\`. The loose object is not in those git stores either. It was not rebuilt from the readiness notes. Last charged amount stays an observation. Frequency changes only when `APPLINK_SUBSCRIPTION_FREQUENCY` is configured as `daily`, `weekly`, or `monthly`.
+At about 6:35 PM Asia/Dhaka on 8 December 2026 the exported patch was applied with `git am`. `6880b2f` and `765d351` remain below `959a6ff`. The patch was not rewritten from memory. After `applink_link_verified_subscription` returns `LINKED`, an observed charge of exactly `1.39 BDT` stores amount `1.39` and frequency `daily` on that row. Any other observed amount leaves the stored plan unchanged. A carrier status without that ownership proof still creates no subscription. OTP signup still uses the configured terms and stays `APPLINK_PRICE_TBD` while those terms are `TBD` monthly. Direct SMS returns `409 APPLINK_UNAVAILABLE` before any carrier call when migration `0036` is absent.
 
 ## Callback authentication
 
@@ -46,9 +46,9 @@ Safe acknowledgement body remains `{"statusCode":"S1000","statusDetail":"SUCCESS
 
 Unchanged ownership rule: `applink_link_verified_subscription` returns `LINKED` only when this owner already proved the handset with a PIN. Carrier `REGISTERED` or `TRIAL`, a charging-info row, or a callback is not that proof. The verify route still reads charging info only. It does not send a subscription, OTP, SMS, or CaaS debit.
 
-The OTP signup gate still returns `409 APPLINK_PRICE_TBD` while the configured amount is `TBD` or the frequency is not one of `daily`, `weekly`, or `monthly`. Tests still require frequency `monthly` and amount `TBD` when the carrier's last charged amount is `1.39 BDT`.
+The OTP signup gate still returns `409 APPLINK_PRICE_TBD` while the configured amount is `TBD` or the frequency is not one of `daily`, `weekly`, or `monthly`. That gate was not changed by `959a6ff`.
 
-BDT 1.39 per day, including tax, is the handset-confirmed commercial price. It is not in the production environment. Setting `APPLINK_SUBSCRIPTION_AMOUNT_BDT=1.39` and `APPLINK_SUBSCRIPTION_FREQUENCY=daily` is a production change and was not done. Until that change, the plan screen keeps showing the price as not finalized and OTP stays closed.
+BDT 1.39 per day, including tax, is stored on a linked row only after ownership proof and only when the observed charge is exactly `1.39 BDT`. A different last charge does not set the frequency. The production environment was not changed, and OTP for a new signup stays closed while the configured amount is `TBD`.
 
 ## Plan screen
 
@@ -84,11 +84,13 @@ DNS and AppLink were mocked. No live carrier call was made. Assertions were not 
 | `test_sms_alert.py` | 8 passed |
 | `test_pro_sms.py` | 1 passed |
 | `test_pro_activation.py` cancellation cases after `0038` | 5 passed in 216.85 seconds |
+| `test_subscription_verification.py`, `test_subscription_0037_only.py`, `test_sms_alert.py` after `959a6ff` | 12 passed, 1 sign-in `DATABASE_UNAVAILABLE` in 242.34 seconds. That one test passed alone in 48.42 seconds. |
 | `test_pro_activation.py` full file before `0038` | 9 passed and 4 failed. The 4 failures were the cancellation cases above, caused by an extra unsubscribe SMS, and they passed after `0038`. |
-| Ruff on the touched backend files | passed |
-| Mobile `tsc --noEmit` | passed |
+| Ruff on the callback files before `959a6ff` | passed |
+| Ruff on `test_subscription_0037_only.py` | The exported patch has line-length findings. They were left as applied. |
+| Mobile `tsc --noEmit` after `959a6ff` | passed |
 
-`test_subscription_0037_only.py` is not in this checkout. Coverage of `0037` is in `test_subscription_verification.py`, which is included above.
+`test_subscription_0037_only.py` came in with `959a6ff`. It upgrades a disposable database to `0037_mobile_subscription_check` by name, so `0036` stays absent. That command was not run against Neon.
 
 ## Deploy and rollback commands
 
@@ -148,7 +150,7 @@ Please register only the three secret URL paths above. Requests without the matc
 2. There is no snapshot of the current production data. The only snapshot is the pre-`0035` snapshot, and the quota blocked a new one. Do not delete the existing snapshot to make room.
 3. The Sydney container is still digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. This branch is not that image. There is no second image to roll back to until the current digest is tagged.
 4. The three callback secrets are not in the host environment, and AppLink has not been given the secret URLs. Until then every callback fails closed, which is intentional.
-5. Production price is still unset. OTP stays closed. BDT 1.39 per day must be set explicitly. It must not be inferred from the last charge.
+5. Production OTP terms are still unset, so a new signup stays closed. A linked handset stores BDT 1.39 daily only after ownership proof and only when the observed charge is exactly 1.39 BDT. That code is not in the running image.
 6. An already subscribed handset still cannot be attached until that owner completes PIN verification. AppLink has not confirmed another possession proof.
 7. Direct SSH from this PC is still closed. SSM and browser Instance Connect are the recovery paths. `authorized_keys` has one `ssh-ed25519` line. The exposed RSA pem is not that key. Do not remove the `ssh-ed25519` line until a replacement has logged in.
-8. `2506dee2377599c3f02d07a7e982f886c2f303ea` is not a git object on this machine. Recovery stopped. HEAD remains `6880b2f`.
+8. The original object `2506dee2377599c3f02d07a7e982f886c2f303ea` was not in this repository. Its exported patch is now `959a6ff`. Callback authentication from `6880b2f` is still in the history.
