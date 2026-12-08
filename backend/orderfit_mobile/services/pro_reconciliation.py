@@ -71,7 +71,12 @@ async def subscription_reconciler(engine: Engine, client: ApplinkClient):
                     client.settings.sms_dispatch_enabled
                     and client.settings.has_secure_endpoint(ApplinkService.SMS_SEND)
                 ):
-                    await asyncio.to_thread(dispatch_alert, engine, client)
+                    try:
+                        await asyncio.to_thread(dispatch_alert, engine, client)
+                    except Exception as exc:
+                        logger.warning(
+                            "applink_sms_dispatch_failed error=%s", type(exc).__name__
+                        )
             except SQLAlchemyError:
                 logger.warning("Applink subscription reconciliation storage unavailable")
             try:

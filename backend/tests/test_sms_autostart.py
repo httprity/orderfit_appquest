@@ -57,6 +57,30 @@ def test_process_start_does_not_send_sms_unless_enabled(monkeypatch):
     assert enabled == ["sms"]
 
 
+def test_sms_dispatch_failure_does_not_stop_settlement(monkeypatch):
+    started = Event()
+    monkeypatch.setattr(
+        pro_reconciliation,
+        "process_report_settlements",
+        lambda engine: started.set(),
+    )
+    monkeypatch.setattr(pro_reconciliation, "reconcile_cancellation", lambda engine, client: None)
+    monkeypatch.setattr(pro_reconciliation, "reconcile_subscriptions", lambda engine, client: None)
+
+    def fail(engine, client) -> None:
+        del engine, client
+        raise RuntimeError("carrier down")
+
+    monkeypatch.setattr(pro_reconciliation, "dispatch_alert", fail)
+
+    async def once() -> None:
+        async with subscription_reconciler(object(), _Carrier(enabled=True)):
+            assert await asyncio.to_thread(started.wait, 2)
+
+    asyncio.run(once())
+    assert started.is_set()
+
+
 def test_stop_words_and_message_ids():
     assert _STOP_PATTERN.fullmatch("OFF")
     assert _STOP_PATTERN.fullmatch(" orderfit UNSUB ")

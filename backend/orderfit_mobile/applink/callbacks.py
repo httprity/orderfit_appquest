@@ -422,6 +422,7 @@ async def sms_mo_legacy(request: Request) -> JSONResponse:
 async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
     if not _callback_rate_ok(request):
+        _reject(request, "rate_limited")
         return _ack()
     if not _callback_authorized(request, settings, "sms_mo", token):
         return _ack()
@@ -429,24 +430,29 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         return _ack()
     raw = await _read_json_dict(request)
     if not raw or not _is_our_app(raw.get("applicationId"), settings):
+        _reject(request, "application_rejected")
         return _ack()
     body = redact_payload(raw)
     key, message = body.get("requestId"), body.get("message")
     if not isinstance(key, str) or not 0 < len(key) <= 200 or not isinstance(message, str):
+        _reject(request, "payload_rejected")
         return _ack()
     engine = _engine(request)
     if _STOP_PATTERN.fullmatch(message):
         source = body.get("sourceAddress")
         if not settings.app_id or not isinstance(source, str):
+            _reject(request, "source_rejected")
             return _ack()
         try:
             if engine is None:
                 raise SQLAlchemyError("Opt-out storage is unavailable")
             await run_in_threadpool(_record_sms_opt_out, engine, key, source)
         except SQLAlchemyError:
+            _reject(request, "storage_unavailable")
             return JSONResponse(
                 {"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503
             )
+        _accepted(request, "sms_mo_stop")
         return _ack()
     source = body.get("sourceAddress")
     if (
@@ -456,19 +462,23 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         or not is_reply_address(source)
     ):
         logger.info("applink_sms_mo_ignored request_id=%s reason=unsupported_command", key)
+        _accepted(request, "sms_mo_ignored")
         return _ack()
     try:
         claimed = await run_in_threadpool(
             _claim_webhook, engine, "sms_mo", key, {"command": "STATUS"}, durable=True
         )
     except SQLAlchemyError:
+        _reject(request, "storage_unavailable")
         return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
     if not claimed:
+        _accepted(request, "sms_mo_duplicate")
         return _ack()
     logger.info(
         "applink_sms_mo request_id=%s from=%s", key, mask_address(body.get("sourceAddress"))
     )
     background.add_task(_dispatch_job, engine, _client(request, settings), "sms_mo", key, body)
+    _accepted(request, "sms_mo_status")
     return _ack()
 
 
@@ -484,6 +494,7 @@ async def sms_delivery_report_legacy(request: Request) -> JSONResponse:
 async def sms_delivery_report(token: str, request: Request) -> JSONResponse:
     settings = _settings(request)
     if not _callback_rate_ok(request):
+        _reject(request, "rate_limited")
         return _ack()
     if not _callback_authorized(request, settings, "sms_delivery_report", token):
         return _ack()
@@ -491,11 +502,13 @@ async def sms_delivery_report(token: str, request: Request) -> JSONResponse:
         return _ack()
     raw = await _read_json_dict(request)
     if not raw or ("applicationId" in raw and not _is_our_app(raw["applicationId"], settings)):
+        _reject(request, "application_rejected")
         return _ack()
     report = SmsDeliveryReportCallback.model_validate(
         {key: value for key, value in raw.items() if isinstance(value, str)}
     )
     if not report.requestId or not 0 < len(report.requestId.strip()) <= 200:
+        _reject(request, "payload_rejected")
         return _ack()
     engine = _engine(request)
     try:
@@ -503,7 +516,9 @@ async def sms_delivery_report(token: str, request: Request) -> JSONResponse:
             raise SQLAlchemyError("Delivery report storage is unavailable")
         await run_in_threadpool(_handle_sms_dlr, engine, report)
     except SQLAlchemyError:
+        _reject(request, "storage_unavailable")
         return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
+    _accepted(request, "sms_dlr")
     return _ack()
 
 
