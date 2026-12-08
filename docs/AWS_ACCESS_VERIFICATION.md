@@ -5,11 +5,13 @@ cursor:
 
 # AWS access verification
 
-Verdict: **HOST ACCESS CONFIRMED** through the browser. Direct local SSH remains **unavailable**. Image digest: not read by this session.
+Verdict: **SSM ACCESS VERIFIED**. Direct SSH from this PC was not retried.
+
+Browser EC2 Instance Connect still works and prefix-list rule `sgr-0396b1d0acb8817aa` was left in place. At 4:55 PM Asia/Dhaka the instance registered with Session Manager. A non-interactive `aws ssm start-session` then read the host without a deploy, restart, migration, or AppLink call.
 
 At about 4:43 PM Asia/Dhaka on 8 December 2026, browser EC2 Instance Connect logged in to `i-03d3a54237b893c02` as `ubuntu`. That path uses prefix-list rule `sgr-0396b1d0acb8817aa` (`13.239.158.0/29`), which is still in place. This PC's OpenSSH client still cannot open port 22, and the three temporary `/32` rules from 4:29 PM remain removed. No IAM change was made.
 
-AppLink development does not wait on Session Manager. Subscription verification on this branch stays as committed in `0b589f5`. Do not apply migration `0037`, restart containers, or call live AppLink until the image digest below is known and a new database snapshot exists.
+AppLink development does not wait on Session Manager. Subscription verification on this branch stays as committed in `0b589f5`. The running API digest is now known. Do not apply migration `0037`, restart containers, or call live AppLink until a new database snapshot exists.
 
 At 4:29 PM Asia/Dhaka three temporary `/32` rules were added on `sg-000bf9b26e4da03b1`. Direct SSH to `54.206.191.253` port 22 timed out. All three rules were removed by 4:34 PM and confirmed gone. See "Temporary /32 rules" below.
 
@@ -39,7 +41,7 @@ This PC's public address was `103.91.231.225`. That address is not in the prefix
 | EIP | `54.206.191.253` is associated (`eipalloc-0652ba54aec6cd205`, `eipassoc-044b33921fd22d74c`). |
 | Volume | `vol-01e68bb7489978e03`, 30 GiB `gp3`, encrypted, `/dev/sda1`, delete on termination. No snapshots owned by this account for that volume. No AMIs owned by this account in `ap-southeast-2`. |
 | Key pairs in the account | None. `describe-key-pairs` for `orderfit-sydney` returned `InvalidKeyPair.NotFound`. The name remains only as the instance launch attribute. |
-| SSM | Instance is not a managed node. Session Manager was not started. |
+| SSM | Not a managed node at 4:20 PM. Online since 4:55 PM. See Session Manager. |
 | Instance Connect Endpoint | None in `ap-southeast-2`. |
 
 ## Security group `sg-000bf9b26e4da03b1` (`orderfit-sydney-api`)
@@ -204,26 +206,55 @@ PY
 
 Record the API `Digests` line. That is the rollback target for the running container. `GET https://54.206.191.253.sslip.io/health` and `/ready` can be repeated from the laptop. They do not name the image. `ORDERFIT_MOBILE_MIGRATION_URL` must be absent on `orderfit-api-1`.
 
-## Session Manager, not yet applied
+## Session Manager
 
-This is the path that lets Cursor open a shell without a changing public IPv4 and without inbound port 22. Nothing in this section has been created. Do not attach a role or install the agent until that change is approved.
+Verified 8 December 2026, 4:55 PM Asia/Dhaka. Identity was account `467616190722`, role `AccountFullAccessRole`.
 
-The instance has no IAM instance profile and is not a managed node. `session-manager-plugin` is not on PATH on DESKTOP-DOVVO71. Egress from `sg-000bf9b26e4da03b1` already allows all outbound traffic, which covers HTTPS to the public Session Manager endpoints. Do not add a VPC endpoint for this. That would be a new resource. Do not open `0.0.0.0/0` or a `/32` on port 22 for it.
+| Item | Evidence |
+| --- | --- |
+| Role | `arn:aws:iam::467616190722:role/orderfit-sydney-ssm`. Trust is `ec2.amazonaws.com` only. Attached policy is only `AmazonSSMManagedInstanceCore`. No inline policies. |
+| Instance profile | `arn:aws:iam::467616190722:instance-profile/orderfit-sydney-ssm`, association `iip-assoc-0f8c2805152054cb6`, state `associated`. |
+| Node | `i-03d3a54237b893c02` ping `Online` at 4:55 PM Asia/Dhaka. Agent `3.3.4793.0`. Ubuntu 24.04. Private IP `172.31.10.6`. The agent was already installed. No browser command was required. |
+| Windows plugin | `C:\Program Files\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe`, version `1.2.896.0`. |
+| Session | `aws ssm start-session --document-name AWS-StartNonInteractiveCommand` exited 0 as `ssm-user` with `sudo -n`. |
 
-After approval, the change is only:
+No VPC endpoint, extra instance, or access key was created. Port 22 ingress is still only `sgr-0396b1d0acb8817aa` and `sgr-0964b553b1333d1a5`.
 
-1. Create a role trusted by `ec2.amazonaws.com` with `AmazonSSMManagedInstanceCore` and no other policy. Attach it as the instance profile on `i-03d3a54237b893c02`.
-2. In the browser session, see whether `amazon-ssm-agent` is already running (`snap services amazon-ssm-agent` or `systemctl status amazon-ssm-agent`). Install it only if it is missing, then start it. Do not restart `orderfit-api-1` or `orderfit-caddy-1`.
-3. On this PC, install the Session Manager plugin. It is a local client, not an AWS plan change.
-4. Confirm the node, then connect:
+Reconnect:
 
 ```powershell
-aws ssm describe-instance-information --region ap-southeast-2 --filters "Key=InstanceIds,Values=i-03d3a54237b893c02"
 aws ssm start-session --region ap-southeast-2 --target i-03d3a54237b893c02
 ```
 
-Keep `sgr-0396b1d0acb8817aa` so the browser can still connect. Leave `orderfit-sydney.pem` unused until a replacement key has logged in.
+## Host inspection
+
+Read at about 4:57 PM Asia/Dhaka. No container was restarted.
+
+| Item | Value |
+| --- | --- |
+| API image | `orderfit-mobile-api:sydney` |
+| API digest | `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e` |
+| API created | `2026-12-05T23:04:09Z` (5:04 AM Asia/Dhaka on 6 December) |
+| API started | `2026-12-06T08:18:31Z` (2:18 PM Asia/Dhaka). Status running, `8000/tcp`. |
+| API command | `uvicorn orderfit_mobile.api.main:app --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 172.28.0.10` |
+| Package version | `orderfit-mobile` and `orderfit_mobile` are not installed distributions. The deployed version is the image tag and digest above. |
+| Caddy | `caddy:2-alpine`, digest `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`, image version `v2.11.9`, up since `2026-12-05T23:05:29Z`. Ports 80 and 443. |
+| Caddy site | `54.206.191.253.sslip.io` reverse-proxies to `172.28.0.11:8000` and sets `X-Forwarded-For` and `X-Real-IP`. The Caddyfile has no `trusted_proxies` line. Uvicorn trusts only `172.28.0.10`. |
+| Compose | `/opt/orderfit/compose.yaml`, 1282 bytes. Services `api` (`orderfit-mobile-api:sydney`) and `caddy` (`caddy:2-alpine`) on network `edge`. |
+| Disk | `/` 29G, 5.4G used, 23G free, 20%. |
+| RAM | 1.8 GiB total, 602 MiB used, 1.2 GiB available. Swap 2.0 GiB, almost unused. |
+| Health | `GET /health` 200 `{"status":"ok"}`. `GET /ready` 200 `{"status":"ready"}` at 4:57 PM Asia/Dhaka. |
+
+AppLink names set on `orderfit-api-1`, values not printed: `APPLINK_ALLOWED_SOURCE_IPS`, `APPLINK_APP_ID`, `APPLINK_CAAS_BALANCE_URL`, `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_OTP_VERIFY_URL`, `APPLINK_CAAS_REPORT_AMOUNT_BDT`, `APPLINK_CA_BUNDLE_PATH`, `APPLINK_OTP_REPLAY_KEY`, `APPLINK_OTP_REQUEST_URL`, `APPLINK_OTP_VERIFY_URL`, `APPLINK_PASSWORD`, `APPLINK_SMS_SEND_URL`, `APPLINK_SUBSCRIPTION_AMOUNT_BDT`, `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL`, `APPLINK_SUBSCRIPTION_FREQUENCY`, `APPLINK_SUBSCRIPTION_PLAN_NAME`, `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`, `APPLINK_SUBSCRIPTION_SEND_URL`, `APPLINK_USSD_SEND_URL`. Also set: `ORDERFIT_MOBILE_AI_API_KEY`, `ORDERFIT_MOBILE_AI_BASE_URL`, `ORDERFIT_MOBILE_AI_MODE`, `ORDERFIT_MOBILE_AI_MODEL`, `ORDERFIT_MOBILE_API_PORT`, `ORDERFIT_MOBILE_CORS_ORIGINS`, `ORDERFIT_MOBILE_DATABASE_NAME`, `ORDERFIT_MOBILE_DATABASE_URL`. `ORDERFIT_MOBILE_MIGRATION_URL` is absent.
+
+Rollback: the host has only that one API image. There is still no account-owned AMI and no snapshot of `vol-01e68bb7489978e03`. A container rollback has no second local image to start.
+
+## Exposed key revocation, not performed
+
+`/home/ubuntu/.ssh/authorized_keys` has one line: `ssh-ed25519`, comment `user@DESKTOP-DOVVO71`. There is no `ssh-rsa` line. The exposed `C:\Users\User\.ssh\orderfit-sydney.pem` is an RSA file, so it is not the key that can log in today. Do not print it.
+
+Leave the ed25519 line until a replacement has logged in. SSM does not use it. When rotating: add a new `.pub` line, test that login, then delete the old line. After that, delete the local RSA pem without printing it. Do not remove the ed25519 key first. Session Manager would still work, and browser Instance Connect would not.
 
 ## What was not done
 
-No IAM change, no Instance Connect Endpoint, no Session Manager plugin install, no agent install, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The three temporary `/32` rules do not remain.
+The only IAM change is role `orderfit-sydney-ssm` with `AmazonSSMManagedInstanceCore`, attached to this instance. No Instance Connect Endpoint, no VPC endpoint, no access key, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The three temporary `/32` rules do not remain.
