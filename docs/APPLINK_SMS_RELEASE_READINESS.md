@@ -127,7 +127,7 @@ The container was not opened again. The 10:14 PM Asia/Dhaka inspection still sta
 
 ## Backup
 
-Branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, was read again. It is `ready`, parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka on 8 December 2026, `init_source` `parent-data`, `written_data_bytes` 0. Its `alembic_version` is `0035_merge_apparel`. Production's `alembic_version` is the same. The backup has no `mobile.applink_sms_command`, no `mobile.applink_subscription_check`, and no `mobile.applink_note_unregistered(text, text)`. Snapshot `snap-polished-rain-bimt2m1i` (`pre-0035-migration`) is still present. It was created at 6:12 AM Asia/Dhaka on 6 December 2026 and expires at 6:11 AM Asia/Dhaka on 20 December 2026. It was not deleted. No production row was written. No new branch was created.
+Branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, is the backup read at about 11:20 PM Asia/Dhaka on 8 December 2026. That read was not repeated. It was `ready`, parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka on 8 December 2026, `init_source` `parent-data`, `written_data_bytes` 0. Its `alembic_version` is `0035_merge_apparel`. Production's `alembic_version` is the same. The backup has no `mobile.applink_sms_command`, no `mobile.applink_subscription_check`, and no `mobile.applink_note_unregistered(text, text)`. Snapshot `snap-polished-rain-bimt2m1i` (`pre-0035-migration`) is still present. It was created at 6:12 AM Asia/Dhaka on 6 December 2026 and expires at 6:11 AM Asia/Dhaka on 20 December 2026. It was not deleted. No production row was written. No new branch was created.
 
 ## Tests
 
