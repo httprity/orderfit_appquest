@@ -1,27 +1,33 @@
-"""Process start must not send SMS."""
+"""Process start must not send SMS unless the dispatch flag is on."""
 
 from __future__ import annotations
 
 import asyncio
-import inspect
 from threading import Event
 
-from orderfit_mobile.services import pro_reconciliation, pro_sms
+from orderfit_mobile.applink.callbacks import _STATUS_PATTERN, _STOP_PATTERN
+from orderfit_mobile.applink.config import ApplinkSettings
+from orderfit_mobile.services import pro_reconciliation
+from orderfit_mobile.services.applink_service import safe_message_id
 from orderfit_mobile.services.pro_reconciliation import subscription_reconciler
 
 
-class _IdleCarrier:
-    class settings:
-        @staticmethod
-        def has_secure_endpoint(service: object) -> bool:
-            del service
-            return False
+class _Settings:
+    def __init__(self, *, enabled: bool) -> None:
+        self.sms_dispatch_enabled = enabled
+
+    def has_secure_endpoint(self, service: object) -> bool:
+        del service
+        return self.sms_dispatch_enabled
 
 
-def test_process_start_does_not_send_sms(monkeypatch):
+class _Carrier:
+    def __init__(self, *, enabled: bool) -> None:
+        self.settings = _Settings(enabled=enabled)
+
+
+def _run_once(carrier: _Carrier, monkeypatch, sent: list[str]) -> None:
     started = Event()
-    sent: list[str] = []
-
     monkeypatch.setattr(
         pro_reconciliation,
         "process_report_settlements",
@@ -29,14 +35,34 @@ def test_process_start_does_not_send_sms(monkeypatch):
     )
     monkeypatch.setattr(pro_reconciliation, "reconcile_cancellation", lambda engine, client: None)
     monkeypatch.setattr(pro_reconciliation, "reconcile_subscriptions", lambda engine, client: None)
-    monkeypatch.setattr(pro_sms, "dispatch_alert", lambda engine, client: sent.append("sms"))
+    monkeypatch.setattr(
+        pro_reconciliation, "dispatch_alert", lambda engine, client: sent.append("sms")
+    )
 
     async def once() -> None:
-        async with subscription_reconciler(object(), _IdleCarrier()):
+        async with subscription_reconciler(object(), carrier):
             assert await asyncio.to_thread(started.wait, 2)
 
     asyncio.run(once())
-    source = inspect.getsource(subscription_reconciler)
-    assert "dispatch_alert" not in source
-    assert "send_sms" not in source
-    assert sent == []
+
+
+def test_process_start_does_not_send_sms_unless_enabled(monkeypatch):
+    assert ApplinkSettings().sms_dispatch_enabled is False
+    quiet: list[str] = []
+    _run_once(_Carrier(enabled=False), monkeypatch, quiet)
+    assert quiet == []
+    monkeypatch.undo()
+    enabled: list[str] = []
+    _run_once(_Carrier(enabled=True), monkeypatch, enabled)
+    assert enabled == ["sms"]
+
+
+def test_stop_words_and_message_ids():
+    assert _STOP_PATTERN.fullmatch("OFF")
+    assert _STOP_PATTERN.fullmatch(" orderfit UNSUB ")
+    assert _STOP_PATTERN.fullmatch("STOP")
+    assert _STATUS_PATTERN.fullmatch(" status ")
+    assert _STOP_PATTERN.fullmatch("STATUS") is None
+    assert safe_message_id("101901031657410007") == "101901031657410007"
+    assert safe_message_id("tel:8801959979376") is None
+    assert safe_message_id("not an id") is None

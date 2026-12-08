@@ -30,6 +30,7 @@ from orderfit_mobile.applink.models import (
     SubscriberNotificationCallback,
     UssdMoCallback,
     mask_address,
+    to_tel_address,
 )
 from orderfit_mobile.applink.status import ACK_BODY
 from orderfit_mobile.services.pro_cancellation import request_opt_out
@@ -46,7 +47,7 @@ DELIVERY_STATUS = {
     "REJECTD": "REJECTED",
 }
 
-_STOP_PATTERN = re.compile(r"\s*(?:orderfit\s+)?(?:stop|unsub)\s*", re.IGNORECASE)
+_STOP_PATTERN = re.compile(r"\s*(?:orderfit\s+)?(?:stop|unsub|off)\s*", re.IGNORECASE)
 _STATUS_PATTERN = re.compile(r"\s*(?:orderfit\s+)?status\s*", re.IGNORECASE)
 _REDACT_KEYS = frozenset(
     {
@@ -320,10 +321,30 @@ def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
         reported_at = datetime.strptime(stamp, formats[len(stamp)])
     except ValueError:
         return
+    try:
+        destination = to_tel_address(cb.destinationAddress or "")
+    except ValueError:
+        destination = None
     with engine.begin() as db:
+        # 0037–0039 do not install this function. Those databases keep the older
+        # report write. A direct-SMS command still requires the destination to
+        # match the consented subscriber, whether the report names requestId or
+        # messageId. A masked or other unconfirmed destination is not delivery.
+        target_fn = db.execute(
+            text("SELECT to_regprocedure('mobile.applink_sms_delivery_target(text,text)')")
+        ).scalar_one()
+        if target_fn:
+            target = db.execute(
+                text("SELECT mobile.applink_sms_delivery_target(:request, :destination)"),
+                {"request": cb.requestId, "destination": destination},
+            ).scalar_one()
+        else:
+            target = cb.requestId
+        if not target:
+            return
         db.execute(
             text("SELECT mobile.applink_record_delivery(:request, :status, :reported_at)"),
-            {"request": cb.requestId, "status": status, "reported_at": reported_at},
+            {"request": target, "status": status, "reported_at": reported_at},
         )
 
 

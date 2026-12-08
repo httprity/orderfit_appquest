@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -36,6 +37,19 @@ logger = logging.getLogger("orderfit_mobile.applink")
 
 _STALE_AFTER = timedelta(seconds=60)
 _MANAGERS = ("owner", "risk_officer")
+_MESSAGE_ID = re.compile(r"^[A-Za-z0-9._:-]{1,200}$")
+
+
+def safe_message_id(value: str | None) -> str | None:
+    """Keep a carrier message id only when it is an opaque token.
+
+    A blank, oversized, spaced, or ``tel:`` value is not stored. The send's
+    ``requestId`` remains the delivery-report key either way.
+    """
+    token = (value or "").strip()
+    if not _MESSAGE_ID.fullmatch(token) or token.lower().startswith("tel:"):
+        return None
+    return token
 
 
 def send_reserve_breach_alert(
@@ -128,18 +142,43 @@ def send_reserve_breach_alert(
     request_id = (result.requestId or "").strip()
     stored_request = request_id if 0 < len(request_id) <= 200 else None
     destination = result.destinationResponses[0] if len(result.destinationResponses) == 1 else None
+    message_id = safe_message_id(destination.messageId if destination is not None else None)
     try:
         echoed = to_tel_address(destination.address or "") if destination is not None else None
     except ValueError:
         echoed = None
-    accepted = (
+    carrier_accepted = (
         result.statusCode == SUCCESS
         and stored_request is not None
         and destination is not None
         and destination.statusCode == SUCCESS
-        and echoed == subscriber
     )
-    if not accepted:
+    # S1000 with an address we cannot prove is ambiguous. It is not a carrier
+    # rejection, and it is not sent again.
+    if carrier_accepted and echoed != subscriber:
+        logger.info("applink_sms_unconfirmed request_id=%s", request_id)
+        if not _finish(
+            engine,
+            business_id,
+            user_id,
+            command_key,
+            "UNKNOWN",
+            stored_request,
+            SUCCESS,
+            message_id=message_id,
+        ):
+            raise ApiError(
+                503,
+                "APPLINK_UNKNOWN",
+                "The carrier outcome is unknown. This request will not be sent again.",
+            )
+        raise ApiError(
+            503,
+            "APPLINK_UNKNOWN",
+            "The carrier accepted an address that could not be confirmed. "
+            "This request will not be sent again.",
+        )
+    if not carrier_accepted:
         status = destination.statusCode if destination is not None else result.statusCode
         _finish(
             engine,
@@ -149,11 +188,21 @@ def send_reserve_breach_alert(
             "REJECTED",
             stored_request,
             status or "REJECTED",
+            message_id=message_id,
         )
         raise ApiError(502, "APPLINK_REJECTED", "Carrier did not accept the SMS.")
 
     logger.info("applink_sms_accepted request_id=%s", request_id)
-    if not _finish(engine, business_id, user_id, command_key, "ACCEPTED", request_id, SUCCESS):
+    if not _finish(
+        engine,
+        business_id,
+        user_id,
+        command_key,
+        "ACCEPTED",
+        request_id,
+        SUCCESS,
+        message_id=message_id,
+    ):
         raise ApiError(
             503,
             "APPLINK_UNKNOWN",
@@ -329,6 +378,8 @@ def _finish(
     state: str,
     request_id: str | None,
     carrier_status: str | None,
+    *,
+    message_id: str | None = None,
 ) -> bool:
     with _manager_transaction(engine, business_id, user_id) as db:
         updated = db.execute(
@@ -336,6 +387,7 @@ def _finish(
                 UPDATE mobile.applink_sms_command
                    SET state = :state,
                        request_id = :request,
+                       message_id = :message,
                        carrier_status = :status,
                        updated_at = clock_timestamp()
                  WHERE business_id = :business
@@ -347,6 +399,7 @@ def _finish(
             {
                 "state": state,
                 "request": request_id,
+                "message": message_id,
                 "status": (carrier_status or "")[:40] or None,
                 "business": business_id,
                 "user": user_id,

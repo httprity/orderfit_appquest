@@ -295,7 +295,7 @@ def test_partial_carrier_acceptance_is_not_a_success(database, provisioned, mock
     assert logs == 0
 
 
-def test_delivery_follows_request_id_and_masked_echo_is_rejected(
+def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
     database, provisioned, mock_applink_server
 ):
     admin, runtime_url = database
@@ -329,6 +329,16 @@ def test_delivery_follows_request_id_and_masked_echo_is_rejected(
         assert accepted.status_code == 200, accepted.text
         assert accepted.json()["request_id"] == request_id
         assert accepted.json()["request_id"] != message_id
+        duplicate = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": message_id,
+                "destinationAddress": SUBSCRIBER,
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208115900",
+            },
+        )
+        assert duplicate.status_code == 200
         delivered = client.post(
             DELIVERY_CALLBACK,
             json={
@@ -339,16 +349,16 @@ def test_delivery_follows_request_id_and_masked_echo_is_rejected(
             },
         )
         assert delivered.status_code == 200
-        other = client.post(
+        mismatched = client.post(
             DELIVERY_CALLBACK,
             json={
                 "requestId": message_id,
-                "destinationAddress": SUBSCRIBER,
+                "destinationAddress": "tel:88019XXXXX376",
                 "deliveryStatus": "UNDELIV",
                 "timeStamp": "20261208120100",
             },
         )
-        assert other.status_code == 200
+        assert mismatched.status_code == 200
 
     class MaskedCarrier(ApplinkClient):
         def __init__(self, settings):
@@ -374,12 +384,33 @@ def test_delivery_follows_request_id_and_masked_echo_is_rejected(
     with TestClient(app) as client:
         app.state.applink_client = masked
         headers = _headers(client, data)
-        rejected = _post(client, headers)
-        assert rejected.status_code == 502
-        assert rejected.json()["error"]["code"] == "APPLINK_REJECTED"
+        ambiguous = _post(client, headers)
+        assert ambiguous.status_code == 503
+        assert ambiguous.json()["error"]["code"] == "APPLINK_UNKNOWN"
         again = _post(client, headers, key=headers["Idempotency-Key"])
-        assert again.status_code == 502
+        assert again.status_code == 503
+        assert again.json()["error"]["code"] == "APPLINK_UNKNOWN"
         assert masked.calls == 1
+        confirmed_destination = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": "request-id-masked",
+                "destinationAddress": SUBSCRIBER,
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208120200",
+            },
+        )
+        assert confirmed_destination.status_code == 200
+        masked_destination = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": "message-id-masked",
+                "destinationAddress": "tel:88019XXXXX376",
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208120300",
+            },
+        )
+        assert masked_destination.status_code == 200
 
     with admin.connect() as db:
         stored = db.execute(
@@ -390,26 +421,44 @@ def test_delivery_follows_request_id_and_masked_echo_is_rejected(
             """),
             {**data, "request": request_id},
         ).one()
-        ignored = db.execute(
+        reports = db.execute(
             text("""
-                SELECT count(*) FROM mobile.applink_sms_log
+                SELECT count(*) FROM mobile.applink_delivery_report
+                 WHERE request_id = :request
+            """),
+            {"request": request_id},
+        ).scalar_one()
+        accepted_command = db.execute(
+            text("""
+                SELECT request_id, message_id
+                  FROM mobile.applink_sms_command
                  WHERE business_id = :business AND request_id = :request
             """),
-            {**data, "request": message_id},
-        ).scalar_one()
+            {**data, "request": request_id},
+        ).one()
         command = db.execute(
             text("""
-                SELECT state, request_id
+                SELECT state, request_id, message_id
                   FROM mobile.applink_sms_command
                  WHERE business_id = :business AND request_id = 'request-id-masked'
             """),
             data,
         ).one()
+        ambiguous_log = db.execute(
+            text("""
+                SELECT count(*) FROM mobile.applink_sms_log
+                 WHERE business_id = :business AND request_id = 'request-id-masked'
+            """),
+            data,
+        ).scalar_one()
     assert stored.request_id == request_id
     assert stored.delivery_status == "DELIVERED"
-    assert ignored == 0
-    assert command.state == "REJECTED"
+    assert reports == 1
+    assert accepted_command.message_id == message_id
+    assert command.state == "UNKNOWN"
     assert command.request_id == "request-id-masked"
+    assert command.message_id == "message-id-masked"
+    assert ambiguous_log == 0
 
 
 def test_sms_rate_limit_is_per_user_and_business(database, provisioned, mock_applink_server):

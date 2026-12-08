@@ -16,6 +16,50 @@ depends_on = None
 
 def upgrade() -> None:
     op.execute("""
+        ALTER TABLE mobile.applink_sms_command
+            ADD COLUMN message_id text,
+            ADD CONSTRAINT applink_sms_command_message_id CHECK (
+                message_id IS NULL
+                OR (
+                    char_length(message_id) BETWEEN 1 AND 200
+                    AND message_id !~ '[[:space:]]'
+                    AND message_id !~* '^tel:'
+                )
+            );
+
+        CREATE FUNCTION mobile.applink_sms_delivery_target(
+            p_dlr_id text, p_destination text
+        )
+        RETURNS text
+        LANGUAGE plpgsql
+        SECURITY DEFINER
+        SET search_path = pg_catalog, mobile
+        AS $$
+        DECLARE
+            matches integer;
+            stored_request text;
+            stored_subscriber text;
+        BEGIN
+            SELECT count(*), min(request_id), min(subscriber_id)
+              INTO matches, stored_request, stored_subscriber
+              FROM mobile.applink_sms_command
+             WHERE request_id = p_dlr_id OR message_id = p_dlr_id;
+            IF matches = 0 THEN
+                RETURN p_dlr_id;
+            END IF;
+            IF matches > 1 OR stored_request IS NULL THEN
+                RETURN NULL;
+            END IF;
+            IF p_destination IS NULL OR p_destination <> stored_subscriber THEN
+                RETURN NULL;
+            END IF;
+            RETURN stored_request;
+        END;
+        $$;
+
+        REVOKE ALL ON FUNCTION mobile.applink_sms_delivery_target(text, text) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION mobile.applink_sms_delivery_target(text, text) TO mobile_runtime;
+
         CREATE OR REPLACE FUNCTION mobile.applink_record_delivery(
             p_request text, p_status text, p_at timestamp
         )
@@ -64,6 +108,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("""
+        DROP FUNCTION IF EXISTS mobile.applink_sms_delivery_target(text, text);
+        ALTER TABLE mobile.applink_sms_command DROP COLUMN IF EXISTS message_id;
+
         CREATE OR REPLACE FUNCTION mobile.applink_record_delivery(
             p_request text, p_status text, p_at timestamp
         )

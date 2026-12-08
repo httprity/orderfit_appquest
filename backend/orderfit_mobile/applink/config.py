@@ -110,6 +110,10 @@ class ApplinkSettings(BaseSettings):
     # Outbound HTTP timeout. A timeout on charging is UNKNOWN, never retried blindly.
     timeout_seconds: float = 15.0
 
+    # Financial alert SMS stays off unless an operator sets this for a test.
+    # Process start does not send while this is false.
+    sms_dispatch_enabled: bool = False
+
     def url_for(self, service: ApplinkService) -> str | None:
         raw = getattr(self, f"{service.value}_url")
         if raw is None:
