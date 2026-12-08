@@ -5,46 +5,96 @@ cursor:
 
 # AWS access verification
 
-Verdict: **BLOCKED**
+Verdict: **AWS ACCESS RESTORED**. Host shell **BLOCKED**. Image digest: not read.
 
-Checked 8 December 2026, 4:03 PM Asia/Dhaka, on DESKTOP-DOVVO71. The AWS CLI is installed and the default profile has an expired console login for account `467616190722`, role `AccountFullAccessRole`. The refresh token is expired, so the caller identity, instance, and security group were not read. No security-group rule was added. There is no rule id. The API image digest was not read.
+Checked 8 December 2026, 4:20 PM Asia/Dhaka, on DESKTOP-DOVVO71. `aws sts get-caller-identity --region ap-southeast-2` succeeded. Account `467616190722`. Caller `arn:aws:sts::467616190722:assumed-role/AccountFullAccessRole/44e854c8-40e1-700b-fa0e-8e72ced0907a`.
 
-The approved change, not applied: inbound TCP 22 on `sg-000bf9b26e4da03b1` in `ap-southeast-2`, source prefix list `com.amazonaws.ap-southeast-2.ec2-instance-connect` only. Not `0.0.0.0/0` or `::/0`. No other rule, IAM, instance, disk, env, or container change.
+Approved rule, added this session: inbound TCP 22 on `sg-000bf9b26e4da03b1` from prefix list `com.amazonaws.ap-southeast-2.ec2-instance-connect` (`pl-0e1bc5673b8a57acc`, entry `13.239.158.0/29`). Rule id **`sgr-0396b1d0acb8817aa`**. Not `0.0.0.0/0` or `::/0`. No other security-group or IAM change.
 
-## What was found
+This PC's public address was `103.91.231.225`. That address is not in the prefix list and is not the existing deploy rule. Direct SSH needs an approved `/32` for `103.91.231.225` only. It was not added.
+
+## Identity and instance
 
 | Check | Result |
 | --- | --- |
-| AWS CLI | Already installed: `aws-cli/2.43.3`, Python 3.14.10, Windows exe AMD64, `C:\Program Files\Amazon\AWSCLIV2\aws.exe`. Not installed or upgraded this session. |
-| Profile | `C:\Users\User\.aws\config`, profile `[default]`, region `ap-southeast-2`, output `json`. `login_session` is assumed role `AccountFullAccessRole` in account `467616190722`. |
-| Credentials file | No `C:\Users\User\.aws\credentials`. No `AWS_*` environment variables. No `C:\Users\User\.aws\sso` cache. |
-| Login cache | One file under `C:\Users\User\.aws\login\cache\`. Access token `expiresAt` `2026-12-06T00:43:34Z` (6:43 AM Asia/Dhaka). ID token issued `2026-12-05T22:36:51Z` and expired `2026-12-05T22:51:51Z` (4:51 AM Asia/Dhaka on 6 December). |
-| `aws sts get-caller-identity --region ap-southeast-2` | Exit 255 at 4:03 PM Asia/Dhaka. CLI message: `Your session has expired. Please reauthenticate using 'aws login'.` Refresh `POST https://ap-southeast-2.signin.aws.amazon.com/v1/token` returned HTTP 401 `TOKEN_EXPIRED` (`The refresh token has expired.`). `CreateOAuth2Token` returned `AccessDeniedException`. |
-| Session Manager plugin | Not on PATH. SSM was not started. |
-| SSH key paths | `C:\Users\User\.ssh\orderfit-sydney-ed25519`, `C:\Users\User\.ssh\orderfit-sydney-ed25519.pub`, `C:\Users\User\.ssh\orderfit-sydney.pem` (1652 bytes, not used), `C:\Users\User\.ssh\cerebloom_rsa`, `C:\Users\User\.ssh\cerebloom_rsa.pub`, `C:\Users\User\.ssh\orderfit_oracle`, `C:\Users\User\.ssh\orderfit_oracle.pub`, `C:\Users\User\.ssh\known_hosts`, `C:\Users\User\.ssh\known_hosts.old`. |
-| TCP `54.206.191.253:22` | Timed out after 8 seconds from this PC. No `/32` was added. |
-| Public API | `GET https://54.206.191.253.sslip.io/health` HTTP 200 `{"status":"ok"}`. `GET /ready` HTTP 200 `{"status":"ready"}`. Both at 4:03 PM Asia/Dhaka. Headers: `server: uvicorn`, `via: 1.1 Caddy`. |
-| Host inspection | Not done. Named targets remain `i-03d3a54237b893c02`, `sg-000bf9b26e4da03b1`, EIP `54.206.191.253`, user `ubuntu`, `/opt/orderfit`, `orderfit-api-1`, and `orderfit-caddy-1`. Image digest, compose, Caddy, trusted proxy, AppLink env names, `df`, and `free` were not read. |
+| AWS CLI | Already installed: `aws-cli/2.43.3` at `C:\Program Files\Amazon\AWSCLIV2\aws.exe`. Not upgraded. |
+| Caller | Account `467616190722`, role `AccountFullAccessRole`. Exit 0 at 4:16 PM Asia/Dhaka. |
+| Instance | `i-03d3a54237b893c02`, running, `t4g.small`, `ap-southeast-2a`, public `54.206.191.253`, private `172.31.10.6`, subnet `subnet-08852043122d9edbe`, VPC `vpc-09722f48998acab69`. Launched `2026-12-05T22:54:49Z` (4:54 AM Asia/Dhaka on 6 December). Key name on the instance: `orderfit-sydney`. No IAM instance profile. |
+| EIP | `54.206.191.253` is associated (`eipalloc-0652ba54aec6cd205`, `eipassoc-044b33921fd22d74c`). |
+| Volume | `vol-01e68bb7489978e03`, 30 GiB `gp3`, encrypted, `/dev/sda1`, delete on termination. No snapshots owned by this account for that volume. No AMIs owned by this account in `ap-southeast-2`. |
+| Key pairs in the account | None. `describe-key-pairs` for `orderfit-sydney` returned `InvalidKeyPair.NotFound`. The name remains only as the instance launch attribute. |
+| SSM | Instance is not a managed node. Session Manager was not started. |
+| Instance Connect Endpoint | None in `ap-southeast-2`. |
 
-## Why login was not started
+## Security group `sg-000bf9b26e4da03b1` (`orderfit-sydney-api`)
 
-The default profile does not currently work. Automatic refresh was attempted and AWS rejected the refresh token, so sign-in needs the account owner in a browser on this PC. This session did not run `aws login` or `aws login --remote`.
+Port 22 after the change:
 
-Run this in PowerShell on DESKTOP-DOVVO71:
+| Rule id | Source | Description |
+| --- | --- | --- |
+| `sgr-0396b1d0acb8817aa` | prefix list `pl-0e1bc5673b8a57acc` (`13.239.158.0/29`) | `ec2-instance-connect` (added this session) |
+| `sgr-0964b553b1333d1a5` | `103.200.92.102/32` | `deploy-ssh` (unchanged) |
 
-```powershell
-aws login --region ap-southeast-2
-aws sts get-caller-identity --region ap-southeast-2
-```
+Other rules were not modified: TCP 80 and TCP 443 from `0.0.0.0/0`, and the existing egress rule.
 
-Do not paste an authorization code, access key, or token into chat. After that identity succeeds, the only approved security-group change is inbound TCP 22 on `sg-000bf9b26e4da03b1` from prefix list `com.amazonaws.ap-southeast-2.ec2-instance-connect`. If that prefix-list rule already exists, reuse its rule id. Direct SSH from this PC does not match that prefix list. Do not add this PC's public IP unless that `/32` is approved separately.
+The new prefix list is the EC2 console Instance Connect service range. It does not allow SSH from this PC. `aws ec2-instance-connect ssh --connection-type eice` cannot work until an endpoint exists. Creating an endpoint would be a new resource and was not done.
 
-`C:\Users\User\.ssh\orderfit-sydney.pem` is a single-line private key file. Do not print it to inspect the header. It was not used and was not copied into this repository.
+## Instance Connect test
+
+At 4:19 PM Asia/Dhaka a one-time ed25519 key was generated in a temp directory, pushed, and then the temp directory was deleted. Private key material was not printed.
+
+`aws ec2-instance-connect send-ssh-public-key` for instance `i-03d3a54237b893c02`, AZ `ap-southeast-2a`, OS user `ubuntu` returned `Success: true` (request `eda4337c-1e3f-49c4-a2a7-eb8abc35a650`).
+
+SSH from this PC to `ubuntu@54.206.191.253` with that temporary key, `BatchMode`, and an 8 second connect timeout: `Connection timed out` (exit 255). The pushed key expires after 60 seconds. It was not left on disk.
+
+## Public API
+
+At 4:20 PM Asia/Dhaka, `GET https://54.206.191.253.sslip.io/health` returned HTTP 200 `{"status":"ok"}` and `GET /ready` returned HTTP 200 `{"status":"ready"}`. `server: uvicorn`, `via: 1.1 Caddy`. That does not identify the image.
+
+Host read-only checks were not run: image digest, `docker ps`, deployed version, compose, Caddyfile, trusted proxy, AppLink env names, `df`, and `free`.
 
 ## Rollback
 
-No AMI, snapshot, volume, security-group rule, or container change was made. The running image digest is unknown, so a container rollback target cannot be named. Public `/health` and `/ready` returning 200 does not identify the image.
+No AMI, EBS snapshot, container restart, deploy, or migration was performed. There is no account-owned AMI and no snapshot of `vol-01e68bb7489978e03`, so an AWS disk rollback target does not exist yet. The running image digest is unknown, so a container rollback target cannot be named. The new security-group rule can be removed later by deleting `sgr-0396b1d0acb8817aa` only. It was left in place because it is the approved rule.
+
+## Exposed key and rotation
+
+`C:\Users\User\.ssh\orderfit-sydney.pem` was not printed and was not used for SSH. Metadata only:
+
+| Fact | Value |
+| --- | --- |
+| Size | 1652 bytes |
+| Newlines | 0. It is one line, so printing the file prints the private key. |
+| Banner | Unencrypted PKCS#1 (`BEGIN RSA PRIVATE KEY`). Not OpenSSH format and not an encrypted banner. |
+| Times | Created 6 December 2026, 4:47:39 AM Asia/Dhaka. Last write 4:47:44 AM Asia/Dhaka. |
+| ACL | `DESKTOP-DOVVO71\User:(R)` only. |
+| Agent | No ssh-agent is running. |
+| Git | The file is not in the repository. The path is named only in this document. |
+| EC2 | The account has no key pairs. The instance launch name `orderfit-sydney` no longer exists as a key pair. |
+
+A previous session printed this file because it is one line. Treat the key as exposed. Do not revoke it until a replacement has logged in successfully.
+
+Rotation procedure, not performed:
+
+1. Keep `orderfit-sydney.pem` in place and do not delete it, and do not remove its public key from the instance, until step 5 succeeds.
+2. From an already allowed SSH path, generate a new ed25519 key at a new path, for example `C:\Users\User\.ssh\orderfit-sydney-2026-12.ed25519`. Do not print the private file. Do not use `Get-Content`, `type`, or `ssh-keygen -y` on `orderfit-sydney.pem`.
+3. Append only the new `.pub` line to `/home/ubuntu/.ssh/authorized_keys` on `i-03d3a54237b893c02`.
+4. Test `ssh -i` with the new private key from a source the security group already allows. A successful login is the test.
+5. After that login works, remove the old public key from `authorized_keys` and from any deploy script that uses it. Only then stop using `orderfit-sydney.pem` and delete the local file without printing it.
+6. Do not create a replacement EC2 key pair for the running instance as the rotation itself. EC2 key pairs are applied at launch, and this account currently has none. Replacing `authorized_keys` is what locks out the exposed key.
+
+`C:\Users\User\.ssh\orderfit-sydney-ed25519` is a different key (SHA256 `ZdrQukwmglJ9Z6wx/RAdrgtzCm1sTNxXCpx56Eo+HnY`). It was not proven to be installed on the instance, so it is not yet the tested replacement.
+
+## Approval still required
+
+To SSH from this PC, approve this one rule and no other:
+
+- Security group: `sg-000bf9b26e4da03b1`
+- Protocol: TCP 22
+- Source: `103.91.231.225/32` only
+
+That address was observed at 4:16 PM Asia/Dhaka and can change. It was not added. `0.0.0.0/0` and `::/0` remain disallowed.
 
 ## What was not done
 
-No IAM change, no security group change, no SSH from `0.0.0.0/0` or `::/0`, no Instance Connect key push, no SSM session, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The AWS plan was not changed.
+No IAM change, no extra security-group rule, no Instance Connect Endpoint, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge.
