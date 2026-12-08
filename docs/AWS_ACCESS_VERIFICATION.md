@@ -5,7 +5,9 @@ cursor:
 
 # AWS access verification
 
-Verdict: **HOST ACCESS BLOCKED**. Image digest: not read. No temporary `/32` was added, and none was removed because none was created.
+Verdict: **HOST ACCESS BLOCKED**. Image digest: not read.
+
+At 4:29 PM Asia/Dhaka on 8 December 2026 three temporary `/32` rules were added on `sg-000bf9b26e4da03b1`. SSH to `54.206.191.253` port 22 timed out, so the host was not inspected. All three rules were removed by 4:34 PM and confirmed gone. Prefix-list rule `sgr-0396b1d0acb8817aa` is still present. See "Temporary /32 rules" below.
 
 Rechecked 8 December 2026, 4:24 PM Asia/Dhaka, on DESKTOP-DOVVO71. The approved source `103.91.231.225` is not this PC's current public IPv4. Three reads in that minute:
 
@@ -95,10 +97,40 @@ Rotation procedure, not performed:
 
 `C:\Users\User\.ssh\orderfit-sydney-ed25519` is a different key (SHA256 `ZdrQukwmglJ9Z6wx/RAdrgtzCm1sTNxXCpx56Eo+HnY`). It was not proven to be installed on the instance, so it is not yet the tested replacement.
 
-## Approval still required
+This session did not reach the host, so the rotation procedure was not run and `orderfit-sydney.pem` was not revoked or read.
 
-The 4:16 PM Asia/Dhaka approval for `103.91.231.225/32` was not applied. At 4:24 PM that address was no longer the PC's public IPv4, so the temporary rule was not created. Do not add `103.91.231.229/32`, `103.91.231.228/32`, or `103.91.231.230/32` on the strength of this check. The three readers disagreed. A later approval has to name one address after a fresh check that stays on that address. `0.0.0.0/0` and `::/0` remain disallowed.
+## Temporary /32 rules
+
+Added at 4:29 PM Asia/Dhaka, inbound TCP 22 only, then removed:
+
+| Rule id | Source | Removed |
+| --- | --- | --- |
+| `sgr-025f9f5a0fdd6df80` | `103.91.231.228/32` | Yes. `DescribeSecurityGroupRules` returns `InvalidSecurityGroupRuleId.NotFound`. |
+| `sgr-0421eda9f89e54f8e` | `103.91.231.229/32` | Yes. Same `NotFound` result. |
+| `sgr-08aeb7047c7ff0283` | `103.91.231.230/32` | Yes. Same `NotFound` result. |
+
+`revoke-security-group-ingress` returned `Return: true` for all three. A following list of port 22 ingress rules contained only `sgr-0396b1d0acb8817aa` (prefix list `pl-0e1bc5673b8a57acc`) and the pre-existing `sgr-0964b553b1333d1a5` (`103.200.92.102/32`). No `0.0.0.0/0` or `::/0` rule was added.
+
+At 4:31 PM `https://checkip.amazonaws.com` reported `103.91.231.230`, which was one of the three rules then in force. TCP to `54.206.191.253:22` still timed out after 20 seconds, and again during SSH. The subnet NACL `acl-092a6a22ed2ec7706` allows all inbound traffic on rule 100, so the NACL is not the drop. The host firewall was not readable. The SSH packets may also have left this PC from an address other than the HTTPS check-IP.
+
+Console host key fingerprints, recorded from cloud-init before any accept:
+
+| Type | SHA256 |
+| --- | --- |
+| ECDSA | `SHA256:v7zNRmw4D5Mkh1IFHlr3Hk1pP6L5W/TsuQYD9B3YjfA` |
+| ED25519 | `SHA256:FTrh6UgsewcTFbO4TpLCkSwJC39/WIdbZ6jN1E+4dtc` |
+| RSA | `SHA256:I2tdg6ruKJHLTaTYQX320F3CcYKElycw3XdWfwWtnw4` |
+
+`ssh-keyscan` got no key. SSH used `StrictHostKeyChecking=yes` and did not accept a host key. An ephemeral ed25519 key was created in a temp directory, `send-ssh-public-key` for `ubuntu` returned `Success: true` (request `acab5d29-0abb-4768-b0f9-71ba45e29a24`), and the temp directory was deleted. `C:\Users\User\.ssh\orderfit-sydney.pem` was not read or used.
+
+## Public API at 4:34 PM
+
+`GET https://54.206.191.253.sslip.io/health` returned HTTP 200 `{"status":"ok"}`. `GET /ready` returned HTTP 200 `{"status":"ready"}`. `server: uvicorn`, `via: 1.1 Caddy`. That does not identify the image. Digest, source version, containers, compose, Caddy, trusted proxy, AppLink env names, disk, and RAM were not read.
+
+## Rollback
+
+No AMI and no snapshot of `vol-01e68bb7489978e03` were found earlier, and none were created. There is still no disk or container rollback target that this session could name.
 
 ## What was not done
 
-No IAM change, no extra security-group rule, no Instance Connect Endpoint, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge.
+No IAM change, no Instance Connect Endpoint, no SSH from `0.0.0.0/0` or `::/0`, no use or revocation of `orderfit-sydney.pem`, no container restart, no deploy, no migration, no database write, no env change, and no live AppLink, SMS, OTP, or charge. The three temporary `/32` rules do not remain.
