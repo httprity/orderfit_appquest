@@ -190,7 +190,7 @@ The local AppLink callback notes say: respond HTTP 200 with `S1000` and `Success
 
 ## Recheck at 10:14 PM Asia/Dhaka on 8 December 2026
 
-`c15cf9f` was not rewritten. Callback authentication, STOP storage, and the BDT 1.39 price were left as they are. Nothing was pushed.
+This note is commit `29b4cea`. `c15cf9f` was not rewritten. Callback authentication, STOP storage, and the BDT 1.39 price were left as they are. Nothing was pushed.
 
 ### Migration graph
 
