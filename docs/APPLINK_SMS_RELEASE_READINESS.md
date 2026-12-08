@@ -9,7 +9,7 @@ Verdict: **SMS NOT READY**.
 
 Direct SMS, its callbacks, and migration `0040` are ready to review in this branch. Production is still the previous image and database. Do not deploy, migrate, restart, change environment variables, call AppLink, or send an SMS until the blockers below are cleared.
 
-Checked again at about 1:40 AM Asia/Dhaka on 9 December 2026, from commit `5a5621a`. The behavior change in this note is commit `f2a1c8d`. Subscription, OTP, pricing, USSD, CaaS, and RDS were not changed. The egress check, the Neon backup read, and the Caddy log inspection were not repeated. Nothing was pushed.
+Checked again at about 2:26 AM Asia/Dhaka on 9 December 2026, from commit `f2a1c8d`. The behavior change in this note is commit `b35fbbb`. Subscription, OTP, billing, financial alerts, USSD, CaaS, RDS, and the financial engine were not expanded. Nothing was pushed.
 
 This note reuses [docs/APPLINK_COMPLETE_RELEASE_READINESS.md](APPLINK_COMPLETE_RELEASE_READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
 
@@ -88,13 +88,15 @@ The published send response has a top-level `requestId` and a per-recipient `mes
 
 A response that is `S1000` on the request and on the single destination, with a storable `requestId`, but whose echoed address is not the consented subscriber, is stored as `UNKNOWN`. The HTTP result is 503 `APPLINK_UNKNOWN`: "The carrier accepted an address that could not be confirmed. This request will not be sent again." No `applink_sms_log` row is inserted. Replay of that key does not call the carrier. A destination that is not `S1000` stays `REJECTED` and 502 `APPLINK_REJECTED`. The disposable case used request id `request-id-kept` and message id `message-id-ignored` for a confirmed recipient. Both were stored. A `DELIVRD` posted with the message id and the same subscriber became one `DELIVERED` report on `request-id-kept`. A later `UNDELIV` for that message id with address `tel:88019XXXXX376` did not change it. The masked `S1000` case stored `request-id-masked` and `message-id-masked` as `UNKNOWN`, made one carrier call, and wrote no SMS log row.
 
-Process start does not send financial SMS. `ApplinkSettings.sms_dispatch_enabled` defaults to false, from `APPLINK_SMS_DISPATCH_ENABLED`. The background loop calls `dispatch_alert` only when that flag is true and SMS send is a secure endpoint. Leave the variable unset during deployment. A later approved test can set it to true and then set it back to false. A status reply still leaves only after an MO `STATUS`. The unit test ran one pass with the flag false and recorded no send, then one pass with the flag true and recorded one send.
+Process start does not send financial SMS. `ApplinkSettings.sms_dispatch_enabled` defaults to false, from `APPLINK_SMS_DISPATCH_ENABLED`. The background loop calls `dispatch_alert` only when that flag is true and SMS send is a secure endpoint. A failure inside that call is logged by exception type and does not stop report settlement. Leave the variable unset during deployment. A later approved test can set it to true and then set it back to false. A status reply still leaves only after an MO `STATUS`. The unit test ran one pass with the flag false and recorded no send, one pass with the flag true and recorded one send, and one pass where the sender raised. Settlement still completed.
 
 ## MO persistence and STOP
 
 `STOP`, `UNSUB`, and `OFF` match as a whole message, with an optional `orderfit` prefix, ignoring case and surrounding space. A matching MO claims the webhook, calls the existing `mobile.applink_request_opt_out`, and records an MO event. The stored webhook payload is `{}`. The message text is not stored. A duplicate `requestId` is not claimed twice. This does not add a carrier Unregister. The SMS skill says those words should be honoured by Unregister. The local opt-out is the honouring step in this SMS release. The existing cancellation worker is unchanged and was not expanded. Subscription cancellation stays paused.
 
-`STATUS` from a reply address claims the webhook with `{"command":"STATUS"}`, records an MO event with the masked address and no message body, and can send the existing status reply when SMS send is a secure endpoint. A duplicate `requestId` is acknowledged and not claimed again. Any other text is acknowledged, logged as an unsupported command, and not persisted. A storage failure on `STOP` or `STATUS` returns HTTP 503 and `E1603`.
+`STATUS` from a reply address claims the webhook with `{"command":"STATUS"}`, records an MO event with the masked address and no message body, and can send the existing status reply when SMS send is a secure endpoint. A duplicate `requestId` is acknowledged and not claimed again. Any other text is acknowledged and not persisted. Accepted SMS MO and delivery-report callbacks are logged with the redacted path, the peer, and a kind. Rejected ones are logged with a reason. The message body, the token, and the raw subscriber address are not in those lines. A storage failure on `STOP`, `STATUS`, or a delivery report returns HTTP 503 and `E1603`.
+
+The support instruction is that `STOP` arrives on the subscription notification callback. That handler already accepts status `UNREGISTERED` and calls `mobile.applink_note_unregistered`, which is installed by `0039`. It does not add a carrier unregister. Without `0039` the notice returns 503 and is not stored. An SMS MO `STOP` is a separate path and uses `applink_request_opt_out` from `0028`, which is already under `0035`. `0039` is not required to send an MT, store an MO, or store a DLR. Applying it would also apply `0037` and `0038`. Those three stay unapplied. The 503 is the fail-closed result for a subscription `STOP` until that revision is chosen separately.
 
 ## Consented test path
 
@@ -119,26 +121,32 @@ Yes, for an SMS-only release. The routes that need them stay closed:
 
 An authenticated `UNREGISTERED` notice therefore does not grant access and does not cancel at the carrier while `0039` is absent. It returns 503 because the function is missing. That handler was not expanded.
 
-## Egress
+## Egress and the running image
 
-Session Manager on `i-03d3a54237b893c02` ran `curl -fsS --max-time 15 https://checkip.amazonaws.com` again at about 11:15 PM Asia/Dhaka. The output was `54.206.191.253`. That host is the check-ip service. No AppLink host was called.
+Session Manager command `850df8fa-24c8-4732-9612-59c5a89f5625` on `i-03d3a54237b893c02` ran `curl -fsS --max-time 15 https://checkip.amazonaws.com` at about 2:26 AM Asia/Dhaka on 9 December 2026. The output was `54.206.191.253`. No AppLink host was called.
 
-The container was not opened again. The 10:14 PM Asia/Dhaka inspection still stands: image digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`, and the three callback token names absent on `orderfit-api-1`. The app redaction filter remains on `uvicorn`, `uvicorn.access`, `uvicorn.error`, `httpx`, and `httpcore`, and it replaces a hex path segment of 32 or more characters. Caddy's `/data/access.log` still includes `request.uri` until the filter in the release steps is applied. Secret URLs stay unregistered until that field is removed.
+The same command read `orderfit-api-1`. It was `running`, started at 2:18 PM Asia/Dhaka on 6 December 2026, image `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`, created at 5:04 AM Asia/Dhaka on 6 December 2026. That is the same digest recorded at 10:14 PM Asia/Dhaka on 8 December. This branch is not that image. The container was not restarted and its environment was not printed.
+
+The branch redaction filter is on `uvicorn`, `uvicorn.access`, `uvicorn.error`, `httpx`, and `httpcore`. It replaces a hex path segment of 32 or more characters. The callback tests did not print a token. That filter is in this branch, not in the running image.
+
+Command `18164fab-f0d0-48a6-a981-5dafff3ee6c2` read `/opt/orderfit/Caddyfile` and printed one matching line: `format json`. There is no `request>uri delete`. The access log was not opened. Secret URLs stay unregistered until that field is removed.
 
 ## Backup
 
-Branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, is the backup read at about 11:20 PM Asia/Dhaka on 8 December 2026. That read was not repeated. It was `ready`, parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka on 8 December 2026, `init_source` `parent-data`, `written_data_bytes` 0. Its `alembic_version` is `0035_merge_apparel`. Production's `alembic_version` is the same. The backup has no `mobile.applink_sms_command`, no `mobile.applink_subscription_check`, and no `mobile.applink_note_unregistered(text, text)`. Snapshot `snap-polished-rain-bimt2m1i` (`pre-0035-migration`) is still present. It was created at 6:12 AM Asia/Dhaka on 6 December 2026 and expires at 6:11 AM Asia/Dhaka on 20 December 2026. It was not deleted. No production row was written. No new branch was created.
+At about 2:26 AM Asia/Dhaka on 9 December 2026, branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, was `ready`. Parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka on 8 December 2026, `init_source` `parent-data`, `written_data_bytes` 0. `SELECT version_num FROM alembic_version` returned `0035_merge_apparel` on that branch and on production `br-odd-mountain-bitcs98e`. Snapshot `snap-polished-rain-bimt2m1i` (`pre-0035-migration`) is still present. It was created at 6:12 AM Asia/Dhaka on 6 December 2026 and expires at 6:11 AM Asia/Dhaka on 20 December 2026. Nothing was deleted. No production row was written. No new branch was created.
 
 ## Tests
 
-Disposable Docker Postgres `postgres:17-alpine` only. No Neon write. No live carrier call. Assertions were not weakened.
+The SMS database tests used disposable Docker Postgres `postgres:17-alpine`. The engine tests did not. No Neon write. No live carrier call. Assertions were not weakened.
 
 This turn, from `backend/`:
 
-- `python -m pytest tests/test_sms_autostart.py -q --tb=short` — `2 passed` in 4.34 seconds. No Docker. One pass left the dispatch flag off and recorded no send. One pass turned the flag on and recorded one send. `STOP`, `UNSUB`, `OFF`, and `STATUS` matching, and rejection of a `tel:` or spaced message id, passed in the same file.
-- `ORDERFIT_MOBILE_TEST_DOCKER=1 python -m pytest tests/test_sms_alert.py tests/test_sms_0036_only.py tests/test_pro_sms.py -q --tb=line` — `11 passed` in 269.66 seconds. That is 9 tests in `test_sms_alert.py`, 1 in `test_sms_0036_only.py`, and 1 in `test_pro_sms.py`. The masked `S1000` case expects 503 `APPLINK_UNKNOWN` and state `UNKNOWN`. The message id with a matching subscriber stays one `DELIVERED` row. A masked destination does not replace it. The named upgrade still stops at `0040`. An explicit `dispatch_alert` still correlates `DELIVRD` to `DELIVERED`.
+- `python -m pytest tests/test_sms_autostart.py tests/test_callback_auth.py tests/test_applink.py::test_empty_allowlist_accepts_fcrdns_and_secret tests/test_applink.py::test_callbacks_ack_redact_dedupe_and_handle_keywords -q --tb=short` — `13 passed` in 19.86 seconds. No Docker. Startup does not send. A raised SMS dispatch does not stop settlement. Empty allow-list plus forward-confirmed DNS and the secret is accepted. A bad DNS name, a bad token, and a non-empty allow-list miss stay closed. The keyword callback test did not log its password.
+- `ORDERFIT_MOBILE_TEST_DOCKER=1 python -m pytest tests/test_sms_alert.py tests/test_sms_0036_only.py tests/test_pro_sms.py -q --tb=line` — `11 passed` in 174.33 seconds. That is 9 tests in `test_sms_alert.py`, 1 in `test_sms_0036_only.py`, and 1 in `test_pro_sms.py`, on disposable Postgres. The masked `S1000` case stays `UNKNOWN`. The message id with a matching subscriber stays one `DELIVERED` row. The named upgrade still stops at `0040`.
+- `python -m pytest tests/engine tests/test_engine_compute.py -q --tb=line` — `492 passed` in 669.96 seconds. No financial formula, schema, or verdict file was edited.
+- `python -m pytest tests/test_applink.py::test_engine_never_imports_applink_and_mobile_bundle_has_no_applink_secrets -q --tb=short` — `1 passed` in 12.05 seconds. The engine tree does not import Applink, and the mobile bundle has no Applink secret.
 
-`python -m ruff check` passed on `tests/test_sms_autostart.py`, `orderfit_mobile/applink/config.py`, `orderfit_mobile/applink/callbacks.py`, and `orderfit_mobile/services/pro_reconciliation.py`. `orderfit_mobile/services/applink_service.py` still has three pre-existing lines over 100 characters, at lines 130, 222, and 263. Those lines were not part of this edit and were not reformatted. The earlier 20-pass run, its one sign-in 503, the retry of 2, and the earlier 27-pass run were not repeated.
+`python -m ruff check` passed on `tests/test_sms_autostart.py`, `orderfit_mobile/applink/callbacks.py`, and `orderfit_mobile/services/pro_reconciliation.py`. `orderfit_mobile/services/applink_service.py` still has three pre-existing lines over 100 characters, at lines 130, 222, and 263. Those lines were not part of this edit. The earlier 2-pass, 11-pass, 20-pass, and 27-pass runs were not the counts above. The engine directory does not import Applink. An SMS failure is not on the order-evaluation path.
 
 ## SMS-only release steps
 
@@ -216,8 +224,15 @@ Not executed. The one controlled MT, MO, and DLR check is the consented test pat
 
 ## Blockers
 
-1. The last production read, at about 11:20 PM Asia/Dhaka on 8 December 2026, showed `0035_merge_apparel`. It was not repeated. `0036` and `0040` are not applied. The SMS upgrade is the named revision `0040_mobile_sms_delivery_keep`.
-2. The Sydney container is still the digest recorded at 10:14 PM Asia/Dhaka, and the callback token names were absent. This branch is not that image. The container was not opened again.
-3. Caddy logs `request.uri`. The app filter redacts token-shaped paths in Uvicorn and httpx. The proxy file does not. The MO and DLR secrets must not be registered until that field is removed.
-4. `E1951` has no published meaning. Request IDs `1120616450566402` and `1120616570597670` are not in the stored reports or the production SMS tables, so the address form and `statusDetail` for each id were not restored. The catalog says to escalate with the `requestId` and not to retry.
-5. AppLink has not said whether an HTTP 503 is retried for SMS MO or the delivery report, how many times, or on what interval.
+1. Production `alembic_version` was read at about 2:26 AM Asia/Dhaka on 9 December 2026 and is still `0035_merge_apparel`. `0036` and `0040` are not applied. The SMS upgrade is `python -m alembic upgrade 0040_mobile_sms_delivery_keep`. Do not run `alembic upgrade head` or `heads`.
+2. `orderfit-api-1` is still image `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. This branch is not that image. The callback token names were absent at the 10:14 PM Asia/Dhaka inspection. They were not printed again.
+3. `/opt/orderfit/Caddyfile` still says `format json` and does not delete `request.uri`. The MO and DLR secrets must not be registered until that field is removed.
+4. `E1951` has no published meaning. The catalog says it is unknown, retry no, and to escalate with the `requestId`. Request IDs `1120616450566402` and `1120616570597670` were not found in stored reports or the production SMS tables. No address form or `statusDetail` is assigned. AppLink still needs to say what that code means for those two ids.
+5. AppLink has not said whether an HTTP 503 is retried for SMS MO, the delivery report, or the subscription notification, how many times, or on what interval.
+6. A `STOP` that arrives only as a subscription `UNREGISTERED` notice needs `0039` before it can be stored. That revision stays unapplied, so the notice returns 503. MT, MO, and DLR do not need it.
+
+## Actions still required
+
+The operator approves the window, confirms the test business already has a local `REGISTERED` or `TRIAL` subscriber, and confirms any charge before the one live MT. Then run the named migration, remove `request.uri`, set the two callback secrets, and register only the two placeholder URLs. Do not set `APPLINK_SMS_DISPATCH_ENABLED` for that deploy. The live MT, `STATUS` MO, and DLR in the consented test path stay unexecuted.
+
+AppLink needs to confirm the 503 retry behaviour for each callback, and to explain `E1951` for request IDs `1120616450566402` and `1120616570597670`. Outbound SMS is allowed only from `54.206.191.253`. That address was the host's egress at 2:26 AM Asia/Dhaka. Whether AppLink's allow-list already contains it is their confirmation, not something this check can see.
