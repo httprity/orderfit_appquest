@@ -152,6 +152,8 @@ Please register only the three secret URL paths above. Requests without the matc
 
 ## Recheck at 9:31 PM Asia/Dhaka on 8 December 2026
 
+This recheck is commit `c15cf9f`. `982a849`, `959a6ff`, `765d351`, and `6880b2f` remain below it. Nothing was pushed and `main` was not changed.
+
 SSM was not set up again. `describe-instance-information` showed the node Online, agent `3.3.4793.0`, last ping 9:25 PM Asia/Dhaka. The exposed RSA pem was not read.
 
 Outbound traffic was checked with `curl https://checkip.amazonaws.com` through Session Manager on `i-03d3a54237b893c02`. The answer was `54.206.191.253`, which is the attached EIP `eipalloc-0652ba54aec6cd205`. That host is not AppLink and not Vercel. No AppLink, SMS, OTP, charge, registration, or cancellation call was made.
