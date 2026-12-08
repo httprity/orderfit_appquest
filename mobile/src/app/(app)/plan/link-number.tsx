@@ -36,6 +36,7 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const [msisdn, setMsisdn] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState<string | null>(null);
   const attemptKey = useRef<{ terms: string; key: string } | null>(null);
+  const existingKey = useRef<{ phone: string; key: string } | null>(null);
   const verifyKey = useRef<{ attempt: string; otp: string; key: string } | null>(null);
   const [otp, setOtp] = useState('');
   const terms = view.signup_terms;
@@ -47,7 +48,8 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const canRequest = terms !== null && view.signup_available;
   const activationPending = view.state === 'REG_PENDING';
   const canStart = ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(view.state);
-  const error = existing.error ?? ver.error ?? req.error;
+  const error = ver.error ?? req.error ?? existing.error;
+  const phoneReady = /^(?:\+?880|0)1\d{9}$/.test(phone);
 
   return (
     <>
@@ -67,22 +69,27 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
       ) : !attempt ? (
         <>
           <Field label={t('phone')} value={msisdn} onChangeText={(value) => setMsisdn(asciiDigits(value))} keyboardType="phone-pad" autoComplete="tel" placeholder="01XXXXXXXXX" />
+          <Card tone="soft">
+            <T style={{ fontFamily: fonts.textBold }}>{t('verifyExistingTitle')}</T>
+            <T>{t('verifyExistingBody')}</T>
+            <T>{t('verifyExistingPrice')}</T>
+          </Card>
+          <Button label={t('verifyExistingAction')} busy={existing.isPending} disabled={!phoneReady} onPress={() => {
+            if (existingKey.current?.phone !== phone) existingKey.current = { phone, key: newIdempotencyKey() };
+            existing.mutate({ msisdn: phone, key: existingKey.current.key }, {
+              onError: (err) => { if (!(err instanceof NetworkError)) existingKey.current = null; },
+              onSuccess: () => { existingKey.current = null; router.replace('/plan'); },
+            });
+          }} />
           <Card tone="soft" style={{ padding: 0, overflow: 'hidden', borderRadius: 14 }}>
             <T style={{ padding: 14, paddingBottom: 6, fontFamily: fonts.textBold }}>{t('consentTitle')}</T>
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
             <SummaryRow label={t('planAmount')} value={amount} />
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
           </Card>
-          <Card tone="soft" style={{ gap: 8 }}>
-            <T style={{ fontFamily: fonts.textBold }}>{t('checkExisting')}</T>
-            <T>{t('checkExistingHint')}</T>
-            <Button label={t('checkExisting')} variant="outline" busy={existing.isPending} disabled={!/^(?:\+?880|0)1\d{9}$/.test(phone)} onPress={() => {
-              existing.mutate({ msisdn: phone });
-            }} />
-          </Card>
           {!canRequest ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
           {canRequest ? <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : terms.version)} title={terms.consent_text} /> : null}
-          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !canRequest} onPress={() => {
+          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !phoneReady || !canRequest} onPress={() => {
             if (!terms) return;
             const input = JSON.stringify([phone, terms.version]);
             if (attemptKey.current?.terms !== input) attemptKey.current = { terms: input, key: newIdempotencyKey() };
@@ -114,7 +121,15 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
           }} />
         </>
       )}
-      {error ? <Banner tone="bad">{error instanceof ApiError ? error.message : t('errorGeneric')}</Banner> : null}
+      {error ? (
+        <Banner tone="bad">
+          {error instanceof ApiError && error.code === 'APPLINK_POSSESSION_REQUIRED'
+            ? t('verifyExistingPossession')
+            : error instanceof ApiError
+              ? error.message
+              : t('errorGeneric')}
+        </Banner>
+      ) : null}
     </>
   );
 }

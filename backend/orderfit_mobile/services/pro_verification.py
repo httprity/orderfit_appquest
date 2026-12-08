@@ -38,6 +38,10 @@ logger = logging.getLogger(__name__)
 ACTIVE = frozenset({"REGISTERED", "TRIAL"})
 BILLING_ADDRESS = re.compile(r"^tel:8801[0-9]{9}$")
 RETURNED_ID = re.compile(r"^tel:[^\s]{1,200}$")
+# Handset-confirmed price of an already active carrier plan, tax included.
+# This is not the OTP signup price. APPLINK_SUBSCRIPTION_AMOUNT_BDT stays unchanged.
+HANDSET_DAILY_BDT = "1.39"
+_HANDSET_DAILY_AMOUNT = re.compile(r"1\.39\s*BDT\Z", re.IGNORECASE)
 ERRORS = {
     "APPLINK_UNAVAILABLE": (503, "Carrier lookup is unavailable."),
     "APPLINK_UNKNOWN": (
@@ -347,6 +351,16 @@ def verify_subscription(
                 outcome = LINK_ERRORS.get(linked, "APPLINK_MALFORMED")
                 audit_state = "UNPROVEN" if outcome == "APPLINK_POSSESSION_REQUIRED" else "REJECTED"
             else:
+                if _HANDSET_DAILY_AMOUNT.fullmatch(amount or ""):
+                    db.execute(
+                        text("""
+                        UPDATE mobile.applink_subscription
+                           SET amount_bdt = :amount, frequency = 'daily',
+                               updated_at = clock_timestamp()
+                         WHERE business_id = :business
+                    """),
+                        {"amount": HANDSET_DAILY_BDT, "business": business_id},
+                    )
                 view = get_subscription(db, business_id, settings, owner_id=user_id)
         _finish(
             db,

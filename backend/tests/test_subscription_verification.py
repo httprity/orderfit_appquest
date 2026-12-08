@@ -74,7 +74,7 @@ def _patch(monkeypatch, responses):
                 "subscriberId": responses["subscriber"],
                 "subscriptionStatus": responses["state"],
                 "lastChargedDate": "2026-12-07 10:00:00",
-                "lastChargedAmount": "1.39 BDT",
+                "lastChargedAmount": responses.get("amount", "1.39 BDT"),
                 "numberType": "prepaid",
                 "statusCode": responses["entry"],
                 "statusDetail": "Request was successfully processed",
@@ -160,8 +160,8 @@ def test_registered_and_trial_link_only_after_possession(
         body = linked.json()
         assert body["state"] == "REGISTERED"
         assert body["confirmed_at"]
-        assert body["plan"]["amount_bdt"] == "TBD"
-        assert body["plan"]["frequency"] == "monthly"
+        assert body["plan"]["amount_bdt"] == "1.39"
+        assert body["plan"]["frequency"] == "daily"
         assert NUMBER not in linked.text
         responses["state"] = "TRIAL"
         with admin.begin() as db:
@@ -177,7 +177,8 @@ def test_registered_and_trial_link_only_after_possession(
         trial = _post(client, owner)
         assert trial.status_code == 200, trial.text
         assert trial.json()["state"] == "TRIAL"
-        assert trial.json()["plan"]["amount_bdt"] == "TBD"
+        assert trial.json()["plan"]["amount_bdt"] == "1.39"
+        assert trial.json()["plan"]["frequency"] == "daily"
         otp = client.post(
             SUB + "/otp",
             headers=_key(owner),
@@ -220,7 +221,7 @@ def test_registered_and_trial_link_only_after_possession(
                AND column_name = 'password'
         """)
         ).scalar_one_or_none()
-    assert (row["amount_bdt"], row["frequency"], row["state"]) == ("TBD", "monthly", "TRIAL")
+        assert (row["amount_bdt"], row["frequency"], row["state"]) == ("1.39", "daily", "TRIAL")
     assert audit is None
 
 
@@ -302,8 +303,8 @@ def test_inactive_malformed_and_rejected_statuses_do_not_link(
         )
     assert stored["subscriber_id"] == "tel:masked-AbC-23_"
     assert stored["billing_address"] == "tel:8801912345673"
-    assert stored["amount_bdt"] == "TBD"
-    assert stored["frequency"] == "monthly"
+    assert stored["amount_bdt"] == "1.39"
+    assert stored["frequency"] == "daily"
 
 
 def test_timeout_is_unknown_and_does_not_downgrade(

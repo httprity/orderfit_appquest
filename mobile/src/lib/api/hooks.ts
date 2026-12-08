@@ -1222,6 +1222,28 @@ export function useSubscription() {
   });
 }
 
+export function useVerifyExistingSubscription() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { msisdn: string; key: string }) => {
+      if (!isMock) return applinkApi.verifyExistingSubscription(b, v.msisdn, v.key);
+      const digits = v.msisdn.replace(/\D/g, '');
+      const head = digits.slice(0, 5);
+      const tail = digits.slice(-3);
+      mockSub = {
+        ...mock.mockLinkedSubscription,
+        msisdn_display: `${head}•••••${tail}`,
+        plan: { name: 'OrderFit Pro', amount_bdt: '1.39', frequency: 'daily' },
+        signup_available: false,
+        signup_terms: null,
+        otp_attempt: null,
+      };
+      return wait(mockSub);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
 export function useRequestLinkOtp() {
   const b = useBusinessId();
   const qc = useQueryClient();
@@ -1245,29 +1267,6 @@ export function useVerifyLinkOtp() {
       if (v.otp.length < 6) throw new ApiError('Invalid code', 'OTP_INVALID', 0);
       mockSub = mock.mockLinkedSubscription;
       return wait(mockSub);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
-  });
-}
-export function useVerifyExistingSubscription() {
-  const b = useBusinessId();
-  const qc = useQueryClient();
-  const command = useRef<{ input: string; key: string } | null>(null);
-  return useMutation({
-    mutationFn: async (v: { msisdn: string }) => {
-      const input = `${b}:${v.msisdn}`;
-      if (command.current?.input !== input) command.current = { input, key: newIdempotencyKey() };
-      if (isMock) {
-        throw new ApiError(
-          'A verified handset PIN is required before an existing subscription can be linked.',
-          'APPLINK_POSSESSION_REQUIRED',
-          409,
-        );
-      }
-      return applinkApi.verifyExistingSubscription(b, v.msisdn, command.current.key);
-    },
-    onSuccess: () => {
-      command.current = null;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });

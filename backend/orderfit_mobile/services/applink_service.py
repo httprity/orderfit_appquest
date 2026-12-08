@@ -55,6 +55,7 @@ def send_reserve_breach_alert(
         )
 
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         existing = _lock_command(db, business_id, user_id, command_key)
         if existing is not None:
             _require_same_request(message, existing)
@@ -68,6 +69,7 @@ def send_reserve_breach_alert(
             )
 
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         existing = _lock_command(db, business_id, user_id, command_key)
         if existing is not None:
             _require_same_request(message, existing)
@@ -164,6 +166,7 @@ def list_unresolved_sms_commands(
     engine: Engine, *, business_id: UUID, user_id: UUID
 ) -> list[SmsCommandView]:
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         rows = (
             db.execute(
                 text("""
@@ -215,6 +218,22 @@ def _manager_transaction(engine: Engine, business_id: UUID, user_id: UUID) -> It
             {"scope": f"applink-sms:{business_id}"},
         )
         yield db
+
+
+def _require_sms_storage(db: Connection) -> None:
+    """Fail closed when migration 0036 is not on this database.
+
+    The carrier is not called. The error is the existing unavailable code, not a
+    database outage and not a SQL message.
+    """
+    ready = db.execute(
+        text("""
+            SELECT to_regclass('mobile.applink_sms_command') IS NOT NULL
+               AND to_regprocedure('mobile.applink_claim_sms_attempt(uuid,uuid)') IS NOT NULL
+        """)
+    ).scalar_one()
+    if not ready:
+        raise ApiError(409, "APPLINK_UNAVAILABLE", "Direct SMS is not available.")
 
 
 def _lock_command(db: Connection, business_id: UUID, user_id: UUID, command_key: UUID):
