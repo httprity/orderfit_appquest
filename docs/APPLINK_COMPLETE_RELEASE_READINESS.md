@@ -16,13 +16,13 @@ Checked at about 6:13 PM Asia/Dhaka on 8 December 2026. Neon was read at about 5
 | Commit | Where it stands |
 | --- | --- |
 | `57474fa` | Present. It is the recorded main base. |
-| `2506dee` | Not in this checkout, any local branch, or any worktree on this machine. It was not recreated. |
+| `2506dee` | Still absent. A second search on 8 December 2026, about 6:20 PM Asia/Dhaka, did not find object `2506dee2377599c3f02d07a7e982f886c2f303ea`. Recovery stopped. |
 | `789582d`, `0636df7` | Present on `cursor/applink-subscription-verify-31bf` and on this branch. They were not rewritten. |
 | `0b589f5` | Subscription verification. A callback or a carrier status still does not prove handset ownership. |
 
 This branch is `cursor/applink-callback-readiness-8b6b`, created from `0636df7`. SSM was not repeated. The verified role is `orderfit-sydney-ssm`. The running API image is `orderfit-mobile-api:sydney`, digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`.
 
-`2506dee` is described in the earlier readiness note as setting the plan frequency to daily when the last charge was exactly 1.39 BDT. That behavior conflicts with the current rule, so it was not copied. Last charged amount stays an observation. Frequency changes only when `APPLINK_SUBSCRIPTION_FREQUENCY` is configured as `daily`, `weekly`, or `monthly`.
+`2506dee` was not cherry-picked. It is not in any local branch, the reflog, the stash, unreachable objects from `git fsck`, or the only worktree (`D:\sample\orderfit_appquest2` at `6880b2f`). The branch name `cursor/migration-0037-readiness-67b4` is not on disk under this user profile or `D:\`. The loose object is not in those git stores either. It was not rebuilt from the readiness notes. Last charged amount stays an observation. Frequency changes only when `APPLINK_SUBSCRIPTION_FREQUENCY` is configured as `daily`, `weekly`, or `monthly`.
 
 ## Callback authentication
 
@@ -151,4 +151,4 @@ Please register only the three secret URL paths above. Requests without the matc
 5. Production price is still unset. OTP stays closed. BDT 1.39 per day must be set explicitly. It must not be inferred from the last charge.
 6. An already subscribed handset still cannot be attached until that owner completes PIN verification. AppLink has not confirmed another possession proof.
 7. Direct SSH from this PC is still closed. SSM and browser Instance Connect are the recovery paths. `authorized_keys` has one `ssh-ed25519` line. The exposed RSA pem is not that key. Do not remove the `ssh-ed25519` line until a replacement has logged in.
-8. `2506dee` could not be found on this machine. Its last-charge frequency behavior was not restored, because last charge is not frequency.
+8. `2506dee2377599c3f02d07a7e982f886c2f303ea` is not a git object on this machine. Recovery stopped. HEAD remains `6880b2f`.
