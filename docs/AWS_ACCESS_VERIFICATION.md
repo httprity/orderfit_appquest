@@ -5,9 +5,19 @@ cursor:
 
 # AWS access verification
 
-Verdict: **AWS ACCESS RESTORED**. Host shell **BLOCKED**. Image digest: not read.
+Verdict: **HOST ACCESS BLOCKED**. Image digest: not read. No temporary `/32` was added, and none was removed because none was created.
 
-Checked 8 December 2026, 4:20 PM Asia/Dhaka, on DESKTOP-DOVVO71. `aws sts get-caller-identity --region ap-southeast-2` succeeded. Account `467616190722`. Caller `arn:aws:sts::467616190722:assumed-role/AccountFullAccessRole/44e854c8-40e1-700b-fa0e-8e72ced0907a`.
+Rechecked 8 December 2026, 4:24 PM Asia/Dhaka, on DESKTOP-DOVVO71. The approved source `103.91.231.225` is not this PC's current public IPv4. Three reads in that minute:
+
+| Source | Address |
+| --- | --- |
+| `https://checkip.amazonaws.com` | `103.91.231.229` |
+| `https://api.ipify.org` | `103.91.231.228` |
+| `https://ifconfig.me/ip` | `103.91.231.230` |
+
+The first read, and the new address to report, is `103.91.231.229`. The next two reads were different, so the egress address is not stable. No rule was added for `103.91.231.229`, `103.91.231.228`, `103.91.231.230`, or any other address. `sgr-0396b1d0acb8817aa` and every other rule were left unchanged. No ephemeral key was generated, SSH was not attempted, and the host was not inspected.
+
+CLI access from the earlier check is unchanged. Checked 8 December 2026, 4:20 PM Asia/Dhaka. `aws sts get-caller-identity --region ap-southeast-2` succeeded. Account `467616190722`. Caller `arn:aws:sts::467616190722:assumed-role/AccountFullAccessRole/44e854c8-40e1-700b-fa0e-8e72ced0907a`. Identity was confirmed again at 4:24 PM Asia/Dhaka.
 
 Approved rule, added this session: inbound TCP 22 on `sg-000bf9b26e4da03b1` from prefix list `com.amazonaws.ap-southeast-2.ec2-instance-connect` (`pl-0e1bc5673b8a57acc`, entry `13.239.158.0/29`). Rule id **`sgr-0396b1d0acb8817aa`**. Not `0.0.0.0/0` or `::/0`. No other security-group or IAM change.
 
@@ -87,13 +97,7 @@ Rotation procedure, not performed:
 
 ## Approval still required
 
-To SSH from this PC, approve this one rule and no other:
-
-- Security group: `sg-000bf9b26e4da03b1`
-- Protocol: TCP 22
-- Source: `103.91.231.225/32` only
-
-That address was observed at 4:16 PM Asia/Dhaka and can change. It was not added. `0.0.0.0/0` and `::/0` remain disallowed.
+The 4:16 PM Asia/Dhaka approval for `103.91.231.225/32` was not applied. At 4:24 PM that address was no longer the PC's public IPv4, so the temporary rule was not created. Do not add `103.91.231.229/32`, `103.91.231.228/32`, or `103.91.231.230/32` on the strength of this check. The three readers disagreed. A later approval has to name one address after a fresh check that stays on that address. `0.0.0.0/0` and `::/0` remain disallowed.
 
 ## What was not done
 
