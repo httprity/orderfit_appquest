@@ -96,11 +96,24 @@ def mock_applink_server():
         proc.wait(timeout=5)
 
 
+CALLBACK_SMS_MO_TOKEN = "11" * 32
+CALLBACK_SUBSCRIPTION_TOKEN = "22" * 32
+CALLBACK_DELIVERY_TOKEN = "33" * 32
+SMS_MO_CALLBACK = f"/applink/callbacks/sms/mo/{CALLBACK_SMS_MO_TOKEN}"
+SUBSCRIPTION_CALLBACK = (
+    f"/applink/callbacks/subscription/notification/{CALLBACK_SUBSCRIPTION_TOKEN}"
+)
+DELIVERY_CALLBACK = f"/applink/callbacks/sms/delivery-report/{CALLBACK_DELIVERY_TOKEN}"
+
+
 def _settings_for_prefix(base: str, prefix: str = "") -> ApplinkSettings:
     p = f"/{prefix}" if prefix else ""
     return ApplinkSettings(
         app_id="APP_019222",
         password="test-secret-password",
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        callback_subscription_token=CALLBACK_SUBSCRIPTION_TOKEN,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
         sms_send_url=f"{base}{p}/sms/send",
         ussd_send_url=f"{base}{p}/ussd/send",
         subscription_send_url=f"{base}{p}/subscription/send",
@@ -344,12 +357,27 @@ def test_subscriber_notification_drops_password():
 
 def test_subscription_callback_requires_source_allowlist(monkeypatch, caplog):
     monkeypatch.delenv("RENDER", raising=False)
+
+    class _ConfirmsPeer:
+        def __init__(self) -> None:
+            self.ip = ""
+
+        def reverse(self, ip: str) -> str:
+            self.ip = ip
+            return "cb.applink.com.bd"
+
+        def forward(self, hostname: str) -> set[str]:
+            return {self.ip} if hostname == "cb.applink.com.bd" else set()
+
     settings = ApplinkSettings(
         app_id="APP_019222",
         password="test-secret-password",
         allowed_source_ips=[],
+        callback_subscription_token=CALLBACK_SUBSCRIPTION_TOKEN,
     )
-    client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _ConfirmsPeer()
+    client = TestClient(app, client=("127.0.0.1", 50000))
     body = {
         "applicationId": "APP_019222",
         "password": "test-secret-password",
@@ -357,20 +385,19 @@ def test_subscription_callback_requires_source_allowlist(monkeypatch, caplog):
         "status": "REGISTERED",
         "timeStamp": "20261126120000",
     }
-    # Empty allow-list fails closed for subscription callbacks (same as SMS/USSD/CaaS).
-    assert client.post("/applink/callbacks/subscription/notification", json=body).json() == ACK_BODY
+    # Empty allow-list fails closed even after the token and DNS checks pass.
+    assert client.post(SUBSCRIPTION_CALLBACK, json=body).json() == ACK_BODY
     assert "applink_callback_rejected" in caplog.text
     assert "reason=allowlist_empty" in caplog.text
     assert "test-secret-password" not in caplog.text
-    client = TestClient(create_app(applink_settings=settings), client=("127.0.0.1", 50000))
-    # Without a database the trusted path still ACKs with temporary-unavailable when
-    # storage is missing; the important gate is that a foreign peer is ignored.
-    foreign = TestClient(
-        create_app(applink_settings=settings), client=("203.0.113.9", 50000)
-    )
-    assert foreign.post(
-        "/applink/callbacks/subscription/notification", json=body
-    ).json() == ACK_BODY
+    assert CALLBACK_SUBSCRIPTION_TOKEN not in caplog.text
+    # A tokenless route never processes the body.
+    assert client.post("/applink/callbacks/subscription/notification", json=body).json() == ACK_BODY
+    assert "reason=legacy_route" in caplog.text
+    foreign_app = create_app(applink_settings=settings)
+    foreign_app.state.applink_dns = _ConfirmsPeer()
+    foreign = TestClient(foreign_app, client=("203.0.113.9", 50000))
+    assert foreign.post(SUBSCRIPTION_CALLBACK, json=body).json() == ACK_BODY
 
 
 def test_callback_rate_limit_acks_without_processing(monkeypatch):
@@ -568,10 +595,11 @@ def test_callbacks_ack_redact_dedupe_and_handle_keywords(mock_applink_server, ca
         "message": "orderfit STOP",
         "requestId": f"req-stop-{uuid4().hex}",
     }
-    assert client.post("/applink/callbacks/sms/mo", json=mo_stop).status_code == 503
+    assert client.post(SMS_MO_CALLBACK, json=mo_stop).status_code == 503
+    assert client.post("/applink/callbacks/sms/mo", json=mo_stop).status_code == 200
 
     mo_status = {**mo_stop, "message": "STATUS", "requestId": f"req-status-{uuid4().hex}"}
-    assert client.post("/applink/callbacks/sms/mo", json=mo_status).status_code == 503
+    assert client.post(SMS_MO_CALLBACK, json=mo_status).status_code == 503
 
     # USSD mo-init -> mt-cont -> choice 1 -> mt-fin
     sid = f"ussd-{uuid4().hex}"

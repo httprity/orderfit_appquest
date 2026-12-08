@@ -47,6 +47,9 @@ def create_app(
     settings: Settings | None = None,
     applink_settings: ApplinkSettings | None = None,
 ) -> FastAPI:
+    from orderfit_mobile.applink.callback_auth import install_log_redaction
+
+    install_log_redaction()
     config = settings if settings is not None else Settings()
     telco_config = applink_settings if applink_settings is not None else ApplinkSettings()
 

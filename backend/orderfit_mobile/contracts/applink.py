@@ -51,6 +51,7 @@ class SubscriptionView(BaseModel):
     confirmed_at: datetime | None = None
     cancel_available: bool = False
     signup_available: bool = False
+    sms_available: bool = False
     signup_terms: SignupTerms | None = None
     otp_attempt: OtpAttemptView | None = None
 

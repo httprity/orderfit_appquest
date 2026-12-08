@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from test_applink import _settings_for_prefix
+from test_applink import SMS_MO_CALLBACK, SUBSCRIPTION_CALLBACK, _settings_for_prefix
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import database as database
 from test_mobile_postgres import provisioned as provisioned
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(
     reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
 )
 SUB = "/api/v1/applink/subscription"
-CALLBACK = "/applink/callbacks/subscription/notification"
+CALLBACK = SUBSCRIPTION_CALLBACK
 PIN = "012349"
 
 
@@ -367,7 +367,7 @@ def test_unknown_verify_survives_restart_and_never_resubmits(
         assert _eventually(restarted, owner, "REGISTERED")["otp_attempt"] is None
         assert _verdicts(mock_applink_server, "otp-verify") == before + 1
         stop = restarted.post(
-            "/applink/callbacks/sms/mo",
+            SMS_MO_CALLBACK,
             json={
                 "applicationId": carrier.app_id,
                 "sourceAddress": "tel:8801973579363",
@@ -564,7 +564,7 @@ def test_cancel_keeps_number_reserved_until_carrier_confirms(
         "timeStamp": "20261127120000",
         "password": carrier.password.get_secret_value(),
     }
-    mo = "/applink/callbacks/sms/mo"
+    mo = SMS_MO_CALLBACK
     sms = {
         "applicationId": carrier.app_id,
         "sourceAddress": f"tel:+88{number}",

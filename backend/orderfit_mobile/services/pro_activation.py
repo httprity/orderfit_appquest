@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
+from orderfit_mobile.applink.callback_auth import configured_token
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.applink.models import (
@@ -90,14 +91,15 @@ def _terms(settings: ApplinkSettings) -> SignupTerms | None:
         or not any(c in "123456789" for c in amount)
         or not name
         or len(name) > 120
-        or settings.subscription_frequency != "monthly"
+        or settings.subscription_frequency not in {"daily", "weekly", "monthly"}
     ):
         return None
-    consent = f"I agree to subscribe to {name} for BDT {amount} per month via Banglalink."
+    period = {"daily": "day", "weekly": "week", "monthly": "month"}[settings.subscription_frequency]
+    consent = f"I agree to subscribe to {name} for BDT {amount} per {period} via Banglalink."
     return SignupTerms(
         version=_hash(["pro-v1", consent]).hex(),
         consent_text=consent,
-        plan=PlanView(name=name, amount_bdt=amount, frequency="monthly"),
+        plan=PlanView(name=name, amount_bdt=amount, frequency=settings.subscription_frequency),
     )
 
 
@@ -196,6 +198,8 @@ def get_subscription(
         plan=plan,
         signup_terms=terms,
         signup_available=signup_available,
+        sms_available=settings.has_secure_endpoint(ApplinkService.SMS_SEND)
+        and bool(configured_token(settings, "sms_mo")),
         otp_attempt=attempt,
         msisdn_display=row["msisdn_display"] if row else None,
         confirmed_at=row["confirmed_at"] if row else None,

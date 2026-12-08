@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { Banner, Button, Card, CheckboxCard, Field, Heading, IconTile, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { useBusinessId, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
+import { useBusinessId, useRequestLinkOtp, useRole, useSubscription, useVerifyExistingSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
 import type { SubscriptionView } from '@/lib/api/applink';
 import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
@@ -32,6 +32,7 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const router = useRouter();
   const req = useRequestLinkOtp();
   const ver = useVerifyLinkOtp();
+  const existing = useVerifyExistingSubscription();
   const [msisdn, setMsisdn] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState<string | null>(null);
   const attemptKey = useRef<{ terms: string; key: string } | null>(null);
@@ -46,7 +47,7 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const canRequest = terms !== null && view.signup_available;
   const activationPending = view.state === 'REG_PENDING';
   const canStart = ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(view.state);
-  const error = ver.error ?? req.error;
+  const error = existing.error ?? ver.error ?? req.error;
 
   return (
     <>
@@ -71,6 +72,13 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
             <SummaryRow label={t('planAmount')} value={amount} />
             <SummaryRow label={t('planFrequency')} value={plan ? (frequencyKey(plan.frequency) ? t(frequencyKey(plan.frequency) as StringKey) : plan.frequency) : '—'} last />
+          </Card>
+          <Card tone="soft" style={{ gap: 8 }}>
+            <T style={{ fontFamily: fonts.textBold }}>{t('checkExisting')}</T>
+            <T>{t('checkExistingHint')}</T>
+            <Button label={t('checkExisting')} variant="outline" busy={existing.isPending} disabled={!/^(?:\+?880|0)1\d{9}$/.test(phone)} onPress={() => {
+              existing.mutate({ msisdn: phone });
+            }} />
           </Card>
           {!canRequest ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
           {canRequest ? <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : terms.version)} title={terms.consent_text} /> : null}

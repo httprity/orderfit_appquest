@@ -8,7 +8,6 @@ from urllib.parse import urlsplit
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 OFFICIAL_SMS_SEND = "https://api.applink.com.bd/sms/send"
 
 
@@ -86,6 +85,10 @@ class ApplinkSettings(BaseSettings):
     otp_request_url: str | None = None
     otp_verify_url: str | None = None
     otp_replay_key: SecretStr | None = None
+    # Separate 256-bit hex secrets embedded in callback URLs. Empty fails closed.
+    callback_sms_mo_token: SecretStr | None = None
+    callback_subscription_token: SecretStr | None = None
+    callback_delivery_report_token: SecretStr | None = None
     caas_debit_url: str | None = None
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None
@@ -155,6 +158,16 @@ class ApplinkSettings(BaseSettings):
         return {
             "applicationId": self.app_id or None,
             "password": "***redacted***" if self.password is not None else None,
+            "callbackTokens": "configured"
+            if any(
+                secret is not None and secret.get_secret_value()
+                for secret in (
+                    self.callback_sms_mo_token,
+                    self.callback_subscription_token,
+                    self.callback_delivery_report_token,
+                )
+            )
+            else "absent",
             "enabledServices": self.enabled_services(),
             "subscriptionAmountBdt": self.subscription_amount_bdt,
             "caasReportAmountBdt": self.caas_report_amount_bdt,

@@ -111,15 +111,23 @@ def mobile_database_at_revision(revision):
             hide_parameters=True,
         )
         try:
-            for attempt in range(50):
+            # Postgres restarts once while initdb finishes. Wait until two
+            # connections in a row succeed, or give up after a minute.
+            deadline = time.monotonic() + 60
+            stable = 0
+            while True:
                 try:
                     with bootstrap.connect() as db:
                         db.execute(text("SELECT 1"))
-                    break
+                    stable += 1
+                    if stable >= 2:
+                        break
+                    time.sleep(1)
                 except OperationalError:
-                    if attempt == 49:
+                    stable = 0
+                    if time.monotonic() >= deadline:
                         raise
-                    time.sleep(0.2)
+                    time.sleep(0.5)
         finally:
             bootstrap.dispose()
         docker(
@@ -7310,6 +7318,14 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
         assert client.post(callback, json=event).status_code == 200
         assert client.post(callback, json=event).status_code == 200
         assert client.post(callback, json=event | {"statusCode": "E1851"}).status_code == 200
+        assert client.get(report, headers=headers).json()["charge"]["state"] == "SUBMITTED"
+        with admin.begin() as db:
+            db.execute(
+                text("""
+                UPDATE mobile.applink_charge SET state = 'PAID' WHERE charge_id = :charge
+            """),
+                {"charge": charge["charge_id"]},
+            )
         assert client.get(report, headers=headers).json()["charge"]["state"] == "PAID"
 
         with monkeypatch.context() as patch:
@@ -7377,6 +7393,16 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
             "internalTrxId": "synthetic-settlement-after-lost-response",
         }
         assert client.post(callback, json=resolved_notice).status_code == 200
+        with admin.begin() as db:
+            untouched = db.execute(
+                text("SELECT state FROM mobile.applink_charge WHERE charge_id = :charge"),
+                {"charge": second["charge_id"]},
+            ).scalar_one()
+            assert untouched == "UNKNOWN"
+            db.execute(
+                text("UPDATE mobile.applink_charge SET state = 'PAID' WHERE charge_id = :charge"),
+                {"charge": second["charge_id"]},
+            )
         second_pdf = client.get(f"{base}/reports/{another_revision}/pdf", headers=headers)
         assert second_pdf.status_code == 200
         assert str(another_revision).encode() in second_pdf.content

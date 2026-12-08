@@ -1249,6 +1249,29 @@ export function useVerifyLinkOtp() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
   });
 }
+export function useVerifyExistingSubscription() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  const command = useRef<{ input: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: async (v: { msisdn: string }) => {
+      const input = `${b}:${v.msisdn}`;
+      if (command.current?.input !== input) command.current = { input, key: newIdempotencyKey() };
+      if (isMock) {
+        throw new ApiError(
+          'A verified handset PIN is required before an existing subscription can be linked.',
+          'APPLINK_POSSESSION_REQUIRED',
+          409,
+        );
+      }
+      return applinkApi.verifyExistingSubscription(b, v.msisdn, command.current.key);
+    },
+    onSuccess: () => {
+      command.current = null;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
 export function useUnsubscribe() {
   const b = useBusinessId();
   const qc = useQueryClient();

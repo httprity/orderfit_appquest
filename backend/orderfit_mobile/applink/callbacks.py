@@ -20,20 +20,18 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
+from orderfit_mobile.applink.callback_auth import authorize, peer_ip, redacted_callback_path
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.applink.models import (
-    ChargingNotificationCallback,
     SmsDeliveryReportCallback,
     SmsMoCallback,
     SmsSendRequest,
     SubscriberNotificationCallback,
     UssdMoCallback,
-    UssdSendRequest,
     mask_address,
 )
 from orderfit_mobile.applink.status import ACK_BODY
-from orderfit_mobile.services.decision_reports import process_report_settlements
 from orderfit_mobile.services.pro_cancellation import request_opt_out
 from orderfit_mobile.services.pro_sms import STATUS_REPLY, is_reply_address
 
@@ -147,11 +145,39 @@ def _is_allowed_source(
         # Still ACKed by callers (S1000); log so a silently dropped delivery is diagnosable.
         logger.warning(
             "applink_callback_rejected path=%s peer=%s reason=%s",
-            request.url.path,
+            redacted_callback_path(request.url.path),
             peer or "unknown",
             reason,
         )
     return allowed
+
+
+def _reject(request: Request, reason: str) -> None:
+    logger.warning(
+        "applink_callback_rejected path=%s peer=%s reason=%s",
+        redacted_callback_path(request.url.path),
+        peer_ip(request) or "unknown",
+        reason,
+    )
+
+
+def _accepted(request: Request, kind: str) -> None:
+    logger.info(
+        "applink_callback_accepted path=%s peer=%s kind=%s",
+        redacted_callback_path(request.url.path),
+        peer_ip(request) or "unknown",
+        kind,
+    )
+
+
+def _callback_authorized(
+    request: Request, settings: ApplinkSettings, kind: str, token: str
+) -> bool:
+    reason = authorize(request, settings, kind, token)
+    if reason is not None:
+        _reject(request, reason)
+        return False
+    return True
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -326,120 +352,9 @@ def _end_ussd_node(engine: Engine | None, session_id: str) -> None:
 
 
 def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallback) -> None:
-    """USSD menu state machine (BE-08 prep; awaits Banglalink shortcode 213 subcode)."""
-    if not cb.sessionId or not cb.sourceAddress:
-        return
-    if not client.settings.is_enabled(ApplinkService.USSD_SEND):
-        return
+    """USSD stays disabled until Banglalink assigns a shortcode. Do not send a menu."""
+    del engine, client, cb
 
-    sid = cb.sessionId
-    source = cb.sourceAddress
-    op = cb.ussdOperation or ""
-    choice = (cb.message or "").strip()
-
-    if op == "mo-init":
-        _set_ussd_node(engine, sid, source, "root")
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-cont",
-                message="OrderFit\n1. Latest order\n2. Cash today\n3. My plan\n0. Exit",
-            )
-        )
-        return
-
-    node = _get_ussd_node(engine, sid)
-    if node is None:
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-fin",
-                message="Session expired. Please dial again.",
-            )
-        )
-        return
-
-    if choice == "0":
-        if node == "plan":
-            _set_ussd_node(engine, sid, source, "root")
-            client.send_ussd(
-                UssdSendRequest(
-                    sessionId=sid,
-                    destinationAddress=source,
-                    ussdOperation="mt-cont",
-                    message="OrderFit\n1. Latest order\n2. Cash today\n3. My plan\n0. Exit",
-                )
-            )
-            return
-        _end_ussd_node(engine, sid)
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-fin",
-                message="Thank you for using OrderFit.",
-            )
-        )
-        return
-
-    if node == "root" and choice == "1":
-        _end_ussd_node(engine, sid)
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-fin",
-                message="Open OrderFit mobile app to review & approve pending orders.",
-            )
-        )
-        return
-
-    if node == "root" and choice == "2":
-        _end_ussd_node(engine, sid)
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-fin",
-                message="Cash forecast & safe reserve status ready in OrderFit app.",
-            )
-        )
-        return
-
-    if node == "root" and choice == "3":
-        _set_ussd_node(engine, sid, source, "plan")
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-cont",
-                message="OrderFit Pro\n1. Unsubscribe\n0. Back",
-            )
-        )
-        return
-
-    if node == "plan" and choice == "1":
-        _end_ussd_node(engine, sid)
-        client.send_ussd(
-            UssdSendRequest(
-                sessionId=sid,
-                destinationAddress=source,
-                ussdOperation="mt-fin",
-                message="Open OrderFit to manage your plan.",
-            )
-        )
-        return
-
-    client.send_ussd(
-        UssdSendRequest(
-            sessionId=sid,
-            destinationAddress=source,
-            ussdOperation="mt-cont",
-            message="Invalid option\n1. Latest order\n2. Cash today\n3. My plan\n0. Exit",
-        )
-    )
 
 
 # ---- HTTP Webhook Endpoints --------------------------------------------------------------
@@ -467,9 +382,19 @@ def _record_sms_opt_out(engine: Engine, key: str, source: str) -> None:
 
 
 @router.post("/sms/mo")
-async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
+async def sms_mo_legacy(request: Request) -> JSONResponse:
+    if not _callback_rate_ok(request):
+        return _ack()
+    _reject(request, "legacy_route")
+    return _ack()
+
+
+@router.post("/sms/mo/{token}")
+async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> JSONResponse:
     settings = _settings(request)
     if not _callback_rate_ok(request):
+        return _ack()
+    if not _callback_authorized(request, settings, "sms_mo", token):
         return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
@@ -519,9 +444,19 @@ async def sms_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
 
 
 @router.post("/sms/delivery-report")
-async def sms_delivery_report(request: Request) -> JSONResponse:
+async def sms_delivery_report_legacy(request: Request) -> JSONResponse:
+    if not _callback_rate_ok(request):
+        return _ack()
+    _reject(request, "legacy_route")
+    return _ack()
+
+
+@router.post("/sms/delivery-report/{token}")
+async def sms_delivery_report(token: str, request: Request) -> JSONResponse:
     settings = _settings(request)
     if not _callback_rate_ok(request):
+        return _ack()
+    if not _callback_authorized(request, settings, "sms_delivery_report", token):
         return _ack()
     if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
@@ -545,31 +480,10 @@ async def sms_delivery_report(request: Request) -> JSONResponse:
 
 @router.post("/ussd")
 async def ussd_mo(request: Request, background: BackgroundTasks) -> JSONResponse:
-    settings = _settings(request)
+    del background
     if not _callback_rate_ok(request):
         return _ack()
-    if not _is_allowed_source(request, settings, require_allowlist=True):
-        return _ack()
-    raw = await _read_json_dict(request)
-    if not raw or not _is_our_app(raw.get("applicationId"), settings):
-        return _ack()
-    body = redact_payload(raw)
-    if not body.get("sessionId") or not body.get("sourceAddress"):
-        return _ack()
-    key = str(
-        body.get("requestId")
-        or f"{body['sessionId']}:{body.get('ussdOperation')}:{body.get('message', '')}"
-    )
-    engine = _engine(request)
-    if not _claim_webhook(engine, "ussd", key, body):
-        return _ack()
-    logger.info(
-        "applink_ussd_mo session_id=%s op=%s from=%s",
-        body["sessionId"],
-        body.get("ussdOperation"),
-        mask_address(str(body["sourceAddress"])),
-    )
-    background.add_task(_dispatch_job, engine, _client(request, settings), "ussd", key, body)
+    _reject(request, "ussd_disabled")
     return _ack()
 
 
@@ -590,8 +504,14 @@ def _record_subscription_notification(engine: Engine, body: SubscriberNotificati
         """),
             values,
         ).scalar_one()
-        if claimed:
+        if claimed and body.status == "UNREGISTERED":
+            db.execute(
+                text("SELECT mobile.applink_note_unregistered(:subscriber)"),
+                values,
+            )
+        elif claimed:
             db.execute(text("SELECT mobile.applink_schedule_reconciliation(:subscriber)"), values)
+        if claimed:
             db.execute(
                 text("""
                 SELECT mobile.mark_applink_webhook(:kind, :key, 'PROCESSED', NULL)
@@ -601,11 +521,21 @@ def _record_subscription_notification(engine: Engine, body: SubscriberNotificati
 
 
 @router.post("/subscription/notification")
-async def subscriber_notification(request: Request) -> JSONResponse:
+async def subscriber_notification_legacy(request: Request) -> JSONResponse:
+    if not _callback_rate_ok(request):
+        return _ack()
+    _reject(request, "legacy_route")
+    return _ack()
+
+
+@router.post("/subscription/notification/{token}")
+async def subscriber_notification(token: str, request: Request) -> JSONResponse:
     settings = _settings(request)
     if not _callback_rate_ok(request):
         return _ack()
-    # Same source allow-list policy as other callbacks (password alone is not enough).
+    if not _callback_authorized(request, settings, "subscription_notification", token):
+        return _ack()
+    # Password and the source allow-list both remain required.
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
     raw = await _read_json_dict(request)
@@ -618,8 +548,11 @@ async def subscriber_notification(request: Request) -> JSONResponse:
         or raw.get("applicationId") != settings.app_id.strip()
         or not expected
         or not isinstance(supplied, str)
-        or not compare_digest(supplied.encode(), expected.encode())
+        or not compare_digest(
+            sha256(supplied.encode()).digest(), sha256(expected.encode()).digest()
+        )
     ):
+        _reject(request, "subscription_auth")
         return _ack()
     subscriber, state, when = (raw.get(field) for field in ("subscriberId", "status", "timeStamp"))
     if not isinstance(subscriber, str) or not re.fullmatch(r"tel:[^\s]{1,200}", subscriber):
@@ -654,43 +587,8 @@ async def subscriber_notification(request: Request) -> JSONResponse:
 
 @router.post("/caas/notification")
 async def charging_notification(request: Request, background: BackgroundTasks) -> JSONResponse:
-    settings = _settings(request)
+    del background
     if not _callback_rate_ok(request):
         return _ack()
-    if not settings.app_id or not _is_allowed_source(request, settings, require_allowlist=True):
-        return _ack()
-    raw = await _read_json_dict(request)
-    if not raw or ("applicationId" in raw and not _is_our_app(raw["applicationId"], settings)):
-        return _ack()
-    notice = ChargingNotificationCallback.model_validate(
-        {key: value for key, value in raw.items() if isinstance(value, str)}
-    )
-    if not re.fullmatch(r"[0-9a-f]{32}", notice.externalTrxId or ""):
-        return _ack()
-    if not notice.internalTrxId or len(notice.internalTrxId) > 200:
-        return _ack()
-    evidence = notice.model_dump(
-        include={
-            "externalTrxId",
-            "internalTrxId",
-            "statusCode",
-            "currency",
-            "paidAmount",
-            "TotalAmount",
-            "balanceDue",
-        }
-    )
-    if any(value is not None and len(value) > 200 for value in evidence.values()):
-        return _ack()
-    key = sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
-    engine = _engine(request)
-    try:
-        if engine is None:
-            raise SQLAlchemyError("Charge settlement storage is unavailable")
-        await run_in_threadpool(
-            _claim_webhook, engine, "report_settlement", key, evidence, durable=True
-        )
-    except SQLAlchemyError:
-        return JSONResponse({"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503)
-    background.add_task(process_report_settlements, engine)
+    _reject(request, "caas_disabled")
     return _ack()

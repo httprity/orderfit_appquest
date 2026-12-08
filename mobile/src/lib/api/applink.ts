@@ -29,6 +29,7 @@ export type SubscriptionView = {
   readonly confirmed_at: string | null;
   readonly cancel_available: boolean;
   readonly signup_available: boolean;
+  readonly sms_available: boolean;
   readonly signup_terms: { readonly version: string; readonly consent_text: string; readonly plan: Plan } | null;
   readonly otp_attempt: OtpAttempt | null;
 };

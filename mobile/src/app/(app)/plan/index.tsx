@@ -25,6 +25,7 @@ export default function Plan() {
   return (
     <Screen title={t('yourPlan')} back>
       {config.dataMode === 'mock' ? <Banner tone="soft">{t('telcoAlerts')}</Banner> : null}
+      {q.data && !q.data.sms_available ? <Banner tone="soft">{t('smsUnavailable')}</Banner> : null}
       <QueryBoundary q={q}>
         {(s) => {
           const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
