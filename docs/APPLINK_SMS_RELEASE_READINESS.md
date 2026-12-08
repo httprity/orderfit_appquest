@@ -11,6 +11,20 @@ Direct SMS, its callbacks, and migration `0040` are ready to review in this bran
 
 Checked again at about 2:26 AM Asia/Dhaka on 9 December 2026, from commit `f2a1c8d`. The behavior change in this note is commit `b35fbbb`. Subscription, OTP, billing, financial alerts, USSD, CaaS, RDS, and the financial engine were not expanded. Nothing was pushed.
 
+## Milestone recheck at about 2:55 AM Asia/Dhaka on 9 December 2026
+
+No code, migration, or deploy. The milestone is one real SMS on a handset. It was not sent.
+
+Session Manager command `b44495f1-c9e8-4267-b477-a834d6da5f33` on `i-03d3a54237b893c02` printed `54.206.191.253` from `https://checkip.amazonaws.com`. The same command printed one Caddyfile line, line 7, `format json`. There is no `request>uri delete`. The access log was not opened and Caddy was not reloaded.
+
+Production `alembic_version` is still `0035_merge_apparel`. Counts, with no address returned: `mobile.applink_subscription` 0, `mobile.applink_sms_log` 0, `mobile.applink_alert` 0, `mobile.applink_delivery_report` 0. There is no `REGISTERED` or `TRIAL` row and no stored consent. No recipient is named. No per-SMS charge is stored. The BDT 1.39 daily figure is the subscription plan in this branch, not an SMS unit price, and it is not on a production row.
+
+Backup branch `br-green-hall-bisoamu1` (`orderfit-backup-20261208`) is still `ready`, parent `br-odd-mountain-bitcs98e`, `written_data_bytes` 0. Snapshot `snap-polished-rain-bimt2m1i` is still present. Neither was deleted.
+
+The financial engine was not edited after the run that finished at 2:36 AM Asia/Dhaka: `492 passed` in 669.96 seconds for `tests/engine` and `tests/test_engine_compute.py`. That run still applies. It was not repeated.
+
+The live MT is not possible on the current process. The database is `0035`, so `0036` is absent, and there is no consented subscriber. The prepared call, not executed, is `POST /api/v1/applink/alerts/sms` with a new `Idempotency-Key` and `X-Business-Id` only after both exist. A missing row stops at 409 `SUBSCRIBER_NOT_CONSENTED` and does not call the carrier. Do not call `api.applink.com.bd` directly.
+
 This note reuses [docs/APPLINK_COMPLETE_RELEASE_READINESS.md](APPLINK_COMPLETE_RELEASE_READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
 
 ## Contracts
