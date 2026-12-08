@@ -94,7 +94,8 @@ DNS and AppLink were mocked. No live carrier call was made. Assertions were not 
 | Ruff on `test_subscription_0037_only.py` | The exported patch has line-length findings. They were left as applied. |
 | Mobile `tsc --noEmit` after `959a6ff` | passed |
 | `test_applink.py` and `test_callback_auth.py` after the empty-allow-list change | 24 passed in 30.28 seconds |
-| `test_subscription_0037_only.py`, `test_unregistered_0039_only.py`, `test_subscription_verification.py` | 6 passed in 102.65 seconds. The first upgrades only to `0037`. The second upgrades only to `0039`. Neither applies `0036` and neither uses `alembic upgrade head`. The full `test_pro_activation.py` file was not re-run after `0039`. |
+| `test_subscription_0037_only.py`, `test_unregistered_0039_only.py`, `test_subscription_verification.py` | 6 passed in 102.65 seconds. The first upgrades only to `0037`. The second upgrades only to `0039`. Neither applies `0036` and neither uses `alembic upgrade head`. |
+| `test_applink.py`, `test_callback_auth.py`, `test_openapi_contract.py`, `test_applink_smoke.py`, `test_pro_sms.py`, `test_sms_alert.py`, `test_subscription_verification.py`, `test_subscription_0037_only.py`, `test_unregistered_0039_only.py`, `test_pro_activation.py` at 10:14 PM Asia/Dhaka | 2 failed, 57 passed in 523.79 seconds. Failures: `test_cancel_keeps_number_reserved_until_carrier_confirms[STOP]` and `[UNSUB]`. The confirmation text was not recorded. |
 
 `test_subscription_0037_only.py` came in with `959a6ff`. It upgrades a disposable database to `0037_mobile_subscription_check` by name, so `0036` stays absent. That command was not run against Neon.
 
@@ -114,7 +115,7 @@ The inspected value on the host is `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e06
 docker tag orderfit-mobile-api:sydney orderfit-mobile-api:before-callback-auth
 ```
 
-2. Take a new Neon snapshot of `br-odd-mountain-bitcs98e` only after the quota allows a snapshot without deleting `snap-polished-rain-bimt2m1i`. If that still returns 422, stop. Do not migrate.
+2. The recoverable copy is already branch `br-green-hall-bisoamu1` (`orderfit-backup-20261208`), parent `br-odd-mountain-bitcs98e`, taken at 10:06 PM Asia/Dhaka on 8 December 2026. It is at `0035_merge_apparel`. Do not delete it, and do not delete `snap-polished-rain-bimt2m1i`. Do not migrate `br-odd-mountain-bitcs98e` until that backup branch is still present.
 
 3. From `backend/`, against the migration role, with `ORDERFIT_MOBILE_MIGRATION_URL` set only in that shell and `sslmode=verify-full`:
 
@@ -126,7 +127,22 @@ That applies `0037_mobile_subscription_check`, then `0038`, then `0039`. It does
 
 4. Generate three 256-bit secrets outside the repo and outside the logs. Put them only in the host environment as the three `APPLINK_CALLBACK_*_TOKEN` names. Do not print them. Leave `ORDERFIT_MOBILE_MIGRATION_URL` unset on the API container.
 
-5. Register these URL shapes with AppLink, substituting the secrets only in the provider console:
+5. Before those URLs are registered, stop Caddy from storing `request.uri`. The live file `/opt/orderfit/Caddyfile` logs JSON to `/data/access.log` and the sampled record includes `request.uri`. Replace the `format json` block with a filter that drops that field, then validate. Do not reload Caddy in this step until the file validates:
+
+```text
+format filter {
+    wrap json
+    fields {
+        request>uri delete
+    }
+}
+```
+
+```text
+docker exec orderfit-caddy-1 caddy validate --config /opt/orderfit/Caddyfile
+```
+
+6. Register these URL shapes with AppLink, substituting the secrets only in the provider console. The three secrets are different. Do not put a real token in the repo, the logs, or this report:
 
 ```text
 https://54.206.191.253.sslip.io/applink/callbacks/sms/mo/<secret>
@@ -134,7 +150,7 @@ https://54.206.191.253.sslip.io/applink/callbacks/subscription/notification/<sec
 https://54.206.191.253.sslip.io/applink/callbacks/sms/delivery-report/<secret>
 ```
 
-6. Build and start the new API image only after the snapshot and the named migration succeed. Keep Caddy's reverse proxy and Uvicorn's `--forwarded-allow-ips 172.28.0.10`. Confirm `/health` and `/ready` return 200. Then, and only if commercial terms are approved in the same window, set `APPLINK_SUBSCRIPTION_AMOUNT_BDT=1.39` and `APPLINK_SUBSCRIPTION_FREQUENCY=daily`.
+7. Build and start the new API image only after the named migration succeeds and Caddy no longer logs `request.uri`. Keep Caddy's reverse proxy and Uvicorn's `--forwarded-allow-ips 172.28.0.10`. Confirm `/health` and `/ready` return 200. Then set `APPLINK_SUBSCRIPTION_AMOUNT_BDT=1.39` and `APPLINK_SUBSCRIPTION_FREQUENCY=daily`. Do not change those values before that window.
 
 Rollback, if the new process fails before traffic is switched, is to run the tagged previous image again:
 
@@ -142,7 +158,13 @@ Rollback, if the new process fails before traffic is switched, is to run the tag
 docker tag orderfit-mobile-api:before-callback-auth orderfit-mobile-api:sydney
 ```
 
-Then recreate the API container with the compose file already on the host. Do not delete the digest above. Database rollback of `0038` is `python -m alembic downgrade 0037_mobile_subscription_check` only if no later data depends on the new function. Do not downgrade `0037` in the same step. Do not touch `0036`.
+Then recreate the API container with the compose file already on the host. Do not delete the digest above. Database rollback, only if no row depends on the two-argument function, is:
+
+```text
+python -m alembic downgrade 0038_mobile_unregistered_note
+```
+
+Do not continue down to `0037` in the same step. Do not touch `0036`. Do not run `alembic downgrade head`.
 
 ## Message for AppLink support
 
@@ -166,13 +188,63 @@ Token redaction is the filter already covered by `test_callback_auth.py`. The un
 
 The local AppLink callback notes say: respond HTTP 200 with `S1000` and `Success` before doing the work; dedupe a subscriber notification on subscriber, status, and timestamp; return `S1000` for a payload you reject; a 4xx or 5xx makes the platform retry, except that a 5xx is appropriate when the database is down only if that callback type is actually retried. The same notes say not to assume the retry. They do not state the retry count, the interval, or whether SMS MO, the delivery report, and the subscriber notification retry independently. OrderFit still writes the accepted event before the acknowledgement, so a crash after a durable write is safe if the provider retries, and a crash after an early acknowledgement would lose the event. That trade-off is intentional. Whether AppLink retries the 503 is the open question for support.
 
+## Recheck at 10:14 PM Asia/Dhaka on 8 December 2026
+
+`c15cf9f` was not rewritten. Callback authentication, STOP storage, and the BDT 1.39 price were left as they are. Nothing was pushed.
+
+### Migration graph
+
+`python -m alembic heads` printed two heads and did not upgrade anything:
+
+```text
+0035_merge_apparel
+  -> 0036_mobile_sms_command (head)
+  -> 0037_mobile_subscription_check
+       -> 0038_mobile_unregistered_note
+            -> 0039_mobile_unregistered_local (head)
+```
+
+`alembic upgrade head` is ambiguous. `alembic upgrade heads` would apply both heads, including `0036`. The production command is the named upgrade to `0039_mobile_unregistered_local` only. Disposable tests that use the `database` fixture do run `alembic upgrade heads` on their own containers. `test_subscription_0037_only.py` names `0037`. `test_unregistered_0039_only.py` names `0039` and, in the 57 passing tests, also asserts that SMS send and the command list return `409 APPLINK_UNAVAILABLE` while the `0036` tables are absent.
+
+### Regression
+
+The run above is the complete regression executed this turn: 2 failed, 57 passed, 523.79 seconds. The two failures are the STOP and UNSUB confirmation text. The other cancellation entries in that file passed. No assertion was weakened.
+
+### Backup
+
+Neon branch `br-green-hall-bisoamu1`, name `orderfit-backup-20261208`, parent `br-odd-mountain-bitcs98e`, parent LSN `0/3488B68`, parent time 10:06 PM Asia/Dhaka. A read of that branch returned `0035_merge_apparel`. A following read of production returned the same revision. `snap-polished-rain-bimt2m1i` is still present. No snapshot was deleted and no RDS database was created.
+
+### Egress
+
+Session Manager ran `curl -fsS --max-time 15 https://checkip.amazonaws.com` on `i-03d3a54237b893c02`. The output was `54.206.191.253`. No AppLink host was called.
+
+### Log redaction
+
+The branch filter is attached to the `uvicorn`, `uvicorn.access`, `uvicorn.error`, `httpx`, and `httpcore` loggers. `test_callback_auth.py` passed inside the 57 and checks that the fixture token is absent from the log text. That filter is not in the running image. The last 4000 lines of `orderfit-api-1` docker logs contained 0 strings of 32 or more hex digits. Caddy's `/data/access.log` is JSON and the sampled record includes `request.uri`. A 400000-byte tail of that file contained 3 strings of exactly 32 hex digits, none written immediately after a slash. No token value was printed. A secret path registered later would be stored in that file until `request.uri` is removed.
+
+### Exposed key
+
+`/home/ubuntu/.ssh/authorized_keys` has one line. The type is `ssh-ed25519` and the comment is `user@DESKTOP-DOVVO71`. The `ssh-rsa` count is 0. The local file `C:\Users\User\.ssh\orderfit-sydney.pem` still exists, 1652 bytes, last written 4:47 AM Asia/Dhaka on 6 December 2026. It was not opened. It is not the key that can log in. The ed25519 line was not removed.
+
+### Possession linking
+
+The verify route reads charging info only after the owner has a handset PIN on file. The named `0037` and `0039` tests in this run did not record `subscription-send`, `sms-send`, `otp-request`, or `caas-debit` for that link. An unproven number stays unlinked. There is no provider blocker for a second charge or a skipped PIN on this path.
+
+### Live test plan
+
+Not executed. Run it only after the image, the named migration, the Caddy field removal, and the three secret URLs are in place, and only against the sandbox handset.
+
+1. MO: send `STATUS` and one unrelated word. Expect `S1000` and no new charge. A duplicate `requestId` stays a single event.
+2. MT: send one alert to that handset. Record the provider `requestId` without logging the callback secret.
+3. DLR: the report for that `requestId` becomes the stored status. A report whose status is `E1951` stays unresolved and is not `DELIVERED`.
+4. Activation: the owner completes the handset PIN, then checks the existing shortcode. Expect charging-info only, state linked, plan BDT 1.39 daily, and no second charge.
+5. STOP: send `STOP` once and the same message again. Expect one local cancel, the confirmation text once, and no second unregister.
+
 ## Blockers
 
-1. Neon production is still `0035_merge_apparel`. `0037`, `0038`, and `0039` are not applied. `0036` must stay unapplied. `alembic upgrade head` is still ambiguous because `0036` and `0039` are separate heads.
-2. There is no snapshot of the current production data. The only snapshot is the pre-`0035` snapshot, and the earlier create returned HTTP 422. Do not delete that snapshot. A Neon branch from production would be the non-RDS copy, and it was not created in this run.
-3. The Sydney container is still digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. This branch is not that image. There is no second image to roll back to until the current digest is tagged.
-4. The three callback secrets are not in the host environment, and AppLink has not been given the secret URLs. Until then every callback fails closed, which is intentional.
-5. Production OTP terms are still unset, so a new signup stays closed. After this branch is deployed, a linked handset stores the approved BDT 1.39 daily price once ownership is proved. `lastChargedAmount` does not set that price. This code is not in the running image. The three callback token names are absent on `orderfit-api-1`. That check printed only `set` or `absent`.
-6. An already subscribed handset still cannot be attached until that owner completes PIN verification. AppLink has not confirmed another possession proof.
-7. Direct SSH from this PC is still closed. SSM and browser Instance Connect are the recovery paths. `authorized_keys` has one `ssh-ed25519` line. The exposed RSA pem is not that key. Do not remove the `ssh-ed25519` line until a replacement has logged in.
-8. The original object `2506dee2377599c3f02d07a7e982f886c2f303ea` was not in this repository. Its exported patch is now `959a6ff`. Callback authentication from `6880b2f` is still in the history.
+1. Neon production is still `0035_merge_apparel`. `0039` is not applied. `0036` must stay unapplied. Do not run `alembic upgrade head`.
+2. The Sydney container is still digest `sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e`. This branch is not that image.
+3. Caddy logs `request.uri`. The three callback token names are absent on `orderfit-api-1`. Secret URLs must not be registered until that field is removed.
+4. STOP and UNSUB did not record the confirmation text in the regression: 2 failed, 57 passed. The local `UNREGISTERED` revoke clears an in-flight cancel before that text is sent.
+5. AppLink has not said whether an HTTP 503 is retried for SMS MO, the delivery report, and the subscriber notification, or how many times, or on what interval. `E1951` is not in the published delivery-status list.
+6. The production OTP amount is still `TBD`, so a new signup stays closed. The approved BDT 1.39 daily price is in this branch and is not in the running image.

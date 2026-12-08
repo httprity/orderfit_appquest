@@ -1,7 +1,7 @@
-"""UNREGISTERED on a database that has 0039 and not 0036.
+"""Production schema on a disposable database: 0039, and not 0036.
 
-The disposable database is upgraded to 0039_mobile_unregistered_local by name.
-That applies 0037 and 0038 and does not apply 0036_mobile_sms_command.
+The database is upgraded to 0039_mobile_unregistered_local by name. That
+applies 0037, 0038, and 0039. It does not apply 0036_mobile_sms_command.
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 VERIFY = "/api/v1/applink/subscription/verify"
+ALERT = "/api/v1/applink/alerts/sms"
+COMMANDS = "/api/v1/applink/alerts/sms/commands"
 NUMBER = "01912345678"
 ADDRESS = "tel:8801912345678"
 ONLY_0039 = "0039_mobile_unregistered_local"
@@ -122,6 +124,13 @@ def test_unregistered_revokes_locally_without_a_second_cancel(mock_applink_serve
         before = _services(mock_applink_server)
         with TestClient(create_app(Settings(database_url=runtime_url), carrier)) as client:
             session = signin(client, data)
+            headers = {**session, "X-Business-Id": str(business), "Idempotency-Key": str(uuid4())}
+            sms = client.post(ALERT, headers=headers, json={"message": "Reserve check"})
+            assert sms.status_code == 409
+            assert sms.json()["error"]["code"] == "APPLINK_UNAVAILABLE"
+            listed = client.get(COMMANDS, headers=session | {"X-Business-Id": str(business)})
+            assert listed.status_code == 409
+            assert listed.json()["error"]["code"] == "APPLINK_UNAVAILABLE"
             with admin.begin() as db:
                 _possess(db, business, owner)
             linked = client.post(
