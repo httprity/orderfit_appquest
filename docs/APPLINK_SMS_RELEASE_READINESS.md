@@ -9,7 +9,7 @@ Verdict: **SMS NOT READY**.
 
 Direct SMS, its callbacks, and migration `0040` are ready to review in this branch. Production is still the previous image and database. Do not deploy, migrate, restart, change environment variables, call AppLink, or send an SMS until the blockers below are cleared.
 
-Checked again at about 11:27 PM Asia/Dhaka on 8 December 2026, from commit `591d3a8`. Subscription, OTP, pricing, USSD, CaaS, and RDS were not changed. Nothing was pushed.
+Checked again at about 11:27 PM Asia/Dhaka on 8 December 2026, from commit `591d3a8`. This recheck is commit `5a5621a`. Subscription, OTP, pricing, USSD, CaaS, and RDS were not changed. Nothing was pushed.
 
 This note reuses [docs/APPLINK_COMPLETE_RELEASE_READINESS.md](APPLINK_COMPLETE_RELEASE_READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
 
