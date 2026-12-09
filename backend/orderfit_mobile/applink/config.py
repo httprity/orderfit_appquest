@@ -90,6 +90,8 @@ class ApplinkSettings(BaseSettings):
     callback_sms_mo_token: SecretStr | None = None
     callback_subscription_token: SecretStr | None = None
     callback_delivery_report_token: SecretStr | None = None
+    # While set, MO accepts one challenge and makes no carrier call.
+    mo_diagnostic_challenge: str | None = None
     caas_debit_url: str | None = None
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None

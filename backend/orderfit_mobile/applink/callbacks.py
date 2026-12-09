@@ -410,6 +410,35 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 # ---- HTTP Webhook Endpoints --------------------------------------------------------------
 
 
+def _diagnostic_challenge(settings: ApplinkSettings) -> str:
+    return " ".join((settings.mo_diagnostic_challenge or "").split()).casefold()
+
+
+def _is_diagnostic_message(message: str, challenge: str) -> bool:
+    text = " ".join(message.split()).casefold()
+    return text == challenge or text == f"orderfit {challenge}"
+
+
+def _record_mo_diagnostic(engine: Engine | None, source: str) -> bool:
+    """Store one carrier address. A second challenge does not replace it."""
+    if engine is None:
+        raise SQLAlchemyError("Diagnostic storage is unavailable")
+    claimed = _claim_webhook(
+        engine,
+        "sms_mo_diagnostic",
+        "single",
+        {"sourceAddress": source},
+        durable=True,
+    )
+    if claimed:
+        with engine.begin() as db:
+            db.execute(
+                text("SELECT mobile.mark_applink_webhook(:kind, :key, 'PROCESSED', NULL)"),
+                {"kind": "sms_mo_diagnostic", "key": "single"},
+            )
+    return claimed
+
+
 def _record_sms_opt_out(engine: Engine, key: str, source: str) -> None:
     with engine.begin() as db:
         values = {"id": uuid4(), "kind": "sms_mo", "key": key, "masked": mask_address(source)}
@@ -459,6 +488,31 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         _reject(request, "payload_rejected")
         return _ack()
     engine = _engine(request)
+    challenge = _diagnostic_challenge(settings)
+    if challenge:
+        # The challenge window stores one address and does not opt out or reply.
+        if _is_diagnostic_message(message, challenge):
+            source = body.get("sourceAddress")
+            if (
+                not isinstance(source, str)
+                or not re.fullmatch(r"tel:[^\s]{1,200}", source)
+                or source.lower() == "tel:all"
+            ):
+                _reject(request, "source_rejected")
+                return _ack()
+            try:
+                claimed = await run_in_threadpool(_record_mo_diagnostic, engine, source)
+            except SQLAlchemyError:
+                _reject(request, "storage_unavailable")
+                return JSONResponse(
+                    {"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503
+                )
+            logger.info("applink_sms_mo_diagnostic captured=%s", int(bool(claimed)))
+            _accepted(request, "sms_mo_diagnostic")
+            return _ack()
+        logger.info("applink_sms_mo_ignored request_id=%s reason=diagnostic_window", key)
+        _accepted(request, "sms_mo_ignored")
+        return _ack()
     if _STOP_PATTERN.fullmatch(message):
         source = body.get("sourceAddress")
         if not settings.app_id or not isinstance(source, str):

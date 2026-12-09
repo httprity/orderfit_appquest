@@ -423,6 +423,100 @@ def test_empty_allowlist_accepts_fcrdns_and_secret(monkeypatch, caplog):
     assert CALLBACK_DELIVERY_TOKEN not in caplog.text
 
 
+def test_mo_diagnostic_captures_one_address_without_a_carrier_call(monkeypatch, caplog):
+    monkeypatch.delenv("RENDER", raising=False)
+    from orderfit_mobile.applink.callbacks import _record_mo_diagnostic
+
+    class _LoopbackOnly:
+        def reverse(self, ip: str) -> str:
+            return "cb.applink.com.bd" if ip == "127.0.0.1" else "other.example"
+
+        def forward(self, hostname: str) -> set[str]:
+            return {"127.0.0.1"} if hostname == "cb.applink.com.bd" else set()
+
+    class _Result:
+        def __init__(self, value: bool) -> None:
+            self.value = value
+
+        def scalar_one(self) -> bool:
+            return self.value
+
+    class _Conn:
+        def __init__(self, store: dict[tuple[str, str], str]) -> None:
+            self.store = store
+
+        def execute(self, statement, params):
+            if "record_applink_webhook" in str(statement):
+                key = (params["kind"], params["key"])
+                if key in self.store:
+                    return _Result(False)
+                self.store[key] = params["payload"]
+                return _Result(True)
+            return _Result(True)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> bool:
+            return False
+
+    class _Engine:
+        def __init__(self) -> None:
+            self.store: dict[tuple[str, str], str] = {}
+
+        def begin(self) -> _Conn:
+            return _Conn(self.store)
+
+    engine = _Engine()
+    assert _record_mo_diagnostic(engine, "tel:8801900000099") is True
+    assert _record_mo_diagnostic(engine, "tel:8801900000001") is False
+    stored = next(iter(engine.store.values()))
+    assert "tel:8801900000099" in stored
+    assert "tel:8801900000001" not in stored
+
+    route_engine = _Engine()
+
+    opted: list[object] = []
+    monkeypatch.setattr(
+        "orderfit_mobile.applink.callbacks._record_sms_opt_out",
+        lambda *args: opted.append(args),
+    )
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password="test-secret-password",
+        allowed_source_ips=[],
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        callback_subscription_token=CALLBACK_SUBSCRIPTION_TOKEN,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
+        mo_diagnostic_challenge="bridge 7k3m9q",
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _LoopbackOnly()
+    source = "tel:8801900000088"
+    message = {
+        "applicationId": "APP_019222",
+        "sourceAddress": source,
+        "message": "orderfit bridge 7k3m9q",
+        "requestId": f"req-diag-{uuid4().hex}",
+    }
+    with TestClient(app, client=("127.0.0.1", 50000)) as client:
+        app.state.engine = route_engine
+        with caplog.at_level(logging.INFO):
+            assert client.post(SMS_MO_CALLBACK, json=message).json() == ACK_BODY
+            bare = {**message, "message": "bridge 7k3m9q", "requestId": f"req-diag-{uuid4().hex}"}
+            assert client.post(SMS_MO_CALLBACK, json=bare).json() == ACK_BODY
+            stop = {**message, "message": "orderfit STOP", "requestId": f"req-stop-{uuid4().hex}"}
+            assert client.post(SMS_MO_CALLBACK, json=stop).json() == ACK_BODY
+            wrong = client.post(f"/applink/callbacks/sms/mo/{'ab' * 32}", json=message)
+    assert wrong.json() == ACK_BODY
+    assert source not in caplog.text
+    assert CALLBACK_SMS_MO_TOKEN not in caplog.text
+    assert opted == []
+    assert "tel:8801900000088" in next(iter(route_engine.store.values()))
+    assert "captured=1" in caplog.text
+    assert "captured=0" in caplog.text
+
+
 def test_callback_rate_limit_acks_without_processing(monkeypatch):
     monkeypatch.delenv("RENDER", raising=False)
     from orderfit_mobile.applink import callbacks as cb
