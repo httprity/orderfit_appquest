@@ -28,6 +28,24 @@ def to_tel_address(msisdn: str) -> str:
     return f"tel:{digits}"
 
 
+def tel_addresses_equal(a: str | None, b: str | None) -> bool:
+    """Compare two ``tel:`` addresses for echo-vs-sent equivalence.
+
+    Tolerant of a leading ``+`` on either side and of ``tel:`` casing. Does NOT
+    strip other characters, so carrier-issued masked subscriberIds (which can
+    contain ``-``, ``_`` or other non-digit chars) are matched byte-for-byte.
+    """
+    def _norm(value: str | None) -> str:
+        text_ = (value or "").strip()
+        if not text_:
+            return ""
+        if text_.lower().startswith("tel:"):
+            return "tel:" + text_[4:].lstrip("+")
+        return text_.lstrip("+")
+
+    return _norm(a) == _norm(b) and bool(_norm(a))
+
+
 def mask_address(address: str | None) -> str:
     """Mask an address for safe display/logging; never log raw subscriber numbers."""
     if not address:
