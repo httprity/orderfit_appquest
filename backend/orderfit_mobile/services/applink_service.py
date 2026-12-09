@@ -319,7 +319,7 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
     row = (
         db.execute(
             text("""
-                SELECT subscriber_id, state
+                SELECT subscriber_id, state, consented_at
                   FROM mobile.applink_subscription
                  WHERE business_id = :business
                  FOR SHARE
@@ -329,7 +329,12 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
         .mappings()
         .one_or_none()
     )
-    if row is None or row["state"] not in {"REGISTERED", "TRIAL"} or not row["subscriber_id"]:
+    if (
+        row is None
+        or row["state"] not in {"REGISTERED", "TRIAL"}
+        or not row["subscriber_id"]
+        or row["consented_at"] is None
+    ):
         raise ApiError(
             409,
             "SUBSCRIBER_NOT_CONSENTED",

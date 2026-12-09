@@ -496,6 +496,30 @@ def test_sms_rate_limit_is_per_user_and_business(database, provisioned, mock_app
     assert len(_sms_bodies(mock_applink_server)) == before
 
 
+def test_registered_without_consent_time_does_not_send(database, provisioned, mock_applink_server):
+    admin, runtime_url = database
+    _provisioned, data = provisioned
+    before = len(_sms_bodies(mock_applink_server))
+    with admin.begin() as db:
+        db.execute(
+            text("DELETE FROM mobile.applink_subscription WHERE subscriber_id = :subscriber"),
+            {"subscriber": SUBSCRIBER},
+        )
+        db.execute(
+            text("""
+                INSERT INTO mobile.applink_subscription (
+                    business_id, state, subscriber_id, consented_at
+                ) VALUES (:business, 'REGISTERED', :subscriber, NULL)
+            """),
+            {**data, "subscriber": SUBSCRIBER},
+        )
+    with _client(runtime_url, _settings(mock_applink_server)) as client:
+        missing = _post(client, _headers(client, data))
+    assert missing.status_code == 409
+    assert missing.json()["error"]["code"] == "SUBSCRIBER_NOT_CONSENTED"
+    assert len(_sms_bodies(mock_applink_server)) == before
+
+
 def test_unconsented_business_does_not_send(database, provisioned, mock_applink_server):
     admin, runtime_url = database
     _provisioned, data = provisioned
