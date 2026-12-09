@@ -52,6 +52,7 @@ _NO_REDIRECT_SERVICES = frozenset(
         ApplinkService.SMS_SEND,
         ApplinkService.CAAS_DEBIT,
         ApplinkService.CAAS_OTP_VERIFY,
+        ApplinkService.SUBSCRIPTION_CHARGING_INFO,
     }
 )
 
@@ -100,7 +101,7 @@ class ApplinkClient:
             if self._opener is not None:
                 resp = self._opener.open(req, timeout=self.settings.timeout_seconds)
             elif service in _NO_REDIRECT_SERVICES:
-                # SMS and charging must not follow a redirect onto another host.
+                # SMS, charging, and subscriber lookup must not follow a redirect onto another host.
                 opener = urllib.request.build_opener(
                     urllib.request.ProxyHandler({}),
                     _NoRedirect(),

@@ -71,6 +71,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/applink/subscription": {"get"},
         "/api/v1/applink/subscription/otp": {"post"},
         "/api/v1/applink/subscription/otp/verify": {"post"},
+        "/api/v1/applink/subscription/verify": {"post"},
         "/api/v1/applink/subscription/cancel": {"post"},
         "/api/v1/applink/reports": {"get"},
         "/api/v1/applink/reports/{evaluation_id}": {"get"},

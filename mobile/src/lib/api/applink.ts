@@ -73,6 +73,14 @@ export const applinkApi = {
     mutate<SubscriptionView>('/applink/subscription/otp/verify', 'POST', { attempt_id: attemptId, otp }, {
       idempotencyKey: key, headers: { 'X-Business-Id': businessId },
     }),
+  /**
+   * Read an existing carrier subscription. OrderFit attaches it only after this owner
+   * has already proved control of the number with a handset PIN.
+   */
+  verifyExistingSubscription: (businessId: string, msisdn: string, key: string) =>
+    mutate<SubscriptionView>('/applink/subscription/verify', 'POST', { msisdn }, {
+      idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
   unsubscribe: (businessId: string, key: string) =>
     mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, {
       idempotencyKey: key, headers: { 'X-Business-Id': businessId },
