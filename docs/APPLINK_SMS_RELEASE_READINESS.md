@@ -333,3 +333,34 @@ Approve the named `0040` upgrade, a real second image, the Caddy line change, an
 **NO-GO.** The branch can be reviewed. It is not ready to run on production. The database is `0035`, the only API image is the current one, there is no recipient, Caddy still logs the request path, and no SMS price is configured here.
 
 Not verified this turn: the carrier's per-part tariff, AppLink's IP allow-list, whether the running image serves these callback routes, untagged dangling images outside the `orderfit-mobile-api` filter, the values of existing env vars, and the meaning of `E1951` or an HTTP 503 retry.
+
+## Release attempt at about 3:15 PM Asia/Dhaka on 9 December 2026
+
+The production change did not start. `aws sts get-caller-identity` returned `Your session has expired`. The host could not be reached, so the old image was not tagged, the database was not migrated, Caddy was not edited, and no token was generated. No SMS was sent. Decision remains **NO-GO**.
+
+| Item | Label |
+| --- | --- |
+| `consented_at` required before a carrier SMS | IMPLEMENTED in commit `fa6707b`. Not on the running image |
+| Named upgrade `0040_mobile_sms_delivery_keep` | Not run |
+| Second API image and rollback tag | Not run |
+| Caddy `request.uri` delete | Not run |
+| MO and DLR tokens | Not generated |
+| API container recreate | Not run |
+| `APPLINK_SMS_DISPATCH_ENABLED` | Not set. It was absent on the last host read |
+| Backup `br-green-hall-bisoamu1` | LIVE VERIFIED. `ready`, `written_data_bytes` 0, revision `0035_merge_apparel` |
+| `GET /health` and `GET /ready` | LIVE VERIFIED on the current image. Both returned 200 |
+| Egress `54.206.191.253` | Not rechecked. The last read was 2:55 AM Asia/Dhaka |
+| Financial engine | Unchanged. The 492-pass run at 2:36 AM Asia/Dhaka was not repeated |
+| SMS on a handset | Not sent. Do not claim it works |
+
+Disposable Postgres: `3 passed` in 55.72 seconds. `test_registered_without_consent_time_does_not_send`, `test_direct_sms_accepts_once_and_does_not_confirm_delivery`, and `test_unconsented_business_does_not_send`. A `REGISTERED` row with `subscriber_id` and a null `consented_at` returns 409 `SUBSCRIBER_NOT_CONSENTED` and does not call the carrier. A row that has `consented_at` still can. Production still has 0 subscription rows, so there is still no recipient.
+
+Next action, and do not send an SMS in it: on this PC run `aws login`. After that session works, and before any other host change, tag the running digest:
+
+```text
+docker tag sha256:51332a8f1db4cd955b7c0834c2ff4bc022e0648ef169b6d894a935f41f3fa82e orderfit-mobile-api:before-sms
+```
+
+Then run `python -m alembic upgrade 0040_mobile_sms_delivery_keep`, replace Caddy line 7 and validate before reload, set the two callback tokens without printing them, build this branch as a different image, and recreate only the API container. Leave `APPLINK_SMS_DISPATCH_ENABLED` unset. Do not register the URLs and do not call AppLink.
+
+The handset test stays blocked until an existing business row is `REGISTERED` or `TRIAL`, has `subscriber_id`, and has `consented_at`. Do not insert that row. When one exists, one owner or risk-officer `POST /api/v1/applink/alerts/sms` to `https://api.applink.com.bd/sms/send`, with a new idempotency key, is the single send. Confirm the carrier's per-part charge first. BDT 1.39 per day is not that charge.
