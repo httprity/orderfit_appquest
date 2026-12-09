@@ -179,13 +179,26 @@ def _accepted(request: Request, kind: str) -> None:
 
 
 def _callback_authorized(
-    request: Request, settings: ApplinkSettings, kind: str, token: str
+    request: Request,
+    settings: ApplinkSettings,
+    kind: str,
+    token: str,
+    *,
+    dns_bypass_ips: frozenset[str] = frozenset(),
 ) -> bool:
-    reason = authorize(request, settings, kind, token)
+    reason = authorize(request, settings, kind, token, dns_bypass_ips=dns_bypass_ips)
     if reason is not None:
         _reject(request, reason)
         return False
     return True
+
+
+def _mo_diagnostic_bypass(settings: ApplinkSettings, challenge: str) -> frozenset[str]:
+    """DNS bypass peers for the MO endpoint, only while the challenge is set."""
+    if not challenge:
+        return frozenset()
+    peers = {ip.strip() for ip in (settings.mo_diagnostic_allowed_source_ips or [])}
+    return frozenset(ip for ip in peers if ip)
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -474,7 +487,11 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
     if not _callback_rate_ok(request):
         _reject(request, "rate_limited")
         return _ack()
-    if not _callback_authorized(request, settings, "sms_mo", token):
+    challenge = _diagnostic_challenge(settings)
+    dns_bypass = _mo_diagnostic_bypass(settings, challenge)
+    if not _callback_authorized(
+        request, settings, "sms_mo", token, dns_bypass_ips=dns_bypass
+    ):
         return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
@@ -488,7 +505,6 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         _reject(request, "payload_rejected")
         return _ack()
     engine = _engine(request)
-    challenge = _diagnostic_challenge(settings)
     if challenge:
         # The challenge window stores one address and does not opt out or reply.
         if _is_diagnostic_message(message, challenge):

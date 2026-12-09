@@ -92,6 +92,10 @@ class ApplinkSettings(BaseSettings):
     callback_delivery_report_token: SecretStr | None = None
     # While set, MO accepts one challenge and makes no carrier call.
     mo_diagnostic_challenge: str | None = None
+    # Peers permitted to bypass forward-confirmed reverse DNS for the SMS MO
+    # endpoint only, and only while mo_diagnostic_challenge is set. Scoped,
+    # temporary, and fail-closed everywhere else. The callback secret still gates.
+    mo_diagnostic_allowed_source_ips: list[str] = []
     caas_debit_url: str | None = None
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None
