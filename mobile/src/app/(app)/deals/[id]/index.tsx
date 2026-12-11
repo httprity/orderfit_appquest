@@ -1,7 +1,4 @@
-import { ConsultButton } from '@/components/ConsultButton';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { OrderDecision } from '@/components/decision/OrderDecision';
 
 import { OrderReview } from '@/components/OrderReview';
 import { ResultSummary } from '@/components/ResultSummary';

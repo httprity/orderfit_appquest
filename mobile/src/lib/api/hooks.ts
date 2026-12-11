@@ -1089,6 +1089,13 @@ export function useFitOrder(deal: DealView | undefined, evaluation: EvaluationRe
   });
 }
 
+/** The demo engine's exact payment-only reassessment, with no proposed supplier actions. */
+export function previewMockPaymentPlan(deal: DealView, evaluation: EvaluationResultV1, advanceBps: number): FitResult {
+  const outcome = fitEngine.evaluatePlan(mockFitInput(deal, evaluation), advanceBps, []);
+  if (!outcome.ok) throw new ApiError('Invalid plan', outcome.error, 422);
+  return outcome.result;
+}
+
 /** Re-simulates the user's selection of proposed actions. */
 export function useEvaluateFitPlan(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
   const b = useBusinessId();

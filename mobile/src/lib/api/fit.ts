@@ -4,6 +4,7 @@ import type { components } from '@/lib/api/mobile-generated-api';
 
 export type FitRequest = {
   mode: 'preview' | 'minimum_advance';
+  include_series?: boolean;
   advance?: ({ amount_minor: number } | { bps: number }) & { date?: string };
   advance_date?: string;
   remaining?: { date: string };

@@ -48,6 +48,7 @@ import type { MobileEvaluateOrderRequest, MobileOrderView, MobileReopenOrder, Mo
 import { useSession } from '@/lib/auth/session';
 import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
+import type { SavedProposal } from '@/components/decision/DecisionState';
 
 function isTerminalClientError(error: unknown): boolean {
   return (
@@ -114,7 +115,7 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
   };
 }
 
-export function StandaloneOrderDraft({ id }: { id: string }) {
+export function StandaloneOrderDraft({ id, proposal }: { id: string; proposal?: SavedProposal }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const { state: sessionState } = useSession();
@@ -147,6 +148,19 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const proposalOpened = useRef(false);
+  const proposalReview = review.data;
+  useEffect(() => {
+    if (!proposal || !proposalReview || proposalOpened.current ||
+      proposalReview.is_stale || proposal.evaluationId !== proposalReview.order.live_evaluation_id ||
+      !canWrite(sessionState.status === 'signed-in' ? sessionState.role : 'viewer')) return;
+    proposalOpened.current = true;
+    const initial = draftFromOrder(proposalReview.order);
+    setEditDraft({ ...initial, terms: { ...initial.terms, mode: proposal.bps == null ? 'amount' : 'bps',
+      advance: proposal.bps == null ? minorToTakaInput(proposal.advanceMinor) : String(proposal.bps),
+      advanceDate: proposal.advanceDate, remainingDate: proposal.remainingDate } });
+    setEditing(true);
+  }, [proposal, proposalReview, sessionState]);
   const rates = useRates(!!editDraft && (editDraft.orderCurrency !== "BDT" || editDraft.costCurrency !== "BDT"));
   const [writeRecovery, setWriteRecovery] = useState<{ scope: string; commands: PendingWrite[] }>();
   const [writeError, setWriteError] = useState<'storage' | 'retry' | 'conflict' | null>(null);
@@ -1265,7 +1279,11 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                                 .filter(Boolean)
                                 .join('\n')}
                             />
-                            {canAccept ? (
+                            {proposal && ev.id !== proposal.evaluationId && !ev.is_stale && ev.id === o.live_evaluation_id && ev.summary?.verdict === 'final' ? (
+                              <Button label="Review payment plan" onPress={() => router.replace({
+                                pathname: '/deals/[id]/decision', params: { id, step: 'review', reviewed: ev.id },
+                              })} />
+                            ) : !proposal && canAccept ? (
                               <>
                                 <Button label={t('acceptOrder')} onPress={() => { accept.reset(); setAcceptEvaluationId(ev.id); }} />
                                 <Sheet

@@ -1325,3 +1325,9 @@ export function usePrefs(): PrefsValue {
   if (!v) throw new Error('usePrefs must be used inside PrefsProvider');
   return v;
 }
+
+export function LightSurface({ children }: { children: ReactNode }) {
+  const prefs = usePrefs();
+  const value = useMemo(() => ({ ...prefs, scheme: 'light' as const, colors: palettes.light }), [prefs]);
+  return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
+}
