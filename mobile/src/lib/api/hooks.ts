@@ -2,7 +2,7 @@ import { cashForecastKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
 import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { applinkApi, type SubscriptionView } from '@/lib/api/applink';
+import { applinkApi, type SmsAlertResult, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
@@ -1269,6 +1269,24 @@ export function useVerifyLinkOtp() {
       return wait(mockSub);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
+/**
+ * Send one SMS alert. The idempotency key is kept for the same business and message, so a
+ * second press after an unclear result asks the backend about the same command instead of
+ * sending a new SMS. A different message gets a new key.
+ */
+export function useSendSmsAlert() {
+  const b = useBusinessId();
+  const command = useRef<{ business: string; message: string; key: string } | null>(null);
+  return useMutation<SmsAlertResult, Error, string>({
+    mutationFn: async (message: string) => {
+      if (isMock) throw new Error('SMS is not available in mock mode');
+      if (command.current?.business !== b || command.current.message !== message) {
+        command.current = { business: b, message, key: newIdempotencyKey() };
+      }
+      return applinkApi.sendSmsAlert(b, message, command.current.key);
+    },
   });
 }
 export function useUnsubscribe() {

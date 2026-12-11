@@ -58,6 +58,15 @@ export type ReportQuote = {
 export type ReportPurchase = { readonly charge: ChargeView | null; readonly quote: ReportQuote | null };
 export type ReportPurchaseSummary = ChargeView & { readonly evaluation_id: string; readonly evaluated_at: string };
 
+/** Carrier acceptance only. delivery_confirmed stays false until a delivery report arrives. */
+export type SmsAlertResult = {
+  readonly sent: boolean;
+  readonly accepted: boolean;
+  readonly delivery_confirmed: boolean;
+  readonly request_id: string | null;
+  readonly masked_address: string;
+};
+
 const scope = (businessId: string) => ({ 'X-Business-Id': businessId });
 const reportPath = (evaluationId: string) => '/applink/reports/' + encodeURIComponent(evaluationId);
 
@@ -85,6 +94,12 @@ export const applinkApi = {
   unsubscribe: (businessId: string, key: string) =>
     mutate<SubscriptionView>('/applink/subscription/cancel', 'POST', {}, {
       idempotencyKey: key, headers: { 'X-Business-Id': businessId },
+    }),
+
+  /** One SMS to the business's own subscribed number. Owner or risk officer only. */
+  sendSmsAlert: (businessId: string, message: string, key: string) =>
+    mutate<SmsAlertResult>('/applink/alerts/sms', 'POST', { message }, {
+      idempotencyKey: key, headers: scope(businessId),
     }),
 
   reports: (businessId: string, signal?: AbortSignal) =>
