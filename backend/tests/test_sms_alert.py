@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from test_applink import CALLBACK_DELIVERY_TOKEN, DELIVERY_CALLBACK
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import database as database
 from test_mobile_postgres import provisioned as provisioned
@@ -21,7 +22,7 @@ from test_mobile_postgres import signin
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkSettings
-from orderfit_mobile.applink.models import SmsDestinationResponse
+from orderfit_mobile.applink.models import SmsDestinationResponse, SmsSendResponse
 from orderfit_mobile.applink.status import ApplinkTimeoutError
 from orderfit_mobile.config import Settings
 
@@ -159,7 +160,9 @@ def test_direct_sms_accepts_once_and_does_not_confirm_delivery(
             """),
             {"business": data["business"], "request": body["request_id"]},
         ).scalar_one()
-        reports = db.execute(text("SELECT count(*) FROM mobile.applink_delivery_report")).scalar_one()
+        reports = db.execute(
+            text("SELECT count(*) FROM mobile.applink_delivery_report")
+        ).scalar_one()
         stored = db.execute(
             text("""
                 SELECT request_digest, subscriber_id, state
@@ -172,9 +175,10 @@ def test_direct_sms_accepts_once_and_does_not_confirm_delivery(
     assert reports == 0
     assert stored.state == "ACCEPTED"
     assert stored.subscriber_id == SUBSCRIBER
-    assert bytes(stored.request_digest) == sha256(
-        json.dumps([MESSAGE, SUBSCRIBER], separators=(",", ":")).encode()
-    ).digest()
+    assert (
+        bytes(stored.request_digest)
+        == sha256(json.dumps([MESSAGE, SUBSCRIBER], separators=(",", ":")).encode()).digest()
+    )
 
     with admin.begin() as db:
         db.execute(
@@ -199,7 +203,9 @@ def test_failed_and_unknown_sms_are_not_recorded_as_sent(
     _provisioned, data = provisioned
     _subscribe(admin, data)
     before = len(_sms_bodies(mock_applink_server))
-    failed = _settings(mock_applink_server, sms_send_url=f"{mock_applink_server}/fail-E1317/sms/send")
+    failed = _settings(
+        mock_applink_server, sms_send_url=f"{mock_applink_server}/fail-E1317/sms/send"
+    )
     with _client(runtime_url, failed) as client:
         headers = _headers(client, data)
         rejected = _post(client, headers)
@@ -289,6 +295,172 @@ def test_partial_carrier_acceptance_is_not_a_success(database, provisioned, mock
     assert logs == 0
 
 
+def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
+    database, provisioned, mock_applink_server
+):
+    admin, runtime_url = database
+    _provisioned, data = provisioned
+    _subscribe(admin, data)
+    settings = _settings(
+        mock_applink_server,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
+    )
+    request_id = "request-id-kept"
+    message_id = "message-id-ignored"
+
+    class DistinctIdCarrier(ApplinkClient):
+        def send_sms(self, request, *, preserve_addresses=False):
+            return SmsSendResponse(
+                statusCode="S1000",
+                requestId=request_id,
+                destinationResponses=[
+                    SmsDestinationResponse(
+                        address=SUBSCRIBER,
+                        messageId=message_id,
+                        statusCode="S1000",
+                    )
+                ],
+            )
+
+    app = create_app(Settings(database_url=runtime_url), settings)
+    with TestClient(app) as client:
+        app.state.applink_client = DistinctIdCarrier(settings)
+        accepted = _post(client, _headers(client, data))
+        assert accepted.status_code == 200, accepted.text
+        assert accepted.json()["request_id"] == request_id
+        assert accepted.json()["request_id"] != message_id
+        duplicate = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": message_id,
+                "destinationAddress": SUBSCRIBER,
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208115900",
+            },
+        )
+        assert duplicate.status_code == 200
+        delivered = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": request_id,
+                "destinationAddress": SUBSCRIBER,
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208120000",
+            },
+        )
+        assert delivered.status_code == 200
+        mismatched = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": message_id,
+                "destinationAddress": "tel:88019XXXXX376",
+                "deliveryStatus": "UNDELIV",
+                "timeStamp": "20261208120100",
+            },
+        )
+        assert mismatched.status_code == 200
+
+    class MaskedCarrier(ApplinkClient):
+        def __init__(self, settings):
+            super().__init__(settings)
+            self.calls = 0
+
+        def send_sms(self, request, *, preserve_addresses=False):
+            self.calls += 1
+            return SmsSendResponse(
+                statusCode="S1000",
+                requestId="request-id-masked",
+                destinationResponses=[
+                    SmsDestinationResponse(
+                        address="tel:88019XXXXX376",
+                        messageId="message-id-masked",
+                        statusCode="S1000",
+                    )
+                ],
+            )
+
+    masked = MaskedCarrier(settings)
+    app = create_app(Settings(database_url=runtime_url), settings)
+    with TestClient(app) as client:
+        app.state.applink_client = masked
+        headers = _headers(client, data)
+        ambiguous = _post(client, headers)
+        assert ambiguous.status_code == 503
+        assert ambiguous.json()["error"]["code"] == "APPLINK_UNKNOWN"
+        again = _post(client, headers, key=headers["Idempotency-Key"])
+        assert again.status_code == 503
+        assert again.json()["error"]["code"] == "APPLINK_UNKNOWN"
+        assert masked.calls == 1
+        confirmed_destination = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": "request-id-masked",
+                "destinationAddress": SUBSCRIBER,
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208120200",
+            },
+        )
+        assert confirmed_destination.status_code == 200
+        masked_destination = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "requestId": "message-id-masked",
+                "destinationAddress": "tel:88019XXXXX376",
+                "deliveryStatus": "DELIVRD",
+                "timeStamp": "20261208120300",
+            },
+        )
+        assert masked_destination.status_code == 200
+
+    with admin.connect() as db:
+        stored = db.execute(
+            text("""
+                SELECT request_id, delivery_status
+                  FROM mobile.applink_sms_log
+                 WHERE business_id = :business AND request_id = :request
+            """),
+            {**data, "request": request_id},
+        ).one()
+        reports = db.execute(
+            text("""
+                SELECT count(*) FROM mobile.applink_delivery_report
+                 WHERE request_id = :request
+            """),
+            {"request": request_id},
+        ).scalar_one()
+        accepted_command = db.execute(
+            text("""
+                SELECT request_id, message_id
+                  FROM mobile.applink_sms_command
+                 WHERE business_id = :business AND request_id = :request
+            """),
+            {**data, "request": request_id},
+        ).one()
+        command = db.execute(
+            text("""
+                SELECT state, request_id, message_id
+                  FROM mobile.applink_sms_command
+                 WHERE business_id = :business AND request_id = 'request-id-masked'
+            """),
+            data,
+        ).one()
+        ambiguous_log = db.execute(
+            text("""
+                SELECT count(*) FROM mobile.applink_sms_log
+                 WHERE business_id = :business AND request_id = 'request-id-masked'
+            """),
+            data,
+        ).scalar_one()
+    assert stored.request_id == request_id
+    assert stored.delivery_status == "DELIVERED"
+    assert reports == 1
+    assert accepted_command.message_id == message_id
+    assert command.state == "UNKNOWN"
+    assert command.request_id == "request-id-masked"
+    assert command.message_id == "message-id-masked"
+    assert ambiguous_log == 0
+
+
 def test_sms_rate_limit_is_per_user_and_business(database, provisioned, mock_applink_server):
     admin, runtime_url = database
     _provisioned, data = provisioned
@@ -308,7 +480,9 @@ def test_sms_rate_limit_is_per_user_and_business(database, provisioned, mock_app
         assert limited.json()["error"]["code"] == "APPLINK_RATE_LIMIT"
         assert limited.headers["retry-after"] == "600"
     with admin.begin() as db:
-        db.execute(text("DELETE FROM mobile.applink_sms_attempt WHERE business_id = :business"), data)
+        db.execute(
+            text("DELETE FROM mobile.applink_sms_attempt WHERE business_id = :business"), data
+        )
         db.execute(
             text("""
                 INSERT INTO mobile.applink_sms_attempt (id, business_id, user_id)
@@ -319,6 +493,30 @@ def test_sms_rate_limit_is_per_user_and_business(database, provisioned, mock_app
     with _client(runtime_url, _settings(mock_applink_server)) as client:
         business_limited = _post(client, _headers(client, data))
     assert business_limited.status_code == 429
+    assert len(_sms_bodies(mock_applink_server)) == before
+
+
+def test_registered_without_consent_time_does_not_send(database, provisioned, mock_applink_server):
+    admin, runtime_url = database
+    _provisioned, data = provisioned
+    before = len(_sms_bodies(mock_applink_server))
+    with admin.begin() as db:
+        db.execute(
+            text("DELETE FROM mobile.applink_subscription WHERE subscriber_id = :subscriber"),
+            {"subscriber": SUBSCRIBER},
+        )
+        db.execute(
+            text("""
+                INSERT INTO mobile.applink_subscription (
+                    business_id, state, subscriber_id, consented_at
+                ) VALUES (:business, 'REGISTERED', :subscriber, NULL)
+            """),
+            {**data, "subscriber": SUBSCRIBER},
+        )
+    with _client(runtime_url, _settings(mock_applink_server)) as client:
+        missing = _post(client, _headers(client, data))
+    assert missing.status_code == 409
+    assert missing.json()["error"]["code"] == "SUBSCRIBER_NOT_CONSENTED"
     assert len(_sms_bodies(mock_applink_server)) == before
 
 

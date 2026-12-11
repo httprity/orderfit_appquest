@@ -8,7 +8,7 @@
  */
 export type DataMode = 'mock' | 'live';
 
-export const hostedApiUrl = 'https://orderfit-api.onrender.com';
+export const hostedApiUrl = 'https://54.206.191.253.sslip.io';
 const localApiUrl = 'http://127.0.0.1:8001';
 
 export function resolveDataMode(requested: string | undefined, nodeEnv: string | undefined): DataMode {

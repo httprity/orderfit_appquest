@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from test_applink import _settings_for_prefix
+from test_applink import DELIVERY_CALLBACK, SMS_MO_CALLBACK, _settings_for_prefix
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import _setup_evaluated_order
 from test_mobile_postgres import business_calendar as business_calendar
@@ -110,7 +110,7 @@ def test_pro_sms_from_confirmed_events_and_carrier_callbacks(
 
     def report(request_id, status, stamp):
         response = callbacks.post(
-            "/applink/callbacks/sms/delivery-report",
+            DELIVERY_CALLBACK,
             json={
                 "requestId": request_id,
                 "destinationAddress": subscriber,
@@ -185,7 +185,7 @@ def test_pro_sms_from_confirmed_events_and_carrier_callbacks(
             )
             try:
                 assert entered.wait(timeout=5)
-                assert callbacks.post("/applink/callbacks/sms/mo", json=stop).status_code == 200
+                assert callbacks.post(SMS_MO_CALLBACK, json=stop).status_code == 200
             finally:
                 release.set()
             pending.result(timeout=5)
@@ -200,7 +200,7 @@ def test_pro_sms_from_confirmed_events_and_carrier_callbacks(
             "sourceAddress": status_source,
         }
         for _ in range(2):
-            assert callbacks.post("/applink/callbacks/sms/mo", json=status).status_code == 200
+            assert callbacks.post(SMS_MO_CALLBACK, json=status).status_code == 200
 
         with admin.connect() as db:
             rows = db.execute(
@@ -248,21 +248,14 @@ def test_pro_sms_from_confirmed_events_and_carrier_callbacks(
             "OrderFit: An evaluation is ready. Sign in to OrderFit to review it.",
             "OrderFit: An approval needs attention. Sign in to OrderFit to review it.",
             "OrderFit: An approval needs attention. Sign in to OrderFit to review it.",
-            "OrderFit: Open the app and sign in to review your status.",
         ]
         assert [message["destinationAddresses"] for message in sent] == [
             [subscriber],
             [subscriber],
             [subscriber],
             [subscriber],
-            [status_source],
         ]
-        assert [message.get("deliveryStatusRequest") for message in sent] == [
-            "1",
-            "1",
-            "1",
-            "1",
-            None,
-        ]
+        assert [message.get("deliveryStatusRequest") for message in sent] == ["1", "1", "1", "1"]
+        assert status_source not in [item for row in sent for item in row["destinationAddresses"]]
     finally:
         runtime.dispose()

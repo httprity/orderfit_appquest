@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { Banner, Button, Card, CheckboxCard, Field, Heading, IconTile, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
-import { useBusinessId, useRequestLinkOtp, useRole, useSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
+import { useBusinessId, useRequestLinkOtp, useRole, useSubscription, useVerifyExistingSubscription, useVerifyLinkOtp } from '@/lib/api/hooks';
 import type { SubscriptionView } from '@/lib/api/applink';
 import { asciiDigits } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
@@ -32,9 +32,11 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const router = useRouter();
   const req = useRequestLinkOtp();
   const ver = useVerifyLinkOtp();
+  const existing = useVerifyExistingSubscription();
   const [msisdn, setMsisdn] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState<string | null>(null);
   const attemptKey = useRef<{ terms: string; key: string } | null>(null);
+  const existingKey = useRef<{ phone: string; key: string } | null>(null);
   const verifyKey = useRef<{ attempt: string; otp: string; key: string } | null>(null);
   const [otp, setOtp] = useState('');
   const terms = view.signup_terms;
@@ -46,7 +48,8 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const canRequest = terms !== null && view.signup_available;
   const activationPending = view.state === 'REG_PENDING';
   const canStart = ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(view.state);
-  const error = ver.error ?? req.error;
+  const error = ver.error ?? req.error ?? existing.error;
+  const phoneReady = /^(?:\+?880|0)1\d{9}$/.test(phone);
 
   return (
     <>
@@ -66,6 +69,18 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
       ) : !attempt ? (
         <>
           <Field label={t('phone')} value={msisdn} onChangeText={(value) => setMsisdn(asciiDigits(value))} keyboardType="phone-pad" autoComplete="tel" placeholder="01XXXXXXXXX" />
+          <Card tone="soft">
+            <T style={{ fontFamily: fonts.textBold }}>{t('verifyExistingTitle')}</T>
+            <T>{t('verifyExistingBody')}</T>
+            <T>{t('verifyExistingPrice')}</T>
+          </Card>
+          <Button label={t('verifyExistingAction')} busy={existing.isPending} disabled={!phoneReady} onPress={() => {
+            if (existingKey.current?.phone !== phone) existingKey.current = { phone, key: newIdempotencyKey() };
+            existing.mutate({ msisdn: phone, key: existingKey.current.key }, {
+              onError: (err) => { if (!(err instanceof NetworkError)) existingKey.current = null; },
+              onSuccess: () => { existingKey.current = null; router.replace('/plan'); },
+            });
+          }} />
           <Card tone="soft" style={{ padding: 0, overflow: 'hidden', borderRadius: 14 }}>
             <T style={{ padding: 14, paddingBottom: 6, fontFamily: fonts.textBold }}>{t('consentTitle')}</T>
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
@@ -74,7 +89,7 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
           </Card>
           {!canRequest ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
           {canRequest ? <CheckboxCard checked={consent} onPress={() => setAcceptedTerms(consent ? null : terms.version)} title={terms.consent_text} /> : null}
-          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !/^(?:\+?880|0)1\d{9}$/.test(phone) || !canRequest} onPress={() => {
+          <Button label={t('getOtp')} busy={req.isPending} disabled={!consent || !phoneReady || !canRequest} onPress={() => {
             if (!terms) return;
             const input = JSON.stringify([phone, terms.version]);
             if (attemptKey.current?.terms !== input) attemptKey.current = { terms: input, key: newIdempotencyKey() };
@@ -106,7 +121,15 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
           }} />
         </>
       )}
-      {error ? <Banner tone="bad">{error instanceof ApiError ? error.message : t('errorGeneric')}</Banner> : null}
+      {error ? (
+        <Banner tone="bad">
+          {error instanceof ApiError && error.code === 'APPLINK_POSSESSION_REQUIRED'
+            ? t('verifyExistingPossession')
+            : error instanceof ApiError
+              ? error.message
+              : t('errorGeneric')}
+        </Banner>
+      ) : null}
     </>
   );
 }

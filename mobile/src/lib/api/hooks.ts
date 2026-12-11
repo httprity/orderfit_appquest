@@ -1229,6 +1229,28 @@ export function useSubscription() {
   });
 }
 
+export function useVerifyExistingSubscription() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { msisdn: string; key: string }) => {
+      if (!isMock) return applinkApi.verifyExistingSubscription(b, v.msisdn, v.key);
+      const digits = v.msisdn.replace(/\D/g, '');
+      const head = digits.slice(0, 5);
+      const tail = digits.slice(-3);
+      mockSub = {
+        ...mock.mockLinkedSubscription,
+        msisdn_display: `${head}•••••${tail}`,
+        plan: { name: 'OrderFit Pro', amount_bdt: '1.39', frequency: 'daily' },
+        signup_available: false,
+        signup_terms: null,
+        otp_attempt: null,
+      };
+      return wait(mockSub);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
 export function useRequestLinkOtp() {
   const b = useBusinessId();
   const qc = useQueryClient();
