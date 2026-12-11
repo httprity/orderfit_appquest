@@ -84,7 +84,7 @@ export function getPdf(path: string, headers: Record<string, string>): Promise<A
   });
 }
 
-export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string> };
+export type WriteOptions = { idempotencyKey?: string; headers?: Record<string, string>; timeoutMs?: number };
 
 export function newIdempotencyKey(): string {
   return randomUUID();
@@ -94,10 +94,11 @@ export function mutate<T>(
   path: string,
   method: 'POST' | 'PATCH',
   body: unknown,
-  { idempotencyKey = newIdempotencyKey(), headers }: WriteOptions = {},
+  { idempotencyKey = newIdempotencyKey(), headers, timeoutMs }: WriteOptions = {},
 ): Promise<T> {
   return request<T>(path, {
     method,
+    signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
     body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

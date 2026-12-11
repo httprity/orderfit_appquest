@@ -17,6 +17,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="orders" />
+      <Tabs.Screen name="ask" />
       <Tabs.Screen name="cash" />
       <Tabs.Screen name="more" />
     </Tabs>

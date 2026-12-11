@@ -44,8 +44,8 @@ const gapOf = (headroom: string) => (headroom.startsWith('-') ? headroom.slice(1
  * on a tab comes from that tab's own scenario.
  */
 export default function Verdict() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  if (config.dataMode !== 'mock') return <StandaloneOrderDraft id={id} />;
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
+  if (config.dataMode !== 'mock') return <StandaloneOrderDraft id={id} askFirst={focus === 'ask'} />;
   return <MockVerdict id={id} />;
 }
 
@@ -182,6 +182,7 @@ function MockVerdict({ id }: { id: string }) {
                 {config.dataMode === 'mock' ? <Pill tone="neutral">{t('demoData')}</Pill> : null}
               </View>
             </View>
+            <Button variant="outline" label={t('askOrderFit')} onPress={() => router.push({ pathname: '/ask', params: { order: id } })} />
             {ev.error instanceof NetworkError && evaluation ? <Banner tone="warn">{t('offlineSaved')}</Banner> : null}
             {d.is_stale || evaluation?.is_stale ? <Banner tone="warn">{t('stale')}</Banner> : null}
             {canWrite(role) && d.allowed_actions.includes('reopen_for_review') ? <Button variant="outline" label={t('reopenOrder')} onPress={() => setReopenOpen(true)} /> : null}

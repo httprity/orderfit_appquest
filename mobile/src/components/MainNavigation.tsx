@@ -6,9 +6,10 @@ import { Icon, type IconName } from '@/components/Icon';
 import { fonts } from '@/constants/theme';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
-const TABS: readonly { href: '/' | '/orders' | '/cash' | '/more'; label: StringKey; icon: IconName }[] = [
+const TABS: readonly { href: '/' | '/orders' | '/cash' | '/more' | '/ask'; label: StringKey; icon: IconName }[] = [
   { href: '/', label: 'overview', icon: 'home' },
   { href: '/orders', label: 'orders', icon: 'order' },
+  { href: '/ask', label: 'askTab', icon: 'message' },
   { href: '/cash', label: 'cash', icon: 'cash' },
   { href: '/more', label: 'more', icon: 'store' },
 ];

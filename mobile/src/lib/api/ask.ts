@@ -1,6 +1,8 @@
 import { mutate } from '@/lib/api/client';
 import type { MobileOrderReviewView } from '@/lib/api/orderfit';
 
+const ASK_TIMEOUT_MS = 210_000;
+
 export type AskPending = {
   question: string;
   need: string;
@@ -47,5 +49,5 @@ export function askConfirmedOrder(businessId: string, review: MobileOrderReviewV
     },
     pending: input.pending,
     reply_language: input.replyLanguage,
-  });
+  }, { timeoutMs: ASK_TIMEOUT_MS });
 }

@@ -32,7 +32,7 @@ export function StandaloneOrders() {
   );
 }
 
-export function OrderRegister({ preview = false }: { preview?: boolean }) {
+export function OrderRegister({ preview = false, onSelect }: { preview?: boolean; onSelect?: (id: string) => void }) {
   const { t } = usePrefs();
   const router = useRouter();
   const drafts = useOrders();
@@ -56,7 +56,7 @@ export function OrderRegister({ preview = false }: { preview?: boolean }) {
                   initial={names[draft.customer_id]}
                   amount={formatMoney(draft.order_value_minor, draft.currency)}
                   status={<Pill tone={badge.tone}>{t(badge.label)}</Pill>}
-                  onPress={() => router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
+                  onPress={() => onSelect ? onSelect(draft.id) : router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
                 />
                 );
               })}

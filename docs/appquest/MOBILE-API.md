@@ -171,6 +171,10 @@ wrong-order context, or a confirmed snapshot using legacy terms, returns HTTP 20
 retain the HTTP status. Ask never changes the order, and financing and action requests return
 `unsupported`. Template mode works without provider credentials.
 
+The mobile Ask request allows up to 210 seconds for provider retries and calculation;
+other mobile requests retain their standard timeout. Network and hosting deadlines may
+still end the request earlier. A timeout does not change the order.
+
 ## Mobile client inventory
 
 Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,

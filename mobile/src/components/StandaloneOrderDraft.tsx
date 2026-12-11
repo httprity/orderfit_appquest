@@ -114,7 +114,7 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
   };
 }
 
-export function StandaloneOrderDraft({ id }: { id: string }) {
+export function StandaloneOrderDraft({ id, askFirst = false }: { id: string; askFirst?: boolean }) {
   const { t, lang, colors } = usePrefs();
   const router = useRouter();
   const { state: sessionState } = useSession();
@@ -328,7 +328,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
   }
 
   return (
-    <Screen title={t('reviewInputs')} back>
+    <Screen title={askFirst ? t('askOrderFit') : t('reviewInputs')} back>
       <QueryBoundary q={review}>
         {(r) => {
           const o = r.order;
@@ -337,6 +337,27 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
           const blocked = r.findings.some((f) => f.blocking);
           const accepted = o.status === 'accepted' || accept.data?.order_id === id;
           const isConfirmed = r.confirmed_snapshot !== null;
+          const askPanel = !accepted && r.confirmed_snapshot && writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
+            <ConfirmedOrderAsk
+              key={`${commandScope}:${role}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
+              businessId={businessId} review={r} initiallyOpen={askFirst} onRefresh={() => void review.refetch()}
+            />
+          ) : null;
+
+          if (askFirst) {
+            return (
+              <>
+                <ValuePanel label={t('orderValue')} value={formatMoney(o.order_value_minor, o.currency)}
+                  icon="receipt" context={[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}
+                  badge={<Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>}
+                />
+                {askPanel ?? <Banner tone="soft">{lang === 'bn'
+                  ? 'প্রশ্ন করতে সম্পাদনার অনুমতি ও নিশ্চিত, হালনাগাদ শর্তসহ একটি খোলা অর্ডার লাগবে। অসমাপ্ত পরিবর্তন থাকলে আগে শেষ করুন।'
+                  : 'Ask requires edit access and an open order with current, confirmed payment terms. Finish any pending changes first.'}</Banner>}
+                <Button variant="outline" label={t('reviewInputs')} onPress={() => router.setParams({ focus: '' })} />
+              </>
+            );
+          }
 
           return (
             <>
@@ -944,14 +965,7 @@ export function StandaloneOrderDraft({ id }: { id: string }) {
                     {t('inputsConfirmed')} · {r.confirmed_snapshot.snapshot_hash.slice(0, 12)} · {formatDay(r.confirmed_snapshot.confirmed_at.slice(0, 10), lang, true)}
                   </Banner>
 
-                  {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
-                    <ConfirmedOrderAsk
-                      key={`${commandScope}:${role}:${r.confirmed_snapshot.snapshot_id}:${r.input_version}:${r.financial_revision}:${r.forecast_reference_date}`}
-                      businessId={businessId}
-                      review={r}
-                      onRefresh={() => void review.refetch()}
-                    />
-                  ) : null}
+                  {askPanel}
 
                   {writable && o.payment_terms && !editing && !r.is_stale && storedWrites && !nextStoredWrite ? (
                     <ConfirmedOrderFit
