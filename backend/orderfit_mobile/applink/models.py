@@ -35,6 +35,7 @@ def tel_addresses_equal(a: str | None, b: str | None) -> bool:
     strip other characters, so carrier-issued masked subscriberIds (which can
     contain ``-``, ``_`` or other non-digit chars) are matched byte-for-byte.
     """
+
     def _norm(value: str | None) -> str:
         text_ = (value or "").strip()
         if not text_:
@@ -185,7 +186,10 @@ class SubscriberChargingEntry(BaseModel):
 class ChargingInfoResponse(_Response):
     subscriberChargingInfo: list[SubscriberChargingEntry] = Field(
         default_factory=list,
-        validation_alias=AliasChoices("destinationResponses", "subscriberChargingInfo"),
+        # Live AppLink returns "subscriberInfo"; the published spec says "destinationResponses".
+        validation_alias=AliasChoices(
+            "subscriberInfo", "destinationResponses", "subscriberChargingInfo"
+        ),
     )
 
 
