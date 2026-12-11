@@ -1,8 +1,17 @@
+import { Redirect } from 'expo-router';
+import { isFeatureAvailable } from '@/lib/api/availability';
+import { config } from '@/lib/config';
 import { useEffect, useState } from 'react';
 import { Banner, Card, Heading, Pill, Screen, T } from '@/components/ui';
 import { status, useConsultations } from '@/lib/consultations';
 
-export default function MyConsultations() {
+/** Not backed in production builds: redirect instead of showing simulated content. */
+export default function MyConsultationsRoute() {
+  if (!isFeatureAvailable('consultations', config.dataMode)) return <Redirect href="/" />;
+  return <MyConsultations />;
+}
+
+function MyConsultations() {
   const { service } = useConsultations();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

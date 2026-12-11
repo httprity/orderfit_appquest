@@ -39,7 +39,9 @@ export default function More() {
           <Row icon="store" title={t('switchBusiness')} onPress={switchBusiness} />
         ) : null}
         <Row icon="wallet" title="Currency converter" onPress={() => router.push('/more/currency')} />
-        <Row icon="user" title="My Consultations" onPress={() => router.push('/more/consultations')} />
+        {isFeatureAvailable('consultations', config.dataMode) ? (
+          <Row icon="user" title="My Consultations" onPress={() => router.push('/more/consultations')} />
+        ) : null}
         <Row icon="language" title={t('settings')} sub={t('settingsContents')} onPress={() => router.push('/more/settings')} />
         <Row icon="phone" title={t('yourPlan')} right={config.dataMode === 'mock' ? <Pill tone="neutral">{t('sandboxBadge')}</Pill> : undefined} onPress={() => router.push('/plan')} />
       </List>

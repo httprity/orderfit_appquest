@@ -7,7 +7,10 @@ import { hostedApiUrl, resolveApiUrl, resolveDataMode } from '../src/lib/config.
 
 assert.equal(resolveDataMode(undefined, 'development'), 'mock');
 assert.equal(resolveDataMode(undefined, 'test'), 'mock');
-assert.equal(resolveDataMode('mock', 'production'), 'mock');
+assert.equal(resolveDataMode('mock', 'production'), 'live');
+assert.equal(resolveDataMode('mock', 'production', '0'), 'live');
+assert.equal(resolveDataMode('mock', 'production', '1'), 'mock');
+assert.equal(resolveDataMode('mock', 'development'), 'mock');
 assert.equal(resolveDataMode(undefined, 'production'), 'live');
 assert.equal(resolveDataMode('live', 'development'), 'live');
 

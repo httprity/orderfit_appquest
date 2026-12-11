@@ -1,10 +1,18 @@
-import { router } from 'expo-router';
+import { isFeatureAvailable } from '@/lib/api/availability';
+import { config } from '@/lib/config';
+import { router, Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Banner, Button, Card, Field, Heading, Pill, Screen, T } from '@/components/ui';
 import { consultants, slots, useConsultations } from '@/lib/consultations';
 
 const reasons = ["I don't trust this number", 'My situation is unusual', 'Want a second opinion'];
-export default function RequestConsultation() {
+/** Not backed in production builds: redirect instead of showing simulated content. */
+export default function RequestConsultationRoute() {
+  if (!isFeatureAvailable('consultations', config.dataMode)) return <Redirect href="/" />;
+  return <RequestConsultation />;
+}
+
+function RequestConsultation() {
   const { service, snapshot } = useConsultations();
   const [reason, setReason] = useState('');
   const [person, setPerson] = useState(0);

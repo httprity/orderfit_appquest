@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { OrderReview } from '@/components/OrderReview';
 import { ResultSummary } from '@/components/ResultSummary';
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { config } from '@/lib/config';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import type { ChartMarker } from '@/components/CashChart';
@@ -211,8 +212,10 @@ function MockVerdict({ id }: { id: string }) {
                     {canWrite(role) && d.allowed_actions.includes('whatif') && (
                       <Button variant="outline" label="Apparel What-If" onPress={toTerms} />
                     )}
-                    <Button variant="outline" label="Decision report PDF" onPress={() =>
-                      router.push({ pathname: '/plan/pay', params: { evaluationId: saved.id } })} />
+                    {isFeatureAvailable('reportPurchase', config.dataMode) ? (
+                      <Button variant="outline" label="Decision report PDF" onPress={() =>
+                        router.push({ pathname: '/plan/pay', params: { evaluationId: saved.id } })} />
+                    ) : null}
                     <T style={{ color: colors.muted, fontSize: 12 }}>{t('savedAt')} · {day(saved.evaluated_at, true)} · {d.currency}</T>
                   </>
                 )}
