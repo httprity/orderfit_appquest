@@ -13,7 +13,7 @@ function orderBadge(order: MobileOrderView) {
   switch (order.assessment_status) {
     case 'safe': return { tone: 'good', label: 'safe' } as const;
     case 'review': return { tone: 'warn', label: 'verdictWithheld' } as const;
-    case 'adjust': return { tone: 'warn', label: 'conditionalRisk' } as const;
+    case 'adjust': return { tone: 'warn', label: 'verdictAcceptWithChanges' } as const;
     case 'unsafe':
     case 'not_safe': return { tone: 'bad', label: 'unsafe' } as const;
     default: return { tone: 'neutral', label: order.status === 'draft' ? 'orderDraft' : 'orderConfirmed' } as const;
