@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Easing, Platform, Pressable, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { usePrefs } from '@/lib/i18n';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 export function AskMessage({ children, from }: { children: ReactNode; from: 'user' | 'assistant' }) {
   const { colors, lang } = usePrefs();
@@ -21,6 +22,41 @@ export function AskMessage({ children, from }: { children: ReactNode; from: 'use
         }}>
         {children}
       </View>
+    </View>
+  );
+}
+
+export function AskTypingIndicator() {
+  const { colors, lang } = usePrefs();
+  const [phase] = useState(() => new Animated.Value(0));
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    phase.setValue(0);
+    if (reduceMotion) return;
+    const animation = Animated.loop(Animated.timing(phase, {
+      toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web', isInteraction: false,
+    }));
+    animation.start();
+    return () => animation.stop();
+  }, [phase, reduceMotion]);
+
+  return (
+    <View accessible accessibilityLiveRegion="polite" accessibilityLabel={lang === 'bn' ? 'অর্ডারফিট ভাবছে' : 'OrderFit is thinking'}>
+      <AskMessage from="assistant">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 20 }}>
+          {[0, 1, 2].map((dot) => (
+            <Animated.View key={dot} style={{
+              width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accentInk,
+              opacity: phase.interpolate({
+                inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1],
+                outputRange: [0.45, ...[0, 1, 2].map((i) => i === dot ? 1 : 0.45), 0.45, 0.45],
+              }),
+            }} />
+          ))}
+        </View>
+      </AskMessage>
     </View>
   );
 }

@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AskTypingIndicator } from '@/components/AskChat';
 import { ConsultButton } from '@/components/ConsultButton';
 import { Banner, Button, Card, Field, Heading, Pill, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { askConfirmedOrder, type AskQuestion } from '@/lib/api/ask';
@@ -91,7 +92,7 @@ export function AskOrderFitScreen({ review, business, customer, draft }: {
         );
       })}
       {last?.options.map((answer) => <Button key={answer} label={answer} variant="outline" disabled={ask.isPending || stale} onPress={() => submit(answer)} />)}
-      {ask.isPending ? <View accessibilityLiveRegion="polite"><T>OrderFit is checking…</T></View> : null}
+      {ask.isPending ? <AskTypingIndicator /> : null}
       {ask.isError ? <>
         <Banner tone="warn">We couldn&apos;t get an answer. Please try again.</Banner>
         <Button variant="outline" label="Try again" onPress={() => submit(ask.variables?.question ?? question)} />

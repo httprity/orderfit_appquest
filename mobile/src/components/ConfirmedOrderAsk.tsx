@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { AskComposer, AskMessage, AskSuggestions } from '@/components/AskChat';
+import { AskComposer, AskMessage, AskSuggestions, AskTypingIndicator } from '@/components/AskChat';
 import { Banner, Button, Card, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { askConfirmedOrder, type AskQuestion, type AskResponse } from '@/lib/api/ask';
@@ -98,7 +98,7 @@ export function ConfirmedOrderAsk({ businessId, review, onRefresh, initiallyOpen
                 ) : null}
               </View>
             ))}
-            {ask.isPending ? <View accessibilityLiveRegion="polite"><T style={{ color: colors.muted }}>{msg('Thinking…', 'ভাবছি…')}</T></View> : null}
+            {ask.isPending ? <AskTypingIndicator /> : null}
             {!stale && context?.options.length ? <AskSuggestions items={context.options} onSelect={submit} disabled={ask.isPending} /> : null}
             {!stale && !turns.length ? <AskSuggestions items={[msg('What if my customer pays 10% upfront?', 'গ্রাহক ১০% অগ্রিম দিলে কী হবে?')]} onSelect={submit} disabled={ask.isPending} /> : null}
             {stale ? <Button variant="outline" label={t('cashSettingsReload')} onPress={() => { clear(); onRefresh(); }} /> : null}
