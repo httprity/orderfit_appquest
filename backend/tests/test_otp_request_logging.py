@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from uuid import uuid4
 
 import pytest
 
-from orderfit_mobile.applink.models import OtpRequestResponse
+from orderfit_mobile.applink.client import ApplinkClient
+from orderfit_mobile.applink.config import ApplinkSettings
+from orderfit_mobile.applink.models import OtpRequest, OtpRequestResponse
 from orderfit_mobile.applink.status import ApplinkPlatformError, ApplinkTransportError
 from orderfit_mobile.services.pro_activation import _send_otp
 
@@ -89,3 +92,83 @@ def test_carrier_detail_digits_are_redacted(caplog):
     assert "status=E1603" in caplog.text
     assert "8801912345678" not in caplog.text
     assert REFERENCE not in caplog.text
+
+
+def test_otp_wire_log_records_status_and_shape_without_secrets(mock_applink_wire, caplog):
+    client, settings = mock_applink_wire
+    with caplog.at_level(logging.INFO, logger="orderfit_mobile.applink.client"):
+        with pytest.raises(ApplinkPlatformError):
+            client.otp_request(OtpRequest(subscriberId="8801912345678"))
+    line = next(r.getMessage() for r in caplog.records if "applink_wire" in r.getMessage())
+    assert "service=otp_request http_status=200" in line
+    assert '"statusCode": "E1603"' in line
+    assert '"password": "<redacted>"' in line
+    assert '"subscriberId": "tel:<digits 13 chars>"' in line
+    assert '"referenceNo": "<15 chars>"' in line
+    assert "8801912345678" not in caplog.text
+    assert REFERENCE not in caplog.text
+    assert settings.password.get_secret_value() not in caplog.text
+
+
+class _Reply:
+    status = 200
+
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def read(self):
+        return self.body
+
+    def getcode(self):
+        return self.status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _Opener:
+    def open(self, req, timeout=None):
+        return _Reply(
+            json.dumps(
+                {
+                    "version": "1.0",
+                    "statusCode": "E1603",
+                    "statusDetail": "Temporary system error",
+                    "referenceNo": REFERENCE,
+                }
+            ).encode()
+        )
+
+
+@pytest.fixture
+def mock_applink_wire():
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password="wire-test-secret-value",
+        otp_request_url="https://api.applink.com.bd/otp/request",
+    )
+    return ApplinkClient(settings, opener=_Opener()), settings
+
+
+def test_otp_verify_wire_log_hides_pin_and_shapes_subscriber():
+    from orderfit_mobile.applink.client import _wire_text
+
+    line = _wire_text(
+        json.dumps({"applicationId": "APP_019222", "referenceNo": REFERENCE, "otp": "123456"})
+    )
+    assert "123456" not in line and REFERENCE not in line
+    assert '"otp": "<redacted>"' in line
+    reply = _wire_text(
+        json.dumps(
+            {
+                "statusCode": "S1000",
+                "subscriptionStatus": "REGISTERED",
+                "subscriberId": "tel:Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA",
+            }
+        )
+    )
+    assert '"subscriberId": "tel:<opaque 30 chars>"' in reply
+    assert '"subscriptionStatus": "REGISTERED"' in reply

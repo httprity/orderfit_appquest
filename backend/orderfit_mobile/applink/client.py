@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import socket
 import ssl
 import urllib.error
@@ -46,6 +48,41 @@ from orderfit_mobile.applink.status import (
 )
 
 TResponse = TypeVar("TResponse", bound=BaseModel)
+
+logger = logging.getLogger(__name__)
+
+# Diagnostic wire log for the OTP signup exchange only. Secrets, PINs and
+# reference values are never logged; subscriber IDs are reduced to their shape.
+_WIRE_LOG_SERVICES = frozenset({ApplinkService.OTP_REQUEST.value, ApplinkService.OTP_VERIFY.value})
+_LONG_DIGITS = re.compile(r"\d{10,}")
+
+
+def _wire_safe(value: Any, key: str = "") -> Any:
+    if isinstance(value, Mapping):
+        return {k: _wire_safe(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_wire_safe(v, key) for v in value]
+    if key in {"password", "otp"}:
+        return "<redacted>"
+    if key == "referenceNo":
+        return f"<{len(str(value))} chars>" if value else value
+    if key == "subscriberId" and isinstance(value, str):
+        body = value[4:] if value.startswith("tel:") else value
+        kind = "digits" if body.isdigit() else "opaque"
+        return f"{'tel:' if value.startswith('tel:') else ''}<{kind} {len(body)} chars>"
+    if isinstance(value, str):
+        return _LONG_DIGITS.sub("<redacted>", value)[:200]
+    return value
+
+
+def _wire_text(raw: str | bytes) -> str:
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        return "non-json:" + json.dumps(_wire_safe(text[:200]))
+    return json.dumps(_wire_safe(parsed), sort_keys=True)
+
 
 _NO_REDIRECT_SERVICES = frozenset(
     {
@@ -97,6 +134,8 @@ class ApplinkClient:
                 "Content-Length": str(len(raw_body)),
             },
         )
+        http_status: int | str = "none"
+        wire = service in _WIRE_LOG_SERVICES
         try:
             if self._opener is not None:
                 resp = self._opener.open(req, timeout=self.settings.timeout_seconds)
@@ -115,22 +154,50 @@ class ApplinkClient:
                     context=self._ssl_context,
                 )
             with resp:
+                http_status = getattr(resp, "status", None) or resp.getcode()
                 text = resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
+            http_status = exc.code
             if 300 <= exc.code < 400:
+                if wire:
+                    logger.warning(
+                        "applink_wire service=%s http_status=%s redirect", service, exc.code
+                    )
                 raise ApplinkTransportError(service, "Redirect refused") from exc
             # Applink normally uses HTTP 200 even for errors; still parse body if JSON.
             text = exc.read().decode("utf-8", errors="replace")
-        except urllib.error.URLError as exc:
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if wire:
+                logger.warning(
+                    "applink_wire service=%s http_status=none request=%s transport=%s",
+                    service,
+                    _wire_text(raw_body),
+                    type(exc).__name__,
+                )
+            raise self._transport_error(service, exc) from exc
+        if wire:
+            logger.info(
+                "applink_wire service=%s http_status=%s request=%s response=%s",
+                service,
+                http_status,
+                _wire_text(raw_body),
+                _wire_text(text),
+            )
+        return self._parse_body(service, text)
+
+    @staticmethod
+    def _transport_error(service: str, exc: BaseException) -> Exception:
+        if isinstance(exc, urllib.error.URLError):
             timed_out = isinstance(exc.reason, TimeoutError | socket.timeout)
             if timed_out or "timed out" in str(exc).lower():
-                raise ApplinkTimeoutError(service) from exc
-            raise ApplinkTransportError(service, str(exc.reason)) from exc
-        except TimeoutError as exc:
-            raise ApplinkTimeoutError(service) from exc
-        except OSError as exc:
-            raise ApplinkTransportError(service, str(exc)) from exc
+                return ApplinkTimeoutError(service)
+            return ApplinkTransportError(service, str(exc.reason))
+        if isinstance(exc, TimeoutError):
+            return ApplinkTimeoutError(service)
+        return ApplinkTransportError(service, str(exc))
 
+    @staticmethod
+    def _parse_body(service: str, text: str) -> dict[str, Any]:
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError as exc:
