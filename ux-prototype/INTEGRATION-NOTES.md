@@ -144,3 +144,12 @@ The user approved two adaptations. Payment amounts appear when the matching Fit 
 | Tests | Pass. Eight existing scripts, one new decision test script and 25 targeted backend tests passed. There were no existing A–G screen selectors to change. |
 
 The new prototype copy is English. The existing workflow, disclosures and engine reply language retain the app's locale behavior. Remaining contract differences include the missing engine-provided without-order impact delta for live mode, reports for unsaved plans, and parity for mock chat. Native iOS and Android, hosted acceptance and external provider actions were not run.
+
+## Pre-push recheck
+
+- Mobile lint and typecheck passed. Expo Doctor passed 20 of 20 checks and all nine mobile scripts passed. Expo exported iOS, Android and web bundles in both mock and standalone modes. Android platform-tools and an iOS runtime were unavailable on the verification host, so the exports establish bundling only.
+- Chromium rechecked A–G at 320, 375, 390 and 430 px and mock B and F at 390 px. A delayed response from the real Fit API arrived after a newer response and left the current 40% result intact. Typing, stepper buttons, keyboard adjustment, reset, chat isolation and rejection of a mismatched reviewed evaluation passed.
+- Touch emulation initially left the slider at its starting value. The shared horizontal scrub handler now uses web pointer events and allows vertical panning. Slider dragging, horizontal chart readout and vertical scrolling over the chart passed in Chromium touch emulation.
+- The standalone browser journey and exact-value fixture passed again. The acceptance command referenced the new stored evaluation, and the server again rejected the cash-safe 40% plan under a 30% policy cap.
+- The backend test suite reported 804 passed and 89 skipped without Docker. A separate run of the 25 targeted tests against disposable PostgreSQL passed. Backend Ruff still reports the existing Applink findings already present on `main` at `094db26a`. The mobile rebuild does not change the affected backend files. [Baseline GitHub Actions run](https://github.com/httprity/orderfit_appquest/actions/runs/48368949541)
+- Native hardware Back, screen-reader focus, hosted acceptance, paid PDF delivery and external providers remain unverified.
