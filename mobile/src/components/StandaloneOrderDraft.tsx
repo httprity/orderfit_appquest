@@ -1404,6 +1404,14 @@ export function StandaloneOrderDraft({ id, proposal }: { id: string; proposal?: 
                   ) : null}
                 </>
               )}
+              {orderBundles.isError ? (
+                <>
+                  <Banner tone="bad">{lang === 'bn'
+                    ? 'অনুমোদনের ইতিহাস লোড হয়নি। আবার চেষ্টা করুন।'
+                    : 'Approval history could not be loaded. Retry before preparing or approving again.'}</Banner>
+                  <Button variant="outline" label={t('retry')} onPress={() => void orderBundles.refetch()} />
+                </>
+              ) : null}
               {orderBundles.data && orderBundles.data.length > 0 ? (() => {
                 const bundles = orderBundles.data;
                 const latest = bundles[0];

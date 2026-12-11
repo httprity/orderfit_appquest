@@ -11,10 +11,19 @@ export type DataMode = 'mock' | 'live';
 export const hostedApiUrl = 'https://54.206.191.253.sslip.io';
 const localApiUrl = 'http://127.0.0.1:8001';
 
-export function resolveDataMode(requested: string | undefined, nodeEnv: string | undefined): DataMode {
+/**
+ * Production bundles are always live: synthetic sign-in, finances and carrier previews cannot be
+ * switched on by a stray EXPO_PUBLIC_DATA_MODE=mock. An isolated test export can still opt in by
+ * also setting EXPO_PUBLIC_ALLOW_MOCK_BUILD=1. Development servers keep the mock default.
+ */
+export function resolveDataMode(
+  requested: string | undefined,
+  nodeEnv: string | undefined,
+  allowMockBuild?: string,
+): DataMode {
   if (requested === 'live') return 'live';
-  if (requested === 'mock') return 'mock';
-  return nodeEnv === 'production' ? 'live' : 'mock';
+  if (nodeEnv === 'production') return requested === 'mock' && allowMockBuild === '1' ? 'mock' : 'live';
+  return 'mock';
 }
 
 export function resolveApiUrl(requested: string | undefined, mode: DataMode): string {
@@ -23,7 +32,11 @@ export function resolveApiUrl(requested: string | undefined, mode: DataMode): st
   return mode === 'live' ? hostedApiUrl : localApiUrl;
 }
 
-const dataMode = resolveDataMode(process.env.EXPO_PUBLIC_DATA_MODE, process.env.NODE_ENV);
+const dataMode = resolveDataMode(
+  process.env.EXPO_PUBLIC_DATA_MODE,
+  process.env.NODE_ENV,
+  process.env.EXPO_PUBLIC_ALLOW_MOCK_BUILD,
+);
 
 export const config = {
   apiUrl: resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, dataMode),

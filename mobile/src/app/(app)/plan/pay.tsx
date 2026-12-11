@@ -1,5 +1,6 @@
+import { isFeatureAvailable } from '@/lib/api/availability';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, Redirect } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { Banner, Button, Card, CheckboxCard, Field, QueryBoundary, Screen, T } from '@/components/ui';
@@ -9,7 +10,13 @@ import { useBusinessId, useRole } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
 import { saveReportPdf } from '@/lib/report-file';
 
-export default function Pay() {
+/** Not backed in production builds: redirect instead of showing simulated content. */
+export default function PayRoute() {
+  if (!isFeatureAvailable('reportPurchase', config.dataMode)) return <Redirect href="/" />;
+  return <Pay />;
+}
+
+function Pay() {
   const { evaluationId } = useLocalSearchParams<{ evaluationId?: string }>();
   const business = useBusinessId();
   return (

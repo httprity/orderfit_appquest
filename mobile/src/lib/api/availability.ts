@@ -29,7 +29,10 @@ export type FeatureKey =
   | 'members'
   | 'audit'
   | 'notifications'
-  | 'applinkPlan';
+  | 'applinkPlan'
+  | 'consultations'
+  | 'reportPurchase'
+  | 'designShowcase';
 
 const LIVE_AVAILABLE: Record<FeatureKey, boolean> = {
   orders: true,
@@ -54,6 +57,11 @@ const LIVE_AVAILABLE: Record<FeatureKey, boolean> = {
   audit: false,
   notifications: false,
   applinkPlan: true,
+  // Simulated consultant service, mock-only CaaS report billing and the design showcase have no
+  // production backing; they stay available to development builds only.
+  consultations: false,
+  reportPurchase: false,
+  designShowcase: false,
 };
 
 export function featureAvailability(mode: 'mock' | 'live'): Record<FeatureKey, boolean> {
@@ -81,6 +89,9 @@ export function featureAvailability(mode: 'mock' | 'live'): Record<FeatureKey, b
     audit: true,
     notifications: true,
     applinkPlan: true,
+    consultations: true,
+    reportPurchase: true,
+    designShowcase: true,
   };
 }
 

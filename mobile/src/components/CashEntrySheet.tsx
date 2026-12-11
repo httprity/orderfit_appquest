@@ -1,8 +1,15 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { Banner, Button, Field, Segmented, Sheet } from '@/components/ui';
-import { useSaveCashEntry, type CashEntryCommand, type CashObligation, type CashPosting } from '@/lib/api/cash-entries';
-import { ApiError, newIdempotencyKey } from '@/lib/api/client';
+import { PendingCashCommandNotice } from '@/components/PendingCashCommandNotice';
+import {
+  PendingCashCommandError,
+  useSaveCashEntry,
+  type CashEntryCommand,
+  type CashObligation,
+  type CashPosting,
+} from '@/lib/api/cash-entries';
+import { ApiError } from '@/lib/api/client';
 import { asciiDigits, bangladeshToday, formatDay, formatMoney, isActualCashDate, isRealCalendarDate } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 
@@ -34,7 +41,6 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
   const [description, setDescription] = useState(original?.description ?? '');
   const [source, setSource] = useState(original?.source ?? '');
   const [reason, setReason] = useState('');
-  const keys = useRef(new Map<string, string>());
   const isExpected = target.kind === 'expected' || target.kind === 'correct';
   const isReversal = target.kind === 'reverse';
   const title = {
@@ -96,10 +102,9 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
         };
         break;
     }
-    const fingerprint = JSON.stringify(command);
-    const key = keys.current.get(fingerprint) ?? newIdempotencyKey();
-    keys.current.set(fingerprint, key);
-    save.mutate({ command, key });
+    // The command and its key are persisted before sending (see cash-command-store), so a
+    // retry after a lost response, closed sheet or reload reuses the original key.
+    save.mutate(command);
   }
 
   return (
@@ -130,7 +135,9 @@ export function CashEntrySheet({ target, onClose }: { target: CashEntryTarget; o
         <Field label={t('correctionReason')} value={reason} editable={!locked}
           onChangeText={setReason} maxLength={240} />
       ) : null}
-      {save.isError ? (
+      {save.error instanceof PendingCashCommandError ? (
+        <PendingCashCommandNotice />
+      ) : save.isError ? (
         <Banner tone="bad">{t(
           save.error instanceof ApiError && save.error.code === 'FUTURE_CASH_DATE'
             ? 'futureCashDateError'

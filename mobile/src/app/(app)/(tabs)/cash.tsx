@@ -11,7 +11,8 @@ import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { ChequeSection } from '@/components/ChequeSection';
 import { Banner, Button, Card, Empty, Field, Heading, IconTile, Pill, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { useCashObligationHistory } from '@/lib/api/cash-entries';
+import { PendingCashCommandError, useCashObligationHistory, useSaveCashEntry } from '@/lib/api/cash-entries';
+import { PendingCashCommandNotice } from '@/components/PendingCashCommandNotice';
 import { isFeatureAvailable } from '@/lib/api/availability';
 import {
   canManageCash,
@@ -22,12 +23,9 @@ import {
   useMobileObligations,
   useOverview,
   useRecordCashEvent,
-  useRecordSettlement,
-  useRecordUnallocatedCash,
   useRole,
   useBusinessId,
   useCancellationFlows,
-  useRecordCancellationFlowPosting,
 } from '@/lib/api/hooks';
 import { type CashEventView } from '@/lib/api/screen-types';
 import type { MobileCancellationFlowView, MobileObligationSummaryView, MobileSettlementView } from '@/lib/api/orderfit';
@@ -82,6 +80,7 @@ function LiveCash() {
   return (
     <Screen title={t('cash')} right={<CompactAction label={t('cashSettingsLabel')} onPress={() => router.push('/more/settings')} />}>
       <BusinessCashForecast />
+      {cashManager ? <PendingCashCommandNotice /> : null}
       {cashManager ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <View style={{ flexGrow: 1, flexBasis: 126 }}>
@@ -212,6 +211,14 @@ function LiveCash() {
         </View>
       ) : null}
       <ChequeSection obligations={obligations.data ?? []} />
+      {cancellationFlows.isError ? (
+        <>
+          <Banner tone="bad">{lang === 'bn'
+            ? 'বাতিল নগদ প্রবাহ লোড হয়নি। এগুলো খালি নয়; আবার চেষ্টা করুন।'
+            : 'Cancellation cash flows could not be loaded. They may not be empty; retry before acting.'}</Banner>
+          <Button variant="outline" label={t('retry')} onPress={() => void cancellationFlows.refetch()} />
+        </>
+      ) : null}
       {cancellationFlows.data && cancellationFlows.data.length > 0 ? (
         <View style={{ gap: 8 }}>
           <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>
@@ -372,11 +379,11 @@ function ObligationDateSheet({ obligation, onClose }: { obligation: MobileObliga
 
 function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSummaryView; onClose: () => void }) {
   const { t } = usePrefs();
-  const rec = useRecordSettlement();
+  const rec = useSaveCashEntry();
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [ref, setRef] = useState('');
-  const previous = useRef<{ body: string; key: string } | null>(null);
+  const locked = rec.isPending || rec.isSuccess;
   const today = bangladeshToday();
   const amountMinor = toMinorUnits(amount);
   const valid = amountMinor !== null && isActualCashDate(date, today);
@@ -393,7 +400,7 @@ function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSumm
           : t('errorGeneric');
 
   return (
-    <Sheet open onClose={onClose} title={t('recordSettlement')} closeLabel={t('cancel')} icon="wallet">
+    <Sheet open onClose={() => { if (!rec.isPending) onClose(); }} title={t('recordSettlement')} closeLabel={t('cancel')} icon="wallet">
       <Banner tone="soft">
         {obligation.description} · {t('remainingBalance')} {formatMoney(obligation.remaining_minor, 'BDT')}
       </Banner>
@@ -401,22 +408,26 @@ function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSumm
       <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
       {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
       <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
-      {rec.isError ? <Banner tone="bad">{errorMsg}</Banner> : null}
+      {rec.error instanceof PendingCashCommandError ? (
+        <PendingCashCommandNotice />
+      ) : rec.isError ? <Banner tone="bad">{errorMsg}</Banner> : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
       <Button
         label={t('recordSettlement')}
         busy={rec.isPending}
-        disabled={!valid || rec.isSuccess}
+        disabled={!valid || locked}
         onPress={() => {
-          if (!amountMinor) return;
-          const payload = {
-            amount_minor: amountMinor,
-            effective_date: date,
-            ...(ref.trim() ? { reference: ref.trim() } : {}),
-          };
-          const body = JSON.stringify({ obligationId: obligation.id, ...payload });
-          if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
-          rec.mutate({ obligationId: obligation.id, body: payload, key: previous.current.key });
+          if (!amountMinor || locked) return;
+          // Persisted command identity: a retry after a lost response reuses the original key.
+          rec.mutate({
+            kind: 'settle',
+            id: obligation.id,
+            body: {
+              amount_minor: amountMinor,
+              effective_date: date,
+              ...(ref.trim() ? { reference: ref.trim() } : {}),
+            },
+          });
         }}
       />
     </Sheet>
@@ -425,43 +436,48 @@ function SettleSheet({ obligation, onClose }: { obligation: MobileObligationSumm
 
 function UnallocatedSheet({ onClose }: { onClose: () => void }) {
   const { t } = usePrefs();
-  const rec = useRecordUnallocatedCash();
+  const rec = useSaveCashEntry();
   const [dir, setDir] = useState<'in' | 'out'>('in');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [ref, setRef] = useState('');
-  const previous = useRef<{ body: string; key: string } | null>(null);
   const today = bangladeshToday();
   const amountMinor = toMinorUnits(amount);
   const valid = amountMinor !== null && isActualCashDate(date, today);
+  const locked = rec.isPending || rec.isSuccess;
   const dateError = date.length === 10
     ? !isRealCalendarDate(date) ? t('invalidCalendarDate') : date > today ? t('futureCashDateError') : null
     : null;
 
   return (
-    <Sheet open onClose={onClose} title={t('recordUnallocated')} closeLabel={t('cancel')} icon="wallet">
-      <Segmented value={dir} onChange={setDir} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
-      <Field label={t('paymentAmount')} value={amount} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
-      <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
+    <Sheet open onClose={() => { if (!rec.isPending) onClose(); }} title={t('recordUnallocated')} closeLabel={t('cancel')} icon="wallet">
+      <Segmented value={dir} onChange={(v) => { if (!locked) setDir(v); }} items={[{ key: 'in', label: t('inflow') }, { key: 'out', label: t('outflow') }]} />
+      <Field label={t('paymentAmount')} value={amount} editable={!locked} onChangeText={(v) => setAmount(asciiDigits(v))} keyboardType="number-pad" suffix="৳" />
+      <Field label={t('effectiveDate')} placeholder="YYYY-MM-DD" value={date} editable={!locked} onChangeText={(v) => setDate(asciiDigits(v))} autoCapitalize="none" />
       {dateError ? <Banner tone="warn">{dateError}</Banner> : null}
-      <Field label={t('trxId')} value={ref} onChangeText={setRef} autoCapitalize="characters" />
-      {rec.isError ? <Banner tone="bad">{t(rec.error instanceof ApiError && rec.error.code === 'FUTURE_CASH_DATE' ? 'futureCashDateError' : 'errorGeneric')}</Banner> : null}
+      <Field label={t('trxId')} value={ref} editable={!locked} onChangeText={setRef} autoCapitalize="characters" />
+      {rec.error instanceof PendingCashCommandError ? (
+        <PendingCashCommandNotice />
+      ) : rec.isError ? (
+        <Banner tone="bad">{t(rec.error instanceof ApiError && rec.error.code === 'FUTURE_CASH_DATE' ? 'futureCashDateError' : 'errorGeneric')}</Banner>
+      ) : null}
       {rec.isSuccess ? <Banner tone="good">{t('saved')}</Banner> : null}
       <Button
         label={t('recordUnallocated')}
         busy={rec.isPending}
-        disabled={!valid || rec.isSuccess}
+        disabled={!valid || locked}
         onPress={() => {
-          if (!amountMinor) return;
-          const payload = {
-            direction: dir,
-            amount_minor: amountMinor,
-            effective_date: date,
-            ...(ref.trim() ? { reference: ref.trim() } : {}),
-          };
-          const body = JSON.stringify(payload);
-          if (previous.current?.body !== body) previous.current = { body, key: newIdempotencyKey() };
-          rec.mutate({ body: payload, key: previous.current.key });
+          if (!amountMinor || locked) return;
+          // Persisted command identity: a retry after a lost response reuses the original key.
+          rec.mutate({
+            kind: 'unallocated',
+            body: {
+              direction: dir,
+              amount_minor: amountMinor,
+              effective_date: date,
+              ...(ref.trim() ? { reference: ref.trim() } : {}),
+            },
+          });
         }}
       />
     </Sheet>
@@ -659,11 +675,10 @@ function CancellationFlowSheet({
   onClose: () => void;
 }) {
   const { t, lang } = usePrefs();
-  const postFlow = useRecordCancellationFlowPosting();
+  const postFlow = useSaveCashEntry();
   const [amountMinor, setAmountMinor] = useState(flow.remaining_minor);
   const [date, setDate] = useState(() => bangladeshToday());
   const [reference, setReference] = useState('');
-  const previous = useRef<{ body: string; key: string } | null>(null);
   const valid =
     /^\d+$/.test(amountMinor.trim()) &&
     amountMinor.trim() !== '0' &&
@@ -700,7 +715,9 @@ function CancellationFlowSheet({
         onChangeText={setReference}
         autoCapitalize="characters"
       />
-      {postFlow.error ? (
+      {postFlow.error instanceof PendingCashCommandError ? (
+        <PendingCashCommandNotice />
+      ) : postFlow.error ? (
         <Banner tone="bad">
           {t(postFlow.error instanceof ApiError && postFlow.error.status === 409 ? 'conflict' : 'errorGeneric')}
         </Banner>
@@ -708,19 +725,20 @@ function CancellationFlowSheet({
       <Button
         label={t('recordPayment')}
         busy={postFlow.isPending}
-        disabled={!valid}
+        disabled={!valid || postFlow.isPending}
         onPress={() => {
-          const body = {
-            amount_minor: amountMinor.trim(),
-            effective_date: date.trim(),
-            reference: reference.trim() || null,
-          };
-          const digest = JSON.stringify({ flowId: flow.id, body });
-          if (previous.current?.body !== digest) {
-            previous.current = { body: digest, key: newIdempotencyKey() };
-          }
+          if (postFlow.isPending) return;
+          // Persisted command identity: a retry after a lost response reuses the original key.
           postFlow.mutate(
-            { flowId: flow.id, body, key: previous.current.key },
+            {
+              kind: 'flow_posting',
+              id: flow.id,
+              body: {
+                amount_minor: amountMinor.trim(),
+                effective_date: date.trim(),
+                reference: reference.trim() || null,
+              },
+            },
             { onSuccess: onClose },
           );
         }}
