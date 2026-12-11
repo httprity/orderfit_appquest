@@ -238,6 +238,31 @@ def test_charging_info_keeps_documented_fields():
     assert entry.lastChargedTimeStamp is None
 
 
+def test_charging_info_reads_live_subscriber_info_list():
+    # Shape returned by production AppLink on 2026-12-11 (identifier shortened).
+    parsed = ChargingInfoResponse.model_validate(
+        {
+            "statusCode": "S1000",
+            "statusDetail": "Request was successfully processed.",
+            "subscriberInfo": [
+                {
+                    "lastChargedAmount": "1.00 BDT",
+                    "lastChargedDate": "2026-12-11 04:20:56",
+                    "statusCode": "S1000",
+                    "statusDetail": "Request was successfully processed.",
+                    "subscriberId": "tel:b3BhcXVlLW1hc2tlZA",
+                    "subscriptionStatus": "INITIAL CHARGING PENDING",
+                }
+            ],
+            "version": "1.0",
+        }
+    )
+    [entry] = parsed.subscriberChargingInfo
+    assert entry.subscriberId == "tel:b3BhcXVlLW1hc2tlZA"
+    assert entry.subscriptionStatus == "INITIAL CHARGING PENDING"
+    assert entry.statusCode == "S1000"
+
+
 def test_charging_info_does_not_follow_redirects():
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
@@ -306,9 +331,7 @@ def test_subscription_check_migration_branches_before_sms_command():
 def test_sms_timeout_is_not_a_successful_send(mock_applink_server):
     client = ApplinkClient(_settings_for_prefix(mock_applink_server, "timeout"))
     with pytest.raises(ApplinkTimeoutError):
-        client.send_sms(
-            SmsSendRequest(message="Hello", destinationAddresses=["tel:8801912345678"])
-        )
+        client.send_sms(SmsSendRequest(message="Hello", destinationAddresses=["tel:8801912345678"]))
 
 
 def test_address_and_money_helpers():
