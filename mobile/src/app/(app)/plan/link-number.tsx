@@ -112,9 +112,9 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
         <>
           <Banner tone="good">{t('otpSent')}</Banner>
           <Field label={t('enterOtp')} value={otp} keyboardType="number-pad" autoComplete="one-time-code"
-            onChangeText={(value) => setOtp(asciiDigits(value).replace(/[^0-9]/g, '').slice(0, 6))} />
+            onChangeText={(value) => setOtp(asciiDigits(value).replace(/[^0-9]/g, '').slice(0, 10))} />
           {!view.signup_available ? <Banner tone="soft">{t('paymentUnavailable')}</Banner> : null}
-          <Button label={t('confirmOtp')} busy={ver.isPending} disabled={!view.signup_available || !/^[0-9]{6}$/.test(otp)} onPress={() => {
+          <Button label={t('confirmOtp')} busy={ver.isPending} disabled={!view.signup_available || !/^[0-9]{4,10}$/.test(otp)} onPress={() => {
             if (verifyKey.current?.attempt !== attempt.attempt_id || verifyKey.current.otp !== otp) {
               verifyKey.current = { attempt: attempt.attempt_id, otp, key: newIdempotencyKey() };
             }

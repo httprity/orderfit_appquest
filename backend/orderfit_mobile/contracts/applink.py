@@ -83,7 +83,8 @@ class SubscriptionOtpVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     attempt_id: UUID
-    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+    # AppLink documents no PIN length; live subscription PINs are five digits.
+    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{4,10}$")]
 
 
 class ChargeStartRequest(BaseModel):

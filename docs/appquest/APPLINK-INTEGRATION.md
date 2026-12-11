@@ -55,7 +55,7 @@ Defined in [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) 
 |---|---|---|---|---|
 | `GET` | `/api/v1/applink/subscription` | Any business member (`owner`, `risk_officer`, `commercial_lead`, `auditor`, `viewer`) | No | Reads OrderFit's local PostgreSQL mirror only; never calls Applink |
 | `POST` | `/api/v1/applink/subscription/otp` | `owner` | **Required (UUID)** | Reserves the number, records consent and requests an OTP |
-| `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the six-digit PIN against `attempt_id`; returns the pending plan |
+| `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the carrier PIN (4–10 digits; live PINs are five) against `attempt_id`; returns the pending plan |
 | `POST` | `/api/v1/applink/subscription/verify` | `owner` | **Required (UUID)** | Looks up one number with `getSubscriberChargingInfo`. Attaches `REGISTERED` or `TRIAL` only when this owner already has a handset-PIN record for that number. Does not send OTP, change price, or change frequency |
 | `POST` | `/api/v1/applink/subscription/cancel` | `owner` | **Required (UUID)** | Records cancellation and returns the Plan snapshot at admission |
 | `GET` | `/api/v1/applink/reports` | Any business member | No | Lists purchases by saved evaluation revision |
