@@ -172,3 +172,28 @@ def test_otp_verify_wire_log_hides_pin_and_shapes_subscriber():
     )
     assert '"subscriberId": "tel:<opaque 30 chars>"' in reply
     assert '"subscriptionStatus": "REGISTERED"' in reply
+
+
+def test_charging_info_wire_log_shapes_subscriber_ids():
+    from orderfit_mobile.applink.client import _wire_text
+
+    opaque = "tel:Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA"
+    request = _wire_text(json.dumps({"subscriberIds": [opaque, "tel:8801912345678"]}))
+    assert opaque not in request and "8801912345678" not in request
+    assert '"subscriberIds": ["tel:<opaque 30 chars>", "tel:<digits 13 chars>"]' in request
+    reply = _wire_text(
+        json.dumps(
+            {
+                "statusCode": "S1000",
+                "destinationResponses": [
+                    {
+                        "subscriberId": opaque,
+                        "statusCode": "S1000",
+                        "subscriptionStatus": "REGISTERED",
+                    }
+                ],
+            }
+        )
+    )
+    assert opaque not in reply
+    assert '"subscriptionStatus": "REGISTERED"' in reply

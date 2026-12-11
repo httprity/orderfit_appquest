@@ -53,7 +53,13 @@ logger = logging.getLogger(__name__)
 
 # Diagnostic wire log for the OTP signup exchange only. Secrets, PINs and
 # reference values are never logged; subscriber IDs are reduced to their shape.
-_WIRE_LOG_SERVICES = frozenset({ApplinkService.OTP_REQUEST.value, ApplinkService.OTP_VERIFY.value})
+_WIRE_LOG_SERVICES = frozenset(
+    {
+        ApplinkService.OTP_REQUEST.value,
+        ApplinkService.OTP_VERIFY.value,
+        ApplinkService.SUBSCRIPTION_CHARGING_INFO.value,
+    }
+)
 _LONG_DIGITS = re.compile(r"\d{10,}")
 
 
@@ -66,7 +72,7 @@ def _wire_safe(value: Any, key: str = "") -> Any:
         return "<redacted>"
     if key == "referenceNo":
         return f"<{len(str(value))} chars>" if value else value
-    if key == "subscriberId" and isinstance(value, str):
+    if key in {"subscriberId", "subscriberIds"} and isinstance(value, str):
         body = value[4:] if value.startswith("tel:") else value
         kind = "digits" if body.isdigit() else "opaque"
         return f"{'tel:' if value.startswith('tel:') else ''}<{kind} {len(body)} chars>"
