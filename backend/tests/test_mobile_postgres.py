@@ -7736,3 +7736,55 @@ def test_apparel_profile_and_fx_order_preview(database, provisioned):
     )
     saved = client.get(f"{base}/orders/{order_id}", headers=headers)
     assert saved.json()["order_value_minor"] == body["order_value_minor"]
+
+
+def test_cash_write_lost_response_replay_and_intentional_duplicates(
+    database, provisioned, business_calendar
+):
+    """A committed cash write whose response was lost is recovered by replaying its key;
+    an intentionally repeated, identical transaction with a new key is recorded separately."""
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    business_calendar(date(2026, 12, 5))
+    client, data = provisioned
+    owner = setup["owner_headers"]
+    base = f"/api/v1/businesses/{data['business']}"
+    cases = [
+        (
+            f"{base}/cash-postings",
+            f"{base}/cash-postings",
+            {"direction": "in", "amount_minor": "150000", "effective_date": "2026-12-03",
+             "reference": "TRX-LOST-1"},
+        ),
+        (
+            f"{base}/cash-postings/unallocated",
+            f"{base}/cash-postings",
+            {"direction": "in", "amount_minor": "70000", "effective_date": "2026-12-04",
+             "reference": "TRX-LOST-2"},
+        ),
+        (
+            f"{base}/cash-obligations",
+            f"{base}/cash-obligations",
+            {"direction": "out", "amount_minor": "90000", "due_date": "2026-12-20",
+             "description": "Utility bill", "source": "Invoice 7"},
+        ),
+    ]
+    for path, list_path, body in cases:
+        before = len(client.get(list_path, headers=owner).json())
+        key = {"Idempotency-Key": str(uuid4())}
+        committed = client.post(path, headers=owner | key, json=body)
+        assert committed.status_code == 201, committed.text
+        # The response is lost; the browser reloads and replays the persisted command.
+        for _ in range(2):
+            replay = client.post(path, headers=owner | key, json=body)
+            assert replay.status_code in (200, 201), replay.text
+            assert replay.json()["id"] == committed.json()["id"]
+        assert len(client.get(list_path, headers=owner).json()) == before + 1
+        # The same key cannot be reused for different money.
+        changed = body | {"amount_minor": "1"}
+        assert client.post(path, headers=owner | key, json=changed).status_code == 409
+        # An intentional second transaction with identical values uses a fresh key.
+        again = client.post(path, headers=owner | {"Idempotency-Key": str(uuid4())}, json=body)
+        assert again.status_code == 201, again.text
+        assert again.json()["id"] != committed.json()["id"]
+        assert len(client.get(list_path, headers=owner).json()) == before + 2
