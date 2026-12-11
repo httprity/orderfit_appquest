@@ -68,6 +68,10 @@ ERRORS = {
         "This business has a subscription or an activation in progress.",
     ),
     "APPLINK_NUMBER_RESERVED": (409, "This billing number is unavailable."),
+    "APPLINK_ALREADY_SUBSCRIBED": (
+        409,
+        "This number already has an OrderFit Pro subscription with the carrier.",
+    ),
 }
 REQUIRED_SERVICES = (
     ApplinkService.OTP_REQUEST,
@@ -494,6 +498,9 @@ def _send_otp(
     except ApplinkPlatformError as exc:
         if exc.status_code == "E1343":
             error = "NUMBER_NOT_ELIGIBLE"
+        elif exc.status_code == "E1351":
+            # The carrier sent no PIN: the number is already registered to this application.
+            error = "APPLINK_ALREADY_SUBSCRIBED"
         elif exc.is_configuration or exc.status_code in {"E1312", "E1325", "E1856"}:
             error = "APPLINK_UNAVAILABLE"
         logger.warning(

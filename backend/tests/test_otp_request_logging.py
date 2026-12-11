@@ -56,6 +56,11 @@ def _rejected(code: str, detail: str) -> ApplinkPlatformError:
             "status=E1343 detail=Not allowed classified=NUMBER_NOT_ELIGIBLE",
         ),
         (
+            _rejected("E1351", "user already registered"),
+            (None, "APPLINK_ALREADY_SUBSCRIBED"),
+            "status=E1351 detail=user already registered classified=APPLINK_ALREADY_SUBSCRIBED",
+        ),
+        (
             _rejected("E1313", "Authentication failed"),
             (None, "APPLINK_UNAVAILABLE"),
             "status=E1313 detail=Authentication failed classified=APPLINK_UNAVAILABLE",
