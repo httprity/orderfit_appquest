@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, Line, Path, Polyline, Rect } from 'react-native-svg';
 
@@ -11,6 +11,7 @@ import { formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 import type { DecisionVerdict, PaymentDraft } from '@/lib/order-decision';
 import { Metric, Pair, type Plan } from './DecisionControls';
+import { useHorizontalScrub } from './use-horizontal-scrub';
 
 export type ForecastPoint = Omit<SeriesPoint, 'baseline_trough_minor' | 'baseline_close_minor'> &
   Partial<Pick<SeriesPoint, 'baseline_trough_minor' | 'baseline_close_minor'>>;
@@ -120,10 +121,10 @@ function DecisionChart({ points, savedPoints, verdict, plan, currency }: {
   const { colors, lang } = usePrefs();
   const [selected, setSelected] = useState<number>();
   const [width, setWidth] = useState(300);
-  const start = useRef({ x: 0, y: 0, offset: 0 });
   const seek = (x: number) => {
     setSelected(Math.max(0, Math.min(points.length - 1, Math.round((x - 10) / Math.max(1, width - 20) * (points.length - 1)))));
   };
+  const scrub = useHorizontalScrub(seek);
   const savedByDate = new Map(savedPoints?.map((point) => [point.date, point.candidate_trough_minor]));
   const active = points.map((point) => point.candidate_trough_minor);
   const baseline = points.map((point) => point.baseline_trough_minor);
@@ -155,13 +156,7 @@ function DecisionChart({ points, savedPoints, verdict, plan, currency }: {
           <T>Minimum to keep · {money(point.reserve_minor)}</T>
         </> : <T>Touch the chart to see each date.</T>}
       </View>
-      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onTouchStart={({ nativeEvent: event }) => { start.current = { x: event.pageX, y: event.pageY, offset: event.locationX }; }}
-        onMoveShouldSetResponderCapture={({ nativeEvent: event }) => {
-          const dx = Math.abs(event.pageX - start.current.x);
-          return dx > 5 && dx > Math.abs(event.pageY - start.current.y);
-        }}
-        onResponderMove={({ nativeEvent: event }) => seek(start.current.offset + event.pageX - start.current.x)}>
+      <View {...scrub} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         <Pressable accessibilityRole="adjustable" accessibilityLabel={'Cash forecast. Lowest ' + money(plan.lowest) + '. Minimum to keep ' + money(points[0].reserve_minor)}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}

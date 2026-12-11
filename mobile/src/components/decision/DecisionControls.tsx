@@ -8,6 +8,7 @@ import { asciiDigits, formatDay, formatMoney } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
 import type { DecisionVerdict, PaymentDraft } from '@/lib/order-decision';
 import type { SeriesPoint } from '@/lib/api/screen-types';
+import { useHorizontalScrub } from './use-horizontal-scrub';
 
 export type Plan = {
   cash: boolean;
@@ -88,10 +89,10 @@ export function PercentageControl({ bps, baseline, recommended, maxBps, amountOn
   const { colors } = usePrefs();
   const [typing, setTyping] = useState<string>();
   const width = useRef(1);
-  const origin = useRef({ x: 0, y: 0, offset: 0 });
   const pct = bps / 100;
   const update = (value: number) => onChange(Math.max(0, Math.min(100, value)) * 100);
   const seek = (x: number) => update(Math.round((x - 14) * 100 / Math.max(1, width.current - 28)));
+  const scrub = useHorizontalScrub(seek);
   const changed = bps !== baseline;
 
   return (
@@ -125,13 +126,7 @@ export function PercentageControl({ bps, baseline, recommended, maxBps, amountOn
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <T>0%</T>{maxBps != null ? <T>Your limit {maxBps / 100}%</T> : null}<T>100%</T>
       </View>
-      <View onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}
-        onTouchStart={({ nativeEvent: event }) => { origin.current = { x: event.pageX, y: event.pageY, offset: event.locationX }; }}
-        onMoveShouldSetResponderCapture={({ nativeEvent: event }) => {
-          const dx = Math.abs(event.pageX - origin.current.x);
-          return dx > 5 && dx > Math.abs(event.pageY - origin.current.y);
-        }}
-        onResponderMove={({ nativeEvent: event }) => seek(origin.current.offset + event.pageX - origin.current.x)}>
+      <View {...scrub} onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}>
         <Pressable accessibilityRole="adjustable" accessibilityLabel="Upfront payment slider"
           accessibilityValue={{ min: 0, max: 100, now: amountOnly ? undefined : pct, text: amountOnly ? 'Choose a percentage' : pct + '% upfront' }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
