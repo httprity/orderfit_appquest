@@ -1,6 +1,6 @@
 # OrderFit mobile prototype integration
 
-The integration branch starts from fetched `origin/main` at `9694fe21` and imports the three prototype sources from `origin/UX-Prototype` at `5d9b4662`. Target client is `mobile/`, using Expo SDK 58 and Expo Router. The existing Orders → Cash check and standalone order review routes are still active. The contract gaps below trigger the implementation guide's stop rule in §§0 and 2. Neither backend nor web source changed. The original checkout's local edits stay on that checkout.
+The initial inspection started from `origin/main` at `9694fe21` and imported the three prototype sources from `origin/UX-Prototype` at `5d9b4662`. The implementation fast-forwarded to `094db26a` before rebuilding the assessed flow in `mobile/`. The initial inspection and the subsequent implementation results are recorded below.
 
 ## Inspection (§1)
 
@@ -66,6 +66,8 @@ Add the verdict entry first, then `PlanScreen` with local `PercentageControl`, `
 
 ## Acceptance checklist (§15)
 
+This table records the initial contract inspection. The rebuild verification table below has the current status.
+
 | Acceptance item | Status and evidence |
 |---|---|
 | Saved verdict routes to A/B/C | Unverified. Current route still opens the prior detail screens. |
@@ -94,3 +96,51 @@ Add the verdict entry first, then `PlanScreen` with local `PercentageControl`, `
 | Reduced motion | Unverified. |
 | Inspection and gaps recorded | Pass. See inspection table and gaps above. |
 | Existing tests and new coverage | Existing mobile scripts pass after harness repairs. New tests blocked with the screen implementation. |
+
+## Rebuild using the existing API
+
+The user approved two adaptations. Payment amounts appear when the matching Fit response arrives. Revised terms first go through the existing versioned order edit, input confirmation and evaluation commands. G binds to the resulting stored evaluation ID, and success appears after the acceptance receipt. The backend and web client were outside this rebuild. The legacy workflow remains reachable from details and handles drafts, withheld or stale inputs, saved bundles, accepted orders and payment history. Mock mode uses its existing engine, fitted-plan flow and sandbox review. The new Ask and payment-date controls are gated by the capabilities available in each mode.
+
+`deals/[id]/index.tsx` selects A/B/C from the saved engine verdict. `decision.tsx` opens B′/D/F/G and success. E uses the shared sheet shell. The nested order layout holds drafts, pending terms and chat transcripts, keyed by session, business and order. The draft key also binds the evaluation, input and financial revisions, percentage or exact amount, and both dates. Fit defaults a missing advance date on the server. The screen retains state while navigating within the order. Leaving that order's stack discards the draft and chat, and logout or business changes clear their scope. The existing order command store owns resumable saved edits and evaluations.
+
+## Rebuild verification passes
+
+| Pass | Executed now and result |
+|---|---|
+| 1 — compilation and web | TypeScript caught shared component prop mismatches, and lint flagged responder refs and JSX punctuation. Fixed both. Expo Doctor detected SDK patch drift. Applied the SDK 58-compatible versions with `expo install --fix`. Initial mock browser B exposed the old direct SecureStore dependency on web. Switched mock policy storage to the same device adapter already used by authenticated flows. |
+| 2 — API and initial rendering | 25 backend tests passed against a disposable local PostgreSQL 16 cluster with the production migrations, runtime role and existing test cases. The temporary runner substituted that cluster for the Docker fixture. The first standalone parity seed placed supplier cost before the Downside receipt date. Moving the synthetic cost after the forecast advance reproduced the required figures. The existing engine and its timing logic were used as shipped. |
+| 3 — regression and acceptance | Lint, typecheck, Expo Doctor 20/20 and all nine mobile scripts passed. Both mock and standalone web exports passed. Chromium captured all seven A–G screens at 320, 375, 390 and 430 px. Mock B and F passed at 390 px. The standalone browser journey changed the payment date, kept the draft and chat through Back, saved terms, confirmed inputs, reevaluated, accepted the new evaluation ID and returned to Orders. The server rejected a cash-safe 40% advance under 30% policy with HTTP 409. Existing backend tests also exercised viewer denial, stale evaluation rejection and acceptance replay. |
+| AppQuest tracker | `python scripts/tasks.py check` passed. FE-08 still requires the full phone journey. No task status was advanced. |
+
+### Current §15 acceptance status
+
+| Acceptance item | Status and evidence |
+|---|---|
+| A/B/C routes follow engine verdicts | Pass. Live browser opened the safe, adjust and unsafe seed orders. Both live and mock status mappings are covered by the decision script. |
+| No internal IDs on A–G | Pass. Browser checked seeded order and evaluation IDs against rendered text at all four widths. |
+| B one-scroll order and primary action | Pass. Inspected native component hierarchy and Chromium renders. The approved primary action is Save and reevaluate. |
+| Slider, stepper, typed value and reset | Partial. Shared state, labels and result keys are wired. Typed values were exercised in Chromium. Native drag and screen-reader gestures remain unverified. |
+| Amounts, Checking and superseded results | Pass for the approved async behavior. Chromium observed Checking, then exact engine amounts. A test delivers an old result after the current one and verifies it is ignored. |
+| 34%, 40% and original gap | Pass. Both engines returned the target figures. Chromium verified ৳1,02,000 / ৳1,98,000 and ৳2,000 above reserve at 34%, ৳1,20,000 / ৳1,80,000 and ৳20,000 at 40%, and original gap ৳1,00,000. The live engine's exact minimum is represented separately from an integer slider choice. |
+| E Save and Cancel | Pass in standalone Chromium. Save made a new Fit request with the selected date. Cancel preserved the draft. Mock mode lacks the same payment-date contract. |
+| B → D/F/E → B | Pass in standalone Chromium. Percentage, dates or current keyed result remained available. |
+| Chat order scope, advisory, provenance | Pass for standalone template mode and per-order key tests. Browser submitted a question and recovered the conversation after Back. Live provider and assistive technology were not exercised. |
+| F hierarchy and active scenario | Pass for the implemented scope. Comparison precedes chart. Active figures come from one evaluation or Fit response. Without-order summary is shown for an adjusted draft only when the forecast horizons match. |
+| F signed hero, date and comparison status | Partial. Engine figures and comparison statuses are bound. Fit's first-shortfall field represents an order-caused shortfall; a separate inherited reserve date is unavailable in that response. |
+| F forecast chart | Partial. Engine forecast, reserve shading, lowest marker and keyboard readout exercised in Chromium. Horizontal drag and vertical scroll interaction on device remain unverified. |
+| F explanation and reconciliation | Partial. Active-scenario values and plain language are shown. The engine contract supplies no gap components for an itemized money split. |
+| F calculation, report, consultant, disclosure | Partial. Existing routes and verbatim disclosures are wired. PDF is scoped to the saved evaluation. Paid PDF generation and consultant submission were not exercised. |
+| G three independent checks | Pass. The existing server cash, policy and role data feed the three checks, with eight combinations covered by test. The server rejected a cash-safe, policy-denied acceptance. |
+| G reviewed version, success and Back | Pass for the tested browser journey. Request and receipt used the same new evaluation ID, which differed from the original. Review was replaced by success, and Back to orders returned to the list. Native hardware Back after success remains unverified. |
+| C never has Confirm and does not promise a solution | Pass in Chromium. Engine-proven infeasibility controls the no-solution copy. |
+| C next steps | Partial. Capability-gated, full-surface cards and non-approval action tested in layout. Exact prototype icon treatment and every capability combination remain unverified. |
+| Server unauthorized and policy denial | Pass on disposable local PostgreSQL. Viewer and policy-only denial exercised. Hosted enforcement was not exercised. |
+| Token mapping | Pass for light app tokens and the 64 existing contrast pairs. Full visual parity was not audited. |
+| Light mode | Pass in source. The new flow supplies the app's light palette locally. |
+| Widths, overflow and footer | Pass in Chromium at 320, 375, 390 and 430 px. A–G captures plus one success capture and two mock captures. Browser checked scroller width and footer geometry. |
+| Targets, contrast, screen reader | Partial. Key target sizes were measured at 44 px or larger. Native screen-reader announcement, focus transfer, 130% font scaling and a full target census remain unverified. |
+| Reduced motion | Partial. Browser matrix ran with reduced motion enabled, and the nested stack and modal use the existing preference. Native animations remain unverified. |
+| Inspection and contract gaps | Pass. Initial table and remaining behavior differences are recorded here. |
+| Tests | Pass. Eight existing scripts, one new decision test script and 25 targeted backend tests passed. There were no existing A–G screen selectors to change. |
+
+The new prototype copy is English. The existing workflow, disclosures and engine reply language retain the app's locale behavior. Remaining contract differences include the missing engine-provided without-order impact delta for live mode, reports for unsaved plans, and parity for mock chat. Native iOS and Android, hosted acceptance and external provider actions were not run.
