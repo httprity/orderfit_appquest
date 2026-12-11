@@ -21,7 +21,7 @@ services:
   migrate:
     build: .
     image: orderfit-mobile-api:local
-    command: ["alembic", "upgrade", "head"]
+    command: ["alembic", "upgrade", "0042_merge_mobile_heads"]
     environment:
       ORDERFIT_MOBILE_MIGRATION_URL: postgresql+psycopg://mobile_migrator:${ORDERFIT_MOBILE_MIGRATOR_PASSWORD:?Set a mobile migrator password}@db:5432/orderfit_mobile
     depends_on:

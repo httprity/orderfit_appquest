@@ -174,14 +174,29 @@ def dns_confirms(request: Request, ip: str) -> bool:
     return ok
 
 
-def authorize(request: Request, settings: ApplinkSettings, kind: str, token: str) -> str | None:
-    """Return a rejection reason, or None when the callback may be processed."""
+def authorize(
+    request: Request,
+    settings: ApplinkSettings,
+    kind: str,
+    token: str,
+    *,
+    dns_bypass_ips: frozenset[str] = frozenset(),
+) -> str | None:
+    """Return a rejection reason, or None when the callback may be processed.
+
+    ``dns_bypass_ips`` is a scoped per-call allow-list. A peer listed there may
+    pass authentication without forward-confirmed reverse DNS. The caller must
+    restrict this to a single endpoint and a single operational window; the
+    constant-time secret check still runs first.
+    """
     expected = configured_token(settings, kind)
     if not tokens_match(token, expected):
         return "token_rejected"
     ip = peer_ip(request)
     if not ip:
         return "peer_missing"
-    if not dns_confirms(request, ip):
-        return "dns_rejected"
-    return None
+    if dns_confirms(request, ip):
+        return None
+    if ip in dns_bypass_ips:
+        return None
+    return "dns_rejected"

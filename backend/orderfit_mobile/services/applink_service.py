@@ -21,7 +21,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import allows_direct_sms
-from orderfit_mobile.applink.models import SmsSendRequest, mask_address, to_tel_address
+from orderfit_mobile.applink.models import (
+    SmsSendRequest,
+    mask_address,
+    tel_addresses_equal,
+    to_tel_address,
+)
 from orderfit_mobile.applink.status import (
     SUCCESS,
     ApplinkNotProvisioned,
@@ -118,12 +123,16 @@ def send_reserve_breach_alert(
             return _replay(raced)
 
     try:
+        # Carrier-issued masked subscriberIds are opaque tokens; sending them
+        # through to_tel_address would strip ``-``, whitespace and ``()``. Pass
+        # the stored subscriber verbatim and match the echo the same way.
         result = client.send_sms(
             SmsSendRequest(
                 message=message,
                 destinationAddresses=[subscriber],
                 deliveryStatusRequest="1",
-            )
+            ),
+            preserve_addresses=True,
         )
     except ApplinkNotProvisioned as exc:
         _finish(engine, business_id, user_id, command_key, "REJECTED", None, "UNCONFIGURED")
@@ -143,10 +152,7 @@ def send_reserve_breach_alert(
     stored_request = request_id if 0 < len(request_id) <= 200 else None
     destination = result.destinationResponses[0] if len(result.destinationResponses) == 1 else None
     message_id = safe_message_id(destination.messageId if destination is not None else None)
-    try:
-        echoed = to_tel_address(destination.address or "") if destination is not None else None
-    except ValueError:
-        echoed = None
+    echoed = destination.address if destination is not None else None
     carrier_accepted = (
         result.statusCode == SUCCESS
         and stored_request is not None
@@ -154,8 +160,10 @@ def send_reserve_breach_alert(
         and destination.statusCode == SUCCESS
     )
     # S1000 with an address we cannot prove is ambiguous. It is not a carrier
-    # rejection, and it is not sent again.
-    if carrier_accepted and echoed != subscriber:
+    # rejection, and it is not sent again. The match tolerates a leading ``+``
+    # on either side but preserves all other characters, so masked opaque
+    # subscriberIds are compared byte-for-byte.
+    if carrier_accepted and not tel_addresses_equal(echoed, subscriber):
         logger.info("applink_sms_unconfirmed request_id=%s", request_id)
         if not _finish(
             engine,

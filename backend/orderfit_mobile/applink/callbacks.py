@@ -179,13 +179,26 @@ def _accepted(request: Request, kind: str) -> None:
 
 
 def _callback_authorized(
-    request: Request, settings: ApplinkSettings, kind: str, token: str
+    request: Request,
+    settings: ApplinkSettings,
+    kind: str,
+    token: str,
+    *,
+    dns_bypass_ips: frozenset[str] = frozenset(),
 ) -> bool:
-    reason = authorize(request, settings, kind, token)
+    reason = authorize(request, settings, kind, token, dns_bypass_ips=dns_bypass_ips)
     if reason is not None:
         _reject(request, reason)
         return False
     return True
+
+
+def _mo_diagnostic_bypass(settings: ApplinkSettings, challenge: str) -> frozenset[str]:
+    """DNS bypass peers for the MO endpoint, only while the challenge is set."""
+    if not challenge:
+        return frozenset()
+    peers = {ip.strip() for ip in (settings.mo_diagnostic_allowed_source_ips or [])}
+    return frozenset(ip for ip in peers if ip)
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -410,6 +423,35 @@ def _handle_ussd(engine: Engine | None, client: ApplinkClient, cb: UssdMoCallbac
 # ---- HTTP Webhook Endpoints --------------------------------------------------------------
 
 
+def _diagnostic_challenge(settings: ApplinkSettings) -> str:
+    return " ".join((settings.mo_diagnostic_challenge or "").split()).casefold()
+
+
+def _is_diagnostic_message(message: str, challenge: str) -> bool:
+    text = " ".join(message.split()).casefold()
+    return text == challenge or text == f"orderfit {challenge}"
+
+
+def _record_mo_diagnostic(engine: Engine | None, source: str) -> bool:
+    """Store one carrier address. A second challenge does not replace it."""
+    if engine is None:
+        raise SQLAlchemyError("Diagnostic storage is unavailable")
+    claimed = _claim_webhook(
+        engine,
+        "sms_mo_diagnostic",
+        "single",
+        {"sourceAddress": source},
+        durable=True,
+    )
+    if claimed:
+        with engine.begin() as db:
+            db.execute(
+                text("SELECT mobile.mark_applink_webhook(:kind, :key, 'PROCESSED', NULL)"),
+                {"kind": "sms_mo_diagnostic", "key": "single"},
+            )
+    return claimed
+
+
 def _record_sms_opt_out(engine: Engine, key: str, source: str) -> None:
     with engine.begin() as db:
         values = {"id": uuid4(), "kind": "sms_mo", "key": key, "masked": mask_address(source)}
@@ -445,7 +487,11 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
     if not _callback_rate_ok(request):
         _reject(request, "rate_limited")
         return _ack()
-    if not _callback_authorized(request, settings, "sms_mo", token):
+    challenge = _diagnostic_challenge(settings)
+    dns_bypass = _mo_diagnostic_bypass(settings, challenge)
+    if not _callback_authorized(
+        request, settings, "sms_mo", token, dns_bypass_ips=dns_bypass
+    ):
         return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()
@@ -459,6 +505,30 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         _reject(request, "payload_rejected")
         return _ack()
     engine = _engine(request)
+    if challenge:
+        # The challenge window stores one address and does not opt out or reply.
+        if _is_diagnostic_message(message, challenge):
+            source = body.get("sourceAddress")
+            if (
+                not isinstance(source, str)
+                or not re.fullmatch(r"tel:[^\s]{1,200}", source)
+                or source.lower() == "tel:all"
+            ):
+                _reject(request, "source_rejected")
+                return _ack()
+            try:
+                claimed = await run_in_threadpool(_record_mo_diagnostic, engine, source)
+            except SQLAlchemyError:
+                _reject(request, "storage_unavailable")
+                return JSONResponse(
+                    {"statusCode": "E1603", "statusDetail": "Temporarily unavailable"}, 503
+                )
+            logger.info("applink_sms_mo_diagnostic captured=%s", int(bool(claimed)))
+            _accepted(request, "sms_mo_diagnostic")
+            return _ack()
+        logger.info("applink_sms_mo_ignored request_id=%s reason=diagnostic_window", key)
+        _accepted(request, "sms_mo_ignored")
+        return _ack()
     if _STOP_PATTERN.fullmatch(message):
         source = body.get("sourceAddress")
         if not settings.app_id or not isinstance(source, str):

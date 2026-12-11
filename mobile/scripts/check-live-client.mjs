@@ -13,7 +13,7 @@ assert.equal(resolveDataMode('live', 'development'), 'live');
 
 assert.equal(resolveApiUrl(undefined, 'mock'), 'http://127.0.0.1:8001');
 assert.equal(resolveApiUrl(undefined, 'live'), hostedApiUrl);
-assert.equal(resolveApiUrl('https://orderfit-api.onrender.com/', 'live'), hostedApiUrl);
+assert.equal(resolveApiUrl('https://54.206.191.253.sslip.io/', 'live'), hostedApiUrl);
 assert.equal(resolveApiUrl('http://10.0.2.2:8001', 'live'), 'http://10.0.2.2:8001');
 
 const saved = new Map();

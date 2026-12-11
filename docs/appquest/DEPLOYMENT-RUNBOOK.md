@@ -15,7 +15,7 @@ Defined in [`backend/orderfit_mobile/config.py`](../../backend/orderfit_mobile/c
 | Variable | Used By | Purpose |
 |---|---|---|
 | `ORDERFIT_MOBILE_DATABASE_URL` | API process (`orderfit_mobile.api.main:app`) | `postgresql+psycopg://` connection string for the restricted `mobile_runtime` role. Remote databases must use verified TLS (e.g., `?sslmode=verify-full`). |
-| `ORDERFIT_MOBILE_MIGRATION_URL` | Alembic (`alembic upgrade head`) & CLI (`provision_demo`) | `postgresql+psycopg://` connection string for the non-superuser `mobile_migrator` role. **Never** pass this variable to the long-running API process. |
+| `ORDERFIT_MOBILE_MIGRATION_URL` | Alembic (`alembic upgrade <named revision>`) & CLI (`provision_demo`) | `postgresql+psycopg://` connection string for the non-superuser `mobile_migrator` role. **Never** pass this variable to the long-running API process. |
 | `ORDERFIT_MOBILE_CORS_ORIGINS` | API process | Optional JSON allowlist for browser-based API tools. Use an empty list for native clients. |
 | `ORDERFIT_MOBILE_BOOTSTRAP_PASSWORD` | Local Compose `db` init only | Password for `mobile_bootstrap` when initializing a fresh `postgres:17-alpine` volume. |
 | `ORDERFIT_MOBILE_MIGRATOR_PASSWORD` | Local Compose `db` init & `migrate` | Password for `mobile_migrator`. |
@@ -42,7 +42,7 @@ Initialized by [`backend/db/init.sql`](../../backend/db/init.sql) and governed b
 | Role | Privileges | Usage |
 |---|---|---|
 | `mobile_bootstrap` | Local Compose superuser (`POSTGRES_USER`) | Runs `01-mobile-roles.sql` on first database volume creation only. Not used by migrations or the API. |
-| `mobile_migrator` | Non-superuser owner of `orderfit_mobile` (`ALTER DATABASE orderfit_mobile OWNER TO mobile_migrator`) | Runs `alembic upgrade head` (and local `python -m orderfit_mobile.provision_demo`). Owns schema `mobile`, tables, functions, and RLS policies. |
+| `mobile_migrator` | Non-superuser owner of `orderfit_mobile` (`ALTER DATABASE orderfit_mobile OWNER TO mobile_migrator`) | Runs `alembic upgrade <named revision>` (and local `python -m orderfit_mobile.provision_demo`). Owns schema `mobile`, tables, functions, and RLS policies. |
 | `mobile_runtime` | Restricted login (`REVOKE ALL ON DATABASE orderfit_mobile FROM PUBLIC`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `GRANT CONNECT ON DATABASE orderfit_mobile TO mobile_runtime`) | Used exclusively by the running API (`ORDERFIT_MOBILE_DATABASE_URL`). Receives explicit per-table/per-column grants and RLS enforcement (`set_scope(..., "business_id", ...)` via `mobile.membership`) from Alembic migrations. |
 
 - Run `uv run --locked alembic heads` in `backend/` to identify the expected migration head for the checkout you are releasing.
@@ -155,7 +155,7 @@ docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --w
 
 ### Failed-Release & Rollback Response
 
-1. **Before any upgrade on a populated database:** Take a logical backup using `pg_dump -Fc` before running `alembic upgrade head`. **Never** run `docker compose down -v` against a database volume whose data you need to keep.
+1. **Before any upgrade on a populated database:** Take a logical backup using `pg_dump -Fc` before running `alembic upgrade <named revision>` (currently `0042_merge_mobile_heads`). **Never** run `docker compose down -v` against a database volume whose data you need to keep.
 2. **If `migrate` fails before `api` starts:**
    - Compose blocks `api` startup (`service_completed_successfully`). Existing traffic is not exposed to a half-migrated schema.
    - Inspect logs: `docker compose --env-file backend/.env -f backend/compose.yaml logs migrate`.

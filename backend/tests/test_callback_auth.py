@@ -7,7 +7,13 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from test_applink import ACK_BODY, CALLBACK_SMS_MO_TOKEN, SMS_MO_CALLBACK
+from test_applink import (
+    ACK_BODY,
+    CALLBACK_DELIVERY_TOKEN,
+    CALLBACK_SMS_MO_TOKEN,
+    DELIVERY_CALLBACK,
+    SMS_MO_CALLBACK,
+)
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink import callback_auth
@@ -141,3 +147,164 @@ def test_missing_token_configuration_fails_closed(caplog):
 )
 def test_lookalike_domains_are_rejected(name):
     assert hostname_is_applink(name) is False
+
+
+# ---- Scoped DNS bypass for the SMS MO diagnostic endpoint --------------------
+# The exception is intentionally narrow: it applies only to /sms/mo while the
+# diagnostic challenge is set, only for the configured peer, and only after the
+# 256-bit callback secret matches. Every other callback keeps strict FCrDNS.
+
+_BYPASS_PEER = "182.160.115.129"
+_DIAG_CHALLENGE = "bridge e74c03"
+
+
+def _dns_fail() -> _ScriptedDns:
+    # Reverse resolves, but the forward A set does NOT include the peer, so
+    # forward-confirmed reverse DNS fails. This mirrors AppLink's gateway state.
+    return _ScriptedDns("applink.com.bd", {"203.0.113.9"})
+
+
+def _diag_mo_body() -> dict:
+    return {
+        "applicationId": "APP_019222",
+        "password": "hidden-password",
+        "sourceAddress": "tel:8801974699334",
+        "message": "orderfit bridge e74c03",
+        "requestId": "req-diag-1",
+    }
+
+
+def test_mo_diagnostic_bypass_accepts_listed_peer_without_dns(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        mo_diagnostic_challenge=_DIAG_CHALLENGE,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    client = TestClient(app, client=(_BYPASS_PEER, 50000))
+    with caplog.at_level(logging.INFO):
+        response = client.post(SMS_MO_CALLBACK, json=_diag_mo_body())
+    # Auth passed; the request reached the handler. Storage may 503 in unit tests
+    # because there is no engine, but auth itself must not have rejected.
+    assert response.status_code in (200, 503)
+    assert "reason=dns_rejected" not in caplog.text
+    assert "reason=token_rejected" not in caplog.text
+    assert CALLBACK_SMS_MO_TOKEN not in caplog.text
+    assert "hidden-password" not in caplog.text
+
+
+def test_mo_diagnostic_bypass_requires_the_challenge_to_be_set(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        mo_diagnostic_challenge=None,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    client = TestClient(app, client=(_BYPASS_PEER, 50000))
+    with caplog.at_level(logging.WARNING):
+        response = client.post(SMS_MO_CALLBACK, json=_diag_mo_body())
+    assert response.status_code == 200
+    assert "reason=dns_rejected" in caplog.text
+
+
+def test_mo_diagnostic_bypass_rejects_unlisted_peer(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        mo_diagnostic_challenge=_DIAG_CHALLENGE,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    # 198.51.100.5 is neither in the bypass list nor in the DNS forward set.
+    client = TestClient(app, client=("198.51.100.5", 50000))
+    with caplog.at_level(logging.WARNING):
+        response = client.post(SMS_MO_CALLBACK, json=_diag_mo_body())
+    assert response.status_code == 200
+    assert "reason=dns_rejected" in caplog.text
+
+
+def test_mo_diagnostic_bypass_still_rejects_bad_token(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        mo_diagnostic_challenge=_DIAG_CHALLENGE,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    client = TestClient(app, client=(_BYPASS_PEER, 50000))
+    bad = "ff" * 32
+    with caplog.at_level(logging.WARNING):
+        response = client.post(
+            f"/applink/callbacks/sms/mo/{bad}", json=_diag_mo_body()
+        )
+    assert response.status_code == 200
+    assert "reason=token_rejected" in caplog.text
+
+
+def test_mo_diagnostic_bypass_rejects_forwarded_header_spoof(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        mo_diagnostic_challenge=_DIAG_CHALLENGE,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    # The real peer is NOT the bypass peer; headers must not change that.
+    client = TestClient(app, client=("198.51.100.5", 50000))
+    with caplog.at_level(logging.WARNING):
+        response = client.post(
+            SMS_MO_CALLBACK,
+            json=_diag_mo_body(),
+            headers={
+                "X-Forwarded-For": _BYPASS_PEER,
+                "X-Real-IP": _BYPASS_PEER,
+                "Forwarded": f"for={_BYPASS_PEER}",
+            },
+        )
+    assert response.status_code == 200
+    assert "reason=dns_rejected" in caplog.text
+
+
+def test_mo_diagnostic_bypass_does_not_apply_to_delivery_report(caplog):
+    callback_auth.clear_dns_cache()
+    settings = ApplinkSettings(
+        app_id="APP_019222",
+        password=SecretStr("hidden-password"),
+        callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
+        mo_diagnostic_challenge=_DIAG_CHALLENGE,
+        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+    )
+    app = create_app(applink_settings=settings)
+    app.state.applink_dns = _dns_fail()
+    client = TestClient(app, client=(_BYPASS_PEER, 50000))
+    with caplog.at_level(logging.WARNING):
+        response = client.post(
+            DELIVERY_CALLBACK,
+            json={
+                "applicationId": "APP_019222",
+                "destinationAddress": "tel:8801974699334",
+                "timeStamp": "2026-12-10T00:00:00Z",
+                "requestId": "req-dlr-1",
+                "deliveryStatus": "DELIVRD",
+            },
+        )
+    assert response.status_code == 200
+    assert "reason=dns_rejected" in caplog.text
