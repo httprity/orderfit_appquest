@@ -48,7 +48,7 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
   const canRequest = terms !== null && view.signup_available;
   const activationPending = view.state === 'REG_PENDING';
   const canStart = ['NOT_LINKED', 'UNREGISTERED', 'INITIAL'].includes(view.state);
-  const error = ver.error ?? req.error ?? existing.error;
+  const error = ver.error ?? req.error;
   const phoneReady = /^(?:\+?880|0)1\d{9}$/.test(phone);
 
   return (
@@ -81,6 +81,15 @@ function LinkNumberForm({ view }: { view: SubscriptionView }) {
               onSuccess: () => { existingKey.current = null; router.replace('/plan'); },
             });
           }} />
+          {existing.error ? (
+            <Banner tone="bad">
+              {existing.error instanceof ApiError && existing.error.code === 'APPLINK_POSSESSION_REQUIRED'
+                ? t('verifyExistingPossession')
+                : existing.error instanceof ApiError
+                  ? existing.error.message
+                  : t('errorGeneric')}
+            </Banner>
+          ) : null}
           <Card tone="soft" style={{ padding: 0, overflow: 'hidden', borderRadius: 14 }}>
             <T style={{ padding: 14, paddingBottom: 6, fontFamily: fonts.textBold }}>{t('consentTitle')}</T>
             <SummaryRow label={t('planName')} value={plan?.name ?? '—'} />
