@@ -23,7 +23,7 @@ export default function AskScreen() {
         <ScrollView contentContainerStyle={{ padding: 18, gap: 16 }} keyboardShouldPersistTaps="handled">
           <Heading title={lang === 'bn' ? 'একটি অর্ডার বেছে নিন' : 'Choose an order'}
             subtitle={lang === 'bn' ? 'নিশ্চিত শর্ত বদলালে নগদ টাকার ওপর কী প্রভাব পড়বে তা জিজ্ঞেস করুন।' : 'Ask how a change to confirmed terms would affect your cash.'} />
-          <OrderRegister onSelect={(id) => router.push({ pathname: '/deals/[id]', params: { id, focus: 'ask' } })} />
+          <OrderRegister onSelect={(id) => router.push({ pathname: '/deals/[id]/workflow', params: { id, focus: 'ask' } })} />
         </ScrollView>
       )}
     </Screen>

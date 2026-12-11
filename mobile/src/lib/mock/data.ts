@@ -407,6 +407,7 @@ export const mockSubscription: SubscriptionView = {
   confirmed_at: null,
   cancel_available: false,
   signup_available: false,
+  sms_available: false,
   signup_terms: null,
   otp_attempt: null,
 };

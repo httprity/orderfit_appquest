@@ -55,7 +55,8 @@ Defined in [mobile/src/lib/api/applink.ts](../../mobile/src/lib/api/applink.ts) 
 |---|---|---|---|---|
 | `GET` | `/api/v1/applink/subscription` | Any business member (`owner`, `risk_officer`, `commercial_lead`, `auditor`, `viewer`) | No | Reads OrderFit's local PostgreSQL mirror only; never calls Applink |
 | `POST` | `/api/v1/applink/subscription/otp` | `owner` | **Required (UUID)** | Reserves the number, records consent and requests an OTP |
-| `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the six-digit PIN against `attempt_id`; returns the pending plan |
+| `POST` | `/api/v1/applink/subscription/otp/verify` | `owner` | **Required (UUID)** | Verifies the carrier PIN (4–10 digits; live PINs are five) against `attempt_id`; returns the pending plan |
+| `POST` | `/api/v1/applink/subscription/verify` | `owner` | **Required (UUID)** | Looks up one number with `getSubscriberChargingInfo`. Attaches `REGISTERED` or `TRIAL` only when this owner already has a handset-PIN record for that number. Does not send OTP, change price, or change frequency |
 | `POST` | `/api/v1/applink/subscription/cancel` | `owner` | **Required (UUID)** | Records cancellation and returns the Plan snapshot at admission |
 | `GET` | `/api/v1/applink/reports` | Any business member | No | Lists purchases by saved evaluation revision |
 | `GET` | `/api/v1/applink/reports/{evaluation_id}` | Any business member | No | Reads charge state and an owner-only quote when available |
@@ -130,7 +131,8 @@ All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. 
   - `403 APPLINK_FORBIDDEN`
   - `404 OTP_ATTEMPT_NOT_FOUND`
   - `409 APPLINK_PRICE_TBD`, `APPLINK_TERMS_CHANGED`, `IDEMPOTENCY_CONFLICT`,
-    `APPLINK_SIGNUP_PENDING`, `APPLINK_NUMBER_RESERVED`, or `OTP_ATTEMPTS_EXCEEDED`
+    `APPLINK_SIGNUP_PENDING`, `APPLINK_NUMBER_RESERVED`, `OTP_ATTEMPTS_EXCEEDED`, or
+    `APPLINK_ALREADY_SUBSCRIBED` (AppLink `E1351`: the number is already registered, so no PIN was sent)
   - `410 OTP_EXPIRED`
   - `422 INVALID_INPUT`, `INVALID_OTP`, or `NUMBER_NOT_ELIGIBLE`
   - `429 APPLINK_OTP_RATE_LIMITED` or `APPLINK_OTP_COOLDOWN`
@@ -151,6 +153,12 @@ All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. 
     charging-info entry then confirms `REGISTERED` or `TRIAL`.
   - An ambiguous verification retains the reservation until the carrier can establish the outcome.
     A lookup on its own cannot establish OTP verification for a pre-existing active subscriber.
+  - `POST /api/v1/applink/subscription/verify` asks the carrier about one owner-supplied number.
+    `REGISTERED` and `TRIAL` are written into the local mirror only when `applink_otp_attempt`
+    already shows that this owner proved control of that billing address (`verified_at` or phase
+    `SUBMITTED`). Otherwise the audit row is `UNPROVEN`, the business stays `NOT_LINKED`, and no
+    price, frequency, OTP, or callback allow-list is changed. A timeout is `UNKNOWN`, never
+    `UNREGISTERED`, and the same idempotency key does not call the carrier again.
   - `TEMPORARY_BLOCKED` displays a warning/blocked state and gates Pro features; `UNREGISTERED` clears entitlement and allows re-linking.
 - **Charge settlement evidence & `UNKNOWN` handling:**
   - `ChargeState` transitions: `PENDING_OTP` (step 1 `P1003` — nothing charged) → `SUBMITTED` (step 2 OTP verified) → `PAID` | `FAILED`.

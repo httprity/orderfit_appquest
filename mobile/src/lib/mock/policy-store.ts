@@ -6,7 +6,7 @@
  * survives sign-out, sign-in and reloads, like a server record would. Screens reach it only
  * through hooks.ts.
  */
-import * as SecureStore from 'expo-secure-store';
+import { getDeviceValue, setDeviceValue } from '@/lib/device-store';
 
 import type { AdvancePolicy } from '@/lib/mock/order-fitting';
 
@@ -31,7 +31,7 @@ function parse(raw: string | null): StoredPolicy | null {
 export async function readPolicy(businessId: string): Promise<StoredPolicy> {
   const cached = memory.get(businessId);
   if (cached) return cached;
-  const raw = await SecureStore.getItemAsync(key(businessId));
+  const raw = await getDeviceValue(key(businessId));
   const value = parse(raw) ?? UNSPECIFIED;
   memory.set(businessId, value);
   return value;
@@ -43,7 +43,7 @@ export async function writePolicy(businessId: string, policy: AdvancePolicy, exp
   if (current.version !== expectedVersion) throw new Error('VERSION_CONFLICT');
   const next: StoredPolicy = { policy, version: current.version + 1, updatedAt: new Date().toISOString() };
   const raw = JSON.stringify(next);
-  await SecureStore.setItemAsync(key(businessId), raw);
+  await setDeviceValue(key(businessId), raw);
   memory.set(businessId, next);
   return next;
 }

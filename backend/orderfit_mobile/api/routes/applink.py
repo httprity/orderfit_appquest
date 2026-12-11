@@ -25,6 +25,7 @@ from orderfit_mobile.contracts.applink import (
     SmsCommandView,
     SubscriptionOtpRequest,
     SubscriptionOtpVerifyRequest,
+    SubscriptionVerifyRequest,
     SubscriptionView,
 )
 from orderfit_mobile.errors import ApiError, ErrorEnvelope
@@ -47,6 +48,7 @@ from orderfit_mobile.services.pro_activation import (
     verify_subscription_otp,
 )
 from orderfit_mobile.services.pro_cancellation import cancel_subscription
+from orderfit_mobile.services.pro_verification import verify_subscription
 
 router = APIRouter(prefix="/applink", tags=["applink"])
 
@@ -181,6 +183,27 @@ def read_subscription(ctx: ApplinkActor, request: Request) -> SubscriptionView:
         ctx.business_id,
         _applink_settings(request),
         owner_id=ctx.user_id if ctx.role == "owner" else None,
+    )
+
+
+@router.post("/subscription/verify", response_model=SubscriptionView)
+def verify_existing_subscription(
+    body: SubscriptionVerifyRequest,
+    key: CommandKey,
+    ctx: SignupOwner,
+    engine: Database,
+    request: Request,
+) -> SubscriptionView:
+    peer = request.client.host if request.client else "unknown"
+    return verify_subscription(
+        engine,
+        business_id=ctx.business_id,
+        user_id=ctx.user_id,
+        command_key=key,
+        body=body,
+        peer=peer,
+        settings=_applink_settings(request),
+        client=_applink_client(request),
     )
 
 

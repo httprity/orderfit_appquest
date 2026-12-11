@@ -1,3 +1,6 @@
+import { Redirect } from 'expo-router';
+import { isFeatureAvailable } from '@/lib/api/availability';
+import { config } from '@/lib/config';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -5,7 +8,13 @@ import { Banner, Button, Card, Heading, Pill, Screen, Sheet, SmsBubble, T } from
 import { fonts } from '@/constants/theme';
 import { usePrefs } from '@/lib/i18n';
 
-export default function DesignSystem() {
+/** Not backed in production builds: redirect instead of showing simulated content. */
+export default function DesignSystemRoute() {
+  if (!isFeatureAvailable('designShowcase', config.dataMode)) return <Redirect href="/" />;
+  return <DesignSystem />;
+}
+
+function DesignSystem() {
   const { colors, t } = usePrefs();
   const [preview, setPreview] = useState(false);
   const swatches = ['accent', 'paper', 'ink', 'greenSoft', 'amberSoft', 'redSoft'] as const;

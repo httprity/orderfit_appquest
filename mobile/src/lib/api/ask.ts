@@ -1,5 +1,6 @@
 import { mutate } from '@/lib/api/client';
 import type { MobileOrderReviewView } from '@/lib/api/orderfit';
+import type { components } from '@/lib/api/mobile-generated-api';
 
 const ASK_TIMEOUT_MS = 210_000;
 
@@ -35,6 +36,8 @@ export type AskResponse = {
   options: string[];
   pending: AskPending | null;
   error: Notice | null;
+  original?: components['schemas']['FinancialSummaryResponse'] | null;
+  hypothetical?: components['schemas']['FinancialSummaryResponse'] | null;
 };
 
 export function askConfirmedOrder(businessId: string, review: MobileOrderReviewView, input: AskQuestion) {

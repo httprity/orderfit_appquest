@@ -27,6 +27,9 @@ for (const feature of [
   'members',
   'audit',
   'notifications',
+  'consultations',
+  'reportPurchase',
+  'designShowcase',
 ]) {
   assert.equal(live[feature], false, `live should mark ${feature} unavailable`);
   assert.equal(isFeatureAvailable(feature, 'live'), false, `isFeatureAvailable(${feature}, live)`);
@@ -46,6 +49,9 @@ for (const feature of [
   'audit',
   'notifications',
   'applinkPlan',
+  'consultations',
+  'reportPurchase',
+  'designShowcase',
 ]) {
   assert.equal(mock[feature], true, `mock should keep ${feature} enabled`);
 }

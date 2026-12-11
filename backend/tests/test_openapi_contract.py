@@ -71,6 +71,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/applink/subscription": {"get"},
         "/api/v1/applink/subscription/otp": {"post"},
         "/api/v1/applink/subscription/otp/verify": {"post"},
+        "/api/v1/applink/subscription/verify": {"post"},
         "/api/v1/applink/subscription/cancel": {"post"},
         "/api/v1/applink/reports": {"get"},
         "/api/v1/applink/reports/{evaluation_id}": {"get"},
@@ -81,9 +82,12 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/applink/alerts/sms": {"post"},
         "/api/v1/applink/alerts/sms/commands": {"get"},
         "/applink/callbacks/sms/mo": {"post"},
+        "/applink/callbacks/sms/mo/{token}": {"post"},
         "/applink/callbacks/sms/delivery-report": {"post"},
+        "/applink/callbacks/sms/delivery-report/{token}": {"post"},
         "/applink/callbacks/ussd": {"post"},
         "/applink/callbacks/subscription/notification": {"post"},
+        "/applink/callbacks/subscription/notification/{token}": {"post"},
         "/applink/callbacks/caas/notification": {"post"},
     }
     assert set(paths.keys()) == set(expected_paths.keys())

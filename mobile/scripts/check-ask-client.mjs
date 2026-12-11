@@ -10,7 +10,7 @@ const globals = {
   AbortSignal: { timeout(ms) { timeoutValues.push(ms); return { timeout: ms }; } },
   fetch: async (url, init) => {
     calls.push({ url, init });
-    return { ok: true, json: async () => ({ status: 'completed' }) };
+    return { ok: true, text: async () => JSON.stringify({ status: 'completed' }) };
   },
 };
 

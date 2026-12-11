@@ -51,6 +51,7 @@ class SubscriptionView(BaseModel):
     confirmed_at: datetime | None = None
     cancel_available: bool = False
     signup_available: bool = False
+    sms_available: bool = False
     signup_terms: SignupTerms | None = None
     otp_attempt: OtpAttemptView | None = None
 
@@ -69,11 +70,21 @@ class SubscriptionOtpRequest(BaseModel):
     terms_version: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
 
+class SubscriptionVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    msisdn: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, pattern=r"^(?:\+?880|0)1[0-9]{9}$"),
+    ]
+
+
 class SubscriptionOtpVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     attempt_id: UUID
-    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
+    # AppLink documents no PIN length; live subscription PINs are five digits.
+    otp: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{4,10}$")]
 
 
 class ChargeStartRequest(BaseModel):

@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Banner, Button, Card, IconTile, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
-import { useSubscription, useUnsubscribe, useRole } from '@/lib/api/hooks';
+import { Banner, Button, Card, Field, IconTile, Pill, QueryBoundary, Screen, SummaryRow, T } from '@/components/ui';
+import { useSendSmsAlert, useSubscription, useUnsubscribe, useRole } from '@/lib/api/hooks';
 import type { SubscriptionState } from '@/lib/api/applink';
 import { config } from '@/lib/config';
 import { fonts } from '@/constants/theme';
@@ -18,6 +19,9 @@ export default function Plan() {
   const unsub = useUnsubscribe();
   const role = useRole();
   const authorized = role === 'owner';
+  const smsManager = role === 'owner' || role === 'risk_officer';
+  const sms = useSendSmsAlert();
+  const [smsText, setSmsText] = useState('');
   const freqText = (f: string) => {
     const k = frequencyKey(f);
     return k ? t(k) : f;
@@ -25,6 +29,7 @@ export default function Plan() {
   return (
     <Screen title={t('yourPlan')} back>
       {config.dataMode === 'mock' ? <Banner tone="soft">{t('telcoAlerts')}</Banner> : null}
+      {q.data && !q.data.sms_available ? <Banner tone="soft">{t('smsUnavailable')}</Banner> : null}
       <QueryBoundary q={q}>
         {(s) => {
           const linked = s.state === 'REGISTERED' || s.state === 'TRIAL';
@@ -64,6 +69,22 @@ export default function Plan() {
                 <Banner tone="soft">{t(s.state === 'INITIAL' ? 'signupInProgress' : 'paymentUnavailable')}</Banner>
               ) : null}
               {unsub.isError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+              {smsManager && linked && s.sms_available && config.dataMode === 'live' ? (
+                <Card style={{ gap: 10 }}>
+                  <T style={{ fontFamily: fonts.textBold, fontSize: 16 }}>{t('smsTestTitle')}</T>
+                  <T>{t('smsTestHint')}</T>
+                  <Field label={t('smsTestMessage')} value={smsText} onChangeText={setSmsText} maxLength={320} multiline />
+                  <Button label={t('smsTestSend')} busy={sms.isPending}
+                    disabled={sms.isPending || smsText.trim().length === 0}
+                    onPress={() => sms.mutate(smsText.trim())} />
+                  {sms.data ? (
+                    <Banner tone={sms.data.accepted ? 'soft' : 'bad'}>
+                      {`${t(sms.data.accepted ? 'smsAccepted' : 'smsNotAccepted')} ${sms.data.masked_address}${sms.data.request_id ? ` · ${t('smsReference')} ${sms.data.request_id}` : ''}`}
+                    </Banner>
+                  ) : null}
+                  {sms.isError ? <Banner tone="bad">{sms.error.message || t('errorGeneric')}</Banner> : null}
+                </Card>
+              ) : null}
             </>
           );
         }}

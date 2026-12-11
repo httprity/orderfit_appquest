@@ -2,7 +2,7 @@ import { cashForecastKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
 import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { applinkApi, type SubscriptionView } from '@/lib/api/applink';
+import { applinkApi, type SmsAlertResult, type SubscriptionView } from '@/lib/api/applink';
 import { ApiError, NetworkError, newIdempotencyKey } from '@/lib/api/client';
 import {
   orderfitApi,
@@ -24,8 +24,6 @@ import {
   type MobileCashPostingView,
   type MobileCorrectSettlement,
   type MobileObligationSummaryView,
-  type MobileRecordSettlement,
-  type MobileRecordUnallocatedCash,
   type MobileSettlementReceiptView,
   type MobileReopenOrder,
   type MobileUpdateOrder,
@@ -203,28 +201,6 @@ export function useCancellationFlows(enabled = true) {
     queryKey: ['cancellation-flows', b],
     queryFn: () => orderfitApi.cancellationFlows(b),
     enabled: !isMock && !!b && enabled,
-  });
-}
-
-export function useRecordCancellationFlowPosting() {
-  const b = useBusinessId();
-  const qc = useQueryClient();
-  return useMutation<
-    import('./orderfit').MobileCancellationFlowPostingReceiptView,
-    Error,
-    { flowId: string; body: import('./orderfit').MobileRecordCancellationFlowPosting; key: string }
-  >({
-    mutationFn: ({ flowId, body, key }) =>
-      orderfitApi.recordCancellationFlowPosting(b, flowId, body, { idempotencyKey: key }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['cancellation-flows', b] });
-      void qc.invalidateQueries({ queryKey: ['order-cancellations', b] });
-      void qc.invalidateQueries({ queryKey: cashPostingsKey(b) });
-      void qc.invalidateQueries({ queryKey: ['mobile-obligations', b] });
-      void qc.invalidateQueries({ queryKey: cashForecastKey(b) });
-      void qc.invalidateQueries({ queryKey: ['order-review', b] });
-      void qc.invalidateQueries({ queryKey: ['mobile-evaluation', b] });
-    },
   });
 }
 
@@ -421,47 +397,6 @@ export const useMobileCashPostings = () => {
     queryFn: () => orderfitApi.mobileCashPostings(b),
   });
 };
-
-export function useRecordSettlement() {
-  const b = useBusinessId();
-  const qc = useQueryClient();
-  return useMutation<
-    MobileSettlementReceiptView,
-    Error,
-    { obligationId: string; body: MobileRecordSettlement; key: string }
-  >({
-    mutationFn: ({ obligationId, body, key }) =>
-      orderfitApi.recordSettlement(b, obligationId, body, { idempotencyKey: key }),
-    onSettled: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['mobile-obligations', b] }),
-        qc.invalidateQueries({ queryKey: cashPostingsKey(b) }),
-        qc.invalidateQueries({ queryKey: cashForecastKey(b) }),
-        qc.invalidateQueries({ queryKey: ['order-review', b] }),
-        qc.invalidateQueries({ queryKey: ['order', b] }),
-        qc.invalidateQueries({ queryKey: ['orders', b] }),
-      ]);
-    },
-  });
-}
-
-export function useRecordUnallocatedCash() {
-  const b = useBusinessId();
-  const qc = useQueryClient();
-  return useMutation<MobileCashPostingView, Error, { body: MobileRecordUnallocatedCash; key: string }>({
-    mutationFn: ({ body, key }) =>
-      orderfitApi.recordUnallocatedCash(b, body, { idempotencyKey: key }),
-    onSettled: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: cashPostingsKey(b) }),
-        qc.invalidateQueries({ queryKey: cashForecastKey(b) }),
-        qc.invalidateQueries({ queryKey: ['order-review', b] }),
-        qc.invalidateQueries({ queryKey: ['order', b] }),
-        qc.invalidateQueries({ queryKey: ['orders', b] }),
-      ]);
-    },
-  });
-}
 
 export function useCorrectSettlement() {
   const b = useBusinessId();
@@ -1154,6 +1089,13 @@ export function useFitOrder(deal: DealView | undefined, evaluation: EvaluationRe
   });
 }
 
+/** The demo engine's exact payment-only reassessment, with no proposed supplier actions. */
+export function previewMockPaymentPlan(deal: DealView, evaluation: EvaluationResultV1, advanceBps: number): FitResult {
+  const outcome = fitEngine.evaluatePlan(mockFitInput(deal, evaluation), advanceBps, []);
+  if (!outcome.ok) throw new ApiError('Invalid plan', outcome.error, 422);
+  return outcome.result;
+}
+
 /** Re-simulates the user's selection of proposed actions. */
 export function useEvaluateFitPlan(deal: DealView | undefined, evaluation: EvaluationResultV1 | undefined) {
   const b = useBusinessId();
@@ -1222,6 +1164,28 @@ export function useSubscription() {
   });
 }
 
+export function useVerifyExistingSubscription() {
+  const b = useBusinessId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { msisdn: string; key: string }) => {
+      if (!isMock) return applinkApi.verifyExistingSubscription(b, v.msisdn, v.key);
+      const digits = v.msisdn.replace(/\D/g, '');
+      const head = digits.slice(0, 5);
+      const tail = digits.slice(-3);
+      mockSub = {
+        ...mock.mockLinkedSubscription,
+        msisdn_display: `${head}•••••${tail}`,
+        plan: { name: 'OrderFit Pro', amount_bdt: '1.39', frequency: 'daily' },
+        signup_available: false,
+        signup_terms: null,
+        otp_attempt: null,
+      };
+      return wait(mockSub);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
 export function useRequestLinkOtp() {
   const b = useBusinessId();
   const qc = useQueryClient();
@@ -1247,6 +1211,24 @@ export function useVerifyLinkOtp() {
       return wait(mockSub);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['subscription', b] }),
+  });
+}
+/**
+ * Send one SMS alert. The idempotency key is kept for the same business and message, so a
+ * second press after an unclear result asks the backend about the same command instead of
+ * sending a new SMS. A different message gets a new key.
+ */
+export function useSendSmsAlert() {
+  const b = useBusinessId();
+  const command = useRef<{ business: string; message: string; key: string } | null>(null);
+  return useMutation<SmsAlertResult, Error, string>({
+    mutationFn: async (message: string) => {
+      if (isMock) throw new Error('SMS is not available in mock mode');
+      if (command.current?.business !== b || command.current.message !== message) {
+        command.current = { business: b, message, key: newIdempotencyKey() };
+      }
+      return applinkApi.sendSmsAlert(b, message, command.current.key);
+    },
   });
 }
 export function useUnsubscribe() {

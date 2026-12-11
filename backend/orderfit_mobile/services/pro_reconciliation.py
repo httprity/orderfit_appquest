@@ -64,10 +64,20 @@ async def subscription_reconciler(engine: Engine, client: ApplinkClient):
         while not stop.is_set():
             try:
                 await asyncio.to_thread(process_report_settlements, engine)
-                await asyncio.to_thread(reconcile_cancellation, engine, client)
+                if client.settings.cancellation_dispatch_enabled:
+                    await asyncio.to_thread(reconcile_cancellation, engine, client)
                 if client.settings.has_secure_endpoint(ApplinkService.SUBSCRIPTION_CHARGING_INFO):
                     await asyncio.to_thread(reconcile_subscriptions, engine, client)
-                await asyncio.to_thread(dispatch_alert, engine, client)
+                if (
+                    client.settings.sms_dispatch_enabled
+                    and client.settings.has_secure_endpoint(ApplinkService.SMS_SEND)
+                ):
+                    try:
+                        await asyncio.to_thread(dispatch_alert, engine, client)
+                    except Exception as exc:
+                        logger.warning(
+                            "applink_sms_dispatch_failed error=%s", type(exc).__name__
+                        )
             except SQLAlchemyError:
                 logger.warning("Applink subscription reconciliation storage unavailable")
             try:

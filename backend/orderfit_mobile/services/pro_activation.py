@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,6 +16,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
+from orderfit_mobile.applink.callback_auth import configured_token
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.applink.models import (
@@ -41,6 +43,8 @@ from orderfit_mobile.contracts.applink import (
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services.identity import set_scope
 
+logger = logging.getLogger(__name__)
+
 PROVIDER_ERRORS = (
     ApplinkNotProvisioned,
     ApplinkPlatformError,
@@ -64,6 +68,10 @@ ERRORS = {
         "This business has a subscription or an activation in progress.",
     ),
     "APPLINK_NUMBER_RESERVED": (409, "This billing number is unavailable."),
+    "APPLINK_ALREADY_SUBSCRIBED": (
+        409,
+        "This number already has an OrderFit Pro subscription with the carrier.",
+    ),
 }
 REQUIRED_SERVICES = (
     ApplinkService.OTP_REQUEST,
@@ -90,14 +98,15 @@ def _terms(settings: ApplinkSettings) -> SignupTerms | None:
         or not any(c in "123456789" for c in amount)
         or not name
         or len(name) > 120
-        or settings.subscription_frequency != "monthly"
+        or settings.subscription_frequency not in {"daily", "weekly", "monthly"}
     ):
         return None
-    consent = f"I agree to subscribe to {name} for BDT {amount} per month via Banglalink."
+    period = {"daily": "day", "weekly": "week", "monthly": "month"}[settings.subscription_frequency]
+    consent = f"I agree to subscribe to {name} for BDT {amount} per {period} via Banglalink."
     return SignupTerms(
         version=_hash(["pro-v1", consent]).hex(),
         consent_text=consent,
-        plan=PlanView(name=name, amount_bdt=amount, frequency="monthly"),
+        plan=PlanView(name=name, amount_bdt=amount, frequency=settings.subscription_frequency),
     )
 
 
@@ -196,6 +205,8 @@ def get_subscription(
         plan=plan,
         signup_terms=terms,
         signup_available=signup_available,
+        sms_available=settings.has_secure_endpoint(ApplinkService.SMS_SEND)
+        and bool(configured_token(settings, "sms_mo")),
         otp_attempt=attempt,
         msisdn_display=row["msisdn_display"] if row else None,
         confirmed_at=row["confirmed_at"] if row else None,
@@ -420,24 +431,7 @@ def request_subscription_otp(
                 )
 
     # The admission and exact consent are committed before the first carrier request.
-    error = reference = None
-    try:
-        result = client.otp_request(
-            OtpRequest(
-                subscriberId=address,
-                applicationMetaData=OtpApplicationMetaData(client="MOBILEAPP"),
-            )
-        )
-        reference = result.referenceNo or None
-    except ApplinkPlatformError as exc:
-        if exc.status_code == "E1343":
-            error = "NUMBER_NOT_ELIGIBLE"
-        elif exc.is_configuration or exc.status_code in {"E1312", "E1325", "E1856"}:
-            error = "APPLINK_UNAVAILABLE"
-    except ApplinkNotProvisioned:
-        error = "APPLINK_UNAVAILABLE"
-    except PROVIDER_ERRORS:
-        pass
+    reference, error = _send_otp(client, address, business_id)
 
     with _owner_transaction(engine, business_id, user_id) as db:
         current = _lock_subscription(db, business_id)
@@ -467,6 +461,69 @@ def request_subscription_otp(
             "send_error": error,
         }
     )
+
+
+_LONG_DIGITS = re.compile(r"\d{10,}")
+
+
+def _log_detail(value: object) -> str:
+    # Carrier text is logged for diagnosis; long digit runs could be numbers or references.
+    return _LONG_DIGITS.sub("<redacted>", str(value or ""))[:160]
+
+
+def _send_otp(
+    client: ApplinkClient, address: str, business_id: UUID
+) -> tuple[str | None, str | None]:
+    """Make the one carrier OTP request and log its sanitized outcome.
+
+    Returns (referenceNo, send_error). Neither set means the outcome is unknown.
+    """
+    error = reference = None
+    try:
+        result = client.otp_request(
+            OtpRequest(
+                subscriberId=address,
+                applicationMetaData=OtpApplicationMetaData(client="MOBILEAPP"),
+            )
+        )
+        reference = result.referenceNo or None
+        logger.info(
+            "applink_otp_request business=%s result=%s status=%s detail=%s masked=%s",
+            business_id,
+            "SENT" if reference else "NO_REFERENCE",
+            _log_detail(result.statusCode),
+            _log_detail(result.statusDetail),
+            mask_display_msisdn(address),
+        )
+    except ApplinkPlatformError as exc:
+        if exc.status_code == "E1343":
+            error = "NUMBER_NOT_ELIGIBLE"
+        elif exc.status_code == "E1351":
+            # The carrier sent no PIN: the number is already registered to this application.
+            error = "APPLINK_ALREADY_SUBSCRIBED"
+        elif exc.is_configuration or exc.status_code in {"E1312", "E1325", "E1856"}:
+            error = "APPLINK_UNAVAILABLE"
+        logger.warning(
+            "applink_otp_request business=%s result=REJECTED status=%s detail=%s "
+            "classified=%s masked=%s",
+            business_id,
+            _log_detail(exc.status_code),
+            _log_detail(exc.status_detail),
+            error or "UNKNOWN",
+            mask_display_msisdn(address),
+        )
+    except ApplinkNotProvisioned:
+        error = "APPLINK_UNAVAILABLE"
+        logger.warning("applink_otp_request business=%s result=NOT_PROVISIONED", business_id)
+    except PROVIDER_ERRORS as exc:
+        logger.warning(
+            "applink_otp_request business=%s result=UNKNOWN error=%s detail=%s masked=%s",
+            business_id,
+            type(exc).__name__,
+            _log_detail(exc),
+            mask_display_msisdn(address),
+        )
+    return reference, error
 
 
 def verify_subscription_otp(

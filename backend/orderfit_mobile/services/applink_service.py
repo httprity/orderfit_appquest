@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -20,7 +21,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import allows_direct_sms
-from orderfit_mobile.applink.models import SmsSendRequest, mask_address, to_tel_address
+from orderfit_mobile.applink.models import (
+    SmsSendRequest,
+    mask_address,
+    tel_addresses_equal,
+    to_tel_address,
+)
 from orderfit_mobile.applink.status import (
     SUCCESS,
     ApplinkNotProvisioned,
@@ -36,6 +42,19 @@ logger = logging.getLogger("orderfit_mobile.applink")
 
 _STALE_AFTER = timedelta(seconds=60)
 _MANAGERS = ("owner", "risk_officer")
+_MESSAGE_ID = re.compile(r"^[A-Za-z0-9._:-]{1,200}$")
+
+
+def safe_message_id(value: str | None) -> str | None:
+    """Keep a carrier message id only when it is an opaque token.
+
+    A blank, oversized, spaced, or ``tel:`` value is not stored. The send's
+    ``requestId`` remains the delivery-report key either way.
+    """
+    token = (value or "").strip()
+    if not _MESSAGE_ID.fullmatch(token) or token.lower().startswith("tel:"):
+        return None
+    return token
 
 
 def send_reserve_breach_alert(
@@ -55,6 +74,7 @@ def send_reserve_breach_alert(
         )
 
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         existing = _lock_command(db, business_id, user_id, command_key)
         if existing is not None:
             _require_same_request(message, existing)
@@ -68,6 +88,7 @@ def send_reserve_breach_alert(
             )
 
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         existing = _lock_command(db, business_id, user_id, command_key)
         if existing is not None:
             _require_same_request(message, existing)
@@ -102,12 +123,16 @@ def send_reserve_breach_alert(
             return _replay(raced)
 
     try:
+        # Carrier-issued masked subscriberIds are opaque tokens; sending them
+        # through to_tel_address would strip ``-``, whitespace and ``()``. Pass
+        # the stored subscriber verbatim and match the echo the same way.
         result = client.send_sms(
             SmsSendRequest(
                 message=message,
                 destinationAddresses=[subscriber],
                 deliveryStatusRequest="1",
-            )
+            ),
+            preserve_addresses=True,
         )
     except ApplinkNotProvisioned as exc:
         _finish(engine, business_id, user_id, command_key, "REJECTED", None, "UNCONFIGURED")
@@ -126,18 +151,42 @@ def send_reserve_breach_alert(
     request_id = (result.requestId or "").strip()
     stored_request = request_id if 0 < len(request_id) <= 200 else None
     destination = result.destinationResponses[0] if len(result.destinationResponses) == 1 else None
-    try:
-        echoed = to_tel_address(destination.address or "") if destination is not None else None
-    except ValueError:
-        echoed = None
-    accepted = (
+    message_id = safe_message_id(destination.messageId if destination is not None else None)
+    echoed = destination.address if destination is not None else None
+    carrier_accepted = (
         result.statusCode == SUCCESS
         and stored_request is not None
         and destination is not None
         and destination.statusCode == SUCCESS
-        and echoed == subscriber
     )
-    if not accepted:
+    # S1000 with an address we cannot prove is ambiguous. It is not a carrier
+    # rejection, and it is not sent again. The match tolerates a leading ``+``
+    # on either side but preserves all other characters, so masked opaque
+    # subscriberIds are compared byte-for-byte.
+    if carrier_accepted and not tel_addresses_equal(echoed, subscriber):
+        logger.info("applink_sms_unconfirmed request_id=%s", request_id)
+        if not _finish(
+            engine,
+            business_id,
+            user_id,
+            command_key,
+            "UNKNOWN",
+            stored_request,
+            SUCCESS,
+            message_id=message_id,
+        ):
+            raise ApiError(
+                503,
+                "APPLINK_UNKNOWN",
+                "The carrier outcome is unknown. This request will not be sent again.",
+            )
+        raise ApiError(
+            503,
+            "APPLINK_UNKNOWN",
+            "The carrier accepted an address that could not be confirmed. "
+            "This request will not be sent again.",
+        )
+    if not carrier_accepted:
         status = destination.statusCode if destination is not None else result.statusCode
         _finish(
             engine,
@@ -147,11 +196,21 @@ def send_reserve_breach_alert(
             "REJECTED",
             stored_request,
             status or "REJECTED",
+            message_id=message_id,
         )
         raise ApiError(502, "APPLINK_REJECTED", "Carrier did not accept the SMS.")
 
     logger.info("applink_sms_accepted request_id=%s", request_id)
-    if not _finish(engine, business_id, user_id, command_key, "ACCEPTED", request_id, SUCCESS):
+    if not _finish(
+        engine,
+        business_id,
+        user_id,
+        command_key,
+        "ACCEPTED",
+        request_id,
+        SUCCESS,
+        message_id=message_id,
+    ):
         raise ApiError(
             503,
             "APPLINK_UNKNOWN",
@@ -164,6 +223,7 @@ def list_unresolved_sms_commands(
     engine: Engine, *, business_id: UUID, user_id: UUID
 ) -> list[SmsCommandView]:
     with _manager_transaction(engine, business_id, user_id) as db:
+        _require_sms_storage(db)
         rows = (
             db.execute(
                 text("""
@@ -217,6 +277,22 @@ def _manager_transaction(engine: Engine, business_id: UUID, user_id: UUID) -> It
         yield db
 
 
+def _require_sms_storage(db: Connection) -> None:
+    """Fail closed when migration 0036 is not on this database.
+
+    The carrier is not called. The error is the existing unavailable code, not a
+    database outage and not a SQL message.
+    """
+    ready = db.execute(
+        text("""
+            SELECT to_regclass('mobile.applink_sms_command') IS NOT NULL
+               AND to_regprocedure('mobile.applink_claim_sms_attempt(uuid,uuid)') IS NOT NULL
+        """)
+    ).scalar_one()
+    if not ready:
+        raise ApiError(409, "APPLINK_UNAVAILABLE", "Direct SMS is not available.")
+
+
 def _lock_command(db: Connection, business_id: UUID, user_id: UUID, command_key: UUID):
     return (
         db.execute(
@@ -251,7 +327,7 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
     row = (
         db.execute(
             text("""
-                SELECT subscriber_id, state
+                SELECT subscriber_id, state, consented_at
                   FROM mobile.applink_subscription
                  WHERE business_id = :business
                  FOR SHARE
@@ -261,7 +337,12 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
         .mappings()
         .one_or_none()
     )
-    if row is None or row["state"] not in {"REGISTERED", "TRIAL"} or not row["subscriber_id"]:
+    if (
+        row is None
+        or row["state"] not in {"REGISTERED", "TRIAL"}
+        or not row["subscriber_id"]
+        or row["consented_at"] is None
+    ):
         raise ApiError(
             409,
             "SUBSCRIBER_NOT_CONSENTED",
@@ -310,6 +391,8 @@ def _finish(
     state: str,
     request_id: str | None,
     carrier_status: str | None,
+    *,
+    message_id: str | None = None,
 ) -> bool:
     with _manager_transaction(engine, business_id, user_id) as db:
         updated = db.execute(
@@ -317,6 +400,7 @@ def _finish(
                 UPDATE mobile.applink_sms_command
                    SET state = :state,
                        request_id = :request,
+                       message_id = :message,
                        carrier_status = :status,
                        updated_at = clock_timestamp()
                  WHERE business_id = :business
@@ -328,6 +412,7 @@ def _finish(
             {
                 "state": state,
                 "request": request_id,
+                "message": message_id,
                 "status": (carrier_status or "")[:40] or None,
                 "business": business_id,
                 "user": user_id,

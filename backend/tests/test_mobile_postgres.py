@@ -111,15 +111,23 @@ def mobile_database_at_revision(revision):
             hide_parameters=True,
         )
         try:
-            for attempt in range(50):
+            # Postgres restarts once while initdb finishes. Wait until two
+            # connections in a row succeed, or give up after a minute.
+            deadline = time.monotonic() + 60
+            stable = 0
+            while True:
                 try:
                     with bootstrap.connect() as db:
                         db.execute(text("SELECT 1"))
-                    break
+                    stable += 1
+                    if stable >= 2:
+                        break
+                    time.sleep(1)
                 except OperationalError:
-                    if attempt == 49:
+                    stable = 0
+                    if time.monotonic() >= deadline:
                         raise
-                    time.sleep(0.2)
+                    time.sleep(0.5)
         finally:
             bootstrap.dispose()
         docker(
@@ -149,7 +157,7 @@ def mobile_database_at_revision(revision):
 
 @pytest.fixture(scope="module")
 def database():
-    with mobile_database_at_revision("head") as database:
+    with mobile_database_at_revision("heads") as database:
         yield database
 
 
@@ -259,7 +267,7 @@ def test_financial_ai_forward_upgrade_preserves_existing_order_evidence():
                 for table in evidence_tables
             }
 
-        upgrade_mobile_database(admin.url.render_as_string(hide_password=False), "head")
+        upgrade_mobile_database(admin.url.render_as_string(hide_password=False), "heads")
 
         runtime = create_engine(runtime_url, hide_parameters=True)
         try:
@@ -7310,6 +7318,14 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
         assert client.post(callback, json=event).status_code == 200
         assert client.post(callback, json=event).status_code == 200
         assert client.post(callback, json=event | {"statusCode": "E1851"}).status_code == 200
+        assert client.get(report, headers=headers).json()["charge"]["state"] == "SUBMITTED"
+        with admin.begin() as db:
+            db.execute(
+                text("""
+                UPDATE mobile.applink_charge SET state = 'PAID' WHERE charge_id = :charge
+            """),
+                {"charge": charge["charge_id"]},
+            )
         assert client.get(report, headers=headers).json()["charge"]["state"] == "PAID"
 
         with monkeypatch.context() as patch:
@@ -7377,6 +7393,16 @@ def test_decision_report_purchase_recovery(database, provisioned, mock_applink_s
             "internalTrxId": "synthetic-settlement-after-lost-response",
         }
         assert client.post(callback, json=resolved_notice).status_code == 200
+        with admin.begin() as db:
+            untouched = db.execute(
+                text("SELECT state FROM mobile.applink_charge WHERE charge_id = :charge"),
+                {"charge": second["charge_id"]},
+            ).scalar_one()
+            assert untouched == "UNKNOWN"
+            db.execute(
+                text("UPDATE mobile.applink_charge SET state = 'PAID' WHERE charge_id = :charge"),
+                {"charge": second["charge_id"]},
+            )
         second_pdf = client.get(f"{base}/reports/{another_revision}/pdf", headers=headers)
         assert second_pdf.status_code == 200
         assert str(another_revision).encode() in second_pdf.content
@@ -7710,3 +7736,55 @@ def test_apparel_profile_and_fx_order_preview(database, provisioned):
     )
     saved = client.get(f"{base}/orders/{order_id}", headers=headers)
     assert saved.json()["order_value_minor"] == body["order_value_minor"]
+
+
+def test_cash_write_lost_response_replay_and_intentional_duplicates(
+    database, provisioned, business_calendar
+):
+    """A committed cash write whose response was lost is recovered by replaying its key;
+    an intentionally repeated, identical transaction with a new key is recorded separately."""
+    admin, _ = database
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    business_calendar(date(2026, 12, 5))
+    client, data = provisioned
+    owner = setup["owner_headers"]
+    base = f"/api/v1/businesses/{data['business']}"
+    cases = [
+        (
+            f"{base}/cash-postings",
+            f"{base}/cash-postings",
+            {"direction": "in", "amount_minor": "150000", "effective_date": "2026-12-03",
+             "reference": "TRX-LOST-1"},
+        ),
+        (
+            f"{base}/cash-postings/unallocated",
+            f"{base}/cash-postings",
+            {"direction": "in", "amount_minor": "70000", "effective_date": "2026-12-04",
+             "reference": "TRX-LOST-2"},
+        ),
+        (
+            f"{base}/cash-obligations",
+            f"{base}/cash-obligations",
+            {"direction": "out", "amount_minor": "90000", "due_date": "2026-12-20",
+             "description": "Utility bill", "source": "Invoice 7"},
+        ),
+    ]
+    for path, list_path, body in cases:
+        before = len(client.get(list_path, headers=owner).json())
+        key = {"Idempotency-Key": str(uuid4())}
+        committed = client.post(path, headers=owner | key, json=body)
+        assert committed.status_code == 201, committed.text
+        # The response is lost; the browser reloads and replays the persisted command.
+        for _ in range(2):
+            replay = client.post(path, headers=owner | key, json=body)
+            assert replay.status_code in (200, 201), replay.text
+            assert replay.json()["id"] == committed.json()["id"]
+        assert len(client.get(list_path, headers=owner).json()) == before + 1
+        # The same key cannot be reused for different money.
+        changed = body | {"amount_minor": "1"}
+        assert client.post(path, headers=owner | key, json=changed).status_code == 409
+        # An intentional second transaction with identical values uses a fresh key.
+        again = client.post(path, headers=owner | {"Idempotency-Key": str(uuid4())}, json=body)
+        assert again.status_code == 201, again.text
+        assert again.json()["id"] != committed.json()["id"]
+        assert len(client.get(list_path, headers=owner).json()) == before + 2

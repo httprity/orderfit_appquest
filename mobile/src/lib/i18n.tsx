@@ -389,8 +389,16 @@ const bn = {
   planState: 'অবস্থা',
   phone: 'মোবাইল নম্বর',
   linkNumber: 'বাংলালিংক নম্বর যুক্ত করুন',
+  checkExisting: 'আগের সাবস্ক্রিপশন দেখুন',
+  checkExistingHint: 'নম্বরটি আগে থেকে সাবস্ক্রাইব থাকলে, হ্যান্ডসেট পিন দিয়ে যাচাই হওয়ার পরেই অর্ডারফিট সেটি যুক্ত করে। ক্যারিয়ারের অবস্থা একা যথেষ্ট নয়।',
+  smsUnavailable: 'ক্যারিয়ারের এসএমএস রুট চালু না হওয়া পর্যন্ত এসএমএস সতর্কতা বন্ধ।',
   linkTitle: 'আপনার মোবাইল নম্বর',
   linkSub: 'বাংলালিংক নম্বর যাচাই করুন। অপারেটর নিশ্চিত করলে সাবস্ক্রিপশন চালু হবে।',
+  verifyExistingTitle: 'আগে থেকে চালু সাবস্ক্রিপশন',
+  verifyExistingBody: 'শর্টকোডে আগে চালু করা নম্বর যুক্ত করে। নতুন নিবন্ধন বা চার্জ হবে না। হ্যান্ডসেটের মালিকানা আগে থেকে প্রমাণিত না থাকলে নম্বর যুক্ত হবে না।',
+  verifyExistingPrice: 'হ্যান্ডসেটে নিশ্চিত দাম দৈনিক ১.৩৯ টাকা, করসহ।',
+  verifyExistingAction: 'চালু সাবস্ক্রিপশন যাচাই করুন',
+  verifyExistingPossession: 'এই নম্বর যুক্ত করতে আগে হ্যান্ডসেট পিনের প্রমাণ লাগবে। নতুন সাবস্ক্রিপশন বা চার্জ হয়নি।',
   enterOtp: 'ওটিপি লিখুন',
   otpSent: 'কোডটি নম্বরে পাঠানো হয়েছে',
   otpRequestPending: 'কোড পাঠানো হয়েছে কি না এখনো নিশ্চিত হয়নি। এই পৃষ্ঠা থেকে অনুরোধের অবস্থা দেখতে পাবেন।',
@@ -426,6 +434,13 @@ const bn = {
   payFailed: 'পেমেন্ট হয়নি',
   payUnknown: 'টাকা কাটা হয়েছে কি না জানা যায়নি। আবার পেমেন্ট করবেন না।',
   unsubscribe: 'প্ল্যান বাতিল করুন',
+  smsTestTitle: 'এসএমএস পাঠান',
+  smsTestHint: 'আপনার যুক্ত নম্বরে একটি এসএমএস যাবে। অপারেটরের এসএমএস চার্জ প্রযোজ্য হতে পারে।',
+  smsTestMessage: 'বার্তা',
+  smsTestSend: 'এসএমএস পাঠান',
+  smsAccepted: 'অপারেটর এসএমএস গ্রহণ করেছে। ডেলিভারি এখনো নিশ্চিত হয়নি।',
+  smsNotAccepted: 'অপারেটর এসএমএস গ্রহণ করেনি। আবার পাঠানোর আগে অবস্থা যাচাই করুন।',
+  smsReference: 'রেফারেন্স',
   customers: 'ক্রেতা',
   payees: 'টাকা পান যাঁরা',
   offers: 'ঋণের প্রস্তাব',
@@ -1018,8 +1033,16 @@ const en: Record<StringKey, string> = {
   planState: 'Status',
   phone: 'Mobile number',
   linkNumber: 'Link Banglalink number',
+  checkExisting: 'Check existing subscription',
+  checkExistingHint: 'If this number is already subscribed, OrderFit attaches it only after a handset PIN has verified the number. Carrier status alone is not enough.',
+  smsUnavailable: 'SMS alerts stay off until the carrier route is enabled.',
   linkTitle: 'Your mobile number',
   linkSub: 'Verify your Banglalink number. Your plan activates after carrier confirmation.',
+  verifyExistingTitle: 'Already active subscription',
+  verifyExistingBody: 'Attach a number that was already started on the shortcode. This does not register a new subscription or charge the handset. The number is attached only when handset ownership is already proven.',
+  verifyExistingPrice: 'The handset-confirmed price is BDT 1.39 per day, tax included.',
+  verifyExistingAction: 'Check existing subscription',
+  verifyExistingPossession: 'A handset PIN record is required before this number can be attached. No new subscription was registered and nothing was charged.',
   enterOtp: 'Enter OTP',
   otpSent: 'The code was sent to your number',
   otpRequestPending: 'We’re waiting to confirm whether the code was sent. This screen will update automatically.',
@@ -1055,6 +1078,13 @@ const en: Record<StringKey, string> = {
   payFailed: 'Payment failed',
   payUnknown: 'Outcome unknown. Do not assume it went through',
   unsubscribe: 'Cancel plan',
+  smsTestTitle: 'Send an SMS',
+  smsTestHint: 'One SMS goes to your linked number. Carrier SMS charges may apply.',
+  smsTestMessage: 'Message',
+  smsTestSend: 'Send SMS',
+  smsAccepted: 'The carrier accepted the SMS. Delivery is not confirmed yet.',
+  smsNotAccepted: 'The carrier did not accept the SMS. Check its status before sending again.',
+  smsReference: 'Reference',
   customers: 'Customers',
   payees: 'Payees',
   offers: 'Financing offers',
@@ -1298,4 +1328,10 @@ export function usePrefs(): PrefsValue {
   const v = useContext(PrefsContext);
   if (!v) throw new Error('usePrefs must be used inside PrefsProvider');
   return v;
+}
+
+export function LightSurface({ children }: { children: ReactNode }) {
+  const prefs = usePrefs();
+  const value = useMemo(() => ({ ...prefs, scheme: 'light' as const, colors: palettes.light }), [prefs]);
+  return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;
 }

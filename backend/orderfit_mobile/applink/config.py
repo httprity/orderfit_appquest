@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
 
 OFFICIAL_SMS_SEND = "https://api.applink.com.bd/sms/send"
 
@@ -86,12 +86,23 @@ class ApplinkSettings(BaseSettings):
     otp_request_url: str | None = None
     otp_verify_url: str | None = None
     otp_replay_key: SecretStr | None = None
+    # Separate 256-bit hex secrets embedded in callback URLs. Empty fails closed.
+    callback_sms_mo_token: SecretStr | None = None
+    callback_subscription_token: SecretStr | None = None
+    callback_delivery_report_token: SecretStr | None = None
+    # While set, MO accepts one challenge and makes no carrier call.
+    mo_diagnostic_challenge: str | None = None
+    # Peers permitted to bypass forward-confirmed reverse DNS for the SMS MO
+    # endpoint only, and only while mo_diagnostic_challenge is set. Scoped,
+    # temporary, and fail-closed everywhere else. The callback secret still gates.
+    mo_diagnostic_allowed_source_ips: list[str] = []
     caas_debit_url: str | None = None
     caas_otp_verify_url: str | None = None
     caas_balance_url: str | None = None
 
-    # Trusted Applink webhook egress IPs. Empty permits local mock/dev only; on Render
-    # (RENDER=true) an empty list fails closed for every callback route.
+    # Optional static peer list. Empty does not reject a callback that already passed
+    # forward-confirmed reverse DNS and its secret. A non-empty list still rejects
+    # a peer that is absent. Host, Origin, and untrusted forwarding headers do not.
     allowed_source_ips: list[str] = []
 
     # Commercial disclosure settings (SD-01); "TBD" disables initiation in mobile routes.
@@ -105,6 +116,24 @@ class ApplinkSettings(BaseSettings):
 
     # Outbound HTTP timeout. A timeout on charging is UNKNOWN, never retried blindly.
     timeout_seconds: float = 15.0
+
+    # Financial alert SMS stays off unless an operator sets this for a test.
+    # Process start does not send while this is false.
+    sms_dispatch_enabled: bool = False
+    # A per-part SMS price. The subscription amount is a different charge.
+    sms_part_amount_bdt: str | None = None
+    # Background unregister stays off unless an operator turns it on.
+    cancellation_dispatch_enabled: bool = False
+
+    def approved_sms_part_charge(self) -> bool:
+        raw = (self.sms_part_amount_bdt or "").strip()
+        if not raw or raw.upper() == "TBD":
+            return False
+        try:
+            amount = Decimal(raw)
+        except InvalidOperation:
+            return False
+        return amount > 0
 
     def url_for(self, service: ApplinkService) -> str | None:
         raw = getattr(self, f"{service.value}_url")
@@ -155,6 +184,16 @@ class ApplinkSettings(BaseSettings):
         return {
             "applicationId": self.app_id or None,
             "password": "***redacted***" if self.password is not None else None,
+            "callbackTokens": "configured"
+            if any(
+                secret is not None and secret.get_secret_value()
+                for secret in (
+                    self.callback_sms_mo_token,
+                    self.callback_subscription_token,
+                    self.callback_delivery_report_token,
+                )
+            )
+            else "absent",
             "enabledServices": self.enabled_services(),
             "subscriptionAmountBdt": self.subscription_amount_bdt,
             "caasReportAmountBdt": self.caas_report_amount_bdt,

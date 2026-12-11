@@ -4636,6 +4636,11 @@ export interface components {
              * @default false
              */
             signup_available: boolean;
+            /**
+             * Sms Available
+             * @default false
+             */
+            sms_available: boolean;
             signup_terms?: components["schemas"]["SignupTerms"] | null;
             otp_attempt?: components["schemas"]["OtpAttemptView"] | null;
         };
