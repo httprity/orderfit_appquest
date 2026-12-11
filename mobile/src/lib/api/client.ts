@@ -56,7 +56,17 @@ async function request<T>(
   }
 
   if (response.ok && decode) return decode(response);
-  const body = (await response.json().catch(() => ({}))) as T & ErrorEnvelope;
+  const raw = await response.text().catch(() => '');
+  let body = {} as T & ErrorEnvelope;
+  let parsed = false;
+  if (raw) {
+    try {
+      body = JSON.parse(raw) as T & ErrorEnvelope;
+      parsed = true;
+    } catch {
+      /* Handled below: an error status keeps its fallback message. */
+    }
+  }
   if (!response.ok) {
     const code = body?.error?.code ?? 'REQUEST_FAILED';
     if (token && isSessionExpired(response.status, code) && isCurrentToken(token)) {
@@ -68,6 +78,10 @@ async function request<T>(
         : `Request failed (${response.status})`;
     throw new ApiError(body?.error?.message ?? fallback, code, response.status);
   }
+  if (response.status === 204 || !raw) return undefined as T;
+  // A 2xx that is not JSON (for example a proxy page) is a protocol error, not an empty DTO.
+  // It reports as a 5xx so retry-safe writes keep their idempotency key for recovery.
+  if (!parsed) throw new ApiError('The service returned an unreadable response.', 'INVALID_RESPONSE', 502);
   return body;
 }
 
