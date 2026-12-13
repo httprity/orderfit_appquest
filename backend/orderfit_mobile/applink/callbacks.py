@@ -319,18 +319,14 @@ def _status_reply_allowed(engine: Engine | None, client: ApplinkClient, source: 
         return False
     if not client.settings.has_secure_endpoint(ApplinkService.SMS_SEND):
         return False
+    # The callback has no tenant scope, so row-level security hides the subscription table.
+    # The definer function answers only whether this address may receive the reply.
     with engine.begin() as db:
         allowed = db.execute(
-            text("""
-                SELECT 1
-                  FROM mobile.applink_subscription
-                 WHERE state IN ('REGISTERED', 'TRIAL')
-                   AND subscriber_id = :source
-                   AND consented_at IS NOT NULL
-            """),
+            text("SELECT mobile.applink_status_reply_allowed(:source)"),
             {"source": source},
-        ).scalar_one_or_none()
-    return allowed is not None
+        ).scalar_one()
+    return bool(allowed)
 
 
 def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
