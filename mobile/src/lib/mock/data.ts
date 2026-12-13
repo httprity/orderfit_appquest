@@ -208,9 +208,20 @@ const customerNames = {
   'cu-2': 'Mitali Enterprise',
   'cu-3': 'Noor Builders',
   'cu-4': 'Sarker Foods',
+  'cu-5': 'Karim Garments',
+  'cu-6': 'Noor Fabrics',
 };
 
-const deal = (id: string, ref: string, status: DealView['status'], value: number, customerId: keyof typeof customerNames): DealView =>
+/** A synthetic supplier cost for a demo order (same shape as an order created in the app). */
+const supplierCost = (dealId: string, date: string, amount: number, key = 'cost-1') => ({
+  event_id: null, cost_key: key, event_date: date, amount_minor: taka(amount), kind: 'supplier_payment' as const,
+  is_deferrable: false, incremental: true, nonincremental_reason: null, invoice_ref: null, payee_id: null,
+  original_obligation_id: `${dealId}-${key}`,
+  evidence: [{ document_id: null, content_hash: null, candidate_id: null, confirmed_field_id: null, source_role: 'other' as const, page: null, quote: null, manual_attestation: 'Synthetic demo order', override_reason: null }],
+});
+
+const deal = (id: string, ref: string, status: DealView['status'], value: number, customerId: keyof typeof customerNames,
+  extra: { delivery?: string; costs?: unknown[] } = {}): DealView =>
   cast<DealView>({
     id,
     public_ref: ref,
@@ -223,7 +234,7 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
     start_date: START,
     opening_cash_minor: taka(180000),
     order_value_minor: taka(value),
-    inputs: { opening_cash_minor: taka(180000), reserve_minor: taka(50000), order_value_minor: taka(value), order_date: START, invoice_date: null, delivery_date: null, payment_basis: 'invoice', payment_days: 30, customer_id: customerId, constraints_id: 'co-1', costs: [] },
+    inputs: { opening_cash_minor: taka(180000), reserve_minor: taka(50000), order_value_minor: taka(value), order_date: START, invoice_date: null, delivery_date: extra.delivery ?? null, payment_basis: 'invoice', payment_days: 30, customer_id: customerId, constraints_id: 'co-1', costs: extra.costs ?? [] },
     live_evaluation_id: id === 'deal-a104' ? 'ev-a104' : (status === 'awaiting_confirm' ? null : `ev-${id}`),
     is_stale: false,
     findings: status === 'awaiting_confirm' ? [{ code: 'COVERAGE_GAP', field: 'costs', message: 'Cost coverage is incomplete.', blocking: false, resolution: 'acknowledge_coverage' }] : [],
@@ -231,10 +242,15 @@ const deal = (id: string, ref: string, status: DealView['status'], value: number
   });
 
 export const mockDeals: DealView[] = [
-  deal('deal-a104', 'A104', 'awaiting_approval', 300000, 'cu-1'),
-  deal('deal-a102', 'A102', 'awaiting_reply', 185000, 'cu-2'),
+  deal('deal-a104', 'A104', 'awaiting_approval', 300000, 'cu-1', { delivery: day(2) }),
+  deal('deal-a102', 'A102', 'awaiting_reply', 185000, 'cu-2', { delivery: day(20) }),
   deal('deal-a098', 'A098', 'committed', 240000, 'cu-3'),
   deal('deal-a091', 'A091', 'awaiting_confirm', 90000, 'cu-4'),
+  // Safe as-is: one ৳45,000 supplier payment keeps cash well above the reserve.
+  deal('deal-a110', 'A110', 'awaiting_approval', 150000, 'cu-5', { delivery: '2026-07-12', costs: [supplierCost('deal-a110', day(5), 45000)] }),
+  // Risky: ৳3,00,000 of fabric is paid on the order date, before any customer money can arrive, so no payment plan makes it safe.
+  deal('deal-a112', 'A112', 'awaiting_approval', 600000, 'cu-6', { delivery: '2026-07-30',
+    costs: [supplierCost('deal-a112', START, 300000), supplierCost('deal-a112', day(3), 130000, 'cost-2')] }),
 ];
 
 export const mockOverview = cast<BusinessOverviewView>({
@@ -262,7 +278,9 @@ export const mockOverview = cast<BusinessOverviewView>({
   ],
   verdict_distribution: { feasible_as_is_pct: 25, deposit_required_pct: 50, split_milestones_pct: 0, financing_needed_pct: 25, feasible_as_is_count: 1, deposit_required_count: 2, split_milestones_count: 0, financing_needed_count: 1 },
   recent_settlements: [
+    { id: 's0', deal_id: 'deal-a110', customer_name: customerNames['cu-5'], public_ref: 'A110', order_no: null, amount_minor: taka(150000), terms: '', status: 'safe', status_label: 'Safe', evaluated_at: `${START}T11:00:00Z` },
     { id: 's1', deal_id: 'deal-a104', customer_name: customerNames['cu-1'], public_ref: 'A104', order_no: null, amount_minor: taka(300000), terms: '', status: 'deposit', status_label: 'Accept with changes', evaluated_at: `${START}T10:30:00Z` },
+    { id: 's5', deal_id: 'deal-a112', customer_name: customerNames['cu-6'], public_ref: 'A112', order_no: null, amount_minor: taka(600000), terms: '', status: 'declined', status_label: 'Risky', evaluated_at: `${START}T10:00:00Z` },
     { id: 's2', deal_id: 'deal-a102', customer_name: customerNames['cu-2'], public_ref: 'A102', order_no: null, amount_minor: taka(185000), terms: '', status: 'deposit', status_label: 'Offer sent', evaluated_at: `${START}T09:00:00Z` },
     { id: 's3', deal_id: 'deal-a098', customer_name: customerNames['cu-3'], public_ref: 'A098', order_no: null, amount_minor: taka(240000), terms: '', status: 'safe', status_label: 'Acknowledged', evaluated_at: `${START}T08:00:00Z` },
     { id: 's4', deal_id: 'deal-a091', customer_name: customerNames['cu-4'], public_ref: 'A091', order_no: null, amount_minor: taka(90000), terms: '', status: 'declined', status_label: 'Needs review', evaluated_at: `${START}T07:00:00Z` },

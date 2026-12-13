@@ -26,7 +26,8 @@ const Animated = {
   },
   loop: () => ({ start: () => { state.starts += 1; }, stop: () => { state.stops += 1; } }),
 };
-const native = { Animated, Easing: { linear: 'linear' }, Platform: { OS: 'web' }, View: 'View', TextInput: 'TextInput', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator' };
+const native = { Animated, Easing: { linear: 'linear' }, Platform: { OS: 'web' }, View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable',
+  ActivityIndicator: 'ActivityIndicator', KeyboardAvoidingView: 'KeyboardAvoidingView', ScrollView: 'ScrollView' };
 const ui = Object.fromEntries(['Banner', 'Button', 'Card', 'Field', 'Heading', 'Pill', 'Screen', 'StickyBar', 'SummaryRow', 'T'].map((name) => [name, name]));
 const common = {
   react,
@@ -81,15 +82,34 @@ const confirmed = await load('../src/components/ConfirmedOrderAsk.tsx', {
   '@/components/AskChat': chat,
   '@/lib/api/ask': {},
 });
+const kit = Object.fromEntries(['Body', 'ChipButton', 'DIcon', 'DScreen', 'Meta', 'PageTitle'].map((name) => [name, name]));
 const decision = await load('../src/components/decision/AskOrderFitScreen.tsx', {
   '@tanstack/react-query': mutation,
-  '@/components/AskChat': chat,
-  '@/components/ConsultButton': { ConsultButton: 'ConsultButton' },
+  'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
+  '@/components/ConsultButton': { useConsultAction: () => undefined },
   '@/lib/api/ask': {},
-  '@/lib/format': { formatDay: () => '', formatMoney: () => '' },
+  '@/lib/api/hooks': { previewMockPaymentPlan() {} },
+  '@/lib/decision-text': { useTx: () => (text) => text },
+  '@/lib/format': { asciiDigits: (value) => value, formatDay: () => '', formatMoney: () => '' },
   '@/lib/order-decision': { chatScope: () => 'scope' },
   './DecisionState': { useDecisionState: () => ({ chats: {}, setChats() {} }) },
+  './kit': { ...kit, useD: () => new Proxy({}, { get: () => ({}) }), usePad: () => 16, useLocalDigits: () => (text) => text },
 });
+
+// The redesigned chat has its own indicator; it follows the same animation, cleanup and reduced-motion rules.
+state.reduced = false;
+native.Platform.OS = 'web';
+const typing = decision.Typing();
+assert.equal(typing.props.accessibilityLiveRegion, 'polite');
+assert.equal(typing.props.accessibilityLabel, 'OrderFit is answering');
+const stopTyping = effects.pop()();
+assert.equal(state.starts, 3);
+stopTyping();
+assert.equal(state.stops, 3);
+state.reduced = true;
+decision.Typing();
+assert.equal(effects.pop()(), undefined);
+assert.equal(state.starts, 3);
 
 function contains(node, type) {
   if (!node || typeof node !== 'object') return false;
@@ -100,6 +120,6 @@ const review = { order_id: 'order', order: { order_value_minor: '1', currency: '
 for (const pending of [true, false]) {
   state.pending = pending;
   assert.equal(contains(confirmed.ConfirmedOrderAsk({ businessId: 'business', review, onRefresh() {}, initiallyOpen: true }), chat.AskTypingIndicator), pending);
-  assert.equal(contains(decision.AskOrderFitScreen({ business: 'business', review, customer: 'Customer' }), chat.AskTypingIndicator), pending);
+  assert.equal(contains(decision.AskOrderFitScreen({ business: 'business', review, customer: 'Customer', verdict: 'adjust' }), decision.Typing), pending);
 }
 console.log('Typing indicator animation, reduced motion, cleanup and pending-state checks passed.');

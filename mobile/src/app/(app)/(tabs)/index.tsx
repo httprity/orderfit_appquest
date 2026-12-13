@@ -5,17 +5,33 @@ import { OrderRegister } from '@/components/StandaloneOrders';
 import { BusinessCashForecast } from '@/components/BusinessCashForecast';
 import { CompactAction, ValuePanel } from '@/components/FinancialSummary';
 import { Icon } from '@/components/Icon';
-import { Banner, Card, Empty, Heading, List, QueryBoundary, Pill, Row, Screen, T } from '@/components/ui';
+import { OrderList, OrderRow } from '@/components/decision/kit';
+import { Banner, Card, Empty, Heading, QueryBoundary, Pill, Screen, T } from '@/components/ui';
 import { fonts, radius } from '@/constants/theme';
-import { canWrite, useDeals, useOverview, useRole } from '@/lib/api/hooks';
+import { canWrite, useDeals, useEvaluation, useOverview, useRole } from '@/lib/api/hooks';
 import { NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
-import { formatDay, formatMoney } from '@/lib/format';
+import { formatDay, formatMoney, localDigits } from '@/lib/format';
 import { usePrefs } from '@/lib/i18n';
-import { dealStatus } from '@/lib/status';
+import { useTx } from '@/lib/decision-text';
+import { decisionVerdict } from '@/lib/order-decision';
+
+/**
+ * Demo home row. The chip is the order's own assessment verdict, never its workflow or settlement status
+ * (a declined or offered deal is a business state, not a financial result).
+ */
+function VerdictRow({ dealId, evaluationId, customer, line, onPress }: {
+  dealId: string; evaluationId?: string | null; customer: string; line: string; onPress: () => void;
+}) {
+  const { t } = usePrefs();
+  const evaluation = useEvaluation(evaluationId ?? null, dealId);
+  const verdict = decisionVerdict(evaluation.data?.decision) ?? (evaluationId && evaluation.isPending ? undefined : 'pending');
+  return <OrderRow customer={customer} line={line} verdict={verdict} chipLabel={verdict === 'pending' ? t('review') : undefined} onPress={onPress} />;
+}
 
 export default function Overview() {
   const { t, lang, setLang, colors } = usePrefs();
+  const tx = useTx();
   const router = useRouter();
   const isMock = config.dataMode === 'mock';
   const q = useOverview(isMock);
@@ -74,16 +90,17 @@ export default function Overview() {
             {o.recent_settlements.length === 0 ? (
               <Empty title={t('emptyOrders')} sub={writer ? t('emptyOrdersSub') : undefined} />
             ) : (
-              <List>
+              <OrderList>
                 {o.recent_settlements.map((r) => {
                   const d = deals.data?.items.find((x) => x.id === r.deal_id);
-                  const st = d ? dealStatus(d.status) : null;
-                  const verdict = r.status === 'safe' ? t('safe') : r.status === 'declined' ? t('unsafe') : r.status === 'review' ? t('review') : t('safeWithChanges');
+                  const delivery = d?.inputs.delivery_date;
                   return (
-                    <Row key={r.id} icon="receipt" title={`${r.public_ref} · ${r.customer_name}`} sub={`${formatMoney(r.amount_minor, d?.currency ?? o.primary_currency)} · ${st ? t(st.key) : formatDay(r.evaluated_at, lang)}`} right={<Pill tone={r.status === 'safe' ? 'good' : r.status === 'declined' ? 'bad' : 'warn'}>{verdict}</Pill>} onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
+                    <VerdictRow key={r.id} dealId={r.deal_id} evaluationId={d?.live_evaluation_id} customer={r.customer_name}
+                      line={[localDigits(formatMoney(r.amount_minor, d?.currency ?? o.primary_currency), lang), delivery ? tx('Delivery {date}', { date: formatDay(delivery, lang, true) }) : null].filter(Boolean).join(' · ')}
+                      onPress={() => router.push({ pathname: '/deals/[id]', params: { id: r.deal_id } })} />
                   );
                 })}
-              </List>
+              </OrderList>
             )}
 
           </>

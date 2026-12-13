@@ -21,6 +21,11 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MONTHS_BN = ['জানু', 'ফেব', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
 const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
 
+/** Bangla digits in Bangla mode, unchanged in English. Display only: input parsing uses asciiDigits. */
+export function localDigits(text: string, lang: 'bn' | 'en'): string {
+  return lang === 'bn' ? text.replace(/[0-9]/g, (digit) => BENGALI_DIGITS[digit.charCodeAt(0) - 48]) : text;
+}
+
 export function asciiDigits(value: string): string {
   return value.replace(/[০-৯]/g, (digit) => String(BENGALI_DIGITS.indexOf(digit)));
 }

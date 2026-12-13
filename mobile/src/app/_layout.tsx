@@ -11,7 +11,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -34,16 +34,18 @@ function Guarded() {
   const signedOut = state.status === 'signed-out';
   const needsBusiness = state.status === 'select-business';
   const signedIn = state.status === 'signed-in';
-  const activeBusinessId = state.status === 'signed-in' ? state.businessId : null;
-  const prevBusinessRef = useRef<string | null>(null);
+  const cacheScope = state.status === 'signed-in' ? JSON.stringify([state.userId, state.businessId]) : null;
+  const prevScopeRef = useRef<string | null>(null);
 
-  // Authenticated caches must not survive logout or a business change.
-  useEffect(() => {
-    if (prevBusinessRef.current !== activeBusinessId) {
-      client.clear();
-      prevBusinessRef.current = activeBusinessId;
-    }
-  }, [activeBusinessId, client]);
+  // Authenticated caches must not survive logout, a user change or a business change. The cache is cleared
+  // when a signed-in scope ends or is replaced, never when the first one starts: a restored session's screens
+  // begin fetching in the same commit, and clearing then destroyed their in-flight queries (cold start and
+  // reload stuck on "Loading…"). The cache is empty at start-up, and every scope exit clears it, so a new
+  // scope never sees another's data. A layout effect clears before screens subscribe and fetch.
+  useLayoutEffect(() => {
+    if (prevScopeRef.current !== null && prevScopeRef.current !== cacheScope) client.clear();
+    prevScopeRef.current = cacheScope;
+  }, [cacheScope, client]);
 
   if (state.status === 'loading') {
     return (

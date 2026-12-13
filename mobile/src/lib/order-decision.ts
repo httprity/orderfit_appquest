@@ -18,14 +18,18 @@ export function approvalChecks(cash: boolean, policy: boolean, permission: boole
 }
 
 export type PaymentDraft = {
+  /** The slider position. With an exact amount it is only where the thumb sits, never used to compute the amount. */
   bps: number;
+  /** An exact upfront amount (the engine's recommendation, or saved amount terms). Sent as is; never rounded. */
   exactAdvanceMinor?: string;
+  /** The engine's own display percentage for `exactAdvanceMinor` (rounded up by the engine). A label only. */
+  labelBps?: number;
   advanceDate: string;
   remainingDate: string;
 };
 
 export function fitKey(context: string, draft: PaymentDraft) {
-  return JSON.stringify([context, draft.bps, draft.exactAdvanceMinor, draft.advanceDate, draft.remainingDate]);
+  return JSON.stringify([context, draft.exactAdvanceMinor == null ? draft.bps : null, draft.exactAdvanceMinor, draft.advanceDate, draft.remainingDate]);
 }
 
 export function currentFit<T>(key: string | null, result: { key: string; value: T } | undefined): T | undefined {

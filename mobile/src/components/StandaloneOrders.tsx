@@ -1,22 +1,25 @@
 import { useRouter } from 'expo-router';
 
-import { Banner, Button, Empty, List, Pill, QueryBoundary, Screen } from '@/components/ui';
-import { CompactAction, LedgerRow } from '@/components/FinancialSummary';
+import { Banner, Button, Empty, QueryBoundary, Screen } from '@/components/ui';
+import { CompactAction } from '@/components/FinancialSummary';
+import { OrderList, OrderRow } from '@/components/decision/kit';
 import { canWrite, useOrders, useRole } from '@/lib/api/hooks';
 import { useCustomerNames } from '@/lib/api/names';
-import { formatMoney } from '@/lib/format';
+import { formatDay, formatMoney, localDigits } from '@/lib/format';
 import type { MobileOrderView } from '@/lib/api/orderfit';
 import { usePrefs } from '@/lib/i18n';
+import { useTx } from '@/lib/decision-text';
 
 function orderBadge(order: MobileOrderView) {
-  if (order.status === 'accepted') return { tone: 'good', label: 'orderAccepted' } as const;
+  if (order.status === 'accepted') return { verdict: 'confirmed', label: 'orderAccepted' } as const;
   switch (order.assessment_status) {
-    case 'safe': return { tone: 'good', label: 'safe' } as const;
-    case 'review': return { tone: 'warn', label: 'verdictWithheld' } as const;
-    case 'adjust': return { tone: 'warn', label: 'verdictAcceptWithChanges' } as const;
+    case 'safe': return { verdict: 'safe', label: 'safe' } as const;
+    case 'review': return { verdict: 'pending', label: 'verdictWithheld' } as const;
+    case 'adjust': return { verdict: 'adjust', label: 'verdictAcceptWithChanges' } as const;
     case 'unsafe':
-    case 'not_safe': return { tone: 'bad', label: 'unsafe' } as const;
-    default: return { tone: 'neutral', label: order.status === 'draft' ? 'orderDraft' : 'orderConfirmed' } as const;
+    case 'not_safe': return { verdict: 'risk', label: 'unsafe' } as const;
+    // No current assessment from the API: say so instead of implying a verdict.
+    default: return { verdict: 'pending', label: order.status === 'draft' ? 'orderDraft' : null } as const;
   }
 }
 
@@ -33,7 +36,8 @@ export function StandaloneOrders() {
 }
 
 export function OrderRegister({ preview = false, onSelect }: { preview?: boolean; onSelect?: (id: string) => void }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
+  const tx = useTx();
   const router = useRouter();
   const drafts = useOrders();
   const names = useCustomerNames();
@@ -45,22 +49,21 @@ export function OrderRegister({ preview = false, onSelect }: { preview?: boolean
         if (items.length === 0) return <Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />;
         return (
           <>
-            <List>
+            <OrderList>
               {items.map((draft) => {
                 const badge = orderBadge(draft);
                 return (
-                <LedgerRow
-                  key={draft.id}
-                  title={names[draft.customer_id] || draft.public_ref}
-                  subtitle={names[draft.customer_id] ? draft.public_ref : undefined}
-                  initial={names[draft.customer_id]}
-                  amount={formatMoney(draft.order_value_minor, draft.currency)}
-                  status={<Pill tone={badge.tone}>{t(badge.label)}</Pill>}
-                  onPress={() => onSelect ? onSelect(draft.id) : router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
-                />
+                  <OrderRow
+                    key={draft.id}
+                    customer={names[draft.customer_id] || tx('Customer')}
+                    line={[draft.public_ref, localDigits(formatMoney(draft.order_value_minor, draft.currency), lang), draft.delivery_date ? tx('Delivery {date}', { date: formatDay(draft.delivery_date, lang, true) }) : null].filter(Boolean).join(' · ')}
+                    verdict={badge.verdict}
+                    chipLabel={badge.label ? t(badge.label) : tx('Not checked')}
+                    onPress={() => onSelect ? onSelect(draft.id) : router.push({ pathname: '/deals/[id]', params: { id: draft.id } })}
+                  />
                 );
               })}
-            </List>
+            </OrderList>
             {!preview && drafts.isFetchNextPageError ? <Banner tone="warn">{t('errorGeneric')}</Banner> : null}
             {!preview && drafts.hasNextPage ? (
               <Button label={t('loadMoreOrders')} busy={drafts.isFetchingNextPage} disabled={drafts.isFetching} onPress={() => void drafts.fetchNextPage()} />

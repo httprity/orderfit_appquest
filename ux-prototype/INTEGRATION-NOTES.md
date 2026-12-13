@@ -153,3 +153,53 @@ The new prototype copy is English. The existing workflow, disclosures and engine
 - The standalone browser journey and exact-value fixture passed again. The acceptance command referenced the new stored evaluation, and the server again rejected the cash-safe 40% plan under a 30% policy cap.
 - The backend test suite reported 804 passed and 89 skipped without Docker. A separate run of the 25 targeted tests against disposable PostgreSQL passed. Backend Ruff still reports the existing Applink findings already present on `main` at `094db26a`. The mobile rebuild does not change the affected backend files. [Baseline GitHub Actions run](https://github.com/httprity/orderfit_appquest/actions/runs/48368949541)
 - Native hardware Back, screen-reader focus, hosted acceptance, paid PDF delivery and external providers remain unverified.
+
+## Frontend-only alignment pass (backend dependencies)
+
+This pass changed only `mobile/` code. It did not change backend files, the financial engine, API contracts, generated types, database migrations, authentication or permissions. The items below can't be finished on the frontend without making up a figure or a permission, so they stay open until the backend provides them.
+
+| # | Needed from the backend | Why the frontend can't fill it in | What the app does now |
+|---|---|---|---|
+| 1 | Remaining share in basis points (`remaining_bps`) on `PlanFiguresResponse` | Calculating it as 100% minus the upfront percentage would be app-side money maths, and it isn't exact when the upfront amount is a fixed sum | The demo shows the engine's per-line share. In live mode the remaining percentage is left out; the amount and date still show |
+| 2 | Lowest-cash impact (with versus without this order), for the same plan and the same dates | Subtracting two balances in the app would fabricate an engine output | The "Impact on your lowest cash balance" strip is hidden in both modes |
+| 3 | Without-order forecast that covers the same dates as an unsaved plan | The saved without-order figure may cover different dates from the plan being explored | "Without this order" is shown only when the engine supplied it for the same scenario |
+| 4 | A checked whole-percent recommendation | The engine's minimum can be fractional or only a lower bound. Rounding it in the app isn't certified | "Recommended" appears only when the minimum is within policy, proven, exact, final and has `advance_bps`. Otherwise the app shows the reason and uses the current terms |
+| 5 | A way to read the acceptance receipt (for example `GET /orders/{id}/acceptance`) | Accepting clears `live_evaluation_id`, and `mobile.order_acceptance` has no read endpoint | Live success reads the accepted order and the evaluation ID from the accept response. It shows the terms only when the order status is `accepted` and the evaluation belongs to that order. Otherwise it sends the user back to the order |
+| 6 | Accepting an unsaved, reviewed plan (gap 2 above) | Confirming with the original evaluation ID for changed terms isn't allowed | With live data, the plan button stays "Save and reevaluate" and goes through the existing order workflow |
+| 7 | Read-only plan exploration for Viewer and Auditor (gap 5 above) | Fit preview and Ask refuse these roles on the server | The demo lets every role explore; Review blocks confirmation. Live mode hides plan editing and Ask for those roles |
+| 8 | Demo engine that takes payment dates into account | The mock calculator ignores dates, and changing it isn't a contract decision for this pass | The demo opens the dates sheet. If the dates change, the plan says "New dates need a fresh check." and Review stays off until "Use original dates" |
+| 9 | Paid report purchase in live mode | `reportPurchase` is off in live availability | The "Download report" card appears only where the feature is available, in both modes |
+| 10 | Bangla for engine notices and Ask answers | Notice and answer text comes from the server | Engine messages are shown as sent. Only the app's own wording on the decision screens is translated |
+
+### Resolved in the app this pass
+
+- The remaining percentage, the lowest-cash marker and the comparison wording now use engine-reported values only. App-side subtraction was removed.
+- Engine notices (`notices`, `messages`, a shortfall that exists without the order, forecast coverage) now appear on the order, plan and details screens.
+- A `withheld`, `qualified` or `none` verdict, or a response with no result, no longer shows as "This plan works". It shows the engine's reason instead.
+- The live success screen no longer depends on in-memory state.
+- The report card is controlled by data-mode availability instead of being always on.
+- Ask's context line says which saved terms the answers use. The live "Falls below reserve" colour now follows `first_shortfall_date` and `reserve_protected`, not the label text.
+- The text on the redesigned decision screens now switches between Bangla and English (`mobile/src/lib/decision-text.ts`). The demo Ask parser also accepts Bangla digits and wording.
+- Light and dark modes: the redesigned screens used to force the prototype's light palette. In dark mode that showed white order cards on Home and the Orders list, and the decision screens stayed light. `kit.tsx` now has a light palette (the prototype values) and a dark palette built from the app's dark theme tokens. `useD()` picks the one for the current theme, `LightSurface` was removed from the decision flow, and the chart, slider, overlay and button colours that were hard-coded now come from the palette. Main dark text and state pairs measure 5.2:1 or higher.
+
+## Live integration pass (frontend only, tested against the local API)
+
+This pass again changed only `mobile/` code and this file. It was tested against the real mobile API on a disposable local PostgreSQL database with synthetic businesses, using the runtime database role.
+
+### Changed on the frontend
+
+- **Cold start and reload.** `app/_layout.tsx` cleared the query cache on every session restore, which froze saved sessions and broke direct order links. The cache is now cleared only when the signed-in user or business changes.
+- **Recommendation (table item 4, now resolved).** "Recommended" uses the engine's exact `advance_minor` and `within_policy_display_bps`, so fractional minimums (13.34%) are shown and saved as the exact amount, with no rounding and no `advance_bps` requirement. It still appears only when the minimum is within policy, proven, final and matches the minimum plan.
+- **Saving a changed plan (table item 6, now resolved with existing endpoints).** "Save and review plan" runs save terms → input review → confirm inputs → evaluate → the redesigned Review, inside the decision flow (`components/decision/SavePlan.tsx`). Each write uses the durable idempotent command store. It stops if the order was accepted or the financial revision changed, stops on blocking findings, asks the user to acknowledge warnings (tied to the snapshot hash), and only reaches Review with the fresh evaluation ID. Acceptance still needs the user to tap Accept.
+- **Wording and data.** Zero upfront shows 0%. Policy-only problems are worded as policy, not as a cash shortage. Known engine codes have English and Bangla text; unknown messages are shown as sent. Live lists show the API customer name and `public_ref`, and no verdict chip when the API gives none. Stale, ineligible and already-accepted errors have specific messages.
+- **Existing shortfall.** An order the engine marks `existing_shortfall` and `eligible_to_accept` was blocked by the app. It now shows "This order passes the cash check" and can be accepted.
+- **Ask.** A `review` result showed as "Risky". It now shows "Needs review".
+- **Bangla.** Redesigned screens use Bangla digits in Bangla mode, the chart axis is localized, "Forecast as of" is fixed, and a minus sign can no longer wrap away from its amount.
+
+### Investigated, not a backend defect
+
+- **Intermittent `422 INVALID_INPUT` on confirm.** `POST …/confirm` with `snapshot_hash: null` returns 422. The review returns a null hash when there is a blocking finding or opening cash or reserve policy is missing (`services/orders.py:437-469`). The earlier probe sent it unchecked. The app never confirms with a null hash.
+
+### Still needs the backend (unchanged)
+
+Table items 1, 2, 3, 5, 7, 9 and 10 above, and item 8 for the demo. Also: an order-list verdict field for orders whose live evaluation is not current, and engine-side Bangla text for messages the app has no code for.
