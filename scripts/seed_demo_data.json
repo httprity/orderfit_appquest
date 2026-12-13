@@ -1,0 +1,30 @@
+{
+  "_about": "Synthetic demo data for the redesigned mobile app. Amounts are in taka. Day numbers count from the day the seed runs (0 = that day). Load it with scripts/seed_demo_orders.py so the engine assesses every order.",
+  "business": {
+    "name": "Rahman Traders (demo)",
+    "opening_cash": 180000,
+    "reserve": 50000,
+    "max_upfront_percent": 40,
+    "records_complete_for_days": 180
+  },
+  "orders": [
+    {"ref": "A098", "customer": "Noor Builders", "value": 240000, "delivery_day": 90,
+     "supplier_payment": {"day": 130, "amount": 50000}, "upfront": 0, "remaining_day": 120,
+     "action": "accept", "expect": "safe", "screen": "Committed (accepted)"},
+    {"ref": "A104", "customer": "Rahman Traders", "value": 300000, "delivery_day": 30,
+     "supplier_payment": {"day": 30, "amount": 230000}, "upfront": 0, "remaining_day": 60,
+     "action": "assess", "expect": "adjust", "screen": "Accept with changes: Tk 1,00,000 extra needed, recommended 33.34%"},
+    {"ref": "A102", "customer": "Mitali Enterprise", "value": 185000, "delivery_day": 45,
+     "supplier_payment": {"day": 20, "amount": 60000}, "upfront": 0, "remaining_day": 75,
+     "action": "assess", "expect": "safe", "screen": "Safe: Tk 70,000 above reserve"},
+    {"ref": "A110", "customer": "Karim Garments", "value": 150000, "delivery_day": 35,
+     "supplier_payment": {"day": 5, "amount": 45000}, "upfront": 0, "remaining_day": 65,
+     "action": "assess", "expect": "safe", "screen": "Safe: Tk 85,000 above reserve"},
+    {"ref": "A112", "customer": "Noor Fabrics", "value": 600000, "delivery_day": 50,
+     "supplier_payment": {"day": 0, "amount": 430000}, "upfront": 0, "remaining_day": 80,
+     "action": "assess", "expect": "unsafe", "screen": "Risky: Tk 3,00,000 extra needed"},
+    {"ref": "A091", "customer": "Sarker Foods", "value": 90000, "delivery_day": 40,
+     "supplier_payment": {"day": 15, "amount": 30000}, "upfront": 0, "remaining_day": 70,
+     "action": "draft", "expect": null, "screen": "Awaiting confirmation (draft)"}
+  ]
+}

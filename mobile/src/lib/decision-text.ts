@@ -272,6 +272,7 @@ const decisionBn = {
   'No upfront payment date was set, so OrderFit assumed one. You can set it under Edit payment dates.': 'অগ্রিম পেমেন্টের তারিখ দেওয়া ছিল না, তাই OrderFit একটি তারিখ ধরে নিয়েছে। পেমেন্টের তারিখ বদলান থেকে তারিখ দিতে পারেন।',
   'The upfront payment uses the date in your saved terms.': 'অগ্রিম পেমেন্টে আপনার সংরক্ষিত শর্তের তারিখ ধরা হয়েছে।',
   'Needs review': 'যাচাই দরকার',
+  'Awaiting confirmation': 'নিশ্চিত করার অপেক্ষায়',
   'This order passes the cash check.': 'এই অর্ডার নগদের যাচাইয়ে উত্তীর্ণ।',
   'Passes the cash check · your cash is already below your reserve without this order': 'নগদের যাচাইয়ে উত্তীর্ণ · এই অর্ডার ছাড়াই আপনার নগদ রিজার্ভের নিচে',
   // Policy-only verdicts
