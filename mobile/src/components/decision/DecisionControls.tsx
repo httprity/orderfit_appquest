@@ -122,7 +122,8 @@ export function PercentageControl({ bps, baseline, recommended, maxBps, amountOn
   const width = useRef(1);
   const pct = bps / 100;
   const base = baseline / 100;
-  const update = (value: number) => onChange(Math.max(0, Math.min(100, Math.round(value))) * 100);
+  // A tap or drag on web can arrive without a position; never turn that into a NaN plan.
+  const update = (value: number) => { if (Number.isFinite(value)) onChange(Math.max(0, Math.min(100, Math.round(value))) * 100); };
   const seek = (x: number) => update((x - thumb / 2) * 100 / Math.max(1, width.current - thumb));
   const scrub = useHorizontalScrub(seek);
   const changed = bps !== baseline;
@@ -182,7 +183,7 @@ export function PercentageControl({ bps, baseline, recommended, maxBps, amountOn
               if (key === 'ArrowRight' || key === 'ArrowUp') { event.preventDefault(); update(Math.floor(pct) + 1); }
               if (key === 'ArrowLeft' || key === 'ArrowDown') { event.preventDefault(); update(Math.ceil(pct) - 1); }
             }}
-            onPress={(event) => seek(event.nativeEvent.locationX)}
+            onPress={(event) => seek(event.nativeEvent.locationX ?? (event.nativeEvent as { offsetX?: number }).offsetX ?? Number.NaN)}
             style={{ height: 44, justifyContent: 'center' }}>
             <View pointerEvents="none" style={{ height: 8, borderRadius: 4, backgroundColor: D.track }}>
               <View style={{ height: 8, borderRadius: 4, backgroundColor: D.brand, width: `${amountOnly ? 0 : pct}%` }} />

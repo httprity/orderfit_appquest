@@ -18,8 +18,10 @@ export function useHorizontalScrub(seek: (offset: number) => void): ViewProps {
       style: { touchAction: 'pan-y' } as ViewProps['style'],
       onPointerDown: (event: Pointer) => {
         const pointer = event.nativeEvent as typeof event.nativeEvent & { offsetX: number };
-        origin.current = { x: pointer.pageX, y: pointer.pageY, offset: pointer.offsetX };
-        tracking.current = true;
+        const box = (event.currentTarget as unknown as { getBoundingClientRect?: () => { left: number } }).getBoundingClientRect?.();
+        const offset = Number.isFinite(pointer.offsetX) ? pointer.offsetX : box ? pointer.pageX - box.left - window.scrollX : Number.NaN;
+        origin.current = { x: pointer.pageX, y: pointer.pageY, offset };
+        tracking.current = Number.isFinite(offset);
       },
       onPointerMove: (event: Pointer) => {
         const { pageX, pageY, buttons } = event.nativeEvent;
