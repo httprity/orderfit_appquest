@@ -136,7 +136,9 @@ def send_reserve_breach_alert(
         )
     except ApplinkNotProvisioned as exc:
         _finish(engine, business_id, user_id, command_key, "REJECTED", None, "UNCONFIGURED")
-        raise ApiError(503, "APPLINK_UNAVAILABLE", "Carrier SMS service is not configured.") from exc
+        raise ApiError(
+            503, "APPLINK_UNAVAILABLE", "Carrier SMS service is not configured."
+        ) from exc
     except (ApplinkTimeoutError, ApplinkTransportError) as exc:
         _finish(engine, business_id, user_id, command_key, "UNKNOWN", None, type(exc).__name__)
         raise ApiError(
@@ -227,7 +229,8 @@ def list_unresolved_sms_commands(
         rows = (
             db.execute(
                 text("""
-                    SELECT command_key, state, masked_address, request_id, carrier_status, created_at
+                    SELECT command_key, state, masked_address, request_id,
+                           carrier_status, created_at
                       FROM mobile.applink_sms_command
                      WHERE business_id = :business AND state IN ('PENDING', 'UNKNOWN')
                      ORDER BY created_at
@@ -268,7 +271,8 @@ def _manager_transaction(engine: Engine, business_id: UUID, user_id: UUID) -> It
             raise ApiError(
                 403,
                 "APPLINK_FORBIDDEN",
-                "Only the business owner or risk officer may manage carrier billing or phone linking.",
+                "Only the business owner or risk officer may manage carrier billing "
+                "or phone linking.",
             )
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),

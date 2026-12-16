@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Connection, Engine, text
 
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.identity import authenticate, set_scope, token_digest
+from orderfit_mobile.services.identity import authenticate, token_digest
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -65,13 +65,13 @@ class BusinessAccess:
 def access(business_id: UUID, session: SignedIn) -> BusinessAccess:
     role = session.db.execute(
         text("""
-        SELECT role FROM mobile.membership WHERE user_id = :user AND business_id = :business
+        SELECT role, set_config('mobile.business_id', business_id::text, true)
+        FROM mobile.membership WHERE user_id = :user AND business_id = :business
     """),
         {"user": session.user_id, "business": business_id},
     ).scalar_one_or_none()
     if role is None:
         raise ApiError(403, "BUSINESS_FORBIDDEN", "Business access is unavailable.")
-    set_scope(session.db, "business_id", business_id)
     return BusinessAccess(session.db, session.user_id, business_id, role)
 
 

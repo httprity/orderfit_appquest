@@ -4,7 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Header
 
 from orderfit_mobile.api.deps import Business
+from orderfit_mobile.api.search import SearchQuery
 from orderfit_mobile.contracts.settlements import (
+    CashPostingPage,
     CashPostingView,
     CorrectSettlement,
     ObligationSummaryView,
@@ -19,6 +21,7 @@ from orderfit_mobile.services.settlements import (
     list_obligations,
     record_settlement,
     record_unallocated_cash,
+    search_cash_postings,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["settlements"])
@@ -43,6 +46,13 @@ def get_obligations(scope: Business) -> list[ObligationSummaryView]:
 @router.get("/cash-postings", response_model=list[CashPostingView])
 def get_cash_postings(scope: Business) -> list[CashPostingView]:
     return list_cash_postings(scope.db, scope.business_id)
+
+
+@router.get("/cash-postings/search", response_model=CashPostingPage)
+def find_cash_postings(
+    scope: Business, cursor: UUID | None = None, q: SearchQuery = None
+) -> CashPostingPage:
+    return search_cash_postings(scope.db, scope.business_id, cursor, q)
 
 
 @router.post(

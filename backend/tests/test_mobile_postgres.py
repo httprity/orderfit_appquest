@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from native_postgres import native_postgres
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -31,10 +32,12 @@ from orderfit_mobile.services import (
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable Docker PostgreSQL",
+requires_postgres = pytest.mark.skipif(
+    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1"
+    and os.environ.get("ORDERFIT_MOBILE_TEST_NATIVE") != "1",
+    reason="Enable ORDERFIT_MOBILE_TEST_DOCKER=1 or ORDERFIT_MOBILE_TEST_NATIVE=1",
 )
+pytestmark = requires_postgres
 
 
 def docker(*args, **kwargs):
@@ -71,13 +74,7 @@ def upgrade_mobile_database(migration_url, revision):
 
 
 @contextmanager
-def mobile_database_at_revision(revision):
-    env = {
-        **os.environ,
-        "POSTGRES_PASSWORD": token_hex(24),
-        "ORDERFIT_MOBILE_MIGRATOR_PASSWORD": token_hex(24),
-        "ORDERFIT_MOBILE_RUNTIME_PASSWORD": token_hex(24),
-    }
+def docker_postgres(env, init_sql):
     container = docker(
         "run",
         "--detach",
@@ -141,8 +138,25 @@ def mobile_database_at_revision(revision):
             "mobile_bootstrap",
             "-d",
             "orderfit_mobile",
-            input=(BACKEND / "db" / "init.sql").read_text(),
+            input=init_sql.read_text(),
         )
+        yield url
+    finally:
+        docker("stop", container)
+
+
+@contextmanager
+def mobile_database_at_revision(revision):
+    env = {
+        **os.environ,
+        "POSTGRES_PASSWORD": token_hex(24),
+        "ORDERFIT_MOBILE_MIGRATOR_PASSWORD": token_hex(24),
+        "ORDERFIT_MOBILE_RUNTIME_PASSWORD": token_hex(24),
+    }
+    launch = (
+        native_postgres if os.environ.get("ORDERFIT_MOBILE_TEST_NATIVE") == "1" else docker_postgres
+    )
+    with launch(env, BACKEND / "db" / "init.sql") as url:
         migration_url = url("mobile_migrator", "ORDERFIT_MOBILE_MIGRATOR_PASSWORD")
         upgrade_mobile_database(migration_url, revision)
         admin = create_engine(migration_url, hide_parameters=True)
@@ -151,8 +165,6 @@ def mobile_database_at_revision(revision):
             yield admin, runtime_url
         finally:
             admin.dispose()
-    finally:
-        docker("stop", container)
 
 
 @pytest.fixture(scope="module")
@@ -604,6 +616,80 @@ def test_saved_drafts_are_pageable_and_business_scoped(database, provisioned, mo
     second = client.get(path, headers=viewer, params={"cursor": drafts[1]["id"]})
     assert second.json() == {"items": drafts[2:], "next_cursor": None}
     assert client.get(f"{path}/{drafts[2]['id']}", headers=viewer).json() == drafts[2]
+
+
+def test_search_pages_normalize_text_and_keep_tenant_scope(database, provisioned, monkeypatch):
+    from orderfit_mobile.services import customers
+
+    monkeypatch.setattr(customers, "PAGE_SIZE", 2)
+    monkeypatch.setattr(orders, "PAGE_SIZE", 2)
+    admin, _ = database
+    client, data = provisioned
+    viewer = signin(client, data, viewer=True)
+    base = f"/api/v1/businesses/{data['business']}"
+    directory = f"{base}/customers/search"
+    register = f"{base}/orders"
+    customer_ids = sorted(uuid4() for _ in range(3))
+    order_ids = sorted(uuid4() for _ in range(3))
+    params = {"business": data["business"], "actor": data["owner"]}
+    with admin.begin() as db:
+        db.execute(text("""
+            INSERT INTO mobile.customer (id, business_id, name) VALUES (:id, :business, :name)
+        """), [params | {"id": customer, "name": "ঢাকার Cafe\u0301 100%_!"}
+               for customer in customer_ids])
+        db.execute(text("""
+            INSERT INTO mobile.order_draft (
+                id, business_id, created_by, command_key, request_digest, customer_id,
+                public_ref, order_date, delivery_date, order_value_minor, payment_days
+            ) VALUES (
+                :id, :business, :actor, :id, decode('11', 'hex'), :customer,
+                :ref, '2026-11-25', '2026-12-01', 1000, 14
+            )
+        """), [params | {"id": order, "customer": customer, "ref": f"PO-{i}-TEST"}
+               for i, (order, customer) in enumerate(zip(order_ids, customer_ids, strict=True))])
+
+    engine = client.app.state.engine
+    statements = []
+
+    def count(_conn, _cursor, statement, *_rest):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        page = client.get(register, headers=viewer, params={"q": " ঢাকার "}).json()
+        assert [row["id"] for row in page["items"]] == [str(order_ids[2]), str(order_ids[1])]
+        assert page["items"][0]["customer_name"] == "ঢাকার Cafe\u0301 100%_!"
+        # Transaction timeout, session touch and user scope, membership and business scope, page.
+        assert len(statements) == 4
+        statements.clear()
+        next_page = client.get(register, headers=viewer, params={
+            "q": " ঢাকার ", "cursor": page["next_cursor"],
+        }).json()
+        assert [row["id"] for row in next_page["items"]] == [str(order_ids[0])]
+        assert next_page["next_cursor"] is None
+        assert len(statements) == 4
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+    ref = client.get(register, headers=viewer, params={"q": "po-1-test"}).json()
+    assert [row["id"] for row in ref["items"]] == [str(order_ids[1])]
+    for search in (" Café 100%_! ", "%_!"):
+        buyers = client.get(directory, headers=viewer, params={"q": search}).json()
+        assert [row["id"] for row in buyers["items"]] == [str(item) for item in customer_ids[:2]]
+        last = client.get(directory, headers=viewer, params={
+            "q": search, "cursor": buyers["next_cursor"],
+        }).json()
+        assert [row["id"] for row in last["items"]] == [str(customer_ids[2])]
+        assert last["next_cursor"] is None
+    assert client.get(directory, headers=viewer, params={"q": "%x"}).json() == {
+        "items": [], "next_cursor": None,
+    }
+    foreign = f"/api/v1/businesses/{data['other']}/customers/search"
+    assert client.get(foreign, headers=viewer).status_code == 403
+    response = client.get(directory, headers=viewer, params={"cursor": data["other_customer"]})
+    assert response.status_code == 404
+    for invalid in ("x" * 121, "abc\x00def"):
+        assert client.get(directory, headers=viewer, params={"q": invalid}).status_code == 422
 
 
 def test_sessions_expire_revoke_and_use_current_membership(database, provisioned):
@@ -4226,7 +4312,12 @@ def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
         == 409
     )
     assert client.get(path, headers=viewer).json() == [reversed_posting, posting]
+    search = client.get(f"{path}/search", headers=viewer, params={"q": "LINE 19"})
+    assert search.json() == {"items": [posting | {"reversed": True}], "next_cursor": None}
+    search = client.get(f"{path}/search", headers=viewer, params={"q": "line 23"})
+    assert search.json() == {"items": [reversed_posting | {"reversed": False}], "next_cursor": None}
     review = client.get(f"{base}/orders/{setup['order']['id']}/review", headers=owner).json()
+    assert review["order"]["customer_name"] == "Customer"
     assert review["confirmed_snapshot"] is None
     order_path = f"{base}/orders/{setup['order']['id']}"
     confirmation = client.post(

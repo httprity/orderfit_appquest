@@ -42,13 +42,22 @@ from orderfit_mobile.services.obligation_forecast import (
     review_forecast_reference,
     snapshot_forecast_is_current,
 )
+from orderfit_mobile.services.search import PAGE_SIZE, search_pattern
 
 ORDER_COLUMNS = """
     id, business_id, public_ref, customer_id, order_date, delivery_date,
     payment_days, order_value_minor, cost_date, cost_minor, costing, request_digest,
     version, input_version, status, confirmed_snapshot_id, live_evaluation_id, explicit_terms
 """
-PAGE_SIZE = 25
+ORDER_READ_COLUMNS = ", ".join(
+    f"o.{column.strip()}" for column in ORDER_COLUMNS.split(",")
+    if column.strip() != "request_digest"
+)
+ORDER_CUSTOMER_NAME = """
+    (SELECT c.name FROM mobile.customer c
+     WHERE c.business_id = order_draft.business_id AND c.id = order_draft.customer_id)
+    AS customer_name
+"""
 
 
 def canonical_bytes(value: BaseModel) -> bytes:
@@ -66,6 +75,7 @@ def order_view(row: RowMapping) -> OrderView:
         business_id=row["business_id"],
         public_ref=row["public_ref"],
         customer_id=row["customer_id"],
+        customer_name=row.get("customer_name"),
         order_date=row["order_date"],
         delivery_date=row["delivery_date"],
         payment_days=None if explicit else row["payment_days"],
@@ -160,7 +170,7 @@ def create_order(
             CAST(:explicit AS jsonb), CAST(:costing AS jsonb)
         FROM mobile.customer WHERE business_id = :business AND id = :customer
         ON CONFLICT (business_id, created_by, command_key) DO NOTHING
-        RETURNING {ORDER_COLUMNS}
+        RETURNING {ORDER_COLUMNS}, {ORDER_CUSTOMER_NAME}
     """),
             params,
         )
@@ -171,7 +181,7 @@ def create_order(
         row = (
             db.execute(
                 text(f"""
-            SELECT {ORDER_COLUMNS} FROM mobile.order_draft
+            SELECT {ORDER_COLUMNS}, {ORDER_CUSTOMER_NAME} FROM mobile.order_draft
             WHERE business_id = :business AND created_by = :actor AND command_key = :key
         """),
                 {"business": business_id, "actor": actor, "key": key},
@@ -192,8 +202,10 @@ def get_order(db: Connection, business_id: UUID, order_id: UUID) -> OrderView:
     row = (
         db.execute(
             text(f"""
-        SELECT {ORDER_COLUMNS} FROM mobile.order_draft
-        WHERE business_id = :business AND id = :id
+        SELECT {ORDER_READ_COLUMNS}, c.name AS customer_name
+        FROM mobile.order_draft o
+        JOIN mobile.customer c ON c.business_id = o.business_id AND c.id = o.customer_id
+        WHERE o.business_id = :business AND o.id = :id
     """),
             {"business": business_id, "id": order_id},
         )
@@ -205,16 +217,33 @@ def get_order(db: Connection, business_id: UUID, order_id: UUID) -> OrderView:
     return order_view(row)
 
 
-def list_orders(db: Connection, business_id: UUID, cursor: UUID | None) -> OrderPage:
-    anchor = get_order(db, business_id, cursor) if cursor is not None else None
-    boundary = "AND (order_date, id) < (:order_date, :cursor)" if anchor else ""
+def list_orders(
+    db: Connection, business_id: UUID, cursor: UUID | None, query: str | None = None
+) -> OrderPage:
+    boundary = ""
     params = {"business": business_id, "limit": PAGE_SIZE + 1, "today": cash_reference_date()}
-    if anchor:
-        params.update(order_date=anchor.order_date, cursor=anchor.id)
+    if cursor is not None:
+        boundary = """
+            AND (o.order_date, o.id) < (
+                SELECT order_date, id FROM mobile.order_draft
+                WHERE business_id = :business AND id = :cursor
+            )
+        """
+        params["cursor"] = cursor
+    search = ""
+    if pattern := search_pattern(query):
+        search = """
+            AND (normalize(o.public_ref) ILIKE :pattern ESCAPE '!'
+                 OR o.customer_id IN (
+                    SELECT id FROM mobile.customer
+                    WHERE business_id = :business AND normalize(name) ILIKE :pattern ESCAPE '!'
+                 ))
+        """
+        params["pattern"] = pattern
     rows = (
         db.execute(
             text(f"""
-        SELECT {ORDER_COLUMNS}, (
+        SELECT o.*, c.name AS customer_name, (
             SELECT e.payload->'summary'->>'status'
             FROM mobile.evaluation e
             JOIN mobile.business b ON b.id = e.business_id
@@ -223,15 +252,27 @@ def list_orders(db: Connection, business_id: UUID, cursor: UUID | None) -> Order
               AND e.input_version = o.input_version AND e.financial_revision = b.financial_revision
               AND s.payload->>'forecast_reference_date' = GREATEST(o.order_date, :today)::text
         ) AS assessment_status
-        FROM mobile.order_draft o
-        WHERE business_id = :business {boundary}
-        ORDER BY order_date DESC, id DESC LIMIT :limit
+        FROM (
+            SELECT {ORDER_READ_COLUMNS}
+            FROM mobile.order_draft o
+            WHERE o.business_id = :business {boundary} {search}
+            ORDER BY o.order_date DESC, o.id DESC LIMIT :limit
+        ) o
+        JOIN mobile.customer c ON c.business_id = o.business_id AND c.id = o.customer_id
+        ORDER BY o.order_date DESC, o.id DESC
     """),
             params,
         )
         .mappings()
         .all()
     )
+    if cursor is not None and not rows:
+        anchor = db.execute(
+            text("SELECT 1 FROM mobile.order_draft WHERE business_id = :business AND id = :id"),
+            {"business": business_id, "id": cursor},
+        ).scalar_one_or_none()
+        if anchor is None:
+            raise ApiError(404, "ORDER_NOT_FOUND", "Order is unavailable in this business.")
     items = [order_view(row) for row in rows[:PAGE_SIZE]]
     return OrderPage(items=items, next_cursor=items[-1].id if len(rows) > PAGE_SIZE else None)
 
@@ -451,7 +492,7 @@ def _resolve_review(
             input_version=order.input_version,
             financial_revision=projection.financial_revision,
             order=order.model_copy(
-                update={"status": "draft", "version": order.version, "confirmed_snapshot_id": None}
+                update={"status": "draft", "confirmed_snapshot_id": None, "customer_name": None}
             ),
             forecast_reference_date=reference,
             opening_cash=opening_cash,
@@ -908,13 +949,6 @@ def update_order(
                 409, "COSTING_REVIEW_REQUIRED", "Review costing evidence before changing amounts."
             )
         costing = json.dumps(current["costing"])
-    customer_exists = db.execute(
-        text("SELECT 1 FROM mobile.customer WHERE business_id = :business AND id = :customer"),
-        {"business": business_id, "customer": body.customer_id},
-    ).scalar_one_or_none()
-    if customer_exists is None:
-        raise ApiError(404, "CUSTOMER_NOT_FOUND", "Customer is unavailable in this business.")
-
     updated = (
         db.execute(
             text(f"""
@@ -935,7 +969,8 @@ def update_order(
             version = version + 1,
             input_version = input_version + 1
         WHERE business_id = :business AND id = :order_id
-        RETURNING {ORDER_COLUMNS}
+          AND EXISTS (SELECT FROM mobile.customer WHERE business_id = :business AND id = :customer)
+        RETURNING {ORDER_COLUMNS}, {ORDER_CUSTOMER_NAME}
     """),
             {
                 "business": business_id,
@@ -953,8 +988,10 @@ def update_order(
             },
         )
         .mappings()
-        .one()
+        .one_or_none()
     )
+    if updated is None:
+        raise ApiError(404, "CUSTOMER_NOT_FOUND", "Customer is unavailable in this business.")
     _record_order_revision_audit(
         db, business_id, actor, order_id, "correct_order", current["status"], updated
     )
@@ -1000,7 +1037,7 @@ def reopen_order(
             version = version + 1,
             input_version = input_version + 1
         WHERE business_id = :business AND id = :order_id
-        RETURNING {ORDER_COLUMNS}
+        RETURNING {ORDER_COLUMNS}, {ORDER_CUSTOMER_NAME}
     """),
             {"business": business_id, "order_id": order_id},
         )

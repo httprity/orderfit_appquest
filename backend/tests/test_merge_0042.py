@@ -7,16 +7,19 @@ applink_note_unregistered function.
 
 from __future__ import annotations
 
-import os
-
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
-from test_mobile_postgres import mobile_database_at_revision, upgrade_mobile_database
-
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
+from test_mobile_postgres import (
+    mobile_database_at_revision,
+    requires_postgres,
+    upgrade_mobile_database,
 )
+
+from orderfit_mobile.api.main import create_app
+from orderfit_mobile.config import Settings
+
+pytestmark = requires_postgres
 
 CHECK_OBJECTS = """
     SELECT to_regclass('mobile.applink_subscription_check') IS NOT NULL,
@@ -59,3 +62,14 @@ def test_branch_upgrades_to_merge(start):
                     )
                 """)
             ).scalar_one()
+
+
+def test_readiness_requires_the_current_register_and_recovery_schema():
+    with mobile_database_at_revision("0042_merge_mobile_heads") as (admin, runtime):
+        with TestClient(create_app(Settings(database_url=runtime))) as client:
+            assert client.get("/health").status_code == 200
+            assert client.get("/ready").status_code == 503
+            upgrade_mobile_database(
+                admin.url.render_as_string(hide_password=False), "0044_mobile_account_recovery"
+            )
+            assert client.get("/ready").status_code == 200

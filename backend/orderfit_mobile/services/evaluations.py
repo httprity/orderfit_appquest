@@ -1097,26 +1097,27 @@ def resume_evaluation_operation(
 def list_order_operations(
     db: Connection, business_id: UUID, order_id: UUID
 ) -> list[OperationView]:
-    exists = db.execute(
-        text("SELECT 1 FROM mobile.order_draft WHERE business_id = :business AND id = :order_id"),
-        {"business": business_id, "order_id": order_id},
-    ).scalar_one_or_none()
-    if exists is None:
-        raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
     rows = (
         db.execute(
             text(f"""
-            SELECT {OPERATION_COLUMNS}
-            FROM mobile.evaluation_operation
-            WHERE business_id = :business AND order_id = :order_id
-            ORDER BY created_at DESC, id DESC
+            SELECT operation.*
+            FROM mobile.order_draft draft
+            LEFT JOIN LATERAL (
+                SELECT {OPERATION_COLUMNS}
+                FROM mobile.evaluation_operation
+                WHERE business_id = draft.business_id AND order_id = draft.id
+            ) operation ON true
+            WHERE draft.business_id = :business AND draft.id = :order_id
+            ORDER BY operation.created_at DESC, operation.id DESC
         """),
             {"business": business_id, "order_id": order_id},
         )
         .mappings()
         .all()
     )
-    return [_operation_view(row) for row in rows]
+    if not rows:
+        raise ApiError(404, "ORDER_NOT_FOUND", "Order not found.")
+    return [_operation_view(row) for row in rows if row["id"] is not None]
 
 
 def get_operation(db: Connection, business_id: UUID, operation_id: UUID) -> OperationView:
@@ -1214,24 +1215,27 @@ def get_evaluation_series(
     row = (
         db.execute(
             text("""
-            SELECT id, currency, series
+            SELECT id, currency,
+                   series -> CAST(:option AS text) -> CAST(:scenario AS text) AS points
             FROM mobile.evaluation
             WHERE business_id = :business AND id = :eval_id
         """),
-            {"business": business_id, "eval_id": evaluation_id},
+            {
+                "business": business_id, "eval_id": evaluation_id,
+                "option": option_key, "scenario": scenario,
+            },
         )
         .mappings()
         .one_or_none()
     )
     if row is None:
         raise ApiError(404, "EVALUATION_NOT_FOUND", "Evaluation not found.")
-    series_map = row["series"]
-    if option_key not in series_map or scenario not in series_map[option_key]:
+    if row["points"] is None:
         raise ApiError(404, "SERIES_NOT_FOUND", "Cash series not found for the requested option.")
     return CashSeriesView(
         evaluation_id=row["id"],
         option_key=option_key,
         scenario=scenario,
         currency=row["currency"],
-        points=[CashSeriesPointView.model_validate(p) for p in series_map[option_key][scenario]],
+        points=[CashSeriesPointView.model_validate(p) for p in row["points"]],
     )

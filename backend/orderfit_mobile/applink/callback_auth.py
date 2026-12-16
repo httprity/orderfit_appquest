@@ -70,7 +70,11 @@ class _TokenRedactionFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.msg = _scrub_log_value(record.msg)
         if isinstance(record.args, tuple):
-            record.args = tuple(_scrub_log_value(item) for item in record.args)
+            args = record.args
+            if record.name == "uvicorn.access" and len(args) == 5 and isinstance(args[2], str):
+                # Uvicorn passes the request target, including query parameters, as argument 3.
+                args = (*args[:2], args[2].partition("?")[0], *args[3:])
+            record.args = tuple(_scrub_log_value(item) for item in args)
         elif isinstance(record.args, dict):
             record.args = {key: _scrub_log_value(value) for key, value in record.args.items()}
         return True
