@@ -132,7 +132,6 @@ function LiveDecision({ step }: { step: Step }) {
   const { t } = usePrefs();
   const role = useRole();
   const business = useBusinessId();
-  const names = useCustomerNames();
   const decision = useDecisionState();
   const { state: session } = useSession();
   const review = useStandaloneOrderReview(routes.id);
@@ -163,7 +162,7 @@ function LiveDecision({ step }: { step: Step }) {
   const editable = valid && canWrite(role) && !!order?.payment_terms;
   const full = step === 'entry' && verdict === 'adjust';
   const onPlan = step === 'plan' || full;
-  const home = order?.customer_id ? names[order.customer_id] : undefined;
+  const home = order?.customer_name;
   const info: Order = { customer: home ?? tx('Customer'), reference: order?.public_ref, value: order?.order_value_minor, delivery: order?.delivery_date, currency: order?.currency };
   const consult = useConsultAction([info.customer, formatMoney(info.value, info.currency)].join(' · '));
   const minimum = useQuery({
@@ -711,7 +710,6 @@ function LiveSuccess() {
   const tx = useTx();
   const router = useRouter();
   const { id, evaluation } = useLocalSearchParams<{ id: string; evaluation?: string }>();
-  const names = useCustomerNames();
   const order = useOrder(id);
   const accepted = useMobileEvaluation(order.data?.status === 'accepted' ? evaluation : undefined);
   if (order.isPending || (order.data?.status === 'accepted' && !!evaluation && accepted.isPending)) return <LoadingScreen />;
@@ -721,7 +719,7 @@ function LiveSuccess() {
   }
   const money = (value?: string | null) => formatMoney(value, order.data.currency);
   return <ReceiptScreen receipt={{
-    customer: names[order.data.customer_id] ?? tx('Customer'), pct: plan.bps, advance: money(plan.advance), remaining: money(plan.remaining),
+    customer: order.data.customer_name ?? tx('Customer'), pct: plan.bps, advance: money(plan.advance), remaining: money(plan.remaining),
     advanceDate: plan.advanceDate, remainingDate: plan.remainingDate,
   }} />;
 }

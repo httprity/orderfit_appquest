@@ -3,12 +3,13 @@ import { useRef, useState } from 'react';
 import { Banner, Button, Card, Field } from '@/components/ui';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useCreateCustomer } from '@/lib/api/hooks';
+import type { MobileCustomerView } from '@/lib/api/orderfit';
 import { usePrefs } from '@/lib/i18n';
 
 export function AddBuyer({ open, setOpen, onCreated }: {
   open: boolean;
   setOpen: (open: boolean) => void;
-  onCreated?: (id: string) => void;
+  onCreated?: (buyer: MobileCustomerView) => void;
 }) {
   const { t } = usePrefs();
   const [name, setName] = useState('');
@@ -45,7 +46,7 @@ export function AddBuyer({ open, setOpen, onCreated }: {
         if (!valid || saving.current) return;
         saving.current = true;
         void create.mutateAsync(trimmed).then(
-          (buyer) => { onCreated?.(buyer.id); close(); },
+          (buyer) => { onCreated?.(buyer); close(); },
           () => { /* The mutation state displays the error and preserves the input. */ },
         ).finally(() => { saving.current = false; });
       }} />

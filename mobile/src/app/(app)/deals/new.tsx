@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
 
 import { emptyOrderTerms, OrderTermsFields, orderTermsPayload, takaToMinor, validDate, withCostedSupplier } from '@/components/OrderTermsFields';
 import { CurrencyPicker, RateInfo } from '@/components/CurrencyFields';
@@ -9,15 +8,17 @@ import { Packaging } from '@/components/Packaging';
 import { useRates } from '@/lib/use-rates';
 import { normalizeEntry, type Currency, type Rates } from '@/lib/currency';
 import { AddBuyer } from '@/components/AddBuyer';
+import { CustomerPicker } from '@/components/CustomerPicker';
 import { Banner, Button, Card, Field, Heading, Pill, ProgressBar, QueryBoundary, Screen, StickyBar, SummaryRow, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
-import { canWrite, useCreateOrder, useCustomers, useOverview, useRole } from '@/lib/api/hooks';
+import { canWrite, useCreateOrder, useOverview, useRole } from '@/lib/api/hooks';
+import type { MobileCustomerView } from '@/lib/api/orderfit';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { asciiDigits, formatMoney } from '@/lib/format';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
-type OrderDraft = { ref: string; customerId: string | null; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
+type OrderDraft = { ref: string; orderValueTaka: string; paymentDays: string; costTaka: string; costDate: string; startDate: string; deliveryDate: string };
 
 export default function NewOrder() {
   const { t, colors } = usePrefs();
@@ -26,17 +27,16 @@ export default function NewOrder() {
   const isMock = config.dataMode === 'mock';
   const ov = useOverview(isMock);
   const create = useCreateOrder();
-  const customersQuery = useCustomers();
+  const [customer, setCustomer] = useState<MobileCustomerView>();
   const [step, setStep] = useState(1);
   const [addingBuyer, setAddingBuyer] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [terms, setTerms] = useState(emptyOrderTerms);
-  const [d, setD] = useState<OrderDraft>({ ref: '', customerId: null, orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
+  const [d, setD] = useState<OrderDraft>({ ref: '', orderValueTaka: '', paymentDays: '', costTaka: '', costDate: '', startDate: '', deliveryDate: '' });
   const set = (k: keyof OrderDraft) => (v: string) => setD((p) => ({ ...p, [k]: v }));
   const setNumber = (k: keyof OrderDraft) => (v: string) => set(k)(asciiDigits(v));
 
   const reference = d.ref.trim();
-  const customer = customersQuery.data?.items.find(({ id }) => id === d.customerId);
   const [orderCurrency,setOrderCurrency] = useState<Currency>('BDT');
   const [costCurrency,setCostCurrency] = useState<Currency>('BDT');
   const [quantity,setQuantity] = useState('');
@@ -145,15 +145,9 @@ export default function NewOrder() {
           <Field label={t('dateOrder')} value={d.startDate} onChangeText={setNumber('startDate')} placeholder="YYYY-MM-DD" />
           <Field label={t('deliveryDate')} value={d.deliveryDate} onChangeText={setNumber('deliveryDate')} placeholder="YYYY-MM-DD" />
           <T style={{ fontFamily: fonts.textBold }}>{t('buyer')}: {customer?.name ?? t('noBuyer')}</T>
-          <QueryBoundary q={customersQuery}>
-            {({ items }) => items.length === 0 ? <Banner tone="soft">{t('emptyCustomers')}</Banner> : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {items.map(({ id, name }) => <Button key={id} label={name} variant={id === d.customerId ? 'primary' : 'outline'} onPress={() => set('customerId')(id)} />)}
-              </View>
-            )}
-          </QueryBoundary>
+          <CustomerPicker selectedId={customer?.id} onSelect={setCustomer} />
           {canWrite(role) ? (
-            <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} onCreated={set('customerId')} />
+            <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} onCreated={setCustomer} />
           ) : null}
           {isMock ? (
             <>

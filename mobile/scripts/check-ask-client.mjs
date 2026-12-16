@@ -7,9 +7,12 @@ const calls = [];
 const timeoutValues = [];
 const globals = {
   Headers,
-  AbortSignal: { timeout(ms) { timeoutValues.push(ms); return { timeout: ms }; } },
+  AbortController,
+  setTimeout(callback, ms) { timeoutValues.push(ms); return setTimeout(callback, ms); },
+  clearTimeout,
   fetch: async (url, init) => {
     calls.push({ url, init });
+    init.signal.throwIfAborted();
     return { ok: true, text: async () => JSON.stringify({ status: 'completed' }) };
   },
 };
@@ -50,4 +53,8 @@ assert.deepEqual(JSON.parse(calls[0].init.body), {
 });
 await client.get('/health');
 assert.equal(timeoutValues[1], 15000);
-console.log('Ask request context and timeout checks passed.');
+const obsolete = new AbortController();
+obsolete.abort();
+await assert.rejects(client.get('/health', obsolete.signal), { name: 'AbortError' });
+assert.equal(timeoutValues[2], 15000);
+console.log('Ask request context, timeout and caller cancellation checks passed.');

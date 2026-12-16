@@ -21,7 +21,6 @@ import {
   type MobileOrderReviewView,
   type MobileOrderView,
   type MobilePrepareBundleRequest,
-  type MobileCashPostingView,
   type MobileCorrectSettlement,
   type MobileObligationSummaryView,
   type MobileSettlementReceiptView,
@@ -43,7 +42,7 @@ import * as mock from '@/lib/mock/data';
 const isMock = config.dataMode === 'mock';
 const wait = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(v), ms));
 const page = <T,>(items: T[]) => ({ items, next_cursor: null });
-const mockCreatedCustomers = new Map<string, MobileCustomerView & { version: number }>();
+const mockCreatedCustomers = new Map<string, MobileCustomerView & { businessId: string; version: number }>();
 const mockRecordedEvents = new Map<string, CashEventView>();
 const orderVersions = (d: DealView | Review | SnapshotConfirmed): ExpectedVersions => ({ expected_version: d.version, expected_input_version: d.input_version, expected_financial_revision: d.financial_revision });
 
@@ -89,12 +88,13 @@ export const useDeals = (enabled = true) => {
   } });
 };
 
-export function useOrders() {
+export function useOrders(q = '') {
   const b = useBusinessId();
   return useInfiniteQuery({
-    queryKey: ['orders', b],
+    queryKey: q ? ['orders', b, q] : ['orders', b],
+    gcTime: q ? 60_000 : undefined,
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => orderfitApi.orders(b, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => orderfitApi.orders(b, q, pageParam, signal),
     getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
 }
@@ -350,10 +350,10 @@ export const useMobileOperation = (operationId: string | null | undefined) => {
   return useQuery<MobileOperationView>({
     queryKey: ['mobile-operation', b, operationId],
     enabled: !isMock && !!operationId,
-    queryFn: () => orderfitApi.mobileOperation(b, operationId as string),
+    queryFn: ({ signal }) => orderfitApi.mobileOperation(b, operationId as string, signal),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'succeeded' || status === 'failed' ? false : 1000;
+      return query.state.status === 'error' || status === 'succeeded' || status === 'failed' ? false : 1000;
     },
   });
 };
@@ -380,21 +380,24 @@ export const useMobileSeries = (
   });
 };
 
-export const useMobileObligations = () => {
+export const useMobileObligations = (enabled = true) => {
   const b = useBusinessId();
   return useQuery<MobileObligationSummaryView[]>({
     queryKey: ['mobile-obligations', b],
-    enabled: !isMock,
-    queryFn: () => orderfitApi.mobileObligations(b),
+    enabled: !isMock && enabled,
+    queryFn: ({ signal }) => orderfitApi.mobileObligations(b, signal),
   });
 };
 
-export const useMobileCashPostings = () => {
+export const useCashPostingSearch = (q: string) => {
   const b = useBusinessId();
-  return useQuery<MobileCashPostingView[]>({
-    queryKey: cashPostingsKey(b),
+  return useInfiniteQuery({
+    queryKey: [...cashPostingsKey(b), q],
+    gcTime: q ? 60_000 : undefined,
     enabled: !isMock,
-    queryFn: () => orderfitApi.mobileCashPostings(b),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => orderfitApi.searchCashPostings(b, q, pageParam, signal),
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
 };
 
@@ -587,9 +590,10 @@ function demoMessagesFor(b: string, id: string): PreparedMessage[] {
   const deal = mockOrderBook(b).drafts.get(id);
   const partyId = deal?.inputs.customer_id;
   if (!deal || !partyId) return [];
-  const buyer = mockCreatedCustomers.get(partyId) ?? mock.mockCustomers.items
-    .map(({ id, customer, version }) => ({ id, name: customer.name, version }))
-    .find((customer) => customer.id === partyId);
+  const created = mockCreatedCustomers.get(partyId);
+  const fixture = mock.mockCustomers.items.find((customer) => customer.id === partyId);
+  const buyer = created?.businessId === b ? created
+    : fixture ? { id: fixture.id, name: fixture.customer.name, version: fixture.version } : undefined;
   return mock.prepareDraftMessages(deal, result, buyer);
 }
 
@@ -635,19 +639,33 @@ export function useReplyWorkflow(deal: DealView | undefined) {
   });
 }
 
-async function customerRecords(businessId: string) {
-  if (isMock) {
-    return wait({ items: [
-      ...mock.mockCustomers.items.map(({ id, customer }) => ({ id, name: customer.name })),
-      ...mockCreatedCustomers.values(),
-    ] });
-  }
-  return { items: await orderfitApi.mobileCustomers(businessId) };
+function mockCustomers(businessId: string) {
+  return [
+    ...mock.mockCustomers.items.map(({ id, customer }) => ({ id, name: customer.name })),
+    ...[...mockCreatedCustomers.values()]
+      .filter((customer) => customer.businessId === businessId)
+      .map(({ id, name }) => ({ id, name })),
+  ];
 }
 
-export function useCustomers() {
+export function useMockCustomers() {
   const b = useBusinessId();
-  return useQuery({ queryKey: ['records', 'customers', b], queryFn: () => customerRecords(b) });
+  return useQuery({ queryKey: ['records', 'customers', b], enabled: isMock, queryFn: () => wait(page(mockCustomers(b))) });
+}
+
+export function useCustomerSearch(q: string) {
+  const b = useBusinessId();
+  return useInfiniteQuery({
+    queryKey: ['records', 'customers', b, q],
+    gcTime: q ? 60_000 : undefined,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => {
+      if (!isMock) return orderfitApi.searchCustomers(b, q, pageParam, signal);
+      const term = q.toLowerCase();
+      return wait(page(mockCustomers(b).filter(({ name }) => name.normalize('NFC').toLowerCase().includes(term))));
+    },
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
+  });
 }
 
 export function useCreateCustomer() {
@@ -667,12 +685,12 @@ export function useCreateCustomer() {
           ? { id: key, name }
           : await orderfitApi.createCustomer(b, { name }, { idempotencyKey: key });
         if (!customer?.id) throw new NetworkError();
-        if (isMock) mockCreatedCustomers.set(key, { ...customer, version: 1 });
+        if (isMock) mockCreatedCustomers.set(key, { ...customer, businessId: b, version: 1 });
         await qc.cancelQueries({ queryKey });
         // Logout clears the attempt with the rest of the authenticated cache.
         if (qc.getQueryData(attemptKey) === key) {
           qc.removeQueries({ queryKey: attemptKey, exact: true });
-          qc.setQueryData<{ items: MobileCustomerView[] }>(queryKey, (previous) => ({
+          if (isMock) qc.setQueryData<{ items: MobileCustomerView[] }>(queryKey, (previous) => ({
             items: [...(previous?.items ?? []).filter(({ id }) => id !== customer.id), customer],
           }));
           void qc.invalidateQueries({ queryKey });
@@ -689,14 +707,13 @@ export function useCreateCustomer() {
 }
 
 export type RecordKind = 'customers' | 'payees' | 'offers' | 'audit' | 'members' | 'notifications';
-export const useRecords = (kind: RecordKind) => {
+export const useRecords = (kind: Exclude<RecordKind, 'customers'>) => {
   const b = useBusinessId();
   const role = useRole();
   return useQuery({
     queryKey: ['records', kind, b],
-    enabled: (isMock || kind === 'customers') && (kind !== 'audit' || canAudit(role)) && (kind !== 'members' || role === 'owner'),
+    enabled: isMock && (kind !== 'audit' || canAudit(role)) && (kind !== 'members' || role === 'owner'),
     queryFn: async () => {
-      if (kind === 'customers') return customerRecords(b);
       if (!isMock) throw new ApiError('Register unavailable in this release', 'REGISTER_UNAVAILABLE', 0);
       const m = { payees: mock.mockPayees, offers: mock.mockOffers, audit: mock.mockAudit, members: page(mock.mockMembers), notifications: page([]) };
       return wait(m[kind] as { items: readonly Record<string, unknown>[] });

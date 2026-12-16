@@ -250,7 +250,7 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Cash | Opening balance editor | `GET /businesses/{b}/cash-settings/opening-reconciliation` | **Available** | Pre-cutoff actuals are reviewed before saving a replacement opening balance. |
 | Cash | Expected date editor | `GET/POST /businesses/{b}/obligations/{id}/date-revisions` | **Available** | Reads immutable forecast date history and records a revised date with reason, latest revision and an idempotency key. |
 | Cash | `constraints` | `GET /businesses/{b}/constraints` | Missing | Reserve policy read. |
-| Records | `mobileCustomers` | `GET /businesses/{b}/customers` | **Available** | Shared by `deals/new` and `more/customers`. |
+| Records | `searchCustomers` | `GET /businesses/{b}/customers/search` | **Available** | Shared by `deals/new`, the order editor, and `more/customers`. The original array endpoint remains available for API consumers. |
 | Records | `createCustomer` | `POST /businesses/{b}/customers` | **Available** | The Add buyer form is shared by order entry and the customer register. |
 | Records | `payees` | `GET /businesses/{b}/payees` | Missing | — |
 | Records | `offers` | `GET /businesses/{b}/financing-offers` | Missing | — |
@@ -283,11 +283,11 @@ Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](
 - `mobile/src/lib/auth/session.tsx`, `mobile/src/app/sign-in.tsx`, & `mobile/src/app/select-business.tsx`: `signIn`, `me`, `signOut` (`MobileSession`, `MobileSessionView`); supports multi-business membership selection/switching (clearing React Query cache and navigation state at business boundaries) and offline-first local sign-out with generation guard.
 - `mobile/src/app/sign-up.tsx`: `signUp` (`POST /auth/mobile/signup`) creates the account, business, optional `cash_settings`, and initial owner membership in one transaction, enforces `business_name` validation (`422`) and signup rate limits (`429`), and omits the unused `full_name` input. It returns HTTP 201 with `SessionView`. The user signs in separately.
 - `mobile/src/app/(app)/(tabs)/orders.tsx` -> `mobile/src/components/StandaloneOrders.tsx`: `orders` (`OrderPage`) in live mode.
-- `mobile/src/app/(app)/deals/new.tsx`: `createOrder` (`CreateOrder`, `OrderView`), `mobileCustomers` (`CustomerView[]`), and `createCustomer` (`CreateCustomer`, `CustomerView`) in live mode.
+- `mobile/src/app/(app)/deals/new.tsx`: `createOrder` (`CreateOrder`, `OrderView`), `searchCustomers` (`CustomerPage`), and `createCustomer` (`CreateCustomer`, `CustomerView`) in live mode.
 - `mobile/src/app/(app)/deals/[id]/index.tsx` -> `mobile/src/components/StandaloneOrderDraft.tsx`: `order`, `updateOrder`, `reopenOrder` (with persisted `order-command-store.ts` idempotency keys), `orderReview`, `confirmOrder`, `evaluateOrder`, `orderOperations`, `mobileOperation`, `resumeOperation`, `mobileEvaluation`, `mobileSeries`, `acceptOrder`, `mobileOrderBundles`, and `mobilePrepareBundle` in live mode; separates `first_reserve_shortfall_date` from `first_order_caused_breach_date` and builds bookkeeper share text from the persisted evaluation with currency and timestamp.
 - `mobile/src/app/(app)/deals/[id]/approve.tsx`: `LiveApprove` uses standalone `mobileOrderBundles`, `mobileBundle`, `mobileStepUp`, `mobileApproveBundle`, `mobileExecuteBundle`, and `mobileExecutionRun` to discover prepared bundles and sandbox receipts from the Order (without requiring `bundleId` in URL params) and blocks approval on superseded bundles.
 - `mobile/src/app/(app)/more/settings.tsx`: `cashSettings` and `saveCashSettings` (`CashSettingsView`, `CashSettingsUpdate`) in live mode (still also calls legacy `constraints` and mock-only advance policy).
-- `mobile/src/app/(app)/more/[kind].tsx`: `customers` uses standalone `mobileCustomers` and `createCustomer`.
+- `mobile/src/app/(app)/more/[kind].tsx`: `customers` uses `searchCustomers` and `createCustomer`.
 - `mobile/src/app/(app)/(tabs)/index.tsx`: In live mode, links directly to `/orders` without calling `overview` or `deals`.
 
 ### Screens and components using compatibility types (`screen-types.d.ts`)
@@ -295,7 +295,7 @@ Applink routes are mounted in [`backend/orderfit_mobile/api/routes/applink.py`](
 - `mobile/src/app/(app)/(tabs)/cash.tsx`: Live mode uses standalone obligations, cash postings, settlements, and standalone cash-entry/cheque commands. The mock Cash view retains `cashFlow`, `cashEvents`, `createCashEvent` and `overview`.
 - `mobile/src/app/(app)/deals/[id]/negotiate.tsx`: `deal`, `evaluation`, `series`, `messages`, `draft` (plus mock-only `OrderFitting`).
 - `mobile/src/app/(app)/deals/[id]/thread.tsx`: `PreparedMessage`, `ReplyView`, `deal`, `preparation`, `intakeReply`, `reviewReply`, `operation`.
-- `mobile/src/app/(app)/more/[kind].tsx`: `payees`, `offers`, `members`, `audit`, `notifications` (`customers` uses standalone `mobileCustomers`).
+- `mobile/src/app/(app)/more/[kind].tsx`: `payees`, `offers`, `members`, `audit`, `notifications`.
 - `mobile/src/app/(app)/more/messages.tsx`: `deals`.
 - `mobile/src/app/(app)/more/settings.tsx`: `constraints` (alongside standalone `cashSettings` / `saveCashSettings` and mock-only advance policy).
 - `mobile/src/components/OrderReview.tsx`: `DealView`, `review`, `confirm`, `evaluate`, `operation`.

@@ -38,6 +38,29 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   decode?: (response: Response) => Promise<T>,
+  timeoutMs: number = config.requestTimeoutMs,
+): Promise<T> {
+  const controller = new AbortController();
+  const upstream = init.signal;
+  const abort = () => controller.abort();
+  if (upstream?.aborted) abort();
+  upstream?.addEventListener('abort', abort, { once: true });
+  const timeout = setTimeout(abort, timeoutMs);
+  try {
+    return await requestWithSignal(path, { ...init, signal: controller.signal }, decode);
+  } catch (error) {
+    if (controller.signal.aborted && !upstream?.aborted) throw new NetworkError();
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    upstream?.removeEventListener('abort', abort);
+  }
+}
+
+async function requestWithSignal<T>(
+  path: string,
+  init: RequestInit,
+  decode?: (response: Response) => Promise<T>,
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
@@ -49,14 +72,17 @@ async function request<T>(
     response = await fetch(`${config.apiUrl}/api/v1${path}`, {
       ...init,
       headers,
-      signal: init.signal ?? AbortSignal.timeout(config.requestTimeoutMs),
     });
-  } catch {
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
     throw new NetworkError();
   }
 
   if (response.ok && decode) return decode(response);
-  const raw = await response.text().catch(() => '');
+  const raw = await response.text().catch((error: unknown) => {
+    if (init.signal?.aborted) throw error;
+    throw new NetworkError();
+  });
   let body = {} as T & ErrorEnvelope;
   let parsed = false;
   if (raw) {
@@ -112,12 +138,11 @@ export function mutate<T>(
 ): Promise<T> {
   return request<T>(path, {
     method,
-    signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
     body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       'Idempotency-Key': idempotencyKey,
       ...headers,
     },
-  });
+  }, undefined, timeoutMs);
 }

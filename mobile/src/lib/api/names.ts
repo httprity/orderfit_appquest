@@ -1,7 +1,9 @@
-import { useCustomers } from '@/lib/api/hooks';
+import { useMemo } from 'react';
 
-/** Customer ID to display name, shared with the draft form and register. */
+import { useMockCustomers } from '@/lib/api/hooks';
+
+/** Display names for demo fixtures. Live orders include their customer name. */
 export function useCustomerNames(): Record<string, string> {
-  const customers = useCustomers();
-  return Object.fromEntries(customers.data?.items.map(({ id, name }) => [id, name]) ?? []);
+  const { data } = useMockCustomers();
+  return useMemo(() => Object.fromEntries(data?.items.map(({ id, name }) => [id, name]) ?? []), [data]);
 }
