@@ -6,7 +6,7 @@ integration and system design.
 
 ## Requirements
 
-- **Node.js 22.13 or newer.** Expo SDK 58 does not support Node 20.
+- **Node.js 24**, matching CI and the local Metro container.
 - Expo Go on a phone, or an Android emulator / iOS simulator. Native modules added later may
   need a development build (`npx expo run:android`, or `npx eas-cli@latest build --profile development`).
 

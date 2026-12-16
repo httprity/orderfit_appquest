@@ -21,7 +21,7 @@ services:
   migrate:
     build: .
     image: orderfit-mobile-api:local
-    command: ["alembic", "upgrade", "0042_merge_mobile_heads"]
+    command: ["alembic", "upgrade", "0044_mobile_account_recovery"]
     environment:
       ORDERFIT_MOBILE_MIGRATION_URL: postgresql+psycopg://mobile_migrator:${ORDERFIT_MOBILE_MIGRATOR_PASSWORD:?Set a mobile migrator password}@db:5432/orderfit_mobile
     depends_on:
@@ -34,6 +34,11 @@ services:
     environment:
       ORDERFIT_MOBILE_DATABASE_URL: postgresql+psycopg://mobile_runtime:${ORDERFIT_MOBILE_RUNTIME_PASSWORD:?Set a mobile runtime password}@db:5432/orderfit_mobile
       ORDERFIT_MOBILE_CORS_ORIGINS: '${ORDERFIT_MOBILE_CORS_ORIGINS:-[]}'
+      ORDERFIT_MOBILE_ACCOUNT_MAIL_ENABLED: ${ORDERFIT_MOBILE_ACCOUNT_MAIL_ENABLED:-false}
+      ORDERFIT_MOBILE_ACCOUNT_MAIL_ORIGIN: ${ORDERFIT_MOBILE_ACCOUNT_MAIL_ORIGIN:-}
+      ORDERFIT_MOBILE_ACCOUNT_MAIL_SENDER: ${ORDERFIT_MOBILE_ACCOUNT_MAIL_SENDER:-}
+      ORDERFIT_MOBILE_ACCOUNT_MAIL_RESEND_API_KEY: ${ORDERFIT_MOBILE_ACCOUNT_MAIL_RESEND_API_KEY:-}
+      ORDERFIT_MOBILE_ACCOUNT_MAIL_TOKEN_KEY: ${ORDERFIT_MOBILE_ACCOUNT_MAIL_TOKEN_KEY:-}
       EXCHANGE_RATE_API_KEY: ${EXCHANGE_RATE_API_KEY:-}
       ORDERFIT_MOBILE_AI_MODE: ${ORDERFIT_MOBILE_AI_MODE:-template}
       ORDERFIT_MOBILE_AI_API_KEY: ${ORDERFIT_MOBILE_AI_API_KEY:-}
@@ -47,6 +52,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
       interval: 5s
@@ -57,7 +64,9 @@ services:
     build: ../mobile
     volumes:
       - ./orderfit_mobile/catalog:/backend/orderfit_mobile/catalog:ro
-    env_file: ../mobile/.env.local
+    env_file:
+      - path: ../mobile/.env.local
+        required: false
     environment:
       CI: "1"
       REACT_NATIVE_PACKAGER_HOSTNAME: ${ORDERFIT_MOBILE_CLIENT_HOST:-127.0.0.1}

@@ -7,87 +7,164 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  tasks-check:
-    name: Task tracker consistency
+  configuration:
+    name: Configuration, task tracker, and financial reference
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
+          version: "0.11.24"
           python-version: "3.12"
-      - name: Check TASKS.html and README sync
-        run: python scripts/tasks.py check
+      - name: Validate workflows and tracked YAML
+        run: |
+          archive=actionlint_1.7.12_linux_amd64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive" -o "$RUNNER_TEMP/$archive"
+          (cd "$RUNNER_TEMP" && echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" \
+            | sha256sum --check - && tar -xzf "$archive" actionlint)
+          "$RUNNER_TEMP/actionlint"
+          git ls-files -z -- '*.yaml' '*.yml' \
+            | xargs -0 uvx --python 3.12 yamllint@1.38.0 -d '{rules: {key-duplicates: enable}}'
+          docker compose --env-file backend/.env.example -f backend/compose.yaml config --quiet
+      - name: Check generated progress and financial reference
+        run: |
+          python scripts/tasks.py check
+          python docs/architecture/orderfit/fixtures/reference_engine.py --check
+          python docs/architecture/orderfit/fixtures/selftest.py
 
   backend:
-    name: Mobile backend lint and unit tests
+    name: Backend lint, audit, migrations, and PostgreSQL regression suite
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22"
-      - uses: astral-sh/setup-uv@v5
-      - name: Install locked dependencies
-        run: uv sync --locked
-      - name: Ruff lint
-        run: uv run --locked ruff check orderfit_mobile migrations tests/test_applink.py tests/test_health.py tests/test_openapi_contract.py tests/test_engine_compute.py tests/test_mobile_postgres.py
-      - name: Pytest (non-Docker suites)
-        # Includes Applink mock-server tests that start .agents/skills/applink/scripts/mock-applink.mjs via Node.
-        run: uv run --locked pytest -q --ignore=tests/test_mobile_postgres.py
-
-  backend-postgres:
-    name: Mobile PostgreSQL integration suite
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      # The Applink mock carrier is a Node service started by its pytest fixture.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
-      - uses: astral-sh/setup-uv@v5
-      - name: Install locked dependencies
-        run: uv sync --locked
-      - name: Run PostgreSQL tests on disposable container
+          node-version: "24"
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: "0.11.24"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install and audit locked dependencies
+        run: |
+          uv sync --locked
+          uv export --locked --no-dev --no-emit-project --output-file "$RUNNER_TEMP/orderfit-requirements.txt"
+          uvx --python 3.12 pip-audit@2.10.0 --disable-pip --no-deps -r "$RUNNER_TEMP/orderfit-requirements.txt"
+      - name: Ruff lint and migration target
+        run: |
+          uv run --locked ruff check .
+          head=$(uv run --locked alembic heads)
+          test "$head" = '0044_mobile_account_recovery (head)'
+          grep -Fq 'command: ["alembic", "upgrade", "0044_mobile_account_recovery"]' compose.yaml
+      - name: Check generated API contract
+        run: |
+          uv run --locked python -c "from orderfit_mobile.api.main import app; import json; from pathlib import Path; Path('.venv/mobile-openapi.json').write_text(json.dumps(app.openapi()), encoding='utf-8')"
+          npm exec --yes --package=openapi-typescript@7.10.1 -- openapi-typescript .venv/mobile-openapi.json -o ../mobile/src/lib/api/mobile-generated-api.d.ts
+          git diff --exit-code -- ../mobile/src/lib/api/mobile-generated-api.d.ts
+      - name: Run the entire pytest suite with disposable PostgreSQL
         env:
           ORDERFIT_MOBILE_TEST_DOCKER: "1"
-        run: uv run --locked pytest -q tests/test_mobile_postgres.py
+        run: uv run --locked pytest -q
 
   mobile:
-    name: Mobile Expo lint, typecheck, and checks
+    name: Expo validation, production exports, and browser tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: mobile
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: orderfit_mobile
+          POSTGRES_USER: mobile_bootstrap
+          POSTGRES_PASSWORD: synthetic-ci-bootstrap-credential
+        options: >-
+          --health-cmd "pg_isready -U mobile_bootstrap -d orderfit_mobile"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+        ports:
+          - 5432/tcp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22"
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - name: Install dependencies
-        run: npm ci
-      - name: ESLint
-        run: npm run lint
-      - name: TypeScript typecheck
-        run: npm run typecheck
-      - name: Order fitting and prototype checks
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: "0.11.24"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install, lint, audit, and check the Expo project
+        working-directory: mobile
         run: |
-          node --experimental-strip-types scripts/check-order-fitting.mjs
-          node --experimental-strip-types scripts/check-prototype.mjs
-          node --experimental-strip-types scripts/check-availability.mjs
-          node --experimental-strip-types scripts/check-sandbox-execution.mjs
-          node --experimental-strip-types scripts/check-live-client.mjs
-          node --experimental-strip-types scripts/check-order-command-store.mjs
+          npm ci
+          npm audit --audit-level=moderate
+          npx --no-install expo install --check
+          npx --no-install expo-doctor
+          npm run lint
+          npm run typecheck
+          for check in scripts/check-*.mjs; do
+            node --experimental-strip-types "$check"
+          done
+      - name: Export production bundles
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_DATA_MODE: live
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:8001
+        run: npx --no-install expo export --platform all
+      - name: Initialize disposable browser-test database
+        working-directory: backend
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+          ORDERFIT_MOBILE_MIGRATOR_PASSWORD: synthetic-ci-migrator-credential
+          ORDERFIT_MOBILE_RUNTIME_PASSWORD: synthetic-ci-runtime-credential
+        run: |
+          uv sync --locked
+          docker exec -i -e ORDERFIT_MOBILE_MIGRATOR_PASSWORD -e ORDERFIT_MOBILE_RUNTIME_PASSWORD \
+            "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U mobile_bootstrap -d orderfit_mobile < db/init.sql
+          ORDERFIT_MOBILE_MIGRATION_URL="postgresql+psycopg://mobile_migrator:$ORDERFIT_MOBILE_MIGRATOR_PASSWORD@127.0.0.1:$PG_PORT/orderfit_mobile" \
+            uv run --locked alembic upgrade 0044_mobile_account_recovery
+          echo "ORDERFIT_MOBILE_DATABASE_URL=postgresql+psycopg://mobile_runtime:$ORDERFIT_MOBILE_RUNTIME_PASSWORD@127.0.0.1:$PG_PORT/orderfit_mobile" >> "$GITHUB_ENV"
+      - name: Run browser regression tests against the restricted API
+        env:
+          ORDERFIT_MOBILE_CORS_ORIGINS: '["http://127.0.0.1:4173"]'
+          ORDERFIT_MOBILE_AI_MODE: template
+          ORDERFIT_E2E_MAIL: "1"
+        run: |
+          (cd mobile && npx --no-install playwright install --with-deps)
+          uv run --locked --directory backend python tests/e2e_api.py > "$RUNNER_TEMP/orderfit-api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          if ! timeout 30 bash -c 'until curl --fail --silent http://127.0.0.1:8001/ready >/dev/null; do sleep 1; done'; then
+            cat "$RUNNER_TEMP/orderfit-api.log"
+            exit 1
+          fi
+          npm --prefix mobile run test:e2e
