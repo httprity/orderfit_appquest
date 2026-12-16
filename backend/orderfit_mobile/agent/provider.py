@@ -18,6 +18,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from orderfit_mobile.http_transport import RefuseRedirects
+
 FailureCode = Literal[
     "NOT_CONFIGURED",
     "TIMEOUT",
@@ -63,7 +65,9 @@ class OpenAICompatibleProvider:
     max_attempts: int = 2
     max_output_tokens: int = 800
     sleep: Callable[[float], None] = time.sleep
-    opener: Callable = urllib.request.urlopen
+    opener: Callable = field(
+        default_factory=lambda: urllib.request.build_opener(RefuseRedirects()).open
+    )
     provenance: Literal["live", "mock"] = "live"
 
     def complete_json(self, system: str, user: str) -> ProviderReply | ProviderFailure:

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request, build_opener
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr, model_validator
@@ -17,6 +17,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.http_transport import RefuseRedirects
 from orderfit_mobile.services.identity import token_digest
 
 logger = logging.getLogger(__name__)
@@ -82,11 +83,6 @@ class MailFailure(Exception):
 MailSender = Callable[[AccountEmail], None]
 
 
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def resend_sender(settings: AccountMailSettings) -> MailSender:
     def send(email: AccountEmail) -> None:
         assert settings.resend_api_key is not None
@@ -109,7 +105,7 @@ def resend_sender(settings: AccountMailSettings) -> MailSender:
             method="POST",
         )
         try:
-            with build_opener(_NoRedirect()).open(request, timeout=10) as response:
+            with build_opener(RefuseRedirects()).open(request, timeout=10) as response:
                 if not 200 <= response.status < 300:
                     raise MailFailure(retryable=False)
         except HTTPError as exc:
