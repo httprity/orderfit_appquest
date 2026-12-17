@@ -30,7 +30,7 @@ from orderfit_mobile.applink.models import (
     SubscriberNotificationCallback,
     UssdMoCallback,
     mask_address,
-    to_tel_address,
+    sms_carrier_address,
 )
 from orderfit_mobile.applink.status import ACK_BODY
 from orderfit_mobile.services.pro_cancellation import request_opt_out
@@ -136,7 +136,7 @@ def _is_allowed_source(
 ) -> bool:
     """A non-empty static list still restricts the peer.
 
-    Callback routes call this only after forward-confirmed reverse DNS and the
+    Callback routes call this only after source authentication and the
     matching secret succeed. An empty list then adds nothing: those two checks
     already failed closed. A populated list still rejects a peer that is absent.
     """
@@ -183,22 +183,12 @@ def _callback_authorized(
     settings: ApplinkSettings,
     kind: str,
     token: str,
-    *,
-    dns_bypass_ips: frozenset[str] = frozenset(),
 ) -> bool:
-    reason = authorize(request, settings, kind, token, dns_bypass_ips=dns_bypass_ips)
+    reason = authorize(request, settings, kind, token)
     if reason is not None:
         _reject(request, reason)
         return False
     return True
-
-
-def _mo_diagnostic_bypass(settings: ApplinkSettings, challenge: str) -> frozenset[str]:
-    """DNS bypass peers for the MO endpoint, only while the challenge is set."""
-    if not challenge:
-        return frozenset()
-    peers = {ip.strip() for ip in (settings.mo_diagnostic_allowed_source_ips or [])}
-    return frozenset(ip for ip in peers if ip)
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -319,18 +309,14 @@ def _status_reply_allowed(engine: Engine | None, client: ApplinkClient, source: 
         return False
     if not client.settings.has_secure_endpoint(ApplinkService.SMS_SEND):
         return False
+    # The callback has no tenant scope, so row-level security hides the subscription table.
+    # The definer function answers only whether this address may receive the reply.
     with engine.begin() as db:
         allowed = db.execute(
-            text("""
-                SELECT 1
-                  FROM mobile.applink_subscription
-                 WHERE state IN ('REGISTERED', 'TRIAL')
-                   AND subscriber_id = :source
-                   AND consented_at IS NOT NULL
-            """),
+            text("SELECT mobile.applink_status_reply_allowed(:source)"),
             {"source": source},
-        ).scalar_one_or_none()
-    return allowed is not None
+        ).scalar_one()
+    return bool(allowed)
 
 
 def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
@@ -355,10 +341,7 @@ def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
         reported_at = datetime.strptime(stamp, formats[len(stamp)])
     except ValueError:
         return
-    try:
-        destination = to_tel_address(cb.destinationAddress or "")
-    except ValueError:
-        destination = None
+    destination = sms_carrier_address(cb.destinationAddress)
     with engine.begin() as db:
         # 0037–0039 do not install this function. Those databases keep the older
         # report write. A direct-SMS command still requires the destination to
@@ -488,10 +471,7 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         _reject(request, "rate_limited")
         return _ack()
     challenge = _diagnostic_challenge(settings)
-    dns_bypass = _mo_diagnostic_bypass(settings, challenge)
-    if not _callback_authorized(
-        request, settings, "sms_mo", token, dns_bypass_ips=dns_bypass
-    ):
+    if not _callback_authorized(request, settings, "sms_mo", token):
         return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()

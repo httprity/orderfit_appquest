@@ -1,4 +1,38 @@
-# AppLink callback DNS blocker
+# AppLink callback release status
+
+## Production verification on 18 December 2026 (Dhaka)
+
+The Sydney API runs release `ee0c0e7` based on `c1d6a57`. Only SMS MO accepts
+the exact provider-confirmed gateway 182.160.115.129 or successful FCrDNS,
+after the MO secret matches. Caddy overwrites X-Forwarded-For with the remote
+host. Uvicorn trusts only the Caddy peer. HTTPS remains public.
+
+Before the release, nine subscription notifications from this gateway failed
+DNS and one DLR failed token verification. Each still requires its own token
+and FCrDNS. Confirm the private DLR registration with support and obtain a
+route-specific source decision for both. A successful HTTP ACK alone does
+not establish processing. Never replay old carrier events as consent.
+
+PostgreSQL 17 backup restored in isolation at 0042 with 47 application
+tables. Only `0043_mobile_status_reply` was applied. A restricted runtime user
+can check eligibility without reading the subscription table. Automatic
+financial SMS and diagnostic mode remain off. STATUS requires confirmed
+per-part pricing, consent and an eligible exact carrier address.
+
+Targeted mock and disposable PostgreSQL tests passed across runs (87 distinct
+cases). Two database startup failures cleared on tmpfs. The signup configuration
+case passed alone and in the 13-test activation rerun after an initial failure.
+No paid calls. External frontend, health and readiness returned 200. Anonymous
+subscription reads returned 401. No authenticated UI walkthrough was run.
+
+For API rollback in /opt/orderfit, verify the active image is still the
+ee0c0e7 release. Retag `orderfit-mobile-api:before-mo-ee0c0e7` as
+`orderfit-mobile-api:sydney`, then run
+`docker compose up -d --no-deps --no-build --force-recreate api`.
+Recheck health and readiness. Leave the additive 0043 function in place.
+Never restore over live data as a routine application rollback.
+
+## Historical investigation before this release
 
 Status: **persistent.** AppLink's SMS gateway peer (observed: `182.160.115.129`) has no PTR record. Our callback authentication requires forward-confirmed reverse DNS to `applink.com.bd` or a real subdomain, so by default every MO and DLR from that peer is rejected at the `dns_rejected` step before the handler runs.
 
