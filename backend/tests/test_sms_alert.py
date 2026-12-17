@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from test_applink import CALLBACK_DELIVERY_TOKEN, DELIVERY_CALLBACK
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import database as database
@@ -73,7 +73,8 @@ def _subscribe(admin, data: dict, *, state: str = "REGISTERED") -> None:
             text("""
                 INSERT INTO mobile.applink_subscription (
                     business_id, state, subscriber_id, consented_by, consented_at, confirmed_at
-                ) VALUES (:business, :state, :subscriber, :owner, clock_timestamp(), clock_timestamp())
+                ) VALUES (:business, :state, :subscriber, :owner,
+                          clock_timestamp(), clock_timestamp())
             """),
             {**data, "state": state, "subscriber": SUBSCRIBER},
         )
@@ -295,18 +296,23 @@ def test_partial_carrier_acceptance_is_not_a_success(database, provisioned, mock
     assert logs == 0
 
 
+@pytest.mark.parametrize("opaque", [False, True])
 def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
-    database, provisioned, mock_applink_server
+    database, provisioned, mock_applink_server, monkeypatch, opaque
 ):
     admin, runtime_url = database
     _provisioned, data = provisioned
+    if opaque:
+        monkeypatch.setitem(globals(), "SUBSCRIBER", "tel:" + "Ab-3_" * 20)
     _subscribe(admin, data)
     settings = _settings(
         mock_applink_server,
         callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
     )
-    request_id = "request-id-kept"
-    message_id = "message-id-ignored"
+    request_id = "request-id-kept-" + uuid4().hex
+    message_id = "message-id-ignored-" + uuid4().hex
+    masked_request = "request-id-masked-" + uuid4().hex
+    masked_message = "message-id-masked-" + uuid4().hex
 
     class DistinctIdCarrier(ApplinkClient):
         def send_sms(self, request, *, preserve_addresses=False):
@@ -339,16 +345,17 @@ def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
             },
         )
         assert duplicate.status_code == 200
-        delivered = client.post(
-            DELIVERY_CALLBACK,
-            json={
-                "requestId": request_id,
-                "destinationAddress": SUBSCRIBER,
-                "deliveryStatus": "DELIVRD",
-                "timeStamp": "20261208120000",
-            },
-        )
-        assert delivered.status_code == 200
+        for _ in range(2):
+            delivered = client.post(
+                DELIVERY_CALLBACK,
+                json={
+                    "requestId": request_id,
+                    "destinationAddress": SUBSCRIBER,
+                    "deliveryStatus": "DELIVRD",
+                    "timeStamp": "20261208120000",
+                },
+            )
+            assert delivered.status_code == 200
         mismatched = client.post(
             DELIVERY_CALLBACK,
             json={
@@ -369,11 +376,11 @@ def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
             self.calls += 1
             return SmsSendResponse(
                 statusCode="S1000",
-                requestId="request-id-masked",
+                requestId=masked_request,
                 destinationResponses=[
                     SmsDestinationResponse(
                         address="tel:88019XXXXX376",
-                        messageId="message-id-masked",
+                        messageId=masked_message,
                         statusCode="S1000",
                     )
                 ],
@@ -394,7 +401,7 @@ def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
         confirmed_destination = client.post(
             DELIVERY_CALLBACK,
             json={
-                "requestId": "request-id-masked",
+                "requestId": masked_request,
                 "destinationAddress": SUBSCRIBER,
                 "deliveryStatus": "DELIVRD",
                 "timeStamp": "20261208120200",
@@ -404,7 +411,7 @@ def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
         masked_destination = client.post(
             DELIVERY_CALLBACK,
             json={
-                "requestId": "message-id-masked",
+                "requestId": masked_message,
                 "destinationAddress": "tel:88019XXXXX376",
                 "deliveryStatus": "DELIVRD",
                 "timeStamp": "20261208120300",
@@ -440,24 +447,24 @@ def test_delivery_keeps_both_ids_and_masked_echo_is_not_retried(
             text("""
                 SELECT state, request_id, message_id
                   FROM mobile.applink_sms_command
-                 WHERE business_id = :business AND request_id = 'request-id-masked'
+                 WHERE business_id = :business AND request_id = :masked_request
             """),
-            data,
+            {**data, "masked_request": masked_request},
         ).one()
         ambiguous_log = db.execute(
             text("""
                 SELECT count(*) FROM mobile.applink_sms_log
-                 WHERE business_id = :business AND request_id = 'request-id-masked'
+                 WHERE business_id = :business AND request_id = :masked_request
             """),
-            data,
+            {**data, "masked_request": masked_request},
         ).scalar_one()
     assert stored.request_id == request_id
     assert stored.delivery_status == "DELIVERED"
     assert reports == 1
     assert accepted_command.message_id == message_id
     assert command.state == "UNKNOWN"
-    assert command.request_id == "request-id-masked"
-    assert command.message_id == "message-id-masked"
+    assert command.request_id == masked_request
+    assert command.message_id == masked_message
     assert ambiguous_log == 0
 
 

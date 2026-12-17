@@ -155,7 +155,7 @@ docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --w
 
 ### Failed-Release & Rollback Response
 
-1. **Before any upgrade on a populated database:** Take a logical backup using `pg_dump -Fc` before running `alembic upgrade <named revision>` (currently `0042_merge_mobile_heads`). **Never** run `docker compose down -v` against a database volume whose data you need to keep.
+1. **Before any upgrade on a populated database:** Take a logical backup using `pg_dump -Fc` before running `alembic upgrade <named revision>` (currently `0043_mobile_status_reply`). **Never** run `docker compose down -v` against a database volume whose data you need to keep.
 2. **If `migrate` fails before `api` starts:**
    - Compose blocks `api` startup (`service_completed_successfully`). Existing traffic is not exposed to a half-migrated schema.
    - Inspect logs: `docker compose --env-file backend/.env -f backend/compose.yaml logs migrate`.
