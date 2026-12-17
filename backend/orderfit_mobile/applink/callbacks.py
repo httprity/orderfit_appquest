@@ -30,7 +30,7 @@ from orderfit_mobile.applink.models import (
     SubscriberNotificationCallback,
     UssdMoCallback,
     mask_address,
-    to_tel_address,
+    sms_carrier_address,
 )
 from orderfit_mobile.applink.status import ACK_BODY
 from orderfit_mobile.services.pro_cancellation import request_opt_out
@@ -341,10 +341,7 @@ def _handle_sms_dlr(engine: Engine, cb: SmsDeliveryReportCallback) -> None:
         reported_at = datetime.strptime(stamp, formats[len(stamp)])
     except ValueError:
         return
-    try:
-        destination = to_tel_address(cb.destinationAddress or "")
-    except ValueError:
-        destination = None
+    destination = sms_carrier_address(cb.destinationAddress)
     with engine.begin() as db:
         # 0037–0039 do not install this function. Those databases keep the older
         # report write. A direct-SMS command still requires the destination to

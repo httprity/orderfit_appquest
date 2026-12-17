@@ -24,8 +24,8 @@ from orderfit_mobile.applink.config import allows_direct_sms
 from orderfit_mobile.applink.models import (
     SmsSendRequest,
     mask_address,
+    sms_carrier_address,
     tel_addresses_equal,
-    to_tel_address,
 )
 from orderfit_mobile.applink.status import (
     SUCCESS,
@@ -136,7 +136,9 @@ def send_reserve_breach_alert(
         )
     except ApplinkNotProvisioned as exc:
         _finish(engine, business_id, user_id, command_key, "REJECTED", None, "UNCONFIGURED")
-        raise ApiError(503, "APPLINK_UNAVAILABLE", "Carrier SMS service is not configured.") from exc
+        raise ApiError(
+            503, "APPLINK_UNAVAILABLE", "Carrier SMS service is not configured."
+        ) from exc
     except (ApplinkTimeoutError, ApplinkTransportError) as exc:
         _finish(engine, business_id, user_id, command_key, "UNKNOWN", None, type(exc).__name__)
         raise ApiError(
@@ -227,7 +229,8 @@ def list_unresolved_sms_commands(
         rows = (
             db.execute(
                 text("""
-                    SELECT command_key, state, masked_address, request_id, carrier_status, created_at
+                    SELECT command_key, state, masked_address, request_id,
+                           carrier_status, created_at
                       FROM mobile.applink_sms_command
                      WHERE business_id = :business AND state IN ('PENDING', 'UNKNOWN')
                      ORDER BY created_at
@@ -268,7 +271,8 @@ def _manager_transaction(engine: Engine, business_id: UUID, user_id: UUID) -> It
             raise ApiError(
                 403,
                 "APPLINK_FORBIDDEN",
-                "Only the business owner or risk officer may manage carrier billing or phone linking.",
+                "Only the business owner or risk officer may manage carrier "
+                "billing or phone linking.",
             )
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
@@ -348,7 +352,10 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
             "SUBSCRIBER_NOT_CONSENTED",
             "Business does not have an active consented subscriber for SMS alerts.",
         )
-    return to_tel_address(row["subscriber_id"])
+    address = sms_carrier_address(row["subscriber_id"])
+    if address is None:
+        raise ApiError(409, "SUBSCRIBER_NOT_CONSENTED", "Invalid SMS subscriber address.")
+    return address
 
 
 def _digest(message: str, subscriber: str) -> bytes:

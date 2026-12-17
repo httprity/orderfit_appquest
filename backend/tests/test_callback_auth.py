@@ -306,3 +306,31 @@ def test_mo_diagnostic_bypass_does_not_apply_to_delivery_report(caplog):
         )
     assert response.status_code == 200
     assert "reason=dns_rejected" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("peer", "forwarded", "current", "reason"),
+    [
+        ("127.0.0.1", None, True, "application_rejected"),
+        ("127.0.0.1", None, False, "token_rejected"),
+        (_BYPASS_PEER, None, True, "dns_rejected"),
+        (_BYPASS_PEER, None, False, "token_rejected"),
+        ("192.0.2.7", _BYPASS_PEER, True, "dns_rejected"),
+        ("192.0.2.7", "127.0.0.1", True, "dns_rejected"),
+    ],
+)
+def test_dlr_current_token_only(peer, forwarded, current, reason, caplog):
+    """No grace period. Every retired token stays invalid, even at a trusted peer."""
+    settings = ApplinkSettings(
+        app_id="APP_019222", callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN
+    )
+    client = TestClient(create_app(applink_settings=settings), client=(peer, 50000))
+    token = CALLBACK_DELIVERY_TOKEN if current else "ab" * 32
+    path = DELIVERY_CALLBACK.replace(CALLBACK_DELIVERY_TOKEN, token)
+    headers = {"X-Forwarded-For": forwarded, "X-Real-IP": forwarded} if forwarded else {}
+    # Empty JSON stops a valid request at payload validation, before any storage.
+    with caplog.at_level(logging.WARNING):
+        response = client.post(path, headers=headers, json={})
+    assert response.json() == ACK_BODY
+    assert f"reason={reason}" in caplog.text
+    assert token not in caplog.text
