@@ -23,6 +23,13 @@ role. Account recovery mail went to a test-only mailbox.
   web host configuration includes CSP, a no-referrer policy and framing
   restrictions. The runtime database credential remains separate from migration
   credentials and Neon targets require verified TLS.
+- Browser sessions now use an `HttpOnly`, `Secure`, host-only cookie with the
+  `__Host-` prefix in hosted mode. Vercel proxies `/api/*` on the web origin,
+  so the cookie remains first-party. The web API never returns the bearer secret.
+  A separate HMAC-derived CSRF token stays in memory, cookie-authenticated
+  requests must come from an allow-listed origin (or same-origin Fetch Metadata),
+  and writes require the CSRF header. Native clients retain Bearer sessions.
+  The web build removes the old JavaScript-readable token key during upgrade.
 
 [Mobile account recovery contract](docs/contracts/mobile-account-recovery-v1.md)
 [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
@@ -36,8 +43,8 @@ Search values and cursor inputs are bound parameters.
 
 | Severity | Risk | Release criterion |
 |---|---|---|
-| High | Expo web uses the mobile Bearer contract and local storage. Script execution in the app origin can read that credential. | Review a same-origin HttpOnly browser session design with CSRF controls, retain native Bearer support, and exercise session restoration and revocation on the actual web host. |
-| High | The current hosted proxy logging, egress allow-list, mail sender and database restore have no release-candidate verification. | Verify the deployed CSP and proxy log policy, restricted runtime role, recovery sender and database restore before releasing the affected capabilities. Keep live Applink separately gated. |
+| High | Cookie and CSRF behavior has local browser and PostgreSQL evidence, but the actual HTTPS host, proxy and origin configuration have not been exercised. | Verify the Vercel `/api` rewrite, `__Host-orderfit_session` flags, exact CORS origin, CSRF rejection, refresh, revocation, proxy logging and CSP on the release host. |
+| High | The current hosted egress allow-list, mail sender and database restore have no release-candidate verification. | Verify the restricted runtime role, recovery sender and database restore before enabling recovery mail. Keep live Applink separately gated until provider approval and end-to-end acceptance. |
 | Medium | Substring search endpoints remain tenant-authorized but can scan the large end of the measured tenant distribution. | Measure selective and common terms and concurrency in a representative staging environment before selecting a further index or admission control. |
 
 Applink OTP remains subscription-related. Signup, sign-in and account recovery

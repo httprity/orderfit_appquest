@@ -1,7 +1,8 @@
 import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
 
 import { getToken, isCurrentToken } from '@/lib/auth/token-store';
-import { config } from '@/lib/config';
+import { config, resolveBrowserApiUrl } from '@/lib/config';
 
 /** Bearer-authenticated mobile API client. Reuse the idempotency key when retrying a write. */
 export type ErrorEnvelope = { error?: { code?: string; message?: string } };
@@ -23,6 +24,11 @@ export class NetworkError extends Error {
 
 type SessionExpiredListener = () => void;
 const listeners = new Set<SessionExpiredListener>();
+let webCsrfToken: string | null = null;
+
+export function setWebCsrfToken(token: string | null): void {
+  webCsrfToken = token;
+}
 
 /** The session provider subscribes here to sign the user out on 401. */
 export function onSessionExpired(listener: SessionExpiredListener): () => void {
@@ -65,13 +71,21 @@ async function requestWithSignal<T>(
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   const token = headers.has('Authorization') ? null : await getToken();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const isWeb = Platform.OS === 'web';
+  const apiUrl = isWeb
+    ? resolveBrowserApiUrl(process.env.EXPO_PUBLIC_API_URL, config.dataMode)
+    : config.apiUrl;
+  if (token && !isWeb) headers.set('Authorization', `Bearer ${token}`);
+  if (isWeb && init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase()) && webCsrfToken) {
+    headers.set('X-CSRF-Token', webCsrfToken);
+  }
 
   let response: Response;
   try {
-    response = await fetch(`${config.apiUrl}/api/v1${path}`, {
+    response = await fetch(`${apiUrl}/api/v1${path}`, {
       ...init,
       headers,
+      ...(isWeb ? { credentials: 'include' as const } : {}),
     });
   } catch (error) {
     if (init.signal?.aborted) throw error;
@@ -95,7 +109,10 @@ async function requestWithSignal<T>(
   }
   if (!response.ok) {
     const code = body?.error?.code ?? 'REQUEST_FAILED';
-    if (token && isSessionExpired(response.status, code) && isCurrentToken(token)) {
+    if (
+      isSessionExpired(response.status, code)
+      && (isWeb || (token !== null && isCurrentToken(token)))
+    ) {
       listeners.forEach((fn) => fn());
     }
     const fallback =

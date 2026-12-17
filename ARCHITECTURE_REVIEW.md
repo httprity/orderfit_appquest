@@ -13,6 +13,9 @@ have separate adapters and lifecycle settings.
 - **Keep session and tenant authorization on the request.** The restricted
   database role and transaction-local scopes remain authoritative. Query caches
   are scoped to the active business and cleared on identity or business change.
+  Native sessions keep the existing Bearer contract. Web sessions use the
+  browser-only HttpOnly cookie and CSRF boundary, with Vercel proxying `/api/*`
+  on the app origin so the browser does not depend on third-party cookies.
 - **Share an interface where behavior is shared.** Registers use one search
   input and one pagination state handler. The same buyer picker serves new and
   edited orders. Mock-only display lookups stay with the fixture consumers.
@@ -26,6 +29,6 @@ have separate adapters and lifecycle settings.
   cancellation screen state and view formatting with workflow-level coverage.
 
 The development and AppQuest contracts are current sources for the mobile
-API. The historical cookie API, passkey design and legacy browser routes
-describe a separate implementation. [Mobile API](docs/appquest/MOBILE-API.md)
+API. The historical web service, passkey design and legacy browser routes
+remain separate from the standalone mobile API. [Mobile API](docs/appquest/MOBILE-API.md)
 [Architecture references](docs/architecture/orderfit/README.md)

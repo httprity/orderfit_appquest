@@ -45,7 +45,7 @@ async function followMailLink(page: Page, request: APIRequestContext, email: str
   await expect(page).toHaveURL(new RegExp(`/auth/${path}$`));
 }
 
-test('registration, verification, password reset, session revocation and logout', async ({ page, request, browserName }) => {
+test('registration, verification, password reset, session revocation and logout', async ({ page, request, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'The full authentication journey runs once per suite.');
   const email = `e2e-${crypto.randomUUID()}.user@example.test`;
   const newPassword = '!OrderFit browser replacement 4276';
@@ -61,6 +61,10 @@ test('registration, verification, password reset, session revocation and logout'
   await expect(page.getByText('Email or password did not match')).toBeVisible();
   await signIn(page, email);
   await expect(page).toHaveURL(/4173\/$/);
+  const sessionCookie = (await context.cookies('http://127.0.0.1:4173'))
+    .find((cookie) => cookie.name === 'orderfit_session');
+  expect(sessionCookie?.httpOnly).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('orderfit.session'))).toBeNull();
   await page.goto('/orders');
   await expect(page.getByLabel('Search orders by reference or customer')).toBeVisible();
   await page.reload();
@@ -99,6 +103,7 @@ test('registration, verification, password reset, session revocation and logout'
   await expect(page).toHaveURL(/4173\/$/);
   await page.goto('/more');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto('/orders');
   await expect(page).toHaveURL(/\/sign-in$/);
 });

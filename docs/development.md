@@ -53,8 +53,10 @@ Set `ORDERFIT_MOBILE_CORS_ORIGINS` to `["http://127.0.0.1:4173"]` and
 `uv run --locked python tests/e2e_api.py`. The wrapper binds to loopback and
 captures mail for synthetic `example.test` accounts in memory.
 
-From `mobile/`, set `EXPO_PUBLIC_DATA_MODE=live` and
-`EXPO_PUBLIC_API_URL=http://127.0.0.1:8001`, then run:
+From `mobile/`, set `EXPO_PUBLIC_DATA_MODE=live` and leave
+`EXPO_PUBLIC_API_URL` unset for the browser suite. `serve-e2e.mjs` proxies
+same-origin `/api/*` requests to the loopback API, matching the production
+browser session boundary. Then run:
 
 ```sh
 npm ci

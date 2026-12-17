@@ -1,7 +1,7 @@
 import {mockSectorProfiles} from '@/lib/sectors';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { ApiError, onSessionExpired } from '@/lib/api/client';
+import { ApiError, onSessionExpired, setWebCsrfToken } from '@/lib/api/client';
 import { orderfitApi, type MobileSignUp } from '@/lib/api/orderfit';
 import {
   createSessionLifecycle,
@@ -66,7 +66,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setState({ status: 'signed-out' });
       return { localCleared: true, serverRevoked: true };
     }
-    return await lifecycle.signOut();
+    const outcome = await lifecycle.signOut();
+    setWebCsrfToken(null);
+    return outcome;
   }, [lifecycle]);
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setState({ status: 'signed-out' });
         return;
       }
-      void lifecycle.clearSession();
+      void lifecycle.clearSession().finally(() => setWebCsrfToken(null));
     });
   }, [lifecycle]);
 

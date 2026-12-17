@@ -22,7 +22,10 @@ LOOPBACK = {"127.0.0.1", "::1"}
 def main() -> None:
     if os.environ.get("ORDERFIT_E2E_MAIL") != "1":
         raise SystemExit("Set ORDERFIT_E2E_MAIL=1 for the disposable browser API.")
-    settings = Settings()
+    settings = Settings(
+        web_session_csrf_key=SecretStr(os.urandom(32).hex()),
+        web_session_secure=False,
+    )
     database = make_url(settings.database_url.get_secret_value()) if settings.database_url else None
     if settings.on_render or database is None or database.host not in LOOPBACK:
         raise SystemExit("Browser tests require a loopback PostgreSQL database.")

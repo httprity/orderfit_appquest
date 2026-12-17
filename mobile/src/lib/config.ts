@@ -32,6 +32,12 @@ export function resolveApiUrl(requested: string | undefined, mode: DataMode): st
   return mode === 'live' ? hostedApiUrl : localApiUrl;
 }
 
+export function resolveBrowserApiUrl(requested: string | undefined, mode: DataMode): string {
+  const configured = requested?.trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  return mode === 'live' ? '' : localApiUrl;
+}
+
 const dataMode = resolveDataMode(
   process.env.EXPO_PUBLIC_DATA_MODE,
   process.env.NODE_ENV,

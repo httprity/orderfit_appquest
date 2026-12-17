@@ -12,13 +12,21 @@ Confirm which image and host are serving traffic before a release.
    branch with the appropriate roles. Retain the old image and web artifact.
 2. Build the API image from `backend/` and identify it by commit and image digest.
    Build the web artifact with `npm ci` and `npx expo export --platform web` from
-   `mobile/`. Set `EXPO_PUBLIC_DATA_MODE=live` and `EXPO_PUBLIC_API_URL` to the
-   approved HTTPS API at build time.
+   `mobile/`. Set `EXPO_PUBLIC_DATA_MODE=live` and leave
+   `EXPO_PUBLIC_API_URL` unset in the web build. The Vercel rewrite at
+   `mobile/vercel.json` sends same-origin `/api/*` requests to the API. This keeps
+   the browser session first-party and avoids third-party-cookie restrictions.
+   Native builds continue to use the approved HTTPS API URL.
 3. Configure the runtime environment from the sanitized [backend template](../../backend/.env.example).
    Use the dedicated `orderfit_mobile` database with `mobile_runtime`, verified
    TLS, and the exact HTTPS browser origin in `ORDERFIT_MOBILE_CORS_ORIGINS`. Keep
    the migration URL in the operator environment only. Keep live Applink and
    account mail disabled unless their separate release checks have passed.
+   Set `ORDERFIT_MOBILE_WEB_SESSION_CSRF_KEY` to an independently generated
+   32-byte random hex secret in the host secret store. Browser sessions use the
+   Vercel host's Secure, HttpOnly `__Host-` cookie through the `/api` proxy;
+   native clients retain Bearer sessions. Never add this signing key to the Expo
+   build environment.
 4. Keep Caddy as the TLS boundary. Publish the API only on the private listener
    used by Caddy. Set trusted forwarding addresses to the actual reverse proxy
    and redact callback paths containing tokens from access logs. The static web

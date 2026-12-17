@@ -12,7 +12,7 @@ control blocks production regardless of the aggregate.
 |---|---:|---|
 | Architecture | 2 | Current mobile contracts, restricted persistence and preserved engine boundary. |
 | Code quality | 2 | Backend lint, Expo lint and type checks. |
-| Security | 1 | Local recovery and role verification. Browser credential storage and hosted edge validation remain open. |
+| Security | 2 | Disposable PostgreSQL and real-browser checks cover HttpOnly cookie sessions, origin rejection, CSRF-protected writes, refresh and revocation. Hosted proxy, cookie and CSP acceptance remain open. |
 | Database | 2 | Disposable migrations and restricted-role regressions. Hosted restore and migration rehearsal remain open. |
 | Performance | 2 | Before/after SQL, response size, latency and export measurements. Hosted and concurrent capacity remain open. |
 | Caching | 2 | Scoped cache keys and browser search race tests. Financial invalidation remains a release invariant. |
@@ -22,9 +22,10 @@ control blocks production regardless of the aggregate.
 | DevOps | 2 | Local workflow syntax and Compose configuration checks. Hosted CI, rollout and rollback still need execution. |
 | Maintainability | 2 | Shared register behavior, explicit contracts, and local verification commands. |
 
-Release prerequisites are a verified web session design, candidate CI run on
-the remote runner, an EC2/Neon migration and restore rehearsal, hosted latency
-against representative data, native-device acceptance, and verified provider
-configuration before enabling account email or Applink features.
+Release prerequisites are candidate CI on the remote runner, an EC2/Neon
+migration and restore rehearsal, hosted latency against representative data,
+native-device acceptance, and release-host verification of the browser cookie,
+proxy and CSP settings. Verify provider configuration before enabling account
+email; keep Applink disabled until its separate approval and acceptance gates pass.
 [Release and recovery runbook](docs/deployment/ec2.md)
 [Test evidence](TEST_REPORT.md)

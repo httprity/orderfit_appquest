@@ -116,6 +116,7 @@ def create_app(
     app.state.applink_settings = telco_config
     app.state.applink_client = ApplinkClient(telco_config)
     app.state.account_mail_settings = mail_config
+    app.state.settings = config
 
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
     app.include_router(sector.router, prefix="/api/v1", responses=errors)
@@ -135,6 +136,26 @@ def create_app(
     app.include_router(applink.router, prefix="/api/v1", responses=errors)
     app.include_router(applink_callbacks_router)
 
+    native_openapi = app.openapi
+
+    def openapi_with_web_session() -> dict:
+        schema = native_openapi()
+        security_schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
+        security_schemes["webSessionCookie"] = {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "__Host-orderfit_session",
+        }
+        schema["paths"]["/api/v1/auth/web/session"]["get"]["security"] = [
+            {"webSessionCookie": []}
+        ]
+        schema["paths"]["/api/v1/auth/web/signout"]["post"]["security"] = [
+            {"webSessionCookie": []}
+        ]
+        return schema
+
+    app.openapi = openapi_with_web_session
+
     @app.middleware("http")
     async def private_api(request: Request, call_next):
         response = await call_next(request)
@@ -147,8 +168,12 @@ def create_app(
             CORSMiddleware,
             allow_origins=config.cors_origins,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Business-Id"],
+            allow_headers=[
+                "Authorization", "Content-Type", "Idempotency-Key", "X-Business-Id",
+                "X-CSRF-Token",
+            ],
             expose_headers=["Retry-After"],
+            allow_credentials=True,
         )
 
     @app.exception_handler(ApiError)

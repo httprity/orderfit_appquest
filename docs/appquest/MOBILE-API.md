@@ -20,9 +20,12 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 |---|---|---|---|---|
 | `POST /auth/mobile/signup` | `SignUp` (`email`, `password`, `business_name`, optional `cash_settings`, retained optional compatibility fields `full_name` and `timezone` not persisted; `extra="forbid"`) | `201 SessionView` (`user_id`, `email`, `memberships`) | Public (persisted signup admission rate-limited before Argon2id hashing) | Not idempotent; duplicate email returns generic `409`; invalid `business_name` returns `422`; rate-limit exceeded returns `429`. |
 | `POST /auth/mobile/signin` | `SignIn` (`email`, `password`; `extra="forbid"`) | `200 MobileSession` (`token`, `session: SessionView`) | Public (rate-limited) | Not idempotent; each valid call creates a new session. |
-| `GET /auth/me` | — | `200 SessionView` (`user_id`, `email`, `memberships`) | Valid Bearer session | Safe read. |
+| `POST /auth/web/signin` | `SignIn` | `200 WebSession` (`session`, `csrf_token`) plus an HttpOnly session cookie | Public, exact allow-listed `Origin`, rate-limited | Not idempotent; returns no bearer secret. |
+| `GET /auth/web/session` | — | `200 WebSession` (`session`, `csrf_token`) | Valid browser cookie and trusted Origin | Safe read; used to restore the browser session after reload. |
+| `POST /auth/web/signout` | — | `204` (empty body) | Valid browser cookie, trusted Origin and matching `X-CSRF-Token` | Revokes the session and clears the cookie. |
+| `GET /auth/me` | — | `200 SessionView` (`user_id`, `email`, `memberships`) | Valid Bearer session or validated browser cookie | Safe read. |
 | `POST /auth/signout` | — | `204` (empty body) | Bearer token | Idempotent revocation; repeated calls with the same token return `204`. |
-| `POST /auth/step-up` | `StepUpRequest` (`business_id`, `bundle_id`, `bundle_hash`, `purpose`, `password`; `extra="forbid"`) | `201 StepUpView` (`grant_id`, `expires_at`) | Valid Bearer session + password | Not idempotent; issues a short-lived single-use grant bound to user, session, business, purpose, and bundle. |
+| `POST /auth/step-up` | `StepUpRequest` (`business_id`, `bundle_id`, `bundle_hash`, `purpose`, `password`; `extra="forbid"`) | `201 StepUpView` (`grant_id`, `expires_at`) | Valid Bearer session or browser cookie + password; cookie writes require origin and CSRF checks | Not idempotent; issues a short-lived single-use grant bound to user, session, business, purpose, and bundle. |
 | `GET /businesses/{business_id}/cheques` | — | `200 ChequeView[]` | Current business member | Cheque status, immutable history and linked cash posting IDs. |
 | `POST /businesses/{business_id}/obligations/{obligation_id}/cheques` | `RecordCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record a cheque received against an incoming obligation. |
 | `POST /businesses/{business_id}/cheques/{cheque_id}/transitions` | `TransitionCheque`, UUID idempotency key | `201 ChequeView` | Owner or risk officer | Record deposit, clearance or dishonour. |
@@ -65,7 +68,7 @@ mobile screen. [System design](SYSTEM-DESIGN.md) describes the overall scope.
 - **Money units:** `currency` is `"BDT"`. Amounts (`order_value_minor`, `supplier_cost.amount_minor`) are positive BDT minor units encoded as decimal strings matching `^[1-9][0-9]{0,17}$`. Client-supplied cash/reserve fields or JSON numbers are rejected with `422`.
 - **Dates & terms:** `order_date`, `delivery_date`, and `supplier_cost.event_date` are ISO calendar dates (`YYYY-MM-DD`). `delivery_date >= order_date` and `supplier_cost.event_date >= order_date`. `payment_days` is a strict integer `0..999` counted from `order_date`, and `order_date + payment_days` must not exceed `9999-12-31`. Actual cash postings (settlements, unallocated cash, standalone cash postings, cheque clearance/return/fee, and settlement corrections) enforce `effective_date <= cash_reference_date()` (Bangladesh calendar `UTC+06:00`); settlement corrections also enforce `effective_date >= original_effective_date`. Expected-date forecasting remains forecastable, and pre-existing future actuals are surfaced for review. `ScenarioSummaryView` separates `first_reserve_shortfall_date` from `first_order_caused_breach_date`.
 - **Nullability:** `CreateOrder.supplier_cost` and `OrderView.supplier_cost` are `SupplierCost | null` (optional, default `null`). `OrderPage.next_cursor` is `UUID | null` (`null` when no further page exists). Omit `cursor` for the first page. An empty value or the literal string `null` returns `422`.
-- **Auth & caching:** Passwords use Argon2id. Session tokens expire after 8 hours absolute or 30 minutes of inactivity. All `/api/v1/*` responses set `Cache-Control: no-store`.
+- **Auth & caching:** Passwords use Argon2id. Sessions expire after 8 hours absolute or 30 minutes of inactivity. Native clients use Bearer tokens; the web client uses an HttpOnly host-only cookie and in-memory CSRF token. Configure `ORDERFIT_MOBILE_WEB_SESSION_CSRF_KEY` as an independent 32-byte random hex secret and list the exact HTTPS web origin in `ORDERFIT_MOBILE_CORS_ORIGINS`. All `/api/v1/*` responses set `Cache-Control: no-store`.
 - **Errors:** Application, request validation, and database errors use `ErrorEnvelope` (`{"error": {"code": "...", "message": "..."}}`). Routing failures such as an unmounted path or unsupported method use FastAPI's `detail` response.
   - `401`: Invalid credentials (generic message), invalid token, or expired session.
   - `403`: Missing business membership or insufficient role (e.g. `ORDER_WRITE_FORBIDDEN` for `auditor`/`viewer` on `POST /orders`).
@@ -187,9 +190,9 @@ Paths in this table omit `/api/v1`. `{b}` is `business_id`, `{o}` is `order_id`,
 | Workflow | Client call (`orderfitApi.*`) | Method & path | Standalone status | Notes |
 |---|---|---|---|---|
 | Session | `signUp` | `POST /auth/mobile/signup` | **Available** | Uses `MobileSignUp` / `MobileSessionView` from `mobile-generated-api.d.ts`. |
-| Session | `signIn` | `POST /auth/mobile/signin` | **Available** | Uses `MobileSession` / `SignIn` from `mobile-generated-api.d.ts`. |
-| Session | `me` | `GET /auth/me` | **Available** | Uses `SessionView` from `mobile-generated-api.d.ts`. |
-| Session | `signOut` | `POST /auth/signout` | **Available** | Revokes Bearer token; returns `204`. |
+| Session | `signIn` | `POST /auth/mobile/signin` on native; `POST /auth/web/signin` on web | **Available** | Native stores the Bearer token in SecureStore; web receives an HttpOnly cookie and in-memory CSRF token. |
+| Session | `me` | `GET /auth/me` on native; `GET /auth/web/session` on web | **Available** | Web reload restores session and CSRF state from the cookie. |
+| Session | `signOut` | `POST /auth/signout` on native; `POST /auth/web/signout` on web | **Available** | Revokes the active session; web logout requires CSRF validation. |
 | Overview | `overview` | `GET /businesses/{b}/overview` | Missing | The live home screen links to Orders. The live Cash tab still requests this endpoint. |
 | Overview | `business` | `GET /businesses/{b}/profile` | Missing | Used by `useRecordCashEvent` to read `financial_revision`. |
 | Orders | `orders` | `GET /businesses/{b}/orders` | **Available** | Uses `OrderPage` from `mobile-generated-api.d.ts`. |

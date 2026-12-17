@@ -133,8 +133,8 @@ mobile/src/
     plan/              subscription, link number (OTP), pay (CaaS)
   components/          shared UI
   lib/
-    config.ts          EXPO_PUBLIC_API_URL, EXPO_PUBLIC_DATA_MODE (mock | live)
+    config.ts          API mode and platform URL; web uses same-origin /api proxy
     api/               client, generated types, orderfit + applink endpoints
-    auth/              SecureStore token, session provider
+    auth/              Native SecureStore Bearer token; web HttpOnly cookie session
     mock/              synthetic data for mock mode
 ```

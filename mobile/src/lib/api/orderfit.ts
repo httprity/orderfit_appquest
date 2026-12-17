@@ -6,6 +6,8 @@
  * the app never does financial arithmetic or derives verdicts.
  */
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import { setWebCsrfToken } from '@/lib/api/client';
+import { Platform } from 'react-native';
 import type { components as MobileContract } from '@/lib/api/mobile-generated-api';
 import type {
   ApprovalRequest,
@@ -201,15 +203,27 @@ function registerPath(path: string, q: string, cursor: string | null) {
 
 export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
-  signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
-  me: () => get<MobileSessionView>('/auth/me'),
-  signOut: (token?: string) =>
-    mutate<void>(
-      '/auth/signout',
-      'POST',
-      undefined,
-      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-    ),
+  signIn: async (body: MobileSchema['SignIn']): Promise<MobileSession | MobileSchema['WebSession']> => {
+    setWebCsrfToken(null);
+    if (Platform.OS !== 'web') return mutate<MobileSession>('/auth/mobile/signin', 'POST', body);
+    const result = await mutate<MobileSchema['WebSession']>('/auth/web/signin', 'POST', body);
+    setWebCsrfToken(result.csrf_token);
+    return result;
+  },
+  me: async () => {
+    if (Platform.OS !== 'web') return get<MobileSessionView>('/auth/me');
+    const result = await get<MobileSchema['WebSession']>('/auth/web/session');
+    setWebCsrfToken(result.csrf_token);
+    return result.session;
+  },
+  signOut: (token?: string) => Platform.OS === 'web'
+    ? mutate<void>('/auth/web/signout', 'POST', undefined)
+    : mutate<void>(
+        '/auth/signout',
+        'POST',
+        undefined,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      ),
   cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
   saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
     mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),

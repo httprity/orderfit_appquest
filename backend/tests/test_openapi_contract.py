@@ -18,6 +18,9 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/ready": {"get"},
         "/api/v1/auth/mobile/signup": {"post"},
         "/api/v1/auth/mobile/signin": {"post"},
+        "/api/v1/auth/web/signin": {"post"},
+        "/api/v1/auth/web/session": {"get"},
+        "/api/v1/auth/web/signout": {"post"},
         "/api/v1/auth/me": {"get"},
         "/api/v1/auth/signout": {"post"},
         "/api/v1/auth/step-up": {"post"},
@@ -101,6 +104,21 @@ def test_openapi_schema_is_deterministic_and_complete():
     for path, methods in expected_paths.items():
         assert set(paths[path].keys()) == methods
 
+    assert paths["/api/v1/auth/web/session"]["get"]["security"] == [
+        {"webSessionCookie": []}
+    ]
+    signout = paths["/api/v1/auth/web/signout"]["post"]
+    assert signout["security"] == [{"webSessionCookie": []}]
+    assert any(
+        parameter["name"] == "X-CSRF-Token" and parameter["required"]
+        for parameter in signout["parameters"]
+    )
+    assert first["components"]["securitySchemes"]["webSessionCookie"] == {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-orderfit_session",
+    }
+
     for path, operations in paths.items():
         if not path.startswith("/api/v1/"):
             continue
@@ -175,6 +193,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "UpdateOrder",
         "WhatIfRequest",
         "WhatIfResponse",
+        "WebSession",
     ):
         assert name in schemas
 

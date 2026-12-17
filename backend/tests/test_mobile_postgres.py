@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from native_postgres import native_postgres
+from pydantic import SecretStr
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -411,7 +412,13 @@ def provisioned(database):
 
     # Give each test its own peer while keeping admission limits enabled.
     peer = str(IPv6Address(business.int))
-    with TestClient(create_app(Settings(database_url=runtime_url)), client=(peer, 50000)) as client:
+    settings = Settings(
+        database_url=runtime_url,
+        cors_origins=["http://127.0.0.1:4173"],
+        web_session_csrf_key=SecretStr(token_hex(32)),
+        web_session_secure=False,
+    )
+    with TestClient(create_app(settings), client=(peer, 50000)) as client:
         yield (
             client,
             {
@@ -439,6 +446,49 @@ def signin(client, data, *, viewer=False):
     assert result.status_code == 200, result.text
     assert result.headers["cache-control"] == "no-store"
     return {"Authorization": "Bearer " + result.json()["token"]}
+
+
+def test_browser_session_is_http_only_and_cookie_writes_require_csrf(provisioned):
+    client, data = provisioned
+    origin = "http://127.0.0.1:4173"
+    result = client.post(
+        "/api/v1/auth/web/signin",
+        headers={"Origin": origin},
+        json={"email": data["email"], "password": data["password"]},
+    )
+    assert result.status_code == 200, result.text
+    assert "token" not in result.json()
+    cookie = result.headers["set-cookie"].lower()
+    assert "orderfit_session=" in cookie and "httponly" in cookie
+    csrf = result.json()["csrf_token"]
+    assert len(csrf) == 64
+
+    assert client.get(
+        "/api/v1/auth/web/session", headers={"Origin": "https://attacker.example"}
+    ).status_code == 403
+    restored = client.get("/api/v1/auth/web/session", headers={"Origin": origin})
+    assert restored.status_code == 200
+    assert restored.json()["session"]["user_id"] == str(data["owner"])
+    assert restored.json()["csrf_token"] == csrf
+
+    path = f"/api/v1/businesses/{data['business']}/customers"
+    payload = {"name": "Browser CSRF regression"}
+    headers = {"Origin": origin, "Idempotency-Key": str(uuid4())}
+    assert client.post(path, headers=headers, json=payload).status_code == 403
+    invalid = client.post(
+        path, headers=headers | {"X-CSRF-Token": "wrong"}, json=payload
+    )
+    assert invalid.status_code == 403
+    created = client.post(path, headers=headers | {"X-CSRF-Token": csrf}, json=payload)
+    assert created.status_code == 201, created.text
+
+    assert client.post(
+        "/api/v1/auth/web/signout",
+        headers={"Origin": origin, "X-CSRF-Token": csrf},
+    ).status_code == 204
+    assert client.get(
+        "/api/v1/auth/web/session", headers={"Origin": origin}
+    ).status_code == 401
 
 
 def draft(data):

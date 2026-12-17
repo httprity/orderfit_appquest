@@ -36,19 +36,19 @@ impact to an authenticated customer or release, independent of implementation ef
 | F08 | Medium | Uvicorn access records could contain buyer names or references from search URLs. | Strip query values before formatting access records. The hosting proxy still needs its own privacy controls. |
 | F09 | Low | The web export included unused font variants. | Direct subpath imports include the font weights the app uses. |
 | F10 | Medium | The detail screen fetched ledger data before it was needed and polling continued following read failures. | Gate ledger reads on the cancellation flow and offer explicit retry on polling errors. |
-| F11 | High | The browser stores mobile Bearer credentials in JavaScript-readable storage. | Open. See the [security review](SECURITY_REVIEW.md#remaining-release-risks). |
-| F12 | High | Recovery of the actual AWS and Neon release, mail sender acceptance, and Applink provisioning have no current release evidence. | Open. See the [EC2 runbook](docs/deployment/ec2.md). |
+| F11 | High | The browser stored mobile Bearer credentials in JavaScript-readable storage. | Replaced the web Bearer flow with an HttpOnly `__Host-` cookie, origin validation and CSRF protection while preserving native Bearer auth. Local browser and PostgreSQL verification passed; actual-host acceptance remains open. |
+| F12 | High | The release host's Vercel proxy/CSP, EC2 and Neon migration/restore, account mail sender, and Applink provisioning have no current acceptance evidence. | Open. Local configuration and same-origin proxy tests pass; release-host and provider acceptance remain required. See the [EC2 runbook](docs/deployment/ec2.md). |
 | F13 | Medium | The old customer and open cash endpoints still allow large responses. Full business forecast cost scales with financial history. | Open. Current screens use bounded registers where the contract allows. |
 | F14 | Medium | Native runtime and the full browser acceptance matrix lack verified coverage. | Open. [Test report](TEST_REPORT.md) lists the exercised flows. |
-| F15 | Medium | Some outbound adapters carrying credentials followed redirects. | Apply one redirect-refusal handler to carrier, AI, mail and exchange-rate transports. |
+| F15 | Medium | Some outbound adapters carrying credentials followed redirects. | Carrier, AI, mail and exchange-rate transports now refuse redirects and retain credentials on configured endpoints. |
 
-Fifteen tracked findings. Eleven have code or CI changes. Four remain open.
+Fifteen tracked findings. Twelve have code or CI changes. Three remain open.
 No critical finding was confirmed in the exercised scope.
 
 | Severity | Found | Fixed in candidate | Open |
 |---|---:|---:|---:|
 | Critical | 0 | 0 | 0 |
-| High | 4 | 2 | 2 |
+| High | 4 | 3 | 1 |
 | Medium | 10 | 8 | 2 |
 | Low | 1 | 1 | 0 |
 

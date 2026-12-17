@@ -33,6 +33,7 @@ async function load(path, dependencies) {
 }
 
 const client = await load('../src/lib/api/client.ts', {
+  'react-native': { Platform: { OS: 'android' } },
   'expo-crypto': { randomUUID: () => 'request-key' },
   '@/lib/auth/token-store': { getToken: async () => 'synthetic-token', isCurrentToken: () => true },
   '@/lib/config': { config: { apiUrl: 'https://api.example.test', requestTimeoutMs: 15000 } },
