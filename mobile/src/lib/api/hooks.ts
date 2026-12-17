@@ -22,7 +22,6 @@ import {
   type MobileOrderView,
   type MobilePrepareBundleRequest,
   type MobileCorrectSettlement,
-  type MobileObligationSummaryView,
   type MobileSettlementReceiptView,
   type MobileReopenOrder,
   type MobileUpdateOrder,
@@ -382,10 +381,23 @@ export const useMobileSeries = (
 
 export const useMobileObligations = (enabled = true) => {
   const b = useBusinessId();
-  return useQuery<MobileObligationSummaryView[]>({
+  return useInfiniteQuery({
     queryKey: ['mobile-obligations', b],
     enabled: !isMock && enabled,
-    queryFn: ({ signal }) => orderfitApi.mobileObligations(b, signal),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => orderfitApi.mobileObligations(b, pageParam, undefined, signal),
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
+  });
+};
+
+export const useOrderObligations = (orderId: string, enabled = true) => {
+  const b = useBusinessId();
+  return useInfiniteQuery({
+    queryKey: ['mobile-obligations', b, orderId],
+    enabled: !isMock && enabled && !!orderId,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => orderfitApi.mobileObligations(b, pageParam, orderId, signal),
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
 };
 

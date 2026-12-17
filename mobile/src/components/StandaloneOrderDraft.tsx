@@ -27,7 +27,7 @@ import {
   useMobileCheques,
   useMobileOperation,
   useMobileOrderBundles,
-  useMobileObligations,
+  useOrderObligations,
   useMobileSeries,
   useOrderCancellations,
   useOrderCoverageRequirement,
@@ -177,7 +177,8 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
   const cheques = useMobileCheques(cancelSheetOpen);
-  const obligations = useMobileObligations(cancelSheetOpen);
+  const obligations = useOrderObligations(id, cancelSheetOpen);
+  const obligationItems = obligations.data?.pages.flatMap((page) => page.items) ?? [];
   const [correctingCancellationId, setCorrectingCancellationId] = useState<string | null>(null);
   const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cancelEvidence, setCancelEvidence] = useState('');
@@ -761,7 +762,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                   ) : null}
                     {(() => {
                       const orderObIds = new Set(
-                        (obligations.data ?? [])
+                        obligationItems
                           .filter((ob) => ob.accepted_order_id === id)
                           .map((ob) => ob.id),
                       );
@@ -778,7 +779,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                         </Banner>
                       ) : null;
                     })()}
-                  {(obligations.data ?? [])
+                  {obligationItems
                     .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor)
                     .map((ob) => {
                       const chosen = costChoices[ob.id] ?? 'committed';
@@ -865,6 +866,16 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                       </View>
                     ))}
                   </View>
+                  {obligations.isFetchNextPageError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+                  {obligations.hasNextPage ? (
+                    <Button
+                      variant="outline"
+                      label={t(obligations.isFetchNextPageError ? 'retry' : 'loadMoreObligations')}
+                      busy={obligations.isFetchingNextPage}
+                      disabled={obligations.isFetching}
+                      onPress={() => void obligations.fetchNextPage()}
+                    />
+                  ) : null}
                   {(recordCancellation.error || correctCancellation.error) ? (
                     <Banner tone="bad">
                       {(() => {
@@ -876,7 +887,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                       })()}
                     </Banner>
                   ) : null}
-                  {obligations.isError || cheques.isError ? (
+                  {obligations.isError || obligations.isFetchNextPageError || cheques.isError ? (
                     <>
                       <Banner tone="bad">{t('errorGeneric')}</Banner>
                       <Button variant="outline" label={t('retry')} onPress={() => {
@@ -893,13 +904,13 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                     }
                     busy={recordCancellation.isPending || correctCancellation.isPending}
                     disabled={
-                      !obligations.isSuccess || !cheques.isSuccess ||
+                      !obligations.isSuccess || obligations.hasNextPage || !cheques.isSuccess ||
                       !cancelDate.trim() ||
                       !cancelEvidence.trim() ||
                       (Boolean(correctingCancellationId) && !cancelReason.trim())
                     }
                     onPress={() => {
-                      const openPayables = (obligations.data ?? []).filter(
+                      const openPayables = obligationItems.filter(
                         (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor,
                       );
                       const previousCancellation = orderCancellations.data?.find(

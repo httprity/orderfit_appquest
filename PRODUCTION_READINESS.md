@@ -27,6 +27,11 @@ migration and restore rehearsal, hosted latency against representative data,
 native-device acceptance, and release-host verification of the browser cookie,
 proxy and CSP settings. Verify provider configuration before enabling account
 email; keep Applink disabled until its separate approval and acceptance gates pass.
+The user explicitly authorized a production API release, database migration,
+and Vercel release. This checkout has no authenticated Vercel CLI session or
+identified Vercel production project/URL, and no AWS deployment credentials or
+Neon connection. No production migration or deployment was executed; authorization
+is present, but the release target and credentials remain unavailable.
 
 Live-host spot check on 2026-12-17: `https://54.206.191.253.sslip.io/health`
 and `/ready` returned HTTP 200 through Caddy. Its `/openapi.json` advertises

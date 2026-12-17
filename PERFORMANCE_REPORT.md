@@ -64,6 +64,13 @@ filtered caches expire after one minute. Read retries are limited to a single
 transient failure retry with jitter. Existing financial write recovery retains
 its idempotency and version checks.
 
+The cash register now loads obligation and obligation-history rows in 25-row
+cursor pages. Settlement and cancellation details are queried only for the
+current obligation page, and cancellation editing filters obligations to the
+selected order. Legacy collection endpoints remain available for compatibility,
+and forecast evaluation still scales with the business's financial history;
+this change bounds register responses without closing finding F13.
+
 On the cold sign-in route at 1366 × 768, 12 fresh Chromium contexts per build
 measured median FCP of 784 → 792 ms, LCP of 796 → 808 ms, and CLS of
 0.01 → 0.01. Median JS heap after the fonts loaded was 12,678 → 12,617 KiB.

@@ -9,6 +9,7 @@ from orderfit_mobile.contracts.settlements import (
     CashPostingPage,
     CashPostingView,
     CorrectSettlement,
+    ObligationSummaryPage,
     ObligationSummaryView,
     RecordSettlement,
     RecordUnallocatedCash,
@@ -22,6 +23,7 @@ from orderfit_mobile.services.settlements import (
     record_settlement,
     record_unallocated_cash,
     search_cash_postings,
+    search_obligations,
 )
 
 router = APIRouter(prefix="/businesses/{business_id}", tags=["settlements"])
@@ -41,6 +43,15 @@ def _require_cash_manager(scope: Business) -> None:
 @router.get("/obligations", response_model=list[ObligationSummaryView])
 def get_obligations(scope: Business) -> list[ObligationSummaryView]:
     return list_obligations(scope.db, scope.business_id)
+
+
+@router.get("/obligations/search", response_model=ObligationSummaryPage)
+def find_obligations(
+    scope: Business,
+    cursor: UUID | None = None,
+    order_id: UUID | None = None,
+) -> ObligationSummaryPage:
+    return search_obligations(scope.db, scope.business_id, cursor, order_id)
 
 
 @router.get("/cash-postings", response_model=list[CashPostingView])

@@ -4298,6 +4298,98 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned, bu
     ).json()["error"]["code"] == "OBLIGATION_CORRECTION_CONFLICT"
 
 
+def test_cash_obligation_registers_are_cursor_paged(database, provisioned, business_calendar):
+    admin, _ = database
+    business_calendar(date(2026, 12, 5))
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client, data = provisioned
+    headers = setup["owner_headers"]
+    root = f"/api/v1/businesses/{data['business']}"
+    created_ids = []
+    for index in range(27):
+        response = client.post(
+            root + "/cash-obligations",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "direction": "out",
+                "amount_minor": str(10_000 + index),
+                "due_date": "2026-12-12",
+                "description": f"Test payable {index:02}",
+                "source": "Pagination test",
+            },
+        )
+        assert response.status_code == 201, response.text
+        created_ids.append(response.json()["id"])
+
+    correction = client.post(
+        f"{root}/cash-obligations/{created_ids[0]}/corrections",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "direction": "out",
+            "amount_minor": "10000",
+            "due_date": "2027-01-16",
+            "description": "Corrected test payable",
+            "source": "Pagination test correction",
+            "reason": "Supplier confirmed the revised due date",
+        },
+    )
+    assert correction.status_code == 201, correction.text
+
+    history_path = root + "/cash-obligations/history"
+    history_pages = []
+    cursor = None
+    while True:
+        response = client.get(
+            history_path, headers=headers, params={"cursor": cursor} if cursor else {}
+        )
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert len(page["items"]) <= 25
+        history_pages.extend(page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    history_items = {entry["id"]: entry for entry in history_pages}
+    assert set(created_ids) <= set(history_items)
+    assert history_items[created_ids[0]]["superseded_by_reason"] == (
+        "Supplier confirmed the revised due date"
+    )
+    assert correction.json()["id"] in history_items
+    assert len(history_pages) == len(history_items)
+    assert all(
+        entry["superseded_by_reason"] is None
+        for entry in history_pages
+        if entry["id"] != created_ids[0]
+    )
+
+    obligations_path = root + "/obligations/search"
+    obligation_pages = []
+    cursor = None
+    while True:
+        response = client.get(
+            obligations_path, headers=headers, params={"cursor": cursor} if cursor else {}
+        )
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert len(page["items"]) <= 25
+        obligation_pages.extend(page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    obligation_items = {entry["id"]: entry for entry in obligation_pages}
+    assert set(created_ids) - {created_ids[0]} <= set(obligation_items)
+    assert correction.json()["id"] in obligation_items
+    assert len(obligation_pages) == len(obligation_items)
+    assert obligation_pages == client.get(root + "/obligations", headers=headers).json()
+    filtered = client.get(
+        obligations_path, headers=headers, params={"order_id": str(uuid4())}
+    ).json()
+    assert filtered["items"] == []
+    assert client.get(
+        obligations_path, headers=headers, params={"cursor": str(uuid4())}
+    ).status_code == 404
+
+
 def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
     database, provisioned, business_calendar
 ):

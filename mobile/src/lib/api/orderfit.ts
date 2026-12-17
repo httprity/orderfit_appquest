@@ -309,8 +309,17 @@ export const orderfitApi = {
     mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
   mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
     mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
-  mobileObligations: (b: string, signal?: AbortSignal) =>
-    get<MobileObligationSummaryView[]>(`/businesses/${b}/obligations`, signal),
+  mobileObligations: (b: string, cursor: string | null, orderId?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (cursor) query.set('cursor', cursor);
+    if (orderId) query.set('order_id', orderId);
+    const suffix = query.size ? `?${query}` : '';
+    return get<MobileSchema['ObligationSummaryPage']>(`/businesses/${b}/obligations/search${suffix}`, signal);
+  },
+  cashObligationHistory: (b: string, cursor: string | null, signal?: AbortSignal) => {
+    const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return get<MobileSchema['CashObligationPage']>(`/businesses/${b}/cash-obligations/history${suffix}`, signal);
+  },
   recordSettlement: (b: string, obligationId: string, body: MobileRecordSettlement, o?: WriteOptions) =>
     mutate<MobileSettlementReceiptView>(`/businesses/${b}/obligations/${obligationId}/settlements`, 'POST', body, o),
   recordUnallocatedCash: (b: string, body: MobileRecordUnallocatedCash, o?: WriteOptions) =>

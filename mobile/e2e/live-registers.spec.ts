@@ -127,6 +127,12 @@ test('live registers search across pages, cancel stale results and recover from 
   await post(request, business + '/cash-postings', {
     direction: 'in', amount_minor: '120000', effective_date: '2026-11-25', reference: 'শাপলা statement',
   }, token);
+  for (let i = 1; i <= 27; i++) {
+    await post(request, business + '/cash-obligations', {
+      direction: 'out', amount_minor: String(10_000 + i), due_date: '2027-01-15',
+      description: `E2E payable ${String(i).padStart(2, '0')}`, source: 'Pagination test',
+    }, token);
+  }
 
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.name));
@@ -190,6 +196,19 @@ test('live registers search across pages, cancel stale results and recover from 
   await expect(page.getByText('Browser Buyer', { exact: true })).toBeVisible();
   await expect(page.getByText(customerName, { exact: true })).toHaveCount(0);
   await page.goto('/cash');
+  const obligationsNext = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return url.pathname.endsWith('/obligations/search') && url.searchParams.has('cursor');
+  });
+  await page.getByRole('button', { name: 'Load more obligations' }).click();
+  await obligationsNext;
+  await expect(page.getByText(/^E2E payable/)).toHaveCount(27);
+  const historyNext = page.waitForRequest((req) => {
+    const url = new URL(req.url());
+    return url.pathname.endsWith('/cash-obligations/history') && url.searchParams.has('cursor');
+  });
+  await page.getByRole('button', { name: 'Load more cash history' }).click();
+  await historyNext;
   await page.getByLabel('Search transactions by reference or note').fill('শাপলা');
   await expect(page.getByText(/শাপলা statement/)).toBeVisible();
   expect(pageErrors).toEqual([]);

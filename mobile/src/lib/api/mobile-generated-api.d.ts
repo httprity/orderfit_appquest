@@ -295,6 +295,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/businesses/{business_id}/cash-obligations/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cash Obligation History */
+        get: operations["get_cash_obligation_history_api_v1_businesses__business_id__cash_obligations_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/businesses/{business_id}/cash-obligations/{obligation_id}/corrections": {
         parameters: {
             query?: never;
@@ -890,6 +907,23 @@ export interface paths {
         };
         /** Get Obligations */
         get: operations["get_obligations_api_v1_businesses__business_id__obligations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/businesses/{business_id}/obligations/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find Obligations */
+        get: operations["find_obligations_api_v1_businesses__business_id__obligations_search_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2008,6 +2042,13 @@ export interface components {
             /** Closing Minor */
             closing_minor: string;
         };
+        /** CashObligationPage */
+        CashObligationPage: {
+            /** Items */
+            items: components["schemas"]["CashObligationView"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** CashObligationView */
         CashObligationView: {
             /**
@@ -2052,6 +2093,8 @@ export interface components {
              * Format: date-time
              */
             recorded_at: string;
+            /** Superseded By Reason */
+            superseded_by_reason?: string | null;
         };
         /** CashPostingPage */
         CashPostingPage: {
@@ -3490,6 +3533,13 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ObligationSummaryPage */
+        ObligationSummaryPage: {
+            /** Items */
+            items: components["schemas"]["ObligationSummaryView"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** ObligationSummaryView */
         ObligationSummaryView: {
@@ -6855,6 +6905,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashObligationView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    get_cash_obligation_history_api_v1_businesses__business_id__cash_obligations_history_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashObligationPage"];
                 };
             };
             /** @description Unauthorized */
@@ -10674,6 +10811,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ObligationSummaryView"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    find_obligations_api_v1_businesses__business_id__obligations_search_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                order_id?: string | null;
+            };
+            header?: never;
+            path: {
+                business_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligationSummaryPage"];
                 };
             };
             /** @description Unauthorized */

@@ -106,6 +106,11 @@ class ObligationSummaryView(BaseModel):
     forecast_status: ObligationForecastStatus | None = None
 
 
+class ObligationSummaryPage(BaseModel):
+    items: list[ObligationSummaryView]
+    next_cursor: UUID | None
+
+
 class RecordSettlement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

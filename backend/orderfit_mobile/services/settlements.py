@@ -10,6 +10,7 @@ from orderfit_mobile.contracts.settlements import (
     CashPostingSearchView,
     CashPostingView,
     CorrectSettlement,
+    ObligationSummaryPage,
     ObligationSummaryView,
     RecordSettlement,
     RecordUnallocatedCash,
@@ -272,6 +273,120 @@ def list_obligations(db: Connection, business_id: UUID) -> list[ObligationSummar
             )
         summaries.append(summary)
     return summaries
+
+
+def search_obligations(
+    db: Connection,
+    business_id: UUID,
+    cursor: UUID | None,
+    order_id: UUID | None = None,
+) -> ObligationSummaryPage:
+    boundary = ""
+    params = {
+        "business": business_id,
+        "order_id": order_id,
+        "limit": PAGE_SIZE + 1,
+    }
+    if cursor is not None:
+        boundary = """
+            AND (o.event_date, o.id) > (
+                SELECT event_date, id FROM mobile.obligation
+                WHERE business_id = :business AND id = :cursor AND voided_at IS NULL
+                  AND (CAST(:order_id AS uuid) IS NULL OR accepted_order_id = :order_id)
+            )
+        """
+        params["cursor"] = cursor
+    rows = db.execute(
+        text(f"""
+            SELECT o.id, o.business_id, o.direction, o.amount_minor, o.event_date,
+                   o.description, o.source, o.accepted_order_id,
+                   dates.revision AS date_revision, dates.expected_date
+            FROM mobile.obligation AS o
+            {LATEST_OBLIGATION_DATE}
+            WHERE o.business_id = :business AND o.voided_at IS NULL
+              AND NOT EXISTS (
+                SELECT FROM mobile.obligation AS successor
+                WHERE successor.business_id = o.business_id
+                  AND successor.corrects_obligation_id = o.id
+              )
+              AND (CAST(:order_id AS uuid) IS NULL OR o.accepted_order_id = :order_id)
+              {boundary}
+            ORDER BY o.event_date, o.id
+            LIMIT :limit
+        """),
+        params,
+    ).mappings().all()
+    if cursor is not None and not rows:
+        anchor = db.execute(
+            text("""
+                SELECT 1 FROM mobile.obligation
+                WHERE business_id = :business AND id = :id AND voided_at IS NULL
+                  AND (CAST(:order_id AS uuid) IS NULL OR accepted_order_id = :order_id)
+            """),
+            {"business": business_id, "id": cursor, "order_id": order_id},
+        ).scalar_one_or_none()
+        if anchor is None:
+            raise ApiError(
+                404,
+                "OBLIGATION_NOT_FOUND",
+                "Obligation is unavailable in this business.",
+            )
+    if not rows:
+        return ObligationSummaryPage(items=[], next_cursor=None)
+
+    obligation_ids = [row["id"] for row in rows[:PAGE_SIZE]]
+    settlement_rows = (
+        db.execute(
+            text(f"""
+                {_SETTLEMENT_LIST_QUERY}
+                WHERE s.business_id = :business AND s.obligation_id = ANY(:obligation_ids)
+                ORDER BY s.effective_date, s.created_at, s.id
+            """),
+            {"business": business_id, "obligation_ids": obligation_ids},
+        )
+        .mappings()
+        .all()
+    )
+    cancel_rows = (
+        db.execute(
+            text("""
+                SELECT DISTINCT ON (c.order_id, cs.obligation_id)
+                       cs.obligation_id, cs.status
+                FROM mobile.order_cancellation AS c
+                JOIN mobile.order_cancellation_status AS cs
+                  ON cs.business_id = c.business_id AND cs.cancellation_id = c.id
+                WHERE c.business_id = :business AND cs.obligation_id = ANY(:obligation_ids)
+                ORDER BY c.order_id, cs.obligation_id, c.revision DESC
+            """),
+            {"business": business_id, "obligation_ids": obligation_ids},
+        )
+        .mappings()
+        .all()
+    )
+    cancel_by_obligation = {row["obligation_id"]: row["status"] for row in cancel_rows}
+    by_obligation: dict[UUID, list[RowMapping]] = {}
+    for row in settlement_rows:
+        by_obligation.setdefault(row["obligation_id"], []).append(row)
+    reference = cash_reference_date()
+    items = []
+    for row in rows[:PAGE_SIZE]:
+        summary = _build_obligation_summary(
+            row,
+            by_obligation.get(row["id"], []),
+            cancel_by_obligation.get(row["id"]),
+        )
+        summary.date_revision = row["date_revision"] or 0
+        summary.expected_date = row["expected_date"]
+        if summary.status not in {"settled", "cancelled", "avoided"}:
+            summary.forecast_reference_date = reference
+            summary.forecast_date, summary.forecast_status = obligation_forecast(
+                reference, summary.due_date, summary.expected_date, summary.direction
+            )
+        items.append(summary)
+    return ObligationSummaryPage(
+        items=items,
+        next_cursor=items[-1].id if len(rows) > PAGE_SIZE else None,
+    )
 
 
 def list_cash_postings(db: Connection, business_id: UUID) -> list[CashPostingView]:

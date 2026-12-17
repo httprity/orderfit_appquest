@@ -60,8 +60,10 @@ function LiveCash() {
   const obligations = useMobileObligations();
   const cancellationFlows = useCancellationFlows();
   const history = useCashObligationHistory();
+  const historyItems = history.data?.pages.flatMap((page) => page.items) ?? [];
   const postingSearch = useRegisterSearch();
   const postings = useCashPostingSearch(postingSearch.query);
+  const obligationItems = obligations.data?.pages.flatMap((page) => page.items) ?? [];
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
   const [cancelFlowTarget, setCancelFlowTarget] = useState<MobileCancellationFlowView | null>(null);
   const [dateTarget, setDateTarget] = useState<MobileObligationSummaryView | null>(null);
@@ -73,8 +75,8 @@ function LiveCash() {
   const [entryTarget, setEntryTarget] = useState<CashEntryTarget | null>(null);
   const cashManager = canManageCash(role);
   const twoColumns = useWindowDimensions().width >= 700;
-  const historyById = new Map(history.data?.map((entry) => [entry.id, entry]));
-  const superseded = history.data?.filter((entry) => entry.superseded_by_id);
+  const historyById = new Map(historyItems.map((entry) => [entry.id, entry]));
+  const superseded = historyItems.filter((entry) => entry.superseded_by_id);
   const today = bangladeshToday();
 
   return (
@@ -92,7 +94,11 @@ function LiveCash() {
         </View>
       ) : null}
       <Heading title={t('obligationsTitle')} />
-      <QueryBoundary q={obligations}>
+      <QueryBoundary q={{
+        ...obligations,
+        data: obligationItems,
+        error: obligations.isFetchNextPageError ? null : obligations.error,
+      }}>
         {(items) =>
           items.length === 0 ? (
             <Empty title={t('noObligations')} icon="cash" />
@@ -191,8 +197,21 @@ function LiveCash() {
           )
         }
       </QueryBoundary>
+      {obligations.hasNextPage ? (
+        <Button
+          variant="outline"
+          label={t(obligations.isFetchNextPageError ? 'retry' : 'loadMoreObligations')}
+          busy={obligations.isFetchingNextPage}
+          disabled={obligations.isFetching}
+          onPress={() => void obligations.fetchNextPage()}
+        />
+      ) : null}
+      {obligations.isFetchNextPageError ? (
+        <Banner tone="bad">{t('errorGeneric')}</Banner>
+      ) : null}
 
       {history.isError ? <Banner tone="bad">{t('cashHistoryUnavailable')}</Banner> : null}
+      {history.isFetchNextPageError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
       {superseded?.length ? (
         <View style={{ gap: 6 }}>
           <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>{t('cashCorrectionHistory')}</T>
@@ -204,13 +223,22 @@ function LiveCash() {
                 {' · '}{formatMoney(entry.amount_minor)} · {entry.source}
               </T>
               <T style={{ color: colors.muted, fontSize: 12 }}>
-                {t('replacedCashEntry')} · {historyById.get(entry.superseded_by_id ?? '')?.correction_reason}
+                {t('replacedCashEntry')} · {entry.superseded_by_reason}
               </T>
             </Card>
           ))}
         </View>
       ) : null}
-      <ChequeSection obligations={obligations.data ?? []} />
+      {history.hasNextPage ? (
+        <Button
+          variant="outline"
+          label={t(history.isFetchNextPageError ? 'retry' : 'loadMoreCashHistory')}
+          busy={history.isFetchingNextPage}
+          disabled={history.isFetching}
+          onPress={() => void history.fetchNextPage()}
+        />
+      ) : null}
+      <ChequeSection obligations={obligationItems} />
       {cancellationFlows.isError ? (
         <>
           <Banner tone="bad">{lang === 'bn'
