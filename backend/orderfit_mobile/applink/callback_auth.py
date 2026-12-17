@@ -1,6 +1,6 @@
 """Fail-closed AppLink callback authentication.
 
-Source identity is forward-confirmed reverse DNS for applink.com.bd only.
+Only SMS MO also accepts the exact gateway confirmed by AppLink.
 URL tokens are separate 256-bit secrets. Host and Origin are never consulted.
 """
 
@@ -21,6 +21,7 @@ from fastapi import Request
 from orderfit_mobile.applink.config import ApplinkSettings
 
 _APPLINK_DOMAIN = "applink.com.bd"
+_SMS_MO_GATEWAY = "182.160.115.129"
 _TOKEN_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _PATH_TOKEN_RE = re.compile(r"/[0-9a-fA-F]{32,}(?=/|$)")
 _DNS_TIMEOUT_SECONDS = 2.0
@@ -183,24 +184,16 @@ def authorize(
     settings: ApplinkSettings,
     kind: str,
     token: str,
-    *,
-    dns_bypass_ips: frozenset[str] = frozenset(),
 ) -> str | None:
-    """Return a rejection reason, or None when the callback may be processed.
-
-    ``dns_bypass_ips`` is a scoped per-call allow-list. A peer listed there may
-    pass authentication without forward-confirmed reverse DNS. The caller must
-    restrict this to a single endpoint and a single operational window; the
-    constant-time secret check still runs first.
-    """
+    """Authenticate the route secret before checking the trusted ASGI peer."""
     expected = configured_token(settings, kind)
     if not tokens_match(token, expected):
         return "token_rejected"
     ip = peer_ip(request)
     if not ip:
         return "peer_missing"
-    if dns_confirms(request, ip):
+    if kind == "sms_mo" and ip == _SMS_MO_GATEWAY:
         return None
-    if ip in dns_bypass_ips:
+    if dns_confirms(request, ip):
         return None
     return "dns_rejected"

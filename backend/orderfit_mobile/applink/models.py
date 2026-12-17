@@ -28,6 +28,18 @@ def to_tel_address(msisdn: str) -> str:
     return f"tel:{digits}"
 
 
+def sms_carrier_address(raw: str | None) -> str | None:
+    """Keep opaque carrier IDs intact for both direct sends and DLR correlation."""
+    if not raw or raw.lower() == "tel:all":
+        return None
+    if re.fullmatch(r"(?i:tel:)[^\s]{1,200}", raw):
+        body = raw[4:]
+        return "tel:" + (body[1:] if re.fullmatch(r"\+[0-9]{1,15}", body) else body)
+    if re.fullmatch(r"\+?[0-9]{1,15}", raw):
+        return to_tel_address(raw)
+    return None
+
+
 def tel_addresses_equal(a: str | None, b: str | None) -> bool:
     """Compare two ``tel:`` addresses for echo-vs-sent equivalence.
 

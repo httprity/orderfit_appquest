@@ -24,8 +24,8 @@ from orderfit_mobile.applink.config import allows_direct_sms
 from orderfit_mobile.applink.models import (
     SmsSendRequest,
     mask_address,
+    sms_carrier_address,
     tel_addresses_equal,
-    to_tel_address,
 )
 from orderfit_mobile.applink.status import (
     SUCCESS,
@@ -352,7 +352,10 @@ def _consented_subscriber(db: Connection, business_id: UUID) -> str:
             "SUBSCRIBER_NOT_CONSENTED",
             "Business does not have an active consented subscriber for SMS alerts.",
         )
-    return to_tel_address(row["subscriber_id"])
+    address = sms_carrier_address(row["subscriber_id"])
+    if address is None:
+        raise ApiError(409, "SUBSCRIBER_NOT_CONSENTED", "Invalid SMS subscriber address.")
+    return address
 
 
 def _digest(message: str, subscriber: str) -> bytes:
