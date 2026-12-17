@@ -12,7 +12,7 @@ control blocks production regardless of the aggregate.
 |---|---:|---|
 | Architecture | 2 | Current mobile contracts, restricted persistence and preserved engine boundary. |
 | Code quality | 2 | Backend lint, Expo lint and type checks. |
-| Security | 2 | Disposable PostgreSQL and real-browser checks cover HttpOnly cookie sessions, origin rejection, CSRF-protected writes, refresh and revocation. Hosted proxy, cookie and CSP acceptance remain open. |
+| Security | 1 | Local disposable PostgreSQL and real-browser checks cover HttpOnly cookie sessions, origin rejection, CSRF-protected writes, refresh and revocation. The live API still exposes only Bearer auth and has no web-session routes; deployed cookie/proxy/CSP behavior is not available to validate. |
 | Database | 2 | Disposable migrations and restricted-role regressions. Hosted restore and migration rehearsal remain open. |
 | Performance | 2 | Before/after SQL, response size, latency and export measurements. Hosted and concurrent capacity remain open. |
 | Caching | 2 | Scoped cache keys and browser search race tests. Financial invalidation remains a release invariant. |
@@ -27,5 +27,13 @@ migration and restore rehearsal, hosted latency against representative data,
 native-device acceptance, and release-host verification of the browser cookie,
 proxy and CSP settings. Verify provider configuration before enabling account
 email; keep Applink disabled until its separate approval and acceptance gates pass.
+
+Live-host spot check on 2026-12-17: `https://54.206.191.253.sslip.io/health`
+and `/ready` returned HTTP 200 through Caddy. Its `/openapi.json` advertises
+only HTTP Bearer auth and omits `/api/v1/auth/web/signin`, `/session`, and
+`/signout`, so it is not serving the local browser-session candidate. The
+known GitHub Pages URL `https://httprity.github.io/orderfit_appquest/` returned
+404. No Vercel deployment URL is recorded in the checkout, so live rewrite and
+CSP headers could not be inspected. See [test evidence](TEST_REPORT.md).
 [Release and recovery runbook](docs/deployment/ec2.md)
 [Test evidence](TEST_REPORT.md)

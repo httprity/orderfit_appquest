@@ -30,6 +30,14 @@ still lacks a real membership-switch journey, idle-expiration simulation and
 the mock Applink lifecycle. Backend and client script coverage exercise those
 capabilities separately.
 
-Hosted CI, provider credentials and delivery, native device runtime, deployed
-Vercel rewrite and Caddy behavior, EC2 and Neon coordination, and hosted database
-restore were outside the local test run.
+Hosted CI, provider credentials and delivery, native device runtime, full
+deployed Vercel rewrite and CSP behavior, EC2 and Neon coordination, and hosted
+database restore were not covered by the local test run.
+
+Live-host spot check on 2026-12-17: the configured EC2 API returned HTTP 200
+from `/health` and `/ready` (`server: uvicorn`, `via: 1.1 Caddy`). Its
+`/openapi.json` lists HTTP Bearer auth and omits the candidate web-session
+routes. An untrusted-origin preflight was rejected with HTTP 400. The known
+GitHub Pages site returned HTTP 404; no Vercel deployment URL was available in
+the checkout to verify its rewrite, cookie forwarding, or CSP headers. These
+observations confirm the candidate security fix has not reached the live API.
