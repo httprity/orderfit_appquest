@@ -136,7 +136,7 @@ def _is_allowed_source(
 ) -> bool:
     """A non-empty static list still restricts the peer.
 
-    Callback routes call this only after forward-confirmed reverse DNS and the
+    Callback routes call this only after source authentication and the
     matching secret succeed. An empty list then adds nothing: those two checks
     already failed closed. A populated list still rejects a peer that is absent.
     """
@@ -183,22 +183,12 @@ def _callback_authorized(
     settings: ApplinkSettings,
     kind: str,
     token: str,
-    *,
-    dns_bypass_ips: frozenset[str] = frozenset(),
 ) -> bool:
-    reason = authorize(request, settings, kind, token, dns_bypass_ips=dns_bypass_ips)
+    reason = authorize(request, settings, kind, token)
     if reason is not None:
         _reject(request, reason)
         return False
     return True
-
-
-def _mo_diagnostic_bypass(settings: ApplinkSettings, challenge: str) -> frozenset[str]:
-    """DNS bypass peers for the MO endpoint, only while the challenge is set."""
-    if not challenge:
-        return frozenset()
-    peers = {ip.strip() for ip in (settings.mo_diagnostic_allowed_source_ips or [])}
-    return frozenset(ip for ip in peers if ip)
 
 
 def _callback_rate_ok(request: Request) -> bool:
@@ -484,10 +474,7 @@ async def sms_mo(token: str, request: Request, background: BackgroundTasks) -> J
         _reject(request, "rate_limited")
         return _ack()
     challenge = _diagnostic_challenge(settings)
-    dns_bypass = _mo_diagnostic_bypass(settings, challenge)
-    if not _callback_authorized(
-        request, settings, "sms_mo", token, dns_bypass_ips=dns_bypass
-    ):
+    if not _callback_authorized(request, settings, "sms_mo", token):
         return _ack()
     if not _is_allowed_source(request, settings, require_allowlist=True):
         return _ack()

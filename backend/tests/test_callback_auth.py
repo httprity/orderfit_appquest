@@ -11,8 +11,10 @@ from test_applink import (
     ACK_BODY,
     CALLBACK_DELIVERY_TOKEN,
     CALLBACK_SMS_MO_TOKEN,
+    CALLBACK_SUBSCRIPTION_TOKEN,
     DELIVERY_CALLBACK,
     SMS_MO_CALLBACK,
+    SUBSCRIPTION_CALLBACK,
 )
 
 from orderfit_mobile.api.main import create_app
@@ -149,11 +151,6 @@ def test_lookalike_domains_are_rejected(name):
     assert hostname_is_applink(name) is False
 
 
-# ---- Scoped DNS bypass for the SMS MO diagnostic endpoint --------------------
-# The exception is intentionally narrow: it applies only to /sms/mo while the
-# diagnostic challenge is set, only for the configured peer, and only after the
-# 256-bit callback secret matches. Every other callback keeps strict FCrDNS.
-
 _BYPASS_PEER = "182.160.115.129"
 _DIAG_CHALLENGE = "bridge e74c03"
 
@@ -181,7 +178,6 @@ def test_mo_diagnostic_bypass_accepts_listed_peer_without_dns(caplog):
         password=SecretStr("hidden-password"),
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
         mo_diagnostic_challenge=_DIAG_CHALLENGE,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
     )
     app = create_app(applink_settings=settings)
     app.state.applink_dns = _dns_fail()
@@ -197,22 +193,28 @@ def test_mo_diagnostic_bypass_accepts_listed_peer_without_dns(caplog):
     assert "hidden-password" not in caplog.text
 
 
-def test_mo_diagnostic_bypass_requires_the_challenge_to_be_set(caplog):
+def test_gateway_without_ptr_only_authenticates_normal_mo(caplog):
     callback_auth.clear_dns_cache()
     settings = ApplinkSettings(
         app_id="APP_019222",
         password=SecretStr("hidden-password"),
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
-        mo_diagnostic_challenge=None,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
+        callback_subscription_token=CALLBACK_SUBSCRIPTION_TOKEN,
+        callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
     )
     app = create_app(applink_settings=settings)
-    app.state.applink_dns = _dns_fail()
+    dns = _ScriptedDns("", set())
+    app.state.applink_dns = dns
     client = TestClient(app, client=(_BYPASS_PEER, 50000))
     with caplog.at_level(logging.WARNING):
-        response = client.post(SMS_MO_CALLBACK, json=_diag_mo_body())
-    assert response.status_code == 200
-    assert "reason=dns_rejected" in caplog.text
+        client.post(SMS_MO_CALLBACK, json={})
+        assert "reason=application_rejected" in caplog.text
+        assert dns.calls == 0
+        for route in (SUBSCRIPTION_CALLBACK, DELIVERY_CALLBACK):
+            caplog.clear()
+            client.post(route, json={})
+            assert "reason=dns_rejected" in caplog.text
+    assert dns.calls == 1
 
 
 def test_mo_diagnostic_bypass_rejects_unlisted_peer(caplog):
@@ -222,7 +224,6 @@ def test_mo_diagnostic_bypass_rejects_unlisted_peer(caplog):
         password=SecretStr("hidden-password"),
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
         mo_diagnostic_challenge=_DIAG_CHALLENGE,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
     )
     app = create_app(applink_settings=settings)
     app.state.applink_dns = _dns_fail()
@@ -241,7 +242,6 @@ def test_mo_diagnostic_bypass_still_rejects_bad_token(caplog):
         password=SecretStr("hidden-password"),
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
         mo_diagnostic_challenge=_DIAG_CHALLENGE,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
     )
     app = create_app(applink_settings=settings)
     app.state.applink_dns = _dns_fail()
@@ -262,7 +262,6 @@ def test_mo_diagnostic_bypass_rejects_forwarded_header_spoof(caplog):
         password=SecretStr("hidden-password"),
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
         mo_diagnostic_challenge=_DIAG_CHALLENGE,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
     )
     app = create_app(applink_settings=settings)
     app.state.applink_dns = _dns_fail()
@@ -290,7 +289,6 @@ def test_mo_diagnostic_bypass_does_not_apply_to_delivery_report(caplog):
         callback_sms_mo_token=CALLBACK_SMS_MO_TOKEN,
         callback_delivery_report_token=CALLBACK_DELIVERY_TOKEN,
         mo_diagnostic_challenge=_DIAG_CHALLENGE,
-        mo_diagnostic_allowed_source_ips=[_BYPASS_PEER],
     )
     app = create_app(applink_settings=settings)
     app.state.applink_dns = _dns_fail()
