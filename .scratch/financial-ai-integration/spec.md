@@ -74,4 +74,4 @@ Deferred scope includes gap acknowledgement, qualified acceptance, applying prio
 | Hosted integration | Verify migrated schema, API/mobile compatibility, revision and operation behavior, tenant isolation and persisted multi-flow acceptance in the authorized test deployment. |
 | Live provider | Verify server-side configuration and an installed-app question whose interpretation takes the provider path, with provenance and safe handling of stale or failed responses. Record template and live results independently. |
 
-Run the backend suite and lint as part of implementation. Use the [AppQuest tracker](../../docs/appquest/tasks.json) for assigned work and actual evidence. The handover's historical test status, pure engine fixtures and local checks do not establish release acceptance in another environment.
+Run the backend suite and lint as part of implementation. The handover's historical test status, pure engine fixtures and local checks do not establish release acceptance in another environment.

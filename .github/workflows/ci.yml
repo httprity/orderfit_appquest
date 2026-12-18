@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   configuration:
-    name: Configuration, task tracker, and financial reference
+    name: Configuration and financial reference
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,9 +39,8 @@ jobs:
           git ls-files -z -- '*.yaml' '*.yml' \
             | xargs -0 uvx --python 3.12 yamllint@1.38.0 -d '{rules: {key-duplicates: enable}}'
           docker compose --env-file backend/.env.example -f backend/compose.yaml config --quiet
-      - name: Check generated progress and financial reference
+      - name: Check financial reference
         run: |
-          python scripts/tasks.py check
           python docs/architecture/orderfit/fixtures/reference_engine.py --check
           python docs/architecture/orderfit/fixtures/selftest.py
 

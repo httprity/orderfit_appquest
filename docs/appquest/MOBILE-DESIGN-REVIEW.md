@@ -1,6 +1,6 @@
 # OrderFit mobile prototype review
 
-The [Figma Make prototype](https://reduce-deck-61207897.figma.site/) supplies the visual direction. The [system design](SYSTEM-DESIGN.md), [roles](ROLES.md), and existing API contracts govern the app. OrderFit’s mobile navigation is Overview, Orders, Cash, and More. The Orders tab contains New order. More links to Plan, Messages, Settings, and role-appropriate records.
+The [Figma Make prototype](https://reduce-deck-61207897.figma.site/) supplies the visual direction. The [system design](SYSTEM-DESIGN.md) and existing API contracts govern the app. OrderFit’s mobile navigation is Overview, Orders, Cash, and More. The Orders tab contains New order. More links to Plan, Messages, Settings, and role-appropriate records.
 
 | Area | Implementation and evidence |
 |---|---|
@@ -32,7 +32,7 @@ The synthetic A104 scenario starts with ৳1,80,000, an order of ৳3,00,000, a 
 
 The verification pass at `2a882da` used Expo web mock mode at 360 × 800. Sign-in, order creation and evaluation with Bangla digits, sandbox approval and its timeline, and the cash register round-trip passed. The browser also confirmed that the unset subscription price disables the OTP request.
 
-Typecheck, lint, Expo Doctor (20/20), and the fixture and 26 contrast assertions passed. `npx expo export --platform all` produced Android, iOS, and web bundles. From `mobile/`, run `node --experimental-strip-types scripts/check-prototype.mjs` to repeat the fixture and palette assertions. Run `python scripts/tasks.py check` from the repository root to verify the generated [task tracker](tasks.json).
+Typecheck, lint, Expo Doctor (20/20), and the fixture and 26 contrast assertions passed. `npx expo export --platform all` produced Android, iOS, and web bundles. From `mobile/`, run `node --experimental-strip-types scripts/check-prototype.mjs` to repeat the fixture and palette assertions.
 
 FE-01, FE-03, FE-04, and FE-07 meet their acceptance criteria. FE-02, FE-05, and FE-06 need BE-01 and a configured live API. FE-08 needs the full phone demo and live password step-up relies on BE-02. FE-09 needs separate subscription and one-off price disclosures and the provider contract. FE-10 needs a full device truncation and copy pass. No Android device or emulator was available during this pass.
 

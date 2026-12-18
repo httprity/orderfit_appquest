@@ -42,7 +42,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## OrderFit project rules
 
-- Read `../docs/appquest/README.md` and `ROLES.md` before changing screens; task IDs in placeholders name the owner.
+- Read `../docs/appquest/README.md` before changing screens.
 - The app never does financial arithmetic or derives verdicts; it shows engine figures with their currency and as-of date.
 - Never call Applink from the app and never handle Applink credentials, `referenceNo`, `requestCorrelator` or `subscriberId`.
 - Applink OTP links a number to a subscription; it is not a sign-in method.

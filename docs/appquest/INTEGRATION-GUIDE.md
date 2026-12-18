@@ -614,11 +614,9 @@ from [Development](../development.md):
 | `uv run --locked pytest -q` | Backend unit and mocked-integration tests |
 | `ORDERFIT_MOBILE_TEST_DOCKER=1 uv run --locked pytest -q` | Disposable PostgreSQL integration suites |
 | `npm run lint` and `npm run typecheck` | Mobile static checks |
-| `python scripts/tasks.py check` | Task registry and generated documentation |
 
 Passing local suites do not establish a hosted deployment, device acceptance, provider
-quality, or live-carrier behavior. Record current evidence in the task registry and
-preserve dated provider/deployment observations under `docs/archive/`.
+quality, or live-carrier behavior. Record current evidence with its date and environment.
 
 ---
 

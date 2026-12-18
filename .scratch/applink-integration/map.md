@@ -3,7 +3,6 @@
 ## Notes
 
 - [Agreed spec](spec.md)
-- [AppQuest tracker](../../docs/appquest/tasks.json) records assignment progress and release evidence.
 
 | Ticket | Local blockers | AppQuest cross-reference |
 |---|---|---|

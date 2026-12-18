@@ -497,8 +497,7 @@ not allowed to do financial arithmetic, so each of these must arrive ready to di
 
 All proposed fields are copies of engine values; none requires new financial logic, so
 none changes `engine-0.2.1` outputs. Field names are a proposal for Tayeb and Pantha to
-agree. The contract files are shared and change only in a PR reviewed by both sides
-(`TEAM_ASSIGNMENT.md`).
+agree. The contract files are shared and change only in a PR reviewed by both sides.
 
 ## 9. Compatibility with the new mobile backend
 
@@ -510,7 +509,7 @@ uses Python 3.12, FastAPI, Pydantic v2, SQLAlchemy Core and manual Alembic migra
 |---|---|---|
 | Dependencies | Engine needs only the standard library and Pydantic v2 | Pydantic arrives in `backend/pyproject.toml` only through FastAPI and pydantic-settings; declare `pydantic>=2,<3` explicitly |
 | Package | `orderfit.engine` | `orderfit_mobile.engine`, same module layout; keep `ENGINE_VERSION = "engine-0.2.1"` only if outputs are byte-identical |
-| Purity | `tests/test_architecture.py` forbids imports of agent, API, store, config, network and AI libraries | Port that test; also forbid `orderfit_mobile.applink` (`TEAM_ASSIGNMENT.md`) |
+| Purity | `tests/test_architecture.py` forbids imports of agent, API, store, config, network and AI libraries | Port that test; also forbid `orderfit_mobile.applink` |
 | Boundary | `agent/nodes/compute.py` maps `ConfirmedInputV1` → `EngineInput` | The new backend has no `contracts/` yet. The confirmed-input contract is needed before a compute boundary can exist; it is Pantha's area and a shared contract |
 | Evidence of equivalence | 108 legacy engine tests; 22 reference cases | Port `tests/engine/` to `backend/tests/engine/`, run `reference_engine.py --check` against the new package, and re-run H1–H8 |
 | Wire money | integer minor units as decimal strings | unchanged; the app never converts |

@@ -69,12 +69,11 @@ Run each full suite against a fresh disposable database so previous synthetic
 registrations do not consume the signup rate limit. Add `-- --project=chromium`
 to run the Chromium project alone.
 
-### Financial reference and task tracker
+### Financial reference
 
 From the repository root:
 
 ```sh
-python scripts/tasks.py check
 python docs/architecture/orderfit/fixtures/reference_engine.py --check
 python docs/architecture/orderfit/fixtures/selftest.py
 ```

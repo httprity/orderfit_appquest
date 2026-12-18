@@ -11,8 +11,6 @@ integrated with Applink (Banglalink) telco APIs. **The product idea does not cha
 
 | Doc | For |
 |---|---|
-| [../../TASKS.html](../../TASKS.html) | **Task tracker**: who does what, deadlines, done / not done |
-| [ROLES.md](ROLES.md) | Who owns what, and the first tasks per role |
 | [APPLINK-INTEGRATION.md](APPLINK-INTEGRATION.md) | How SMS, Subscription, CaaS, USSD and OTP fit OrderFit, and the rules |
 | [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) | Architecture, boundaries and the operational contract |
 | [../../mobile/README.md](../../mobile/README.md) | Running the app |
@@ -24,8 +22,7 @@ integrated with Applink (Banglalink) telco APIs. **The product idea does not cha
 
 ## What the booklet requires (AppQuest 2.0 Delegate Booklet v0.0.3)
 
-The dates below are the original booklet milestones and are now historical. Live status
-and remaining work are tracked in `tasks.json` and `TASKS.html`.
+The dates below are the original booklet milestones and are now historical.
 
 | Requirement | Deadline / rule | Owner |
 |---|---|---|

@@ -4,9 +4,7 @@ These instructions apply throughout the repository. Read additional `AGENTS.md` 
 
 ## AppQuest 2.0 (mobile + Applink)
 
-The React Native app in `mobile/` (read `mobile/AGENTS.md`) has a dedicated API and PostgreSQL database. Develop the mobile API and Applink integration in `backend/` (read `backend/AGENTS.md`). Roles, task IDs, Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
-
-Task status lives in `docs/appquest/tasks.json` and is rendered to `TASKS.html` and the README progress section (`scripts/update_progress.py`). Roles are in `TEAM_ASSIGNMENT.md`. When you start or finish an AppQuest task, update it with `python scripts/tasks.py start|done <ID> --evidence "..."` (or a `[done <ID>]` commit tag) and commit `tasks.json`, `TASKS.html` and `README.md` with the work. Mark done only with evidence that the task's "Done when" holds. Never edit `TASKS.html` or the generated README section by hand.
+The React Native app in `mobile/` (read `mobile/AGENTS.md`) has a dedicated API and PostgreSQL database. Develop the mobile API and Applink integration in `backend/` (read `backend/AGENTS.md`). Applink rules and the system design are in [docs/appquest](docs/appquest/README.md).
 
 ## Development context and maintenance
 
@@ -14,7 +12,6 @@ Start with [Development](docs/development.md), [Workflows](docs/workflows.md), a
 the relevant current contract. For continuation work, read the concise
 [development context skill](.agents/skills/orderfit-development-context/SKILL.md).
 Reconcile it with the current checkout.
-AppQuest progress is tracked only in `docs/appquest/tasks.json` / `TASKS.html`.
 
 ## Agent skills
 
@@ -43,7 +40,7 @@ Prefer small, cohesive modules and explicit interfaces. Avoid speculative abstra
 ## Read before backend implementation
 
 1. Inspect the current branch, HEAD, working-tree changes and applicable scoped instructions. Preserve existing user changes; do not switch branches, reset, clean or overwrite work to match a document.
-2. When changing a contract, read the relevant file in `docs/contracts/` and `docs/architecture/orderfit/`, and the AppQuest task in `docs/appquest/tasks.json`. Record progress there; do not create a fictional history of completed work.
+2. When changing a contract, read the relevant file in `docs/contracts/` and `docs/architecture/orderfit/`. Record evidence accurately; do not create a fictional history of completed work.
 3. Inspect the current files for the capability you are changing, including its producers, consumers, database rules and tests. Historical documentation is evidence to reconcile, not proof of current implementation.
 
 When sources disagree, separate the current implementation from the intended behavior. Use the architecture docs, ADRs and reference fixtures to establish intent; use current SQL/code for actual constraints. Resolve discrepancies with a documented decision, forward migration and tests where needed. Never silently change financial meaning to fit a column or UI mock.
@@ -52,14 +49,13 @@ When sources disagree, separate the current implementation from the intended beh
 
 - `backend/`: Mobile Python API, PostgreSQL migrations and tests.
 - `mobile/`: React Native (Expo) app for iOS and Android; the AppQuest deliverable.
-- `docs/appquest/` and `TASKS.html`: AppQuest roles, tasks, Applink integration and system design.
+- `docs/appquest/`: AppQuest requirements, Applink integration and system design.
 - `docs/architecture/orderfit/`: revised requirements, architecture, ADRs and financial contracts.
 - `docs/architecture/orderfit/fixtures/`: executable reference calculator, cases and expected results.
 - `docs/database/`: database design.
 - `data/` and `scripts/`: synthetic/demo inputs and helper scripts; inspect for stubs before relying on them.
 - `backend/compose.yaml`: Local mobile API and its dedicated PostgreSQL.
 - `render.yaml`: Blueprint for the hosted mobile API.
-- `scripts/task_tracker.html`: Source template for the generated root `TASKS.html`. Run `python scripts/tasks.py render` after changing the template and `python scripts/tasks.py check` to verify both generated outputs.
 
 ## Shared development rules
 

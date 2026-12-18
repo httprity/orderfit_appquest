@@ -1,9 +1,6 @@
 # Local Markdown issue tracker
 
 The engineering skills publish specs and implementation tickets under `.scratch/`.
-Use [AppQuest's task tracker](../appquest/README.md) for AppQuest assignments,
-acceptance evidence, and progress. Update `docs/appquest/tasks.json` through
-`scripts/tasks.py` and use the generated `TASKS.html` to view progress.
 
 ## Conventions
 

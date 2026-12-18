@@ -1,12 +1,11 @@
 # Documentation
 
-Start with **[AppQuest 2.0](appquest/README.md)** and the task tracker
-**[TASKS.html](../TASKS.html)**. Read current contracts before historical reports.
+Start with **[AppQuest 2.0](appquest/README.md)**. Read current contracts before
+historical reports.
 
 | Guide | Purpose |
 |---|---|
 | [AppQuest 2.0](appquest/README.md) | Booklet requirements, deadlines, prior-work declaration |
-| [Roles](appquest/ROLES.md) | Who owns what and how to update tasks |
 | [Applink integration](appquest/APPLINK-INTEGRATION.md) | SMS, Subscription, CaaS, USSD and OTP in OrderFit, and the rules |
 | [System design](appquest/SYSTEM-DESIGN.md) | Mobile + backend + Applink architecture and boundaries |
 | [Mobile app](../mobile/README.md) | Running and checking the React Native app |

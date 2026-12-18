@@ -3,7 +3,6 @@
 ## Notes
 
 - The [spec](spec.md) and numbered tickets govern the integration branch `backend/integration-mobile`.
-- The [AppQuest tracker](../../docs/appquest/tasks.json) records separate assignment acceptance and evidence.
 
 ## Decisions so far
 

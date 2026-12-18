@@ -10,7 +10,7 @@ EN-08 is done when the fields below are agreed with Tayeb and are present in the
 contract that `mobile/src/lib/api/orderfit.ts` reads. This document is the agreement step.
 The contract files it would change are shared: `backend/orderfit_mobile/contracts/` (not
 created yet), `mobile/src/lib/api/generated-api.d.ts` and `docs/contracts/`. They change
-only in a PR reviewed by both sides (`TEAM_ASSIGNMENT.md`).
+only in a PR reviewed by both sides.
 
 ## 1. What the screens read today
 
