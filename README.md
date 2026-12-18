@@ -1,111 +1,343 @@
 <div align="center">
 
-# OrderFit Mobile
+# OrderFit
 
-**Know whether an order fits your cash, before you accept it. On iOS and Android, with Banglalink Applink.**
+**An evidence-first mobile decision system for small businesses**
 
-AppQuest 2.0 · Team: Tayeb (Mobile Frontend), Pantha (Backend & Database), Samprity (Financial Engine & AI), Sazid (DevOps, Testing & Applink)
+[![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android-7c3aed)](mobile/README.md)
+[![Backend](https://img.shields.io/badge/backend-FastAPI%20%7C%20PostgreSQL-2563eb)](backend/README.md)
+[![Expo](https://img.shields.io/badge/Expo-SDK%2058-111827)](mobile/package.json)
+[![AppQuest](https://img.shields.io/badge/AppQuest-2.0-006b53)](docs/appquest/README.md)
 
-[Team assignment](TEAM_ASSIGNMENT.md) · [Task tracker](TASKS.html) · [AppQuest docs](docs/appquest/README.md) · [Mobile app](mobile/README.md)
+[Documentation](docs/README.md) · [System design](docs/appquest/SYSTEM-DESIGN.md) ·
+[Mobile API](docs/appquest/MOBILE-API.md) · [Task tracker](TASKS.html)
 
 </div>
 
-> **Team:** open [`TEAM_ASSIGNMENT.md`](TEAM_ASSIGNMENT.md) for roles and workflow and
-> [`TASKS.html`](TASKS.html) for your tasks, or run `python scripts/tasks.py mine <your name>`.
+> **Purpose:** know whether accepting a customer order will break the business cash reserve,
+> compare revised terms, and record a human-approved sandbox decision. AI proposes facts and
+> language; the deterministic engine owns every number; a person confirms and approves.
 
-## The problem
+## Table of contents
 
-A small business gets a large customer order. A profitable order can still leave it short of
-cash before the customer pays: materials, wages and freight go out weeks before the receipt
-comes in, and one late payment or bounced cheque can push the business below the cash it must
-keep on hand. Owners usually check this in a notebook or spreadsheet, slowly and without
-testing what happens if the customer pays late.
+- [What OrderFit does](#what-orderfit-does)
+- [How an assessment works](#how-an-assessment-works)
+- [System architecture](#system-architecture)
+- [Banglalink Applink flow](#banglalink-applink-flow)
+- [Repository map](#repository-map)
+- [Features and boundaries](#features-and-boundaries)
+- [Local quick start](#local-quick-start)
+- [Development checks](#development-checks)
+- [Documentation](#documentation)
+- [Team and task progress](#team-and-task-progress)
 
-## The idea
+## What OrderFit does
 
-OrderFit's deterministic engine compares the dated cash baseline
-with the order and shows whether accepting it as offered breaks the safe cash reserve on any
-day, and which change makes it safe: a customer deposit, longer supplier terms, or financing.
-AI only proposes extracted facts and wording; it never calculates or approves. A person
-confirms inputs and approves every action. Actions run in a sandbox and land in an audit trail.
+A profitable order can still create a cash shortfall before the customer pays. OrderFit
+compares a dated opening-cash position, baseline obligations, receipts and reserve against
+an order, then shows which exact terms improve the result.
 
-**Value:** the owner sees in seconds whether to accept, counter or decline, with the exact
-counter-terms and the figures behind them, before committing to the customer.
+- **Initial assessment:** confirm the business records, order inputs and policy.
+- **Cash timeline:** inspect every day in the evaluation horizon, not only the final balance.
+- **What-if previews:** isolate customer, supplier, cost and financing changes.
+- **Counter-terms:** rank a deposit, supplier extension or financing plan from engine figures.
+- **Human review:** snapshot the confirmed inputs before evaluation or approval.
+- **Sandbox actions:** prepare, review and execute exact drafts without real commercial delivery.
+- **Audit evidence:** retain revisions, approval bundles and operation outcomes.
 
-The iOS and Android app connects to Banglalink Applink:
+| Component | Technology | Responsibility |
+|---|---|---|
+| Mobile | Expo SDK 58, React Native 0.88, Expo Router, TypeScript | iOS and Android client |
+| API | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy Core | Contracts, authorization, workflows and persistence |
+| Database | PostgreSQL 17, Alembic, restricted roles, RLS | Durable tenant and financial evidence |
+| Engine | Integer minor units and exact rounding | Daily cash, reserve, ranking and stress calculations |
+| AI | Template, recorded, mock or live provider layer | Bounded extraction, explanation and what-if proposals |
+| Telco | Banglalink Applink | OTP, Subscription, CaaS, SMS, USSD and callbacks |
+| Local operations | Docker Compose | Expo, API and PostgreSQL together |
+| Hosted operations | Render and PostgreSQL deployment runbooks | Public API and database setup |
 
-| Applink API | Use in OrderFit |
-|---|---|
-| OTP | Link the owner's Banglalink number; activates the subscription |
-| Subscription | Monthly OrderFit Pro plan |
-| CaaS | One-off paid actions, confirmed by OTP |
-| SMS | Reserve-breach and approval alerts; STATUS / STOP keywords |
-| USSD | Feature-phone menu: latest order verdict, cash today, plan |
+## How an assessment works
 
-Details and rules: [docs/appquest/APPLINK-INTEGRATION.md](docs/appquest/APPLINK-INTEGRATION.md).
+```mermaid
+flowchart TD
+    A[Business signs in] --> B[Select authorized business]
+    B --> C[Enter or import dated cash inputs]
+    C --> D[Create saved order and attach evidence]
+    D --> E[Review missing, conflicting or stale values]
+    E --> F[Confirm snapshot and request evaluation]
+    F --> G[Deterministic engine computes cash timeline]
+    G --> H{Evaluation result}
+    H -->|Safe| I[Display result and terms]
+    H -->|Unsafe| J[Rank deposit, supplier and financing plans]
+    H -->|Needs input| K[Display exact review actions]
+    I --> L[Prepare exact sandbox bundle]
+    J --> L
+    L --> M[Password step-up and human approval]
+    M --> N[Durable sandbox execution]
+    N --> O[Audit trail and export]
+```
 
-## Product features and prior work
+A technical failure is not a financial rejection. Missing evaluations, stale inputs,
+partial operations and provider failures remain visible and recoverable; they are never
+replaced with a demo or synthetic verdict.
 
-| Feature | Where |
-|---|---|
-| Daily cash simulation with a per-day reserve check, baseline vs order | `backend/orderfit_mobile/engine/` |
-| Counter-terms: minimum advance, supplier extension, financing, ranked | `backend/orderfit_mobile/engine/options.py`, `rank.py` |
-| Stress scenarios: late payment, partial payment, cost increase | `backend/orderfit_mobile/engine/stress.py` |
-| Cheque dishonour (EN-07): recorded or what-if, not cleared or reversed; recoveries, bank charges and losses reported separately | `backend/orderfit_mobile/engine/dishonour.py`. Engine only, not yet connected; see the [BE-10 handoff](docs/appquest/EN-07-BE10-HANDOFF.md) |
-| Guarded AI explanations and what-if requests | `backend/orderfit_mobile/agent/` |
-| Mobile sessions, business roles, tenant isolation and saved actions | `backend/orderfit_mobile/services/`, `backend/migrations/` |
-| Mobile app: Overview, Orders, Cash, More, Plan; English and Bangla | `mobile/src/app/` |
-| Applink: OTP, Subscription, CaaS, SMS, USSD | `backend/orderfit_mobile/applink/` |
-
-Status of each feature is in the progress section below; a listed path is not proof that it works end to end.
-
-## Target mobile architecture
+## System architecture
 
 ```mermaid
 flowchart LR
-    App[React Native app<br/>Expo, iOS + Android] -- HTTPS, Bearer token --> API[FastAPI API]
-    API --> DB[(PostgreSQL + RLS)]
-    API --> Engine[Deterministic engine]
-    API --> LLM[AI proposals]
-    API --> AL[applink/ client + callbacks]
-    AL -- JSON over HTTPS --> Applink[Applink / Banglalink]
-    Phone[Any phone: SMS / USSD] <--> Applink
+    subgraph Client[React Native client]
+        Router[Expo Router]
+        Query[TanStack Query]
+        Store[SecureStore]
+    end
+
+    subgraph Service[Mobile API and domain services]
+        API[FastAPI]
+        Auth[Bearer auth and RBAC]
+        Workflows[Order and approval workflows]
+        Engine[Deterministic engine]
+        Agent[Guarded AI agent]
+        Applink[Server-side Applink adapter]
+    end
+
+    subgraph Data[Persistence and external boundaries]
+        PG[(PostgreSQL with RLS)]
+        Jobs[Durable jobs]
+        Provider[Optional AI provider]
+        Carrier[Banglalink Applink]
+    end
+
+    Router --> Query --> API
+    Store -. bearer session .-> Auth
+    Auth --> API
+    API --> Workflows
+    Workflows --> Engine
+    Workflows --> Agent
+    Workflows --> Applink
+    Workflows --> PG
+    Workflows --> Jobs
+    Agent -. typed proposals only .-> Provider
+    Applink --> Carrier
+    Carrier -- callbacks --> API
 ```
 
-| Layer | Technology |
+```mermaid
+sequenceDiagram
+    participant Person as Authorized person
+    participant App as Expo app
+    participant API as FastAPI
+    participant DB as PostgreSQL
+    participant Engine as Financial engine
+
+    Person->>App: Review and confirm order inputs
+    App->>API: Bearer request with idempotency key
+    API->>DB: Store revision and confirmation snapshot
+    API->>Engine: Compute from the confirmed snapshot
+    Engine-->>API: Exact result, timeline and flags
+    API->>DB: Persist evaluation and operation evidence
+    API-->>App: Return persisted result
+    Person->>App: Prepare or approve an exact bundle
+    App->>API: Reauthenticate and submit approval
+    API->>DB: Validate freshness and record immutable approval
+```
+
+The browser and mobile app do not calculate or derive authoritative financial figures.
+The API calls the shared engine and stores the result exactly as produced.
+
+## Banglalink Applink flow
+
+```mermaid
+sequenceDiagram
+    participant Owner
+    participant App
+    participant API
+    participant Provider as Banglalink Applink
+
+    Owner->>App: Request subscription or OTP action
+    App->>API: Bearer-authenticated API request
+    API->>Provider: Server-side, credentialed provider call
+    Provider-->>API: Status response
+    Provider-->>API: Authenticated callback
+    API->>API: Verify token and DNS policy
+    API->>API: Deduplicate and persist durable event
+    API-->>App: Recorded outcome
+```
+
+| Applink API | OrderFit use |
 |---|---|
-| Mobile | Expo SDK 58, React Native 0.88, Expo Router, TypeScript, TanStack Query, Expo SecureStore |
-| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, psycopg 3, Alembic (manual SQL), uv |
-| Data | Dedicated PostgreSQL 17. Tenant operations use restricted database roles and row-level security |
-| AI | Deterministic templates and optional live language assistance behind `agent/llm.py` |
-| Telco | Banglalink Applink (OTP, Subscription, CaaS, SMS, USSD) |
-| Deploy | Local mobile Compose in `backend/compose.yaml` and mobile API deployment in `render.yaml` |
+| OTP | Link a Banglalink number to an OrderFit subscription |
+| Subscription | Activate or cancel a monthly OrderFit Pro plan |
+| CaaS | A separate one-off charge, confirmed by OTP |
+| SMS | Reserve, evaluation and approval alerts; STATUS and STOP handling |
+| USSD | Feature-phone access to the latest verdict, cash today and plan state |
 
-Full design: [docs/appquest/SYSTEM-DESIGN.md](docs/appquest/SYSTEM-DESIGN.md).
+The app never receives provider credentials or handles Applink `referenceNo`,
+`requestCorrelator` or `subscriberId`. OTP is account-linking evidence, not sign-in.
+Provider details and boundaries are in [APPLINK-INTEGRATION.md](docs/appquest/APPLINK-INTEGRATION.md).
 
-## Repository
+## Repository map
 
-| Path | What |
+```mermaid
+flowchart TD
+    Root[OrderFit]
+    Root --> Mobile[mobile/<br/>Expo app]
+    Root --> Backend[backend/<br/>API, engine, Applink, migrations]
+    Root --> Docs[docs/<br/>contracts and architecture]
+    Root --> Scripts[scripts/<br/>task and progress tools]
+    Root --> Render[render.yaml<br/>hosted API]
+    Root --> Team[TEAM_ASSIGNMENT.md<br/>roles and workflow]
+    Docs --> AppQuest[docs/appquest/<br/>AppQuest work]
+    Docs --> Archive[docs/archive/<br/>dated evidence]
+```
+
+| Path | Purpose |
 |---|---|
-| `mobile/` | React Native (Expo) app for iOS and Android: the AppQuest deliverable |
-| `backend/` | [Standalone mobile API and PostgreSQL scaffold](backend/README.md), and the financial engine in `orderfit_mobile/engine/` |
-| `docs/appquest/` | Requirements, roles, tasks (`tasks.json`), Applink integration, system design |
-| `docs/` | Contracts, architecture, database and workflow docs the backend relies on |
-| `TEAM_ASSIGNMENT.md` | Roles, responsibilities, dependencies, Definition of Done, Git workflow |
-| `TASKS.html` | Team task tracker, generated from `docs/appquest/tasks.json` and `scripts/task_tracker.html` by `scripts/tasks.py` |
-| `scripts/` | Mobile project task tracker and README progress generator |
-| `render.yaml` | Hosted mobile API configuration. See [Deployment](docs/deployment/README.md) |
+| [`mobile/`](mobile/) | Expo app, routes, components, API hooks, SecureStore and mock/live data |
+| [`backend/`](backend/) | FastAPI, SQLAlchemy, Alembic, engine, AI and Applink adapters |
+| [`docs/appquest/`](docs/appquest/) | Requirements, roles, tasks, system design and integration contracts |
+| [`docs/architecture/orderfit/`](docs/architecture/orderfit/) | Financial semantics, requirements, architecture and ADRs |
+| [`docs/contracts/`](docs/contracts/) | HTTP, workflow, security and integration contracts |
+| [`docs/database/`](docs/database/) | Database design and audit records |
+| [`docs/deployment/`](docs/deployment/) | Local, Render and PostgreSQL hosting guidance |
+| [`docs/archive/`](docs/archive/) | Dated reports and superseded handoffs retained for provenance |
+| [`TASKS.html`](TASKS.html) | Generated task tracker |
+| [`TEAM_ASSIGNMENT.md`](TEAM_ASSIGNMENT.md) | Team ownership, dependencies and Definition of Done |
+| [`scripts/`](scripts/) | Task tracker, progress generation and repository consistency checks |
 
-## Team
+## Features and boundaries
 
-| Member | Role | Owns |
-|---|---|---|
-| Tayeb | Mobile Frontend Lead | `mobile/` |
-| Pantha | Backend & Database Lead | Mobile API, persistence and migrations in `backend/` |
-| Samprity | Financial Engine & AI Lead | Mobile engine, AI and reference fixtures |
-| Sazid | DevOps, Testing & Applink Lead | Mobile Applink integration, deployment, CI, tests and evidence |
+| Capability | Current boundary |
+|---|---|
+| Dated cash baseline | Opening balance and cash events are persisted and revisable |
+| Daily reserve simulation | The engine owns calculations and exact minor units |
+| Counter-terms | Exact plans are engine-backed and ranked on the server |
+| What-if previews | Separate hypothetical runs; confirmed inputs are not silently changed |
+| Stale-input protection | Snapshot, revision and approval freshness are checked before commands |
+| Payment and cheque records | APIs and engine services cover receipts, cheques and dishonour state |
+| Password step-up | Separate approval bundles require the appropriate authorized role |
+| Sandbox effects | Messages and commercial actions remain simulated |
+| Tenant isolation | Membership, RBAC and PostgreSQL RLS are required system boundaries |
+| Applink | Server-side callbacks and adapters; no real external commercial effect |
 
-Responsibilities, dependencies and the Definition of Done: [TEAM_ASSIGNMENT.md](TEAM_ASSIGNMENT.md).
+A path or feature name is not proof of hosted, native-device or provider acceptance.
+Recorded task evidence is authoritative for implementation status.
+
+## Local quick start
+
+### 1. Create environment files
+
+```sh
+cp backend/.env.example backend/.env
+cp mobile/.env.example mobile/.env.local
+```
+
+Generate distinct random password values for `backend/.env`:
+
+```sh
+python -c "import secrets; print(secrets.token_hex(24))"
+```
+
+Use the [backend setup guide](backend/README.md) for the exact variable names and role
+separation. Never put credentials in `EXPO_PUBLIC_*` values.
+
+### 2. Start the stack
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --wait
+```
+
+| Service | Default local URL |
+|---|---|
+| Mobile API | `http://127.0.0.1:8001` |
+| OpenAPI | `http://127.0.0.1:8001/docs` |
+| Expo Metro | `http://127.0.0.1:8081` |
+| PostgreSQL | Internal Compose network only; no host port by default |
+
+### 3. Provision synthetic demo data
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate python -m orderfit_mobile.provision_demo owner@example.com "Demo business"
+```
+
+The command prompts for a password and creates data only in the dedicated local database.
+
+### 4. Run in mock mode without the API
+
+```sh
+cd mobile
+cp .env.example .env.local
+npm ci
+npm start
+```
+
+Set `EXPO_PUBLIC_DATA_MODE=mock` for the synthetic preview. Set `live` only after the
+mobile API is running and `EXPO_PUBLIC_API_URL` points to it.
+
+### 5. Stop the stack
+
+```sh
+docker compose --env-file backend/.env -f backend/compose.yaml down
+```
+
+Add `-v` only when intentionally deleting the disposable local database volume.
+
+## Development checks
+
+| Area | Commands |
+|---|---|
+| Backend dependencies | `cd backend && uv sync --locked` |
+| Backend lint | `cd backend && uv run --locked ruff check .` |
+| Backend tests | `cd backend && uv run --locked pytest -q` |
+| Disposable PostgreSQL tests | Set `ORDERFIT_MOBILE_TEST_DOCKER=1` in the backend test environment |
+| Mobile dependencies | `cd mobile && npm ci` |
+| Mobile lint | `cd mobile && npm run lint` |
+| Mobile types | `cd mobile && npm run typecheck` |
+| Expo compatibility | `cd mobile && npx expo-doctor && npx expo install --check` |
+| Native bundle export | `cd mobile && npx expo export --platform all` |
+| Reference engine | `python docs/architecture/orderfit/fixtures/reference_engine.py --check` |
+| Fixture self-test | `python docs/architecture/orderfit/fixtures/selftest.py` |
+| Task tracker | `python scripts/tasks.py check` |
+
+See [Development](docs/development.md) for complete setup and acceptance guidance.
+
+## Safety and authority
+
+- **Financial authority:** the engine owns calculations; AI and UI cannot derive verdicts.
+- **Human authority:** confirmed snapshots and exact bundles require authorized review and step-up approval.
+- **Tenant authority:** membership, role and row-level security are enforced independently of navigation.
+- **Execution boundary:** order effects remain sandbox-only.
+- **Secret boundary:** provider credentials remain server-side and never enter `EXPO_PUBLIC_*`.
+- **Evidence boundary:** passing local checks do not establish hosted, device or carrier acceptance.
+- **Recovery boundary:** lost responses recover the same operation identity and durable state.
+
+## Documentation
+
+| Document | Use it for |
+|---|---|
+| [Documentation index](docs/README.md) | Maintained guide directory |
+| [AppQuest overview](docs/appquest/README.md) | Requirements, roles and recorded tasks |
+| [System design](docs/appquest/SYSTEM-DESIGN.md) | Runtime, authority and operational boundaries |
+| [Mobile API contract](docs/appquest/MOBILE-API.md) | App-facing HTTP and response contracts |
+| [Integration guide](docs/appquest/INTEGRATION-GUIDE.md) | Engine and AI integration handover |
+| [Applink integration](docs/appquest/APPLINK-INTEGRATION.md) | Provider APIs and callback rules |
+| [Deployment runbook](docs/appquest/DEPLOYMENT-RUNBOOK.md) | Hosted deployment and recovery checklist |
+| [Development guide](docs/development.md) | Local setup and executable checks |
+| [Security model](docs/security/README.md) | Enforced boundaries and release limitations |
+| [Database design](docs/database/database.md) | Schema and historical/current database guidance |
+| [Documentation archive](docs/archive/README.md) | Dated release evidence and superseded plans |
+
+## Team and task progress
+
+| Member | Responsibility |
+|---|---|
+| **Tayeb** | Mobile frontend and Expo |
+| **Pantha** | Backend, database and migrations |
+| **Samprity** | Financial engine and bounded AI |
+| **Sazid** | Applink, deployment, testing and security |
+
+Roles, ownership and the Definition of Done are in [TEAM_ASSIGNMENT.md](TEAM_ASSIGNMENT.md).
+Task status and evidence live in [`docs/appquest/tasks.json`](docs/appquest/tasks.json) and
+are rendered to [TASKS.html](TASKS.html).
 
 ## Team progress
 
@@ -209,96 +441,34 @@ Completion is weighted: done weight ÷ total weight of the member's tasks. Only 
 ### Updating progress
 
 Progress is recorded, not detected: a task is done only when its owner marks it done with
-evidence. Each command below updates `docs/appquest/tasks.json` and regenerates `TASKS.html`
-and the section above. Commit all three with your work.
+actual evidence. Each command updates `docs/appquest/tasks.json` and regenerates `TASKS.html`
+and the README progress section.
 
 ```sh
+python scripts/tasks.py mine "Sazid"
 python scripts/tasks.py start FE-02
 python scripts/tasks.py done FE-02 --evidence "test name, screenshot or PR link"
 python scripts/tasks.py block BE-05 --note "waiting for Applink approval"
-python scripts/update_progress.py        # only rewrite the README section
-python scripts/tasks.py check            # exit 1 if TASKS.html or README is stale
+python scripts/tasks.py check
 ```
 
-A commit tag such as `[done FE-02]` also works; the `Team progress` workflow regenerates
-`TASKS.html` and this section on every push to `main`. Weights and priorities live in
-`tasks.json`; change them only by team agreement.
+## Acceptance status
 
-## Testing and deployment status
-
-See the [AppQuest task registry](docs/appquest/tasks.json) for recorded acceptance evidence
-and the [deployment runbook](docs/appquest/DEPLOYMENT-RUNBOOK.md) for hosted checks.
-Native device acceptance and hosted provider flows require their own verification.
-
-## Quick start
-
-### Run the mobile stack with Docker
-
-Start Docker Desktop or a Docker Engine with Compose v2. Run these commands from
-the repository root. On a new checkout, create the two local environment files:
-
-```sh
-cp backend/.env.example backend/.env
-cp mobile/.env.example mobile/.env.local
-```
-
-In `backend/.env`, replace the three password placeholders with distinct
-random URL-safe passwords. Generate each value with
-`python -c "import secrets; print(secrets.token_hex(24))"` if Python is installed.
-If you're reusing an existing PostgreSQL volume, keep its existing credentials.
-
-```sh
-# First start, or after changing source or dependencies
-docker compose --env-file backend/.env -f backend/compose.yaml up -d --build --wait
-
-# Subsequent starts using the existing images
-docker compose --env-file backend/.env -f backend/compose.yaml up -d --wait
-
-# Stop Expo, the API, and PostgreSQL while keeping database data
-docker compose --env-file backend/.env -f backend/compose.yaml down
-```
-
-Open the app through Expo on a phone or emulator. The local [API docs](http://127.0.0.1:8001/docs) describe the mobile endpoints.
-The stack applies database migrations before the API starts. For a fresh local
-database, create a demo account and sign in with the password you enter at the prompt:
-
-```sh
-docker compose --env-file backend/.env -f backend/compose.yaml run --rm migrate python -m orderfit_mobile.provision_demo owner@example.com "Demo business"
-```
-
-See the [mobile app guide](mobile/README.md#run) for Expo Go on a phone, emulator
-addresses, or running Expo separately.
-
-### Run the mobile app with mock data
-
-For an Expo preview without the API or database, set
-`EXPO_PUBLIC_DATA_MODE=mock` in `mobile/.env.local` and run:
-
-```sh
-cd mobile
-npm ci
-npm start
-```
-
-## Checks
-
-| Where | Commands |
-|---|---|
-| `mobile/` | `npm run lint`, `npm run typecheck` |
-| `backend/` | `uv sync --locked`, `uv run --locked ruff check .`, `uv run --locked pytest -q` |
-| repo root | `python scripts/tasks.py check` |
-
-For disposable PostgreSQL integration and native bundle checks, see the [development guide](docs/development.md#verification).
+The task registry distinguishes implementation, review, hosted and device gates. Local
+mock, unit and integration passes do not establish provider, native-device or production
+acceptance by themselves. See [Development](docs/development.md), the
+[deployment runbook](docs/appquest/DEPLOYMENT-RUNBOOK.md), and the
+[AppQuest overview](docs/appquest/README.md).
 
 ## Prior work
 
-OrderFit's backend, engine, AI boundary and web app were built before AppQuest 2.0 and are
-declared as prior work: they arrive in this repository's first commit. Everything after that
-commit is hackathon work. See [docs/appquest/README.md](docs/appquest/README.md). Tasks in the
-tracker whose title starts with "Prior work" record verification of that code, not new work.
+OrderFit's original engine, web application, AI boundary and architecture were developed
+before AppQuest 20 and are retained as prior work. AppQuest-specific work is tracked in
+[`docs/appquest/tasks.json`](docs/appquest/tasks.json). Tasks named "Prior work" verify
+existing code rather than represent new implementation.
 
 ## Safety
 
-Order actions (messages, commitments, payments to suppliers or lenders) are sandbox-only. The
-only real money is the Applink subscription and CaaS charges, both disclosed and authorised by
-the user with an OTP. Applink credentials live only on the backend.
+Order actions remain sandbox-only. The only real-money flows described by the current
+AppQuest plan are Applink subscription and CaaS charges, both disclosed and authorized with
+carrier-specific evidence. Applink credentials live only on the backend.

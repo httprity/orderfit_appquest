@@ -19,8 +19,13 @@ integrated with Applink (Banglalink) telco APIs. **The product idea does not cha
 | [../../backend/README.md](../../backend/README.md) | Running the standalone mobile API and database |
 | [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md) | Standalone mobile API & PostgreSQL deployment, recovery, and hosted checklist |
 | [MOBILE-DESIGN-REVIEW.md](MOBILE-DESIGN-REVIEW.md) | Prototype verification and remaining frontend work |
+| [INTEGRATION-GUIDE.md](INTEGRATION-GUIDE.md) | Current engine and AI integration guide |
+| [archive](../archive/README.md) | Dated reports and superseded version handoffs |
 
 ## What the booklet requires (AppQuest 2.0 Delegate Booklet v0.0.3)
+
+The dates below are the original booklet milestones and are now historical. Live status
+and remaining work are tracked in `tasks.json` and `TASKS.html`.
 
 | Requirement | Deadline / rule | Owner |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Integration impact of engine v0.4.0 – v0.8.0
 
-> Superseded for day-to-day use by the consolidated [Integration guide](INTEGRATION-GUIDE.md). Kept as the assessment record.
+> Superseded for day-to-day use by the consolidated [Integration guide](../../appquest/INTEGRATION-GUIDE.md). Kept as the assessment record.
 
 Status: read-only assessment, 2026-12-04. Author: Financial Engine & AI.
 Scope: what Pantha (backend) and Tayeb (mobile) must, should and may change to use engine

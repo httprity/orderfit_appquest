@@ -1,6 +1,6 @@
 # AppLink SMS first live send — evidence
 
-Status: **MT, MO and operator diagnostic MT confirmed end-to-end on 10 December 2026 Asia/Dhaka.** DLR is observable at the HTTP edge but AppLink's gateway identity is not yet accepted by our auth (see [APPLINK_CALLBACK_DNS_BLOCKER.md](APPLINK_CALLBACK_DNS_BLOCKER.md)).
+Status: **MT, MO and operator diagnostic MT confirmed end-to-end on 10 December 2026 Asia/Dhaka.** DLR is observable at the HTTP edge but AppLink's gateway identity is not yet accepted by our auth (see [CALLBACK-DNS-BLOCKER.md](CALLBACK-DNS-BLOCKER.md)).
 
 This is a pure evidence note. It records what happened and why. It does not describe production workflow and it does not authorize automatic SMS dispatch — `APPLINK_SMS_DISPATCH_ENABLED` is still unset.
 
@@ -13,7 +13,7 @@ This is a pure evidence note. It records what happened and why. It does not desc
 | 2026-12-09 19:05:51 | Second MO `orderfit bridge e74c03` accepted via scoped bypass. One `mobile.applink_webhook_event` row stored with `kind=sms_mo_diagnostic`, `idempotency_key=single`. |
 | 2026-12-09 19:17 (approx) | One authorized read-only `getSubscriberChargingInfo` against the captured masked identifier. Result: `statusCode=S1000`, `destinationResponses` empty — the carrier recognizes the identifier, no subscription history exists for `APP_019222`. |
 | 2026-12-09 19:28:50 | One authorized diagnostic MT via `client.send_sms(req, preserve_addresses=True)`. See results below. |
-| 2026-12-09 19:28:52 | Handset `01974699334` received the message (operator confirmed in-session). |
+| 2026-12-09 19:28:52 | A redacted test handset received the message (operator confirmed in-session). |
 | 2026-12-09 19:30:57 | AppLink POSTed one DLR from peer `182.160.115.129` to our `/applink/callbacks/sms/delivery-report/{token}`. Our auth rejected with `reason=token_rejected`: the DLR URL registered in the AppLink portal is not using the current secret. |
 | 2026-12-09 19:35 (approx) | Diagnostic challenge and scoped bypass removed from `/opt/orderfit/runtime.env`. API container recreated. Strict FCrDNS restored for every callback. `mobile.applink_webhook_event` row retained for reference. |
 
@@ -32,7 +32,7 @@ Captured in the Session Manager command invocation `460719a7-e74e-4599-b5c5-44cb
 
 ## E1951 root cause
 
-The earlier `sms/send` attempts to `tel:8801974699334` and `tel:+8801974699334` returned `E1951` because `APP_019222` on Banglalink expects the carrier-issued **masked opaque subscriber identifier**, not a cleartext MSISDN. Evidence:
+The earlier `sms/send` attempts to redacted cleartext MSISDN values returned `E1951` because `APP_019222` on Banglalink expects the carrier-issued **masked opaque subscriber identifier**, not a cleartext MSISDN. Evidence:
 
 - `getSubscriberChargingInfo` on the opaque identifier returned `S1000`.
 - `sms/send` with the same opaque identifier (and `preserve_addresses=True`) returned `S1000`/`S1000` and the handset received the message.

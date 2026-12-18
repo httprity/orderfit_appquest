@@ -3,18 +3,18 @@
 **Audience:** Pantha (backend), Tayeb (mobile), Sazid (deployment).
 **Owner:** Samprity (Financial Engine & AI).
 
-**Status: integration handover, not a production release.**
-- The Financial Engine (`engine-0.8.0`) and Ask OrderFit v2 (`agent.ask.v2`) are finished
-  deliverables within the engine/AI scope.
-- They are committed on `dev/financial-ai`, with handover branch `release/financial-ai`, in
-  `github.com/httprity/orderfit_appquest` (commit `6f519c3` and later documentation commits).
-- They are **not yet integrated**. No API route, migration, mobile screen or deployment uses
-  the new helpers. Every real evaluation stays withheld until the mandatory P-06 step (M1) is
-  done; that withholding is deliberate and must not be bypassed.
+**Status: partially integrated; date-specific handover claims are historical.**
+- The Financial Engine (`engine-0.8.0`) and Ask OrderFit v2 (`agent.ask.v2`) are implemented
+  in the current repository.
+- Records coverage, cash settings, summaries, fit, what-if, Ask, and acceptance services
+  have backend implementations. Mobile and hosted adoption still require verification.
+- The implementation-specific route and mapper inventory in this guide supersedes the
+  version-specific handoffs. Do not treat older test counts or "not integrated" statements
+  as current checkout status.
 
-This is the one document to integrate from. It replaces day-to-day use of the version-specific
-handoffs (`P-06-COVERAGE-HANDOFF.md`, `ENGINE-0.6.0/0.7.0/0.8.0-HANDOFF.md`,
-`INTEGRATION-IMPACT-v0.4-v0.8.md`), which remain the record of why each rule exists.
+This is the one active integration document. Version handoffs and the
+`INTEGRATION-IMPACT-v0.4-v0.8.md` assessment are preserved under
+[`docs/archive/appquest/`](../archive/appquest/README.md) as provenance.
 Everything new is **additive**.
 
 Contents:
@@ -602,26 +602,32 @@ scenario.
 
 ---
 
-## 10. Test status (4 Dec 2026, committed state `6f519c3`)
+## 10. Verification status
 
-| Check | Result | Kind |
-|---|---|---|
-| `ruff check .` (backend) | pass | real |
-| Full backend `pytest -q` (no Docker) | **763 passed, 3 failed, 59 skipped** | real |
-| — 3 failures | `tests/test_engine_compute.py`: `test_compute_matches_of01_reference_case`, `test_compute_tight_cash_produces_shortfall_and_counter_terms`, `test_fixed_supplier_payment_before_deposit_cannot_be_deferred`. All are P-06 withholding on today's mapper (no coverage). Fixed by M1. | real, **unresolved** |
-| — 59 skips | PostgreSQL suites need `ORDERFIT_MOBILE_TEST_DOCKER=1`; **not run**. Expect coverage-related failures there until M1. | not run |
-| Agent tests | 220 passed | v1 what-if tests use the **simulated** coverage fixture `records_confirmed`; `test_coverage_boundaries.py` runs without it; v2 tests use inputs with coverage |
-| Engine tests and fixtures | pass | real |
-| Legacy equivalence | 26/26 identical apart from documented differences | real |
+Test counts and passing runs are environment-specific and must not be copied into this
+guide without the command and date. Before an integration handoff, run the relevant checks
+from [Development](../development.md):
 
-None of these checks used a running API, database, deployed provider or mobile app.
+| Check | Scope |
+|---|---|
+| `uv run --locked ruff check .` | Python lint |
+| `uv run --locked pytest -q` | Backend unit and mocked-integration tests |
+| `ORDERFIT_MOBILE_TEST_DOCKER=1 uv run --locked pytest -q` | Disposable PostgreSQL integration suites |
+| `npm run lint` and `npm run typecheck` | Mobile static checks |
+| `python scripts/tasks.py check` | Task registry and generated documentation |
+
+Passing local suites do not establish a hosted deployment, device acceptance, provider
+quality, or live-carrier behavior. Record current evidence in the task registry and
+preserve dated provider/deployment observations under `docs/archive/`.
 
 ---
 
 ## 11. Open items for the product owner
 
 1. **Revised fixtures and Ask v2 tests use the Normal target.**
-   - **Approved decision:** Downside by default (ENGINE-0.6.0-HANDOFF, ENGINE-0.7.0-HANDOFF).
+   - **Approved decision:** Downside by default (archived
+     [ENGINE-0.6.0 handoff](../archive/appquest/ENGINE-0.6.0-HANDOFF.md) and
+     [ENGINE-0.7.0 handoff](../archive/appquest/ENGINE-0.7.0-HANDOFF.md)).
      The engine follows `owner.target_scenario` from its input and has no built-in default, so
      no calculation conflicts with the decision.
    - **What doesn't match:** the reference inputs in

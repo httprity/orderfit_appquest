@@ -1,7 +1,7 @@
 # Implementation plan for the financial audit findings
 
 **Date:** 2026-11-25 · **Owner:** Samprity, with the named reviewers ·
-**Reference:** [FINANCIAL-METHODOLOGY.md](../architecture/orderfit/FINANCIAL-METHODOLOGY.md), section 7.
+**Reference:** [FINANCIAL-METHODOLOGY.md](../../architecture/orderfit/FINANCIAL-METHODOLOGY.md), section 7.
 
 This is a plan, not a change. Nothing here has been implemented.
 
@@ -46,7 +46,7 @@ This is a plan, not a change. Nothing here has been implemented.
 **Status (2026-12-03):** engine side implemented as `engine-0.5.0` on `dev/financial-ai`, not
 merged. The rules were revised from this plan: verdicts are withheld (not only warned) until
 records are confirmed or the gap is acknowledged. Backend and app integration are release
-prerequisites. See [P-06-COVERAGE-HANDOFF.md](P-06-COVERAGE-HANDOFF.md).
+prerequisites. See [P-06-COVERAGE-HANDOFF.md](../../appquest/P-06-COVERAGE-HANDOFF.md).
 
 | | |
 |---|---|

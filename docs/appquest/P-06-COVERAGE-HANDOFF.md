@@ -2,7 +2,7 @@
 
 **From:** Samprity (Financial Engine). **Date:** 2026-12-03. **Branch:** `dev/financial-ai`
 (not merged, not pushed). **Engine:** `engine-0.5.0` in `backend/orderfit_mobile/engine/`.
-**Plan item:** [FINANCIAL-ISSUES-PLAN.md](FINANCIAL-ISSUES-PLAN.md), P-06.
+**Plan item:** [FINANCIAL-ISSUES-PLAN.md](../archive/appquest/FINANCIAL-ISSUES-PLAN.md), P-06.
 
 > **Release blocker.** engine-0.5.0 withholds every verdict until the owner has confirmed
 > or acknowledged the cash records. The mobile backend does not pass that information to the

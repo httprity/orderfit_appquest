@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-25 · **Branch:** `dev/financial-ai` (from `main` at `fe5ad46`) ·
 **Owner:** Samprity (Financial Engine & AI).
-**Reference:** [FINANCIAL-METHODOLOGY.md](../architecture/orderfit/FINANCIAL-METHODOLOGY.md).
+**Reference:** [FINANCIAL-METHODOLOGY.md](../../architecture/orderfit/FINANCIAL-METHODOLOGY.md).
 
 ## Outcome
 
@@ -21,7 +21,7 @@
   them on purpose.
 - **Nothing outside the engine calls it yet.** The compute boundary waits for Pantha's
   `ConfirmedInputV1` contract (see the
-  [EN-08 proposal](proposals/EN-08-financial-result-contract.md), section 5).
+  [EN-08 proposal](../../appquest/proposals/EN-08-financial-result-contract.md), section 5).
 
 ## How it was ported
 
@@ -127,11 +127,11 @@ Not touched:
 
 ## Later change
 
-`engine-0.3.0` (2026-11-26) adds EN-07 cheque dishonours. Without dishonour inputs, the outputs and input hashes are still identical to `engine-0.2.1`; only the calculator version and a null `dishonours` field differ (see `check_legacy_equivalence.py` and the [EN-07 handoff](EN-07-BE10-HANDOFF.md)).
+`engine-0.3.0` (2026-11-26) adds EN-07 cheque dishonours. Without dishonour inputs, the outputs and input hashes are still identical to `engine-0.2.1`; only the calculator version and a null `dishonours` field differ (see `check_legacy_equivalence.py` and the [EN-07 handoff](../../appquest/EN-07-BE10-HANDOFF.md)).
 
-`engine-0.4.0` (2026-11-26) adds EN-06 order cancellations. Without cancellation inputs, outputs and input hashes are identical to `engine-0.3.0`; only the calculator version and a null `cancellations` field differ (see the [EN-06 handoff](EN-06-BE-HANDOFF.md)).
+`engine-0.4.0` (2026-11-26) adds EN-06 order cancellations. Without cancellation inputs, outputs and input hashes are identical to `engine-0.3.0`; only the calculator version and a null `cancellations` field differ (see the [EN-06 handoff](../../appquest/EN-06-BE-HANDOFF.md)).
 
-`engine-0.5.0` (2026-12-03, `dev/financial-ai`, not merged) adds P-06 cash-record coverage. Cash figures and input hashes are unchanged; verdicts are withheld (`needs_input`, calculated verdict kept in `calculated_decision`) or qualified until the owner confirms or acknowledges the records. It must not be released before the backend and app integration (see the [P-06 handoff](P-06-COVERAGE-HANDOFF.md)).
+`engine-0.5.0` (2026-12-03, `dev/financial-ai`, not merged) adds P-06 cash-record coverage. Cash figures and input hashes are unchanged; verdicts are withheld (`needs_input`, calculated verdict kept in `calculated_decision`) or qualified until the owner confirms or acknowledges the records. It must not be released before the backend and app integration (see the [P-06 handoff](../../appquest/P-06-COVERAGE-HANDOFF.md)).
 
 `engine-0.6.0` (2026-12-03, `dev/financial-ai`, not merged) adds explicit payment terms, missing versus zero costs, business policy, the separated `assessment` and the exact-plan evaluator `evaluate_plan`. Legacy inputs keep identical figures and hashes (see the [engine-0.6.0 handoff](ENGINE-0.6.0-HANDOFF.md)).
 
@@ -141,7 +141,7 @@ Not touched:
 
 ## Next phase
 
-1. Tayeb and Pantha review the [EN-08 proposal](proposals/EN-08-financial-result-contract.md).
+1. Tayeb and Pantha review the [EN-08 proposal](../../appquest/proposals/EN-08-financial-result-contract.md).
 2. When `ConfirmedInputV1` lands in `backend/orderfit_mobile/contracts/`: port the compute
    boundary and its 3 tests, then add the agreed fields in a jointly reviewed PR.
 3. Work the [financial issues plan](FINANCIAL-ISSUES-PLAN.md) in its priority order.

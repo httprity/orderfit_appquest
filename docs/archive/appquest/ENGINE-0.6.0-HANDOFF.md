@@ -2,7 +2,7 @@
 
 Status (2026-12-03): implemented on `dev/financial-ai` in the working tree, **not committed,
 not merged, not released**. It builds on the uncommitted P-06 work (`engine-0.5.0`, see the
-[P-06 handoff](P-06-COVERAGE-HANDOFF.md)), which is still a release prerequisite.
+[P-06 handoff](../../appquest/P-06-COVERAGE-HANDOFF.md)), which is still a release prerequisite.
 
 Owner: Samprity (financial engine and AI). Readers: Pantha (backend), Tayeb (mobile),
 Sazid (deployment).

@@ -5,7 +5,10 @@ cursor:
 
 # AppLink SMS release readiness
 
-Verdict: **API DEPLOYED. NO SMS SENT.**
+Verdict at 9 December 2026: **API DEPLOYED. NO SMS SENT.**
+
+This is a dated readiness snapshot. It is not a current release claim; later evidence is
+preserved in [SMS-FIRST-LIVE-SEND.md](SMS-FIRST-LIVE-SEND.md).
 
 Production is image `sha256:01e74fa6869971e5ef6bcf67f7cd75d0a74b7b470a3c2b11ed649867df16486e` and Alembic `0041_mobile_carrier_stop` only. `0037`, `0038`, and `0039` are not applied. No MT, MO, reply, or DLR was sent: production has no consented recipient, and the per-part SMS price is not confirmed. The latest run is the section "Carrier STOP after 6:28 PM Asia/Dhaka on 9 December 2026". Earlier sections record the checks that led there.
 
@@ -25,7 +28,7 @@ The financial engine was not edited after the run that finished at 2:36 AM Asia/
 
 The live MT is not possible on the current process. The database is `0035`, so `0036` is absent, and there is no consented subscriber. The prepared call, not executed, is `POST /api/v1/applink/alerts/sms` with a new `Idempotency-Key` and `X-Business-Id` only after both exist. A missing row stops at 409 `SUBSCRIBER_NOT_CONSENTED` and does not call the carrier. Do not call `api.applink.com.bd` directly.
 
-This note reuses [docs/APPLINK_COMPLETE_RELEASE_READINESS.md](APPLINK_COMPLETE_RELEASE_READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
+This note reuses [COMPLETE-RELEASE-READINESS.md](COMPLETE-RELEASE-READINESS.md). Subscription development, OTP, pricing, account linking, USSD, CaaS, and RDS stay paused.
 
 ## Contracts
 

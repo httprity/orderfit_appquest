@@ -1,6 +1,7 @@
 # Documentation
 
-Start with **[AppQuest 2.0](appquest/README.md)** and the task tracker **[TASKS.html](../TASKS.html)**.
+Start with **[AppQuest 2.0](appquest/README.md)** and the task tracker
+**[TASKS.html](../TASKS.html)**. Read current contracts before historical reports.
 
 | Guide | Purpose |
 |---|---|
@@ -11,11 +12,12 @@ Start with **[AppQuest 2.0](appquest/README.md)** and the task tracker **[TASKS.
 | [Mobile app](../mobile/README.md) | Running and checking the React Native app |
 | [Development](development.md) | Native app and mobile API setup, configuration, and verification |
 | [Mobile API contract](appquest/MOBILE-API.md) | Current endpoints, screen bindings, and contract generation |
+| [Integration guide](appquest/INTEGRATION-GUIDE.md) | Engine and AI integration work, remaining gates, and implementation status |
 | [Test cases](test-cases.md) | Synthetic financial cases, expected results, commands |
-| [Mobile architecture](appquest/SYSTEM-DESIGN.md) | Mobile runtime and authority boundaries |
 | [Financial semantics](architecture/orderfit/04-decision-engine-and-data-contracts.md) | Money, dates, ranking, bounds |
 | [Deployment](deployment/README.md) | Hosting options for the backend |
 | [AI evaluation](evaluation.md) | Mobile agent tests and evidence |
+| [Documentation archive](archive/README.md) | Dated release reports, handoffs, audits, and superseded plans |
 
 Do not move financial fixtures in `architecture/orderfit/fixtures/` or regenerate their
 goldens: backend tests read them.

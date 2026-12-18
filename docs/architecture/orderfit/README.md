@@ -1,8 +1,10 @@
 # Architecture and financial reference
 
 For the Expo app and its dedicated API, start with the [AppQuest system design](../../appquest/SYSTEM-DESIGN.md)
-and [mobile API contract](../../appquest/MOBILE-API.md). The mobile financial engine
-and AI integration are documented in the [engine and AI completion report](../../appquest/ENGINE-AI-V2-COMPLETION-REPORT.md).
+and [mobile API contract](../../appquest/MOBILE-API.md). The
+[integration guide](../../appquest/INTEGRATION-GUIDE.md) is the current engine and AI
+integration handover. The [engine and AI completion report](../../archive/appquest/ENGINE-AI-V2-COMPLETION-REPORT.md)
+is retained only as a dated implementation snapshot.
 
 The following guides cover the original web stack and its financial reference.
 The web stack uses a modular monolith, a separate durable worker, bounded AI
