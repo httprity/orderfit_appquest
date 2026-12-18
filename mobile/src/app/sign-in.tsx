@@ -9,6 +9,7 @@ import { Banner, Button, Field } from '@/components/ui';
 import { fonts, radius, shadow } from '@/constants/theme';
 import { ApiError, NetworkError } from '@/lib/api/client';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { usePrefs, type StringKey } from '@/lib/i18n';
 
 export default function SignIn() {
@@ -81,6 +82,9 @@ export default function SignIn() {
                   autoCapitalize="none" autoCorrect={false} autoComplete="current-password" returnKeyType="go" onSubmitEditing={() => void submit()} />
                 {error ? <Banner tone="bad">{t(error)}</Banner> : null}
                 <Button label={t('signInCta')} trailingIcon="chevron" onPress={() => void submit()} busy={busy} />
+                {config.dataMode === 'live' ? (
+                  <Button variant="outline" label={t('forgotPassword')} onPress={() => router.push('/auth/forgot-password')} />
+                ) : null}
               </View>
               <View style={[styles.register, { borderTopColor: colors.lineSoft }]}>
                 <Button variant="outline" label={t('signUp')} onPress={() => router.push('/sign-up')} />

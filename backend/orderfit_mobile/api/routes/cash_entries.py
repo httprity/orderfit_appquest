@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header
 
 from orderfit_mobile.api.deps import Business
 from orderfit_mobile.contracts.cash_entries import (
+    CashObligationPage,
     CashObligationView,
     CorrectCashObligation,
     ObligationDateRevisionView,
@@ -19,6 +20,7 @@ from orderfit_mobile.services.cash_entries import (
     list_cash_obligations,
     record_cash_obligation,
     record_cash_posting,
+    search_cash_obligations,
 )
 from orderfit_mobile.services.obligation_dates import (
     list_obligation_date_revisions,
@@ -39,6 +41,13 @@ def _require_cash_manager(scope: Business) -> None:
 @router.get("/cash-obligations", response_model=list[CashObligationView])
 def get_cash_obligations(scope: Business) -> list[CashObligationView]:
     return list_cash_obligations(scope.db, scope.business_id)
+
+
+@router.get("/cash-obligations/history", response_model=CashObligationPage)
+def get_cash_obligation_history(
+    scope: Business, cursor: UUID | None = None
+) -> CashObligationPage:
+    return search_cash_obligations(scope.db, scope.business_id, cursor)
 
 
 @router.post("/cash-obligations", response_model=CashObligationView, status_code=201)

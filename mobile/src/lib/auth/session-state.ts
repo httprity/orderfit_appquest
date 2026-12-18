@@ -91,8 +91,8 @@ export type SessionLifecycleDeps = {
   setToken: (token: string) => Promise<void>;
   clearToken: () => Promise<void>;
   fetchMe: () => Promise<MobileSessionView>;
-  signInRequest: (email: string, password: string) => Promise<MobileSession>;
-  revokeServer: (token: string) => Promise<void>;
+  signInRequest: (email: string, password: string) => Promise<MobileSession | { session: MobileSession['session']; csrf_token: string }>;
+  revokeServer: (token?: string) => Promise<void>;
   onStateChange: (next: SessionState) => void;
   onClearCaches: () => void;
 };
@@ -170,7 +170,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     const nextState = resolveSessionFromMemberships(result.session);
     await queueCredentialWork(async () => {
       if (startEpoch !== epoch) return;
-      await deps.setToken(result.token);
+      if ('token' in result) await deps.setToken(result.token);
       if (startEpoch === epoch) deps.onStateChange(nextState);
     });
   }

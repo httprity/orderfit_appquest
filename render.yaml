@@ -7,8 +7,8 @@
 #
 # Current AppQuest deployment intent: one Free web service, no worker.
 #   - Free web services have no pre-deploy step: run
-#     `uv run --locked alembic upgrade 0043_mobile_status_reply` (name the target; never `head`) from an operator shell with
-#     ORDERFIT_MOBILE_MIGRATION_URL before deploying a new schema.
+#     `uv run --locked alembic upgrade 0045_merge_mobile_heads` from an operator
+#     shell with ORDERFIT_MOBILE_MIGRATION_URL before deploying this revision.
 #   - ORDERFIT_MOBILE_MIGRATION_URL must never be set on the Render service.
 #   - /health is liveness. /ready is 200 only when the restricted mobile_runtime
 #     login can see schema `mobile` with least-privilege checks.
@@ -19,13 +19,12 @@ services:
   - type: web
     name: orderfit-api
     runtime: docker
-    repo: https://github.com/md-sazid9089/orderfit_appquest
     branch: main
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free               # sleeps after ~15 min idle; dedicated static IP needs a paid add-on
     region: singapore        # same AWS region as the Neon project (ap-southeast-1)
-    healthCheckPath: /health
+    healthCheckPath: /ready
 
     # Dockerfile CMD already runs uvicorn on $PORT. Explicit override keeps the
     # blueprint self-describing if the image entrypoint changes.
@@ -44,6 +43,9 @@ services:
       # Optional allowlist for browser-based API tools. Native clients do not use CORS.
       - key: ORDERFIT_MOBILE_CORS_ORIGINS
         sync: false
+      # Configure the sender, origin and secrets on the host before enabling account mail.
+      - key: ORDERFIT_MOBILE_ACCOUNT_MAIL_ENABLED
+        value: "false"
       # psycopg bundled libpq needs the system CA bundle for sslrootcert=system.
       - key: SSL_CERT_FILE
         value: /etc/ssl/certs/ca-certificates.crt
@@ -79,7 +81,7 @@ services:
         sync: false
       - key: APPLINK_CAAS_BALANCE_URL
         sync: false
-      # Non-empty list required in production; empty allow-list fails closed on Render.
+      # Apply the source allowlist alongside the callback secret and peer verification.
       - key: APPLINK_ALLOWED_SOURCE_IPS
         sync: false
       - key: APPLINK_SUBSCRIPTION_PLAN_NAME

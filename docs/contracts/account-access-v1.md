@@ -1,5 +1,8 @@
 # Account recovery and emailed invitations: shared contract
 
+The active Expo and mobile Bearer API use the
+[mobile account recovery contract](mobile-account-recovery-v1.md).
+
 Date: 19 October 2026. Status: backend implemented locally; deployment and frontend
 integration pending. [Evidence](https://github.com/httprity/orderfit_appquest/blob/2544ddd8bfb9122704a51127ae73dfe7e8a6fce3/docs/evidence/reports/account_access_implementation_2026-10-19.md).
 Contract name: `account-access.v1`. This file is the shared source of truth for

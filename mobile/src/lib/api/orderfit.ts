@@ -6,6 +6,8 @@
  * the app never does financial arithmetic or derives verdicts.
  */
 import { get, mutate, type WriteOptions } from '@/lib/api/client';
+import { setWebCsrfToken } from '@/lib/api/client';
+import { Platform } from 'react-native';
 import type { components as MobileContract } from '@/lib/api/mobile-generated-api';
 import type {
   ApprovalRequest,
@@ -191,26 +193,49 @@ export interface MobileWhatIfResponse {
   warnings: MobileWhatIfNotice[];
 }
 
+function registerPath(path: string, q: string, cursor: string | null) {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (cursor) params.set('cursor', cursor);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export const orderfitApi = {
   signUp: (body: MobileSignUp) => mutate<MobileSessionView>('/auth/mobile/signup', 'POST', body),
-  signIn: (body: MobileSchema['SignIn']) => mutate<MobileSession>('/auth/mobile/signin', 'POST', body),
-  me: () => get<MobileSessionView>('/auth/me'),
-  signOut: (token?: string) =>
-    mutate<void>(
-      '/auth/signout',
-      'POST',
-      undefined,
-      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-    ),
+  signIn: async (body: MobileSchema['SignIn']): Promise<MobileSession | MobileSchema['WebSession']> => {
+    setWebCsrfToken(null);
+    if (Platform.OS !== 'web') return mutate<MobileSession>('/auth/mobile/signin', 'POST', body);
+    const result = await mutate<MobileSchema['WebSession']>('/auth/web/signin', 'POST', body);
+    setWebCsrfToken(result.csrf_token);
+    return result;
+  },
+  me: async () => {
+    if (Platform.OS !== 'web') return get<MobileSessionView>('/auth/me');
+    const result = await get<MobileSchema['WebSession']>('/auth/web/session');
+    setWebCsrfToken(result.csrf_token);
+    return result.session;
+  },
+  signOut: (token?: string) => Platform.OS === 'web'
+    ? mutate<void>('/auth/web/signout', 'POST', undefined)
+    : mutate<void>(
+        '/auth/signout',
+        'POST',
+        undefined,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      ),
   cashSettings: (b: string) => get<MobileCashSettingsView>(`/businesses/${b}/cash-settings`),
   saveCashSettings: (b: string, body: MobileCashSettingsUpdate) =>
     mutate<MobileCashSettingsView>(`/businesses/${b}/cash-settings`, 'PATCH', body),
-  mobileCustomers: (b: string) => get<MobileCustomerView[]>(`/businesses/${b}/customers`),
+  searchCustomers: (b: string, q: string, cursor: string | null, signal: AbortSignal) =>
+    get<MobileSchema['CustomerPage']>(registerPath(`/businesses/${b}/customers/search`, q, cursor), signal),
+  searchCashPostings: (b: string, q: string, cursor: string | null, signal: AbortSignal) =>
+    get<MobileSchema['CashPostingPage']>(registerPath(`/businesses/${b}/cash-postings/search`, q, cursor), signal),
   createCustomer: (b: string, body: MobileSchema['CreateCustomer'], options?: WriteOptions) =>
     mutate<MobileCustomerView>(`/businesses/${b}/customers`, 'POST', body, options),
   createOrder: (b: string, body: MobileCreateOrder, o?: WriteOptions) => mutate<MobileOrderView>(`/businesses/${b}/orders`, 'POST', body, o),
-  orders: (b: string, cursor: string | null, signal: AbortSignal) => get<MobileSchema['OrderPage']>(
-    `/businesses/${b}/orders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, signal,
+  orders: (b: string, q: string, cursor: string | null, signal: AbortSignal) => get<MobileSchema['OrderPage']>(
+    registerPath(`/businesses/${b}/orders`, q, cursor), signal,
   ),
   order: (b: string, id: string) => get<MobileOrderView>(`/businesses/${b}/orders/${id}`),
   updateOrder: (b: string, id: string, body: MobileUpdateOrder, o?: WriteOptions) =>
@@ -266,8 +291,8 @@ export const orderfitApi = {
     mutate<MobileWhatIfResponse>(`/businesses/${b}/orders/${id}/whatifs`, 'POST', body),
   orderOperations: (b: string, id: string) =>
     get<MobileOperationView[]>(`/businesses/${b}/orders/${id}/operations`),
-  mobileOperation: (b: string, operationId: string) =>
-    get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`),
+  mobileOperation: (b: string, operationId: string, signal?: AbortSignal) =>
+    get<MobileOperationView>(`/businesses/${b}/operations/${operationId}`, signal),
   resumeOperation: (b: string, operationId: string) =>
     mutate<MobileOperationView>(`/businesses/${b}/operations/${operationId}/resume`, 'POST', undefined),
   mobileEvaluation: (b: string, evaluationId: string) =>
@@ -284,10 +309,17 @@ export const orderfitApi = {
     mutate<MobileStepUpView>('/auth/step-up', 'POST', body),
   mobileApproveBundle: (b: string, bundleId: string, body: MobileApproveBundleRequest, o?: WriteOptions) =>
     mutate<MobileApprovalView>(`/businesses/${b}/bundles/${bundleId}/approvals`, 'POST', body, o),
-  mobileObligations: (b: string) =>
-    get<MobileObligationSummaryView[]>(`/businesses/${b}/obligations`),
-  mobileCashPostings: (b: string) =>
-    get<MobileCashPostingView[]>(`/businesses/${b}/cash-postings`),
+  mobileObligations: (b: string, cursor: string | null, orderId?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (cursor) query.set('cursor', cursor);
+    if (orderId) query.set('order_id', orderId);
+    const suffix = query.size ? `?${query}` : '';
+    return get<MobileSchema['ObligationSummaryPage']>(`/businesses/${b}/obligations/search${suffix}`, signal);
+  },
+  cashObligationHistory: (b: string, cursor: string | null, signal?: AbortSignal) => {
+    const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return get<MobileSchema['CashObligationPage']>(`/businesses/${b}/cash-obligations/history${suffix}`, signal);
+  },
   recordSettlement: (b: string, obligationId: string, body: MobileRecordSettlement, o?: WriteOptions) =>
     mutate<MobileSettlementReceiptView>(`/businesses/${b}/obligations/${obligationId}/settlements`, 'POST', body, o),
   recordUnallocatedCash: (b: string, body: MobileRecordUnallocatedCash, o?: WriteOptions) =>

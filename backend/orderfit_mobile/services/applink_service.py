@@ -271,8 +271,8 @@ def _manager_transaction(engine: Engine, business_id: UUID, user_id: UUID) -> It
             raise ApiError(
                 403,
                 "APPLINK_FORBIDDEN",
-                "Only the business owner or risk officer may manage carrier "
-                "billing or phone linking.",
+                "Only the business owner or risk officer may manage carrier billing "
+                "or phone linking.",
             )
         db.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),

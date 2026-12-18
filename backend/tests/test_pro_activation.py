@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -18,17 +17,14 @@ from test_applink import SMS_MO_CALLBACK, SUBSCRIPTION_CALLBACK, _settings_for_p
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import database as database
 from test_mobile_postgres import provisioned as provisioned
-from test_mobile_postgres import signin
+from test_mobile_postgres import requires_postgres, signin
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.status import ApplinkTransportError
 from orderfit_mobile.config import Settings
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
-)
+pytestmark = requires_postgres
 SUB = "/api/v1/applink/subscription"
 CALLBACK = SUBSCRIPTION_CALLBACK
 PIN = "012349"

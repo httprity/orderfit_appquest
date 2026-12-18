@@ -7,19 +7,15 @@ upgraded to ``head`` or ``heads``, so migration 0036 stays absent.
 from __future__ import annotations
 
 import json
-import os
 import urllib.request
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from test_applink import _settings_for_prefix
 from test_applink import mock_applink_server as mock_applink_server
-from test_mobile_postgres import mobile_database_at_revision
-from test_mobile_postgres import signin
-from test_subscription_verification import _patch
-from test_subscription_verification import _possess
+from test_mobile_postgres import mobile_database_at_revision, requires_postgres, signin
+from test_subscription_verification import _patch, _possess
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
@@ -27,10 +23,7 @@ from orderfit_mobile.config import Settings
 from orderfit_mobile.services.identity import PASSWORDS
 from orderfit_mobile.services.pro_reconciliation import reconcile_subscriptions
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
-)
+pytestmark = requires_postgres
 
 VERIFY = "/api/v1/applink/subscription/verify"
 OTP = "/api/v1/applink/subscription/otp"
@@ -62,17 +55,27 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
         password = "synthetic-test-password"
         email = f"{owner.hex}@example.com"
         with admin.begin() as db:
-            versions = db.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all()
+            versions = (
+                db.execute(text("SELECT version_num FROM public.alembic_version")).scalars().all()
+            )
             assert versions == [ONLY_0037]
-            assert db.execute(text("SELECT to_regclass('mobile.applink_sms_command')")).scalar_one() is None
-            assert db.execute(text("SELECT to_regclass('mobile.applink_sms_attempt')")).scalar_one() is None
+            assert (
+                db.execute(text("SELECT to_regclass('mobile.applink_sms_command')")).scalar_one()
+                is None
+            )
+            assert (
+                db.execute(text("SELECT to_regclass('mobile.applink_sms_attempt')")).scalar_one()
+                is None
+            )
             assert (
                 db.execute(
                     text("SELECT to_regprocedure('mobile.applink_claim_sms_attempt(uuid,uuid)')")
                 ).scalar_one()
                 is None
             )
-            assert db.execute(text("SELECT to_regclass('mobile.applink_subscription_check')")).scalar_one()
+            assert db.execute(
+                text("SELECT to_regclass('mobile.applink_subscription_check')")
+            ).scalar_one()
             db.execute(
                 text("""
                 INSERT INTO mobile.app_user (id, email, password_hash)
@@ -111,7 +114,11 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
 
             unproven = client.post(
                 VERIFY,
-                headers={**session, "X-Business-Id": str(business), "Idempotency-Key": str(uuid4())},
+                headers={
+                    **session,
+                    "X-Business-Id": str(business),
+                    "Idempotency-Key": str(uuid4()),
+                },
                 json={"msisdn": NUMBER},
             )
             assert unproven.status_code == 409
@@ -119,7 +126,10 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
             with admin.connect() as db:
                 assert (
                     db.execute(
-                        text("SELECT count(*) FROM mobile.applink_subscription WHERE business_id = :b"),
+                        text(
+                            "SELECT count(*) FROM mobile.applink_subscription "
+                            "WHERE business_id = :b"
+                        ),
                         {"b": business},
                     ).scalar_one()
                     == 0
@@ -129,7 +139,11 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
                 _possess(db, business, owner)
             other = client.post(
                 VERIFY,
-                headers={**session, "X-Business-Id": str(business), "Idempotency-Key": str(uuid4())},
+                headers={
+                    **session,
+                    "X-Business-Id": str(business),
+                    "Idempotency-Key": str(uuid4()),
+                },
                 json={"msisdn": NUMBER},
             )
             assert other.status_code == 200, other.text
@@ -169,10 +183,16 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
             )
             assert replay.status_code == 200
             assert replay.json() == body
-            assert _services(mock_applink_server).count("subscription-charging-info") == before_replay
+            assert (
+                _services(mock_applink_server).count("subscription-charging-info") == before_replay
+            )
             otp = client.post(
                 OTP,
-                headers={**session, "X-Business-Id": str(business), "Idempotency-Key": str(uuid4())},
+                headers={
+                    **session,
+                    "X-Business-Id": str(business),
+                    "Idempotency-Key": str(uuid4()),
+                },
                 json={"msisdn": NUMBER, "terms_version": "a" * 64},
             )
             assert otp.status_code == 409
@@ -191,7 +211,11 @@ def test_only_0037_links_daily_price_and_hides_sms(mock_applink_server, monkeypa
                 .mappings()
                 .one()
             )
-        assert (row["state"], row["amount_bdt"], row["frequency"]) == ("REGISTERED", "1.39", "daily")
+        assert (row["state"], row["amount_bdt"], row["frequency"]) == (
+            "REGISTERED",
+            "1.39",
+            "daily",
+        )
         after = _services(mock_applink_server)
         added = after[len(before) :]
         assert "sms-send" not in added

@@ -169,6 +169,7 @@ def test_sms_client_does_not_follow_redirects():
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             hits.append(self.path)
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
             if self.path != "/sms/send":
                 body = b'{"statusCode":"S1000","requestId":"redirected"}'
                 self.send_response(200)
@@ -180,6 +181,7 @@ def test_sms_client_does_not_follow_redirects():
             port = self.server.server_address[1]
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{port}/taken")
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         def log_message(self, fmt, *args):

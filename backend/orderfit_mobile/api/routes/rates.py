@@ -4,12 +4,14 @@ import json
 import os
 import time
 from threading import Lock
-from urllib.request import urlopen
+from urllib.parse import quote as encode_url_component
+from urllib.request import build_opener
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from orderfit_mobile.errors import ApiError
+from orderfit_mobile.http_transport import RefuseRedirects
 
 router = APIRouter(tags=["currency"])
 _lock = Lock()
@@ -36,12 +38,12 @@ def exchange_rates() -> Rates:
             raise ApiError(503, "RATES_UNAVAILABLE", "Exchange rates are unavailable.")
         key = os.environ.get("EXCHANGE_RATE_API_KEY")
         url = (
-            f"https://v6.exchangerate-api.com/v6/{key}/latest/BDT"
+            f"https://v6.exchangerate-api.com/v6/{encode_url_component(key, safe='')}/latest/BDT"
             if key
             else "https://open.er-api.com/v6/latest/BDT"
         )
         try:
-            with urlopen(url, timeout=5) as response:
+            with build_opener(RefuseRedirects()).open(url, timeout=5) as response:
                 data = json.load(response)
             if data["result"] != "success" or data["base_code"] != "BDT":
                 raise ValueError

@@ -9,6 +9,7 @@ import { CompactAction, ObligationDetails, ValuePanel } from '@/components/Finan
 import { CashEntrySheet, type CashEntryTarget } from '@/components/CashEntrySheet';
 import { CashChart, type ChartMarker } from '@/components/CashChart';
 import { ChequeSection } from '@/components/ChequeSection';
+import { RegisterResults, RegisterSearch, useRegisterSearch } from '@/components/RegisterSearch';
 import { Banner, Button, Card, Empty, Field, Heading, IconTile, Pill, QueryBoundary, Screen, Segmented, Sheet, T } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { PendingCashCommandError, useCashObligationHistory, useSaveCashEntry } from '@/lib/api/cash-entries';
@@ -19,7 +20,7 @@ import {
   useCashEvents,
   useCashFlow,
   useCorrectSettlement,
-  useMobileCashPostings,
+  useCashPostingSearch,
   useMobileObligations,
   useOverview,
   useRecordCashEvent,
@@ -59,7 +60,10 @@ function LiveCash() {
   const obligations = useMobileObligations();
   const cancellationFlows = useCancellationFlows();
   const history = useCashObligationHistory();
-  const postings = useMobileCashPostings();
+  const historyItems = history.data?.pages.flatMap((page) => page.items) ?? [];
+  const postingSearch = useRegisterSearch();
+  const postings = useCashPostingSearch(postingSearch.query);
+  const obligationItems = obligations.data?.pages.flatMap((page) => page.items) ?? [];
   const [settleTarget, setSettleTarget] = useState<MobileObligationSummaryView | null>(null);
   const [cancelFlowTarget, setCancelFlowTarget] = useState<MobileCancellationFlowView | null>(null);
   const [dateTarget, setDateTarget] = useState<MobileObligationSummaryView | null>(null);
@@ -71,10 +75,8 @@ function LiveCash() {
   const [entryTarget, setEntryTarget] = useState<CashEntryTarget | null>(null);
   const cashManager = canManageCash(role);
   const twoColumns = useWindowDimensions().width >= 700;
-  const historyById = new Map(history.data?.map((entry) => [entry.id, entry]));
-  const superseded = history.data?.filter((entry) => entry.superseded_by_id);
-  const reversed = new Set(postings.data?.filter((posting) => posting.kind === 'cash_entry')
-    .map((posting) => posting.corrects_posting_id).filter(Boolean));
+  const historyById = new Map(historyItems.map((entry) => [entry.id, entry]));
+  const superseded = historyItems.filter((entry) => entry.superseded_by_id);
   const today = bangladeshToday();
 
   return (
@@ -92,7 +94,11 @@ function LiveCash() {
         </View>
       ) : null}
       <Heading title={t('obligationsTitle')} />
-      <QueryBoundary q={obligations}>
+      <QueryBoundary q={{
+        ...obligations,
+        data: obligationItems,
+        error: obligations.isFetchNextPageError ? null : obligations.error,
+      }}>
         {(items) =>
           items.length === 0 ? (
             <Empty title={t('noObligations')} icon="cash" />
@@ -169,7 +175,7 @@ function LiveCash() {
                                 {formatDay(s.effective_date, lang, true)} · {formatMoney(s.delta_minor, 'BDT')}
                                 {s.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
                               </T>
-                              {canManageCash(role) && postings.data?.find((posting) => posting.id === s.cash_posting_id)?.kind !== 'cheque_clearance' ? (
+                              {cashManager && s.cash_posting_kind && s.cash_posting_kind !== 'cheque_clearance' ? (
                                 <Button
                                   variant="outline"
                                   label={t('correctSettlement')}
@@ -191,8 +197,21 @@ function LiveCash() {
           )
         }
       </QueryBoundary>
+      {obligations.hasNextPage ? (
+        <Button
+          variant="outline"
+          label={t(obligations.isFetchNextPageError ? 'retry' : 'loadMoreObligations')}
+          busy={obligations.isFetchingNextPage}
+          disabled={obligations.isFetching}
+          onPress={() => void obligations.fetchNextPage()}
+        />
+      ) : null}
+      {obligations.isFetchNextPageError ? (
+        <Banner tone="bad">{t('errorGeneric')}</Banner>
+      ) : null}
 
       {history.isError ? <Banner tone="bad">{t('cashHistoryUnavailable')}</Banner> : null}
+      {history.isFetchNextPageError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
       {superseded?.length ? (
         <View style={{ gap: 6 }}>
           <T style={{ fontFamily: fonts.textBold, fontSize: 14 }}>{t('cashCorrectionHistory')}</T>
@@ -204,13 +223,22 @@ function LiveCash() {
                 {' · '}{formatMoney(entry.amount_minor)} · {entry.source}
               </T>
               <T style={{ color: colors.muted, fontSize: 12 }}>
-                {t('replacedCashEntry')} · {historyById.get(entry.superseded_by_id ?? '')?.correction_reason}
+                {t('replacedCashEntry')} · {entry.superseded_by_reason}
               </T>
             </Card>
           ))}
         </View>
       ) : null}
-      <ChequeSection obligations={obligations.data ?? []} />
+      {history.hasNextPage ? (
+        <Button
+          variant="outline"
+          label={t(history.isFetchNextPageError ? 'retry' : 'loadMoreCashHistory')}
+          busy={history.isFetchingNextPage}
+          disabled={history.isFetching}
+          onPress={() => void history.fetchNextPage()}
+        />
+      ) : null}
+      <ChequeSection obligations={obligationItems} />
       {cancellationFlows.isError ? (
         <>
           <Banner tone="bad">{lang === 'bn'
@@ -264,15 +292,14 @@ function LiveCash() {
       )}
 
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('cashPostingsTitle')}</T>
-      <QueryBoundary q={postings}>
-        {(items) =>
-          items.length === 0 ? (
-            <Empty title={t('noPostings')} icon="cash" />
-          ) : (
+      <RegisterSearch label="searchCashPostings" search={postingSearch} />
+      <RegisterResults query={postings} search={postingSearch} more="loadMoreCashPostings"
+        empty={<Empty title={t('noPostings')} icon="cash" />}>
+        {(items) => (
             <View style={{ gap: 8 }}>
               {items.map((p) => {
                 const incoming = p.direction === 'in';
-                const canReverse = !p.corrects_posting_id && !reversed.has(p.id)
+                const canReverse = !p.corrects_posting_id && !p.reversed
                   && (p.kind === 'unallocated' || p.kind === 'cash_entry');
                 const postingLabel = p.kind === 'cash_entry'
                   ? t(p.corrects_posting_id ? 'cashReversal' : 'postedCash')
@@ -291,7 +318,7 @@ function LiveCash() {
                     <T style={{ color: colors.muted, fontSize: 12 }}>
                       {formatDay(p.effective_date, lang, true)} · {t(incoming ? 'inflow' : 'outflow')}
                       {p.correction_reason ? ` · ${p.correction_reason}` : ''}
-                      {reversed.has(p.id) ? ` · ${t('reversedCashEntry')}` : ''}
+                      {p.reversed ? ` · ${t('reversedCashEntry')}` : ''}
                       {p.effective_date > today ? ` · ${t('futureActualReview')}` : ''}
                     </T>
                     {cashManager && canReverse ? (
@@ -305,9 +332,8 @@ function LiveCash() {
                 );
               })}
             </View>
-          )
-        }
-      </QueryBoundary>
+        )}
+      </RegisterResults>
 
       {settleTarget ? <SettleSheet obligation={settleTarget} onClose={() => setSettleTarget(null)} /> : null}
       {correctTarget ? (

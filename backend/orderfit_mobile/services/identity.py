@@ -156,11 +156,13 @@ def signin(engine: Engine, body: SignIn, peer: str) -> MobileSession:
 
     token = token_urlsafe(32)
     with engine.begin() as db:
+        lock_account_credentials(db, user["id"])
         created = db.execute(
             text("""
             INSERT INTO mobile.session (token_digest, user_id, expires_at, last_seen_at)
             SELECT :digest, id, now() + interval '8 hours', now()
-            FROM mobile.app_user WHERE id = :user AND password_hash = :verified_hash
+            FROM mobile.app_user
+            WHERE id = :user AND password_hash = :verified_hash
             RETURNING user_id
         """),
             {
@@ -179,6 +181,14 @@ def token_digest(token: str) -> bytes:
     return sha256(token.encode("utf-8")).digest()
 
 
+def lock_account_credentials(db: Connection, user_id: UUID) -> None:
+    """Serialize session issuance with password reset without a table UPDATE grant."""
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+        {"scope": f"mobile.account-credentials:{user_id}"},
+    )
+
+
 def set_scope(db: Connection, field: str, value: UUID) -> None:
     db.execute(
         text("SELECT set_config(:setting, :value, true)"),
@@ -192,10 +202,14 @@ def set_scope(db: Connection, field: str, value: UUID) -> None:
 def authenticate(db: Connection, digest: bytes) -> UUID:
     user = db.execute(
         text("""
-        UPDATE mobile.session SET last_seen_at = clock_timestamp()
-        WHERE token_digest = :digest AND expires_at > clock_timestamp()
-            AND last_seen_at > clock_timestamp() - interval '30 minutes'
-        RETURNING user_id
+        WITH active_session AS (
+            UPDATE mobile.session SET last_seen_at = clock_timestamp()
+            WHERE token_digest = :digest AND expires_at > clock_timestamp()
+                AND last_seen_at > clock_timestamp() - interval '30 minutes'
+            RETURNING user_id
+        )
+        SELECT user_id, set_config('mobile.user_id', user_id::text, true)
+        FROM active_session
     """),
         {"digest": digest},
     ).scalar_one_or_none()
@@ -203,7 +217,6 @@ def authenticate(db: Connection, digest: bytes) -> UUID:
         raise ApiError(
             401, "SESSION_INVALID", "Sign in to continue.", {"WWW-Authenticate": "Bearer"}
         )
-    set_scope(db, "user_id", user)
     return user
 
 

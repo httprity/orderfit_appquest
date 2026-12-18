@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Connection, RowMapping, text
 
 from orderfit_mobile.contracts.cash_entries import (
+    CashObligationPage,
     CashObligationView,
     CorrectCashObligation,
     RecordCashObligation,
@@ -13,6 +14,7 @@ from orderfit_mobile.contracts.cash_entries import (
 from orderfit_mobile.contracts.settlements import CashPostingView
 from orderfit_mobile.errors import ApiError
 from orderfit_mobile.services import obligation_forecast
+from orderfit_mobile.services.search import PAGE_SIZE
 from orderfit_mobile.services.settlements import (
     _digest,
     _insert_cash_posting,
@@ -38,6 +40,7 @@ def _obligation_view(row: RowMapping, superseded_by_id: UUID | None = None) -> C
         source=row["source"],
         corrects_obligation_id=row["corrects_obligation_id"],
         superseded_by_id=superseded_by_id,
+        superseded_by_reason=row.get("superseded_by_reason"),
         correction_reason=row["correction_reason"],
         recorded_by=row["recorded_by"],
         recorded_at=row["recorded_at"],
@@ -47,7 +50,8 @@ def _obligation_view(row: RowMapping, superseded_by_id: UUID | None = None) -> C
 def list_cash_obligations(db: Connection, business_id: UUID) -> list[CashObligationView]:
     rows = db.execute(
         text(f"""
-            SELECT {_OBLIGATION_FIELDS}, successor.id AS superseded_by_id
+            SELECT {_OBLIGATION_FIELDS}, successor.id AS superseded_by_id,
+                   successor.correction_reason AS superseded_by_reason
             FROM mobile.obligation AS o
             LEFT JOIN mobile.obligation AS successor
               ON successor.business_id = o.business_id AND successor.corrects_obligation_id = o.id
@@ -57,6 +61,54 @@ def list_cash_obligations(db: Connection, business_id: UUID) -> list[CashObligat
         {"business": business_id},
     ).mappings()
     return [_obligation_view(row, row["superseded_by_id"]) for row in rows]
+
+
+def search_cash_obligations(
+    db: Connection, business_id: UUID, cursor: UUID | None
+) -> CashObligationPage:
+    boundary = ""
+    params = {"business": business_id, "limit": PAGE_SIZE + 1}
+    if cursor is not None:
+        boundary = """
+            AND (o.event_date, o.id) > (
+                SELECT event_date, id FROM mobile.obligation
+                WHERE business_id = :business AND id = :cursor AND recorded_by IS NOT NULL
+            )
+        """
+        params["cursor"] = cursor
+    rows = db.execute(
+        text(f"""
+            SELECT {_OBLIGATION_FIELDS}, successor.id AS superseded_by_id,
+                   successor.correction_reason AS superseded_by_reason
+            FROM mobile.obligation AS o
+            LEFT JOIN mobile.obligation AS successor
+              ON successor.business_id = o.business_id
+             AND successor.corrects_obligation_id = o.id
+            WHERE o.business_id = :business AND o.recorded_by IS NOT NULL {boundary}
+            ORDER BY o.event_date, o.id
+            LIMIT :limit
+        """),
+        params,
+    ).mappings().all()
+    if cursor is not None and not rows:
+        anchor = db.execute(
+            text("""
+                SELECT 1 FROM mobile.obligation
+                WHERE business_id = :business AND id = :id AND recorded_by IS NOT NULL
+            """),
+            {"business": business_id, "id": cursor},
+        ).scalar_one_or_none()
+        if anchor is None:
+            raise ApiError(
+                404,
+                "CASH_OBLIGATION_NOT_FOUND",
+                "Cash entry is unavailable in this business.",
+            )
+    items = [_obligation_view(row, row["superseded_by_id"]) for row in rows[:PAGE_SIZE]]
+    return CashObligationPage(
+        items=items,
+        next_cursor=items[-1].id if len(rows) > PAGE_SIZE else None,
+    )
 
 
 def _lock_business(db: Connection, business_id: UUID) -> None:

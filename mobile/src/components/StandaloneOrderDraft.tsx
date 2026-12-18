@@ -22,13 +22,12 @@ import {
   useAcceptOrder,
   useBusinessId,
   useConfirmOrderInputs,
-  useCustomers,
   useEvaluateOrder,
   useMobileEvaluation,
   useMobileCheques,
   useMobileOperation,
   useMobileOrderBundles,
-  useMobileObligations,
+  useOrderObligations,
   useMobileSeries,
   useOrderCancellations,
   useOrderCoverageRequirement,
@@ -42,7 +41,7 @@ import {
   useUpdateOrder,
 } from '@/lib/api/hooks';
 import { isBundleUnavailableForApproval } from '@/lib/api/sandbox-execution';
-import { useCustomerNames } from '@/lib/api/names';
+import { CustomerPicker } from '@/components/CustomerPicker';
 import { clearOrderCommand, getPendingOrderCommand, prepareOrderCommand, type PendingOrderCommand } from '@/lib/api/order-command-store';
 import type { MobileEvaluateOrderRequest, MobileOrderView, MobileReopenOrder, MobileUpdateOrder } from '@/lib/api/orderfit';
 import { useSession } from '@/lib/auth/session';
@@ -77,6 +76,7 @@ type EditDraft = {
   quantity: string;
   ref: string;
   customerId: string;
+  customerName: string;
   orderValueTaka: string;
   terms: OrderTermsDraft;
   version: number;
@@ -105,6 +105,7 @@ function draftFromOrder(o: MobileOrderView): EditDraft {
     quantity: o.costing?.quantity ? String(o.costing.quantity) : '',
     fabric: o.costing?.fabric_minor ? minorToTakaInput(o.costing.fabric_minor) : '',
     customerId: o.customer_id,
+    customerName: o.customer_name ?? '',
     orderValueTaka: minorToTakaInput(o.costing?.revenue_fx?.original_minor ?? o.order_value_minor),
     terms: explicitDraftFromOrder(o),
     version: o.version,
@@ -137,8 +138,6 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
   const recordCancellation = useRecordOrderCancellation(id);
   const correctCancellation = useCorrectOrderCancellation(id);
   const orderCancellations = useOrderCancellations(id, review.data?.order.status === 'accepted');
-  const cheques = useMobileCheques(review.data?.order.status === 'accepted');
-  const obligations = useMobileObligations();
   const updateOrder = useUpdateOrder(id);
   const reopenOrder = useReopenStandaloneOrder(id);
   const orderOps = useOrderOperations(id);
@@ -149,7 +148,6 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
     variables: resumeId,
     submittedAt: resumeSubmittedAt,
   } = useResumeMobileOperation(id);
-  const customersQuery = useCustomers();
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const proposalOpened = useRef(false);
@@ -178,6 +176,9 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
   const [acceptEvaluationId, setAcceptEvaluationId] = useState<string | null>(null);
   const acceptanceKey = useRef<{ businessId: string; evaluationId: string; key: string } | null>(null);
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const cheques = useMobileCheques(cancelSheetOpen);
+  const obligations = useOrderObligations(id, cancelSheetOpen);
+  const obligationItems = obligations.data?.pages.flatMap((page) => page.items) ?? [];
   const [correctingCancellationId, setCorrectingCancellationId] = useState<string | null>(null);
   const [cancelDate, setCancelDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cancelEvidence, setCancelEvidence] = useState('');
@@ -198,7 +199,6 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
     }[]
   >([]);
   const cancelKey = useRef<{ businessId: string; orderId: string; digest: string; key: string } | null>(null);
-  const names = useCustomerNames();
   const role = useRole();
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [selectedOption, setSelectedOption] = useState<string>('accept_as_is');
@@ -366,7 +366,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
             return (
               <>
                 <ValuePanel label={t('orderValue')} value={formatMoney(o.order_value_minor, o.currency)}
-                  icon="receipt" context={[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}
+                  icon="receipt" context={[o.public_ref, o.customer_name].filter(Boolean).join(' · ')}
                   badge={<Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>}
                 />
                 {askPanel ?? <Banner tone="soft">{lang === 'bn'
@@ -380,7 +380,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
           return (
             <>
               <ValuePanel label={t('orderValue')} value={formatMoney(o.order_value_minor, o.currency)}
-                icon="receipt" context={[o.public_ref, names[o.customer_id]].filter(Boolean).join(' · ')}
+                icon="receipt" context={[o.public_ref, o.customer_name].filter(Boolean).join(' · ')}
                 badge={<Pill tone={accepted || isConfirmed ? 'good' : 'neutral'}>{t(accepted ? 'orderAccepted' : isConfirmed ? 'orderConfirmed' : 'orderDraft')}</Pill>}
               />
 
@@ -511,20 +511,9 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                     <Field label={t('dateOrder')} value={editDraft.orderDate} onChangeText={setNum('orderDate')} placeholder="YYYY-MM-DD" />
                     <Field label={t('deliveryDate')} value={editDraft.deliveryDate} onChangeText={setNum('deliveryDate')} placeholder="YYYY-MM-DD" />
                     <OrderTermsFields section="payments" value={editDraft.terms} onChange={setTerms} prefilled={!o.payment_terms} />
-                    <QueryBoundary q={customersQuery}>
-                      {({ items }) => (
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                          {items.map((c) => (
-                            <Button
-                              key={c.id}
-                              label={c.name}
-                              variant={c.id === editDraft.customerId ? 'primary' : 'outline'}
-                              onPress={() => setField('customerId')(c.id)}
-                            />
-                          ))}
-                        </View>
-                      )}
-                    </QueryBoundary>
+                    <T>{t('buyer')}: {editDraft.customerName || t('noBuyer')}</T>
+                    <CustomerPicker selectedId={editDraft.customerId} onSelect={(buyer) =>
+                      setEditDraft((current) => current && { ...current, customerId: buyer.id, customerName: buyer.name })} />
                     {supplierId ? (
                       <>
                         <Packaging order={ref} value={editDraft.packaging} onApply={packaging => setEditDraft(prev=>prev && {...prev,packaging})} />
@@ -773,7 +762,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                   ) : null}
                     {(() => {
                       const orderObIds = new Set(
-                        (obligations.data ?? [])
+                        obligationItems
                           .filter((ob) => ob.accepted_order_id === id)
                           .map((ob) => ob.id),
                       );
@@ -790,7 +779,7 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                         </Banner>
                       ) : null;
                     })()}
-                  {(obligations.data ?? [])
+                  {obligationItems
                     .filter((ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor)
                     .map((ob) => {
                       const chosen = costChoices[ob.id] ?? 'committed';
@@ -877,6 +866,16 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                       </View>
                     ))}
                   </View>
+                  {obligations.isFetchNextPageError ? <Banner tone="bad">{t('errorGeneric')}</Banner> : null}
+                  {obligations.hasNextPage ? (
+                    <Button
+                      variant="outline"
+                      label={t(obligations.isFetchNextPageError ? 'retry' : 'loadMoreObligations')}
+                      busy={obligations.isFetchingNextPage}
+                      disabled={obligations.isFetching}
+                      onPress={() => void obligations.fetchNextPage()}
+                    />
+                  ) : null}
                   {(recordCancellation.error || correctCancellation.error) ? (
                     <Banner tone="bad">
                       {(() => {
@@ -888,6 +887,15 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                       })()}
                     </Banner>
                   ) : null}
+                  {obligations.isError || obligations.isFetchNextPageError || cheques.isError ? (
+                    <>
+                      <Banner tone="bad">{t('errorGeneric')}</Banner>
+                      <Button variant="outline" label={t('retry')} onPress={() => {
+                        void obligations.refetch();
+                        void cheques.refetch();
+                      }} />
+                    </>
+                  ) : null}
                   <Button
                     label={
                       correctingCancellationId
@@ -896,12 +904,13 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                     }
                     busy={recordCancellation.isPending || correctCancellation.isPending}
                     disabled={
+                      !obligations.isSuccess || obligations.hasNextPage || !cheques.isSuccess ||
                       !cancelDate.trim() ||
                       !cancelEvidence.trim() ||
                       (Boolean(correctingCancellationId) && !cancelReason.trim())
                     }
                     onPress={() => {
-                      const openPayables = (obligations.data ?? []).filter(
+                      const openPayables = obligationItems.filter(
                         (ob) => ob.accepted_order_id === id && ob.direction === 'out' && ob.settled_minor !== ob.original_amount_minor,
                       );
                       const previousCancellation = orderCancellations.data?.find(
@@ -1018,6 +1027,12 @@ export function StandaloneOrderDraft({ id, askFirst = false, proposal }: {
                     <Banner tone="warn">
                       {t('evalFailed')}: {(pendingOp.data ?? evaluate.data)?.error_message ?? (pendingOp.data ?? evaluate.data)?.error_code}
                     </Banner>
+                  ) : null}
+                  {pendingOp.isError ? (
+                    <>
+                      <Banner tone="warn">{t('errorGeneric')}</Banner>
+                      <Button variant="outline" label={t('retry')} onPress={() => void pendingOp.refetch()} />
+                    </>
                   ) : null}
 
                   {writable && (!r.order.live_evaluation_id || evaluation.data?.is_stale) ? (

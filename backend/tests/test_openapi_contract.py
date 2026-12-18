@@ -18,13 +18,22 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/ready": {"get"},
         "/api/v1/auth/mobile/signup": {"post"},
         "/api/v1/auth/mobile/signin": {"post"},
+        "/api/v1/auth/web/signin": {"post"},
+        "/api/v1/auth/web/session": {"get"},
+        "/api/v1/auth/web/signout": {"post"},
         "/api/v1/auth/me": {"get"},
         "/api/v1/auth/signout": {"post"},
         "/api/v1/auth/step-up": {"post"},
+        "/api/v1/auth/email-verification": {"get"},
+        "/api/v1/auth/email-verification/request": {"post"},
+        "/api/v1/auth/email-verification/confirm": {"post"},
+        "/api/v1/auth/password-reset/request": {"post"},
+        "/api/v1/auth/password-reset/confirm": {"post"},
         "/api/v1/businesses/{business_id}/cash-forecast": {"get"},
         "/api/v1/businesses/{business_id}/cash-settings": {"get", "patch"},
         "/api/v1/businesses/{business_id}/cash-settings/opening-reconciliation": {"get"},
         "/api/v1/businesses/{business_id}/customers": {"get", "post"},
+        "/api/v1/businesses/{business_id}/customers/search": {"get"},
         "/api/v1/businesses/{business_id}/orders": {"get", "post"},
         "/api/v1/businesses/{business_id}/orders/{order_id}": {"get", "patch"},
         "/api/v1/businesses/{business_id}/orders/{order_id}/review": {"get"},
@@ -52,10 +61,13 @@ def test_openapi_schema_is_deterministic_and_complete():
         "/api/v1/businesses/{business_id}/bundles/{bundle_id}/execute": {"post"},
         "/api/v1/businesses/{business_id}/execution-runs/{run_id}": {"get"},
         "/api/v1/businesses/{business_id}/obligations": {"get"},
+        "/api/v1/businesses/{business_id}/obligations/search": {"get"},
         "/api/v1/businesses/{business_id}/obligations/{obligation_id}/settlements": {"post"},
         "/api/v1/businesses/{business_id}/cash-postings": {"get", "post"},
+        "/api/v1/businesses/{business_id}/cash-postings/search": {"get"},
         "/api/v1/businesses/{business_id}/cash-postings/{posting_id}/reversals": {"post"},
         "/api/v1/businesses/{business_id}/cash-obligations": {"get", "post"},
+        "/api/v1/businesses/{business_id}/cash-obligations/history": {"get"},
         "/api/v1/businesses/{business_id}/cash-obligations/{obligation_id}/corrections": {"post"},
         "/api/v1/businesses/{business_id}/obligations/{obligation_id}/date-revisions": {
             "get",
@@ -94,6 +106,21 @@ def test_openapi_schema_is_deterministic_and_complete():
     for path, methods in expected_paths.items():
         assert set(paths[path].keys()) == methods
 
+    assert paths["/api/v1/auth/web/session"]["get"]["security"] == [
+        {"webSessionCookie": []}
+    ]
+    signout = paths["/api/v1/auth/web/signout"]["post"]
+    assert signout["security"] == [{"webSessionCookie": []}]
+    assert any(
+        parameter["name"] == "X-CSRF-Token" and parameter["required"]
+        for parameter in signout["parameters"]
+    )
+    assert first["components"]["securitySchemes"]["webSessionCookie"] == {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-orderfit_session",
+    }
+
     for path, operations in paths.items():
         if not path.startswith("/api/v1/"):
             continue
@@ -113,6 +140,8 @@ def test_openapi_schema_is_deterministic_and_complete():
         "CashForecastDay",
         "CashForecastScenario",
         "CashPostingView",
+        "CashObligationPage",
+        "CashObligationView",
         "ChequeView",
         "PendingCancellationChequeView",
         "ReconcileCheque",
@@ -140,6 +169,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "MinimumChangeView",
         "MobileSession",
         "ObligationSummaryView",
+        "ObligationSummaryPage",
         "ObligationView",
         "OpeningCashView",
         "OperationView",
@@ -168,6 +198,7 @@ def test_openapi_schema_is_deterministic_and_complete():
         "UpdateOrder",
         "WhatIfRequest",
         "WhatIfResponse",
+        "WebSession",
     ):
         assert name in schemas
 

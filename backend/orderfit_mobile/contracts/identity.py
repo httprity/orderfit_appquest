@@ -102,6 +102,11 @@ class MobileSession(BaseModel):
     session: SessionView
 
 
+class WebSession(BaseModel):
+    session: SessionView
+    csrf_token: str
+
+
 class StepUpRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

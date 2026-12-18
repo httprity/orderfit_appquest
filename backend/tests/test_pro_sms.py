@@ -1,18 +1,16 @@
 """Verify committed SMS events with the restricted login and validating carrier mock."""
 
 import json
-import os
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_applink import DELIVERY_CALLBACK, SMS_MO_CALLBACK, _settings_for_prefix
 from test_applink import mock_applink_server as mock_applink_server
-from test_mobile_postgres import _setup_evaluated_order
+from test_mobile_postgres import _setup_evaluated_order, requires_postgres
 from test_mobile_postgres import business_calendar as business_calendar
 from test_mobile_postgres import database as database
 from test_mobile_postgres import provisioned as provisioned
@@ -21,10 +19,7 @@ from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.services.pro_sms import dispatch_alert
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
-)
+pytestmark = requires_postgres
 
 
 def test_pro_sms_from_confirmed_events_and_carrier_callbacks(

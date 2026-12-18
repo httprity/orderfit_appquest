@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -23,6 +23,7 @@ from orderfit_mobile.api.routes import (
     identity,
     orders,
     rates,
+    recovery,
     sector,
     settlements,
     whatifs,
@@ -32,6 +33,12 @@ from orderfit_mobile.applink.client import ApplinkClient
 from orderfit_mobile.applink.config import ApplinkService, ApplinkSettings
 from orderfit_mobile.config import Settings
 from orderfit_mobile.errors import ApiError, ErrorEnvelope
+from orderfit_mobile.services.account_mail import (
+    AccountMailSettings,
+    MailSender,
+    account_mail_worker,
+    resend_sender,
+)
 from orderfit_mobile.services.pro_reconciliation import subscription_reconciler
 
 
@@ -46,12 +53,15 @@ class Readiness(BaseModel):
 def create_app(
     settings: Settings | None = None,
     applink_settings: ApplinkSettings | None = None,
+    account_mail_settings: AccountMailSettings | None = None,
+    account_mail_sender: MailSender | None = None,
 ) -> FastAPI:
     from orderfit_mobile.applink.callback_auth import install_log_redaction
 
     install_log_redaction()
     config = settings if settings is not None else Settings()
     telco_config = applink_settings if applink_settings is not None else ApplinkSettings()
+    mail_config = account_mail_settings or AccountMailSettings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -73,18 +83,23 @@ def create_app(
         app.state.applink_settings = telco_config
         app.state.applink_client = ApplinkClient(telco_config)
         try:
-            if engine is not None and any(
-                telco_config.has_secure_endpoint(service)
-                for service in (
-                    ApplinkService.SUBSCRIPTION_CHARGING_INFO,
-                    ApplinkService.SUBSCRIPTION_SEND,
-                    ApplinkService.SMS_SEND,
-                    ApplinkService.CAAS_DEBIT,
-                )
-            ):
-                async with subscription_reconciler(engine, app.state.applink_client):
-                    yield
-            else:
+            async with AsyncExitStack() as jobs:
+                if engine is not None and any(
+                    telco_config.has_secure_endpoint(service)
+                    for service in (
+                        ApplinkService.SUBSCRIPTION_CHARGING_INFO,
+                        ApplinkService.SUBSCRIPTION_SEND,
+                        ApplinkService.SMS_SEND,
+                        ApplinkService.CAAS_DEBIT,
+                    )
+                ):
+                    await jobs.enter_async_context(
+                        subscription_reconciler(engine, app.state.applink_client)
+                    )
+                if engine is not None and mail_config.enabled:
+                    await jobs.enter_async_context(account_mail_worker(
+                        engine, mail_config, account_mail_sender or resend_sender(mail_config),
+                    ))
                 yield
         finally:
             if engine is not None:
@@ -100,11 +115,14 @@ def create_app(
     )
     app.state.applink_settings = telco_config
     app.state.applink_client = ApplinkClient(telco_config)
+    app.state.account_mail_settings = mail_config
+    app.state.settings = config
 
     errors = {status: {"model": ErrorEnvelope} for status in (401, 403, 404, 409, 422, 429, 503)}
     app.include_router(sector.router, prefix="/api/v1", responses=errors)
     app.include_router(rates.router, prefix="/api/v1", responses=errors)
     app.include_router(identity.router, prefix="/api/v1", responses=errors)
+    app.include_router(recovery.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_entries.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_forecast.router, prefix="/api/v1", responses=errors)
     app.include_router(cash_settings.router, prefix="/api/v1", responses=errors)
@@ -118,6 +136,26 @@ def create_app(
     app.include_router(applink.router, prefix="/api/v1", responses=errors)
     app.include_router(applink_callbacks_router)
 
+    native_openapi = app.openapi
+
+    def openapi_with_web_session() -> dict:
+        schema = native_openapi()
+        security_schemes = schema.setdefault("components", {}).setdefault("securitySchemes", {})
+        security_schemes["webSessionCookie"] = {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "__Host-orderfit_session",
+        }
+        schema["paths"]["/api/v1/auth/web/session"]["get"]["security"] = [
+            {"webSessionCookie": []}
+        ]
+        schema["paths"]["/api/v1/auth/web/signout"]["post"]["security"] = [
+            {"webSessionCookie": []}
+        ]
+        return schema
+
+    app.openapi = openapi_with_web_session
+
     @app.middleware("http")
     async def private_api(request: Request, call_next):
         response = await call_next(request)
@@ -130,8 +168,12 @@ def create_app(
             CORSMiddleware,
             allow_origins=config.cors_origins,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Business-Id"],
+            allow_headers=[
+                "Authorization", "Content-Type", "Idempotency-Key", "X-Business-Id",
+                "X-CSRF-Token",
+            ],
             expose_headers=["Retry-After"],
+            allow_credentials=True,
         )
 
     @app.exception_handler(ApiError)
@@ -186,7 +228,12 @@ def create_app(
                 with engine.connect() as connection:
                     usable = connection.scalar(
                         text("""
-                            SELECT to_regnamespace('mobile') IS NOT NULL
+                            SELECT to_regclass('mobile.account_mail') IS NOT NULL
+                                AND to_regclass('mobile.cash_posting_business_register_order')
+                                    IS NOT NULL
+                                AND to_regprocedure(
+                                    'mobile.applink_status_reply_allowed(text)'
+                                ) IS NOT NULL
                                 AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)
                                 AND NOT pg_has_role(current_user, datdba, 'MEMBER')
                             FROM pg_catalog.pg_roles, pg_catalog.pg_database

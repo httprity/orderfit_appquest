@@ -7,11 +7,9 @@ applies 0037, 0038, and 0039. It does not apply 0036_mobile_sms_command.
 from __future__ import annotations
 
 import json
-import os
 import urllib.request
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from test_applink import (
@@ -21,7 +19,7 @@ from test_applink import (
     _settings_for_prefix,
 )
 from test_applink import mock_applink_server as mock_applink_server
-from test_mobile_postgres import mobile_database_at_revision, signin
+from test_mobile_postgres import mobile_database_at_revision, requires_postgres, signin
 from test_subscription_verification import _patch, _possess
 
 from orderfit_mobile.api.main import create_app
@@ -30,10 +28,7 @@ from orderfit_mobile.config import Settings
 from orderfit_mobile.services.identity import PASSWORDS
 from orderfit_mobile.services.pro_cancellation import reconcile_cancellation
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
-)
+pytestmark = requires_postgres
 
 VERIFY = "/api/v1/applink/subscription/verify"
 ALERT = "/api/v1/applink/alerts/sms"

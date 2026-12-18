@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -17,7 +16,7 @@ from test_applink import CALLBACK_DELIVERY_TOKEN, DELIVERY_CALLBACK
 from test_applink import mock_applink_server as mock_applink_server
 from test_mobile_postgres import database as database
 from test_mobile_postgres import provisioned as provisioned
-from test_mobile_postgres import signin
+from test_mobile_postgres import requires_postgres, signin
 
 from orderfit_mobile.api.main import create_app
 from orderfit_mobile.applink.client import ApplinkClient
@@ -26,10 +25,7 @@ from orderfit_mobile.applink.models import SmsDestinationResponse, SmsSendRespon
 from orderfit_mobile.applink.status import ApplinkTimeoutError
 from orderfit_mobile.config import Settings
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable PostgreSQL",
-)
+pytestmark = requires_postgres
 
 ALERT = "/api/v1/applink/alerts/sms"
 COMMANDS = "/api/v1/applink/alerts/sms/commands"
@@ -73,8 +69,9 @@ def _subscribe(admin, data: dict, *, state: str = "REGISTERED") -> None:
             text("""
                 INSERT INTO mobile.applink_subscription (
                     business_id, state, subscriber_id, consented_by, consented_at, confirmed_at
-                ) VALUES (:business, :state, :subscriber, :owner,
-                          clock_timestamp(), clock_timestamp())
+                ) VALUES (
+                    :business, :state, :subscriber, :owner, clock_timestamp(), clock_timestamp()
+                )
             """),
             {**data, "state": state, "subscriber": SUBSCRIBER},
         )

@@ -6,7 +6,7 @@ integration and system design.
 
 ## Requirements
 
-- **Node.js 22.13 or newer.** Expo SDK 58 does not support Node 20.
+- **Node.js 24**, matching CI and the local Metro container.
 - Expo Go on a phone, or an Android emulator / iOS simulator. Native modules added later may
   need a development build (`npx expo run:android`, or `npx eas-cli@latest build --profile development`).
 
@@ -28,6 +28,9 @@ npm start
 - `EXPO_PUBLIC_DATA_MODE=live` calls `EXPO_PUBLIC_API_URL`. Use `http://127.0.0.1:8001`
   for the iOS Simulator. For an Android Studio emulator, use
   `http://10.0.2.2:8001` and launch Metro on the host.
+- Production web builds leave `EXPO_PUBLIC_API_URL` unset and use the same-origin
+  `/api` reverse proxy in `vercel.json`. Native builds continue to set the direct
+  HTTPS API URL.
 - For Expo Go on a phone, connect both devices to the same trusted network. In
   `backend/.env`, set `ORDERFIT_MOBILE_BIND_ADDRESS` and `ORDERFIT_MOBILE_CLIENT_HOST`
   to the computer's LAN IPv4 address. In `.env.local`, set the API URL to

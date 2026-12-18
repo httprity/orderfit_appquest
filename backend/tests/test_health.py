@@ -1,8 +1,25 @@
+import logging
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from orderfit_mobile.api.main import create_app
+from orderfit_mobile.applink.callback_auth import install_log_redaction
 from orderfit_mobile.config import Settings
+
+
+def test_access_log_strips_private_query_values_and_callback_tokens(caplog):
+    install_log_redaction()
+    logger = logging.getLogger("uvicorn.access")
+    line = '%s - "%s %s HTTP/%s" %d'
+    with caplog.at_level(logging.INFO, logger=logger.name):
+        logger.info(line, "localhost", "GET", "/api/v1/orders?q=Private%20Buyer", "1.1", 200)
+        path = f"/applink/callback/{'a' * 64}?private=1"
+        logger.info(line, "localhost", "POST", path, "1.1", 200)
+    assert "/api/v1/orders HTTP/" in caplog.text
+    assert "/applink/callback/<redacted> HTTP/" in caplog.text
+    assert "Private%20Buyer" not in caplog.text
+    assert "private=1" not in caplog.text
 
 
 @pytest.fixture

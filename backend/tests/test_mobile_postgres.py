@@ -13,6 +13,8 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from native_postgres import native_postgres
+from pydantic import SecretStr
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -31,10 +33,12 @@ from orderfit_mobile.services import (
 from orderfit_mobile.services.identity import PASSWORDS, token_digest
 
 BACKEND = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(
-    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1",
-    reason="Set ORDERFIT_MOBILE_TEST_DOCKER=1 for disposable Docker PostgreSQL",
+requires_postgres = pytest.mark.skipif(
+    os.environ.get("ORDERFIT_MOBILE_TEST_DOCKER") != "1"
+    and os.environ.get("ORDERFIT_MOBILE_TEST_NATIVE") != "1",
+    reason="Enable ORDERFIT_MOBILE_TEST_DOCKER=1 or ORDERFIT_MOBILE_TEST_NATIVE=1",
 )
+pytestmark = requires_postgres
 
 
 def docker(*args, **kwargs):
@@ -71,13 +75,7 @@ def upgrade_mobile_database(migration_url, revision):
 
 
 @contextmanager
-def mobile_database_at_revision(revision):
-    env = {
-        **os.environ,
-        "POSTGRES_PASSWORD": token_hex(24),
-        "ORDERFIT_MOBILE_MIGRATOR_PASSWORD": token_hex(24),
-        "ORDERFIT_MOBILE_RUNTIME_PASSWORD": token_hex(24),
-    }
+def docker_postgres(env, init_sql):
     container = docker(
         "run",
         "--detach",
@@ -141,8 +139,25 @@ def mobile_database_at_revision(revision):
             "mobile_bootstrap",
             "-d",
             "orderfit_mobile",
-            input=(BACKEND / "db" / "init.sql").read_text(),
+            input=init_sql.read_text(),
         )
+        yield url
+    finally:
+        docker("stop", container)
+
+
+@contextmanager
+def mobile_database_at_revision(revision):
+    env = {
+        **os.environ,
+        "POSTGRES_PASSWORD": token_hex(24),
+        "ORDERFIT_MOBILE_MIGRATOR_PASSWORD": token_hex(24),
+        "ORDERFIT_MOBILE_RUNTIME_PASSWORD": token_hex(24),
+    }
+    launch = (
+        native_postgres if os.environ.get("ORDERFIT_MOBILE_TEST_NATIVE") == "1" else docker_postgres
+    )
+    with launch(env, BACKEND / "db" / "init.sql") as url:
         migration_url = url("mobile_migrator", "ORDERFIT_MOBILE_MIGRATOR_PASSWORD")
         upgrade_mobile_database(migration_url, revision)
         admin = create_engine(migration_url, hide_parameters=True)
@@ -151,8 +166,6 @@ def mobile_database_at_revision(revision):
             yield admin, runtime_url
         finally:
             admin.dispose()
-    finally:
-        docker("stop", container)
 
 
 @pytest.fixture(scope="module")
@@ -399,7 +412,13 @@ def provisioned(database):
 
     # Give each test its own peer while keeping admission limits enabled.
     peer = str(IPv6Address(business.int))
-    with TestClient(create_app(Settings(database_url=runtime_url)), client=(peer, 50000)) as client:
+    settings = Settings(
+        database_url=runtime_url,
+        cors_origins=["http://127.0.0.1:4173"],
+        web_session_csrf_key=SecretStr(token_hex(32)),
+        web_session_secure=False,
+    )
+    with TestClient(create_app(settings), client=(peer, 50000)) as client:
         yield (
             client,
             {
@@ -427,6 +446,49 @@ def signin(client, data, *, viewer=False):
     assert result.status_code == 200, result.text
     assert result.headers["cache-control"] == "no-store"
     return {"Authorization": "Bearer " + result.json()["token"]}
+
+
+def test_browser_session_is_http_only_and_cookie_writes_require_csrf(provisioned):
+    client, data = provisioned
+    origin = "http://127.0.0.1:4173"
+    result = client.post(
+        "/api/v1/auth/web/signin",
+        headers={"Origin": origin},
+        json={"email": data["email"], "password": data["password"]},
+    )
+    assert result.status_code == 200, result.text
+    assert "token" not in result.json()
+    cookie = result.headers["set-cookie"].lower()
+    assert "orderfit_session=" in cookie and "httponly" in cookie
+    csrf = result.json()["csrf_token"]
+    assert len(csrf) == 64
+
+    assert client.get(
+        "/api/v1/auth/web/session", headers={"Origin": "https://attacker.example"}
+    ).status_code == 403
+    restored = client.get("/api/v1/auth/web/session", headers={"Origin": origin})
+    assert restored.status_code == 200
+    assert restored.json()["session"]["user_id"] == str(data["owner"])
+    assert restored.json()["csrf_token"] == csrf
+
+    path = f"/api/v1/businesses/{data['business']}/customers"
+    payload = {"name": "Browser CSRF regression"}
+    headers = {"Origin": origin, "Idempotency-Key": str(uuid4())}
+    assert client.post(path, headers=headers, json=payload).status_code == 403
+    invalid = client.post(
+        path, headers=headers | {"X-CSRF-Token": "wrong"}, json=payload
+    )
+    assert invalid.status_code == 403
+    created = client.post(path, headers=headers | {"X-CSRF-Token": csrf}, json=payload)
+    assert created.status_code == 201, created.text
+
+    assert client.post(
+        "/api/v1/auth/web/signout",
+        headers={"Origin": origin, "X-CSRF-Token": csrf},
+    ).status_code == 204
+    assert client.get(
+        "/api/v1/auth/web/session", headers={"Origin": origin}
+    ).status_code == 401
 
 
 def draft(data):
@@ -604,6 +666,80 @@ def test_saved_drafts_are_pageable_and_business_scoped(database, provisioned, mo
     second = client.get(path, headers=viewer, params={"cursor": drafts[1]["id"]})
     assert second.json() == {"items": drafts[2:], "next_cursor": None}
     assert client.get(f"{path}/{drafts[2]['id']}", headers=viewer).json() == drafts[2]
+
+
+def test_search_pages_normalize_text_and_keep_tenant_scope(database, provisioned, monkeypatch):
+    from orderfit_mobile.services import customers
+
+    monkeypatch.setattr(customers, "PAGE_SIZE", 2)
+    monkeypatch.setattr(orders, "PAGE_SIZE", 2)
+    admin, _ = database
+    client, data = provisioned
+    viewer = signin(client, data, viewer=True)
+    base = f"/api/v1/businesses/{data['business']}"
+    directory = f"{base}/customers/search"
+    register = f"{base}/orders"
+    customer_ids = sorted(uuid4() for _ in range(3))
+    order_ids = sorted(uuid4() for _ in range(3))
+    params = {"business": data["business"], "actor": data["owner"]}
+    with admin.begin() as db:
+        db.execute(text("""
+            INSERT INTO mobile.customer (id, business_id, name) VALUES (:id, :business, :name)
+        """), [params | {"id": customer, "name": "ঢাকার Cafe\u0301 100%_!"}
+               for customer in customer_ids])
+        db.execute(text("""
+            INSERT INTO mobile.order_draft (
+                id, business_id, created_by, command_key, request_digest, customer_id,
+                public_ref, order_date, delivery_date, order_value_minor, payment_days
+            ) VALUES (
+                :id, :business, :actor, :id, decode('11', 'hex'), :customer,
+                :ref, '2026-11-25', '2026-12-01', 1000, 14
+            )
+        """), [params | {"id": order, "customer": customer, "ref": f"PO-{i}-TEST"}
+               for i, (order, customer) in enumerate(zip(order_ids, customer_ids, strict=True))])
+
+    engine = client.app.state.engine
+    statements = []
+
+    def count(_conn, _cursor, statement, *_rest):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        page = client.get(register, headers=viewer, params={"q": " ঢাকার "}).json()
+        assert [row["id"] for row in page["items"]] == [str(order_ids[2]), str(order_ids[1])]
+        assert page["items"][0]["customer_name"] == "ঢাকার Cafe\u0301 100%_!"
+        # Transaction timeout, session touch and user scope, membership and business scope, page.
+        assert len(statements) == 4
+        statements.clear()
+        next_page = client.get(register, headers=viewer, params={
+            "q": " ঢাকার ", "cursor": page["next_cursor"],
+        }).json()
+        assert [row["id"] for row in next_page["items"]] == [str(order_ids[0])]
+        assert next_page["next_cursor"] is None
+        assert len(statements) == 4
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+    ref = client.get(register, headers=viewer, params={"q": "po-1-test"}).json()
+    assert [row["id"] for row in ref["items"]] == [str(order_ids[1])]
+    for search in (" Café 100%_! ", "%_!"):
+        buyers = client.get(directory, headers=viewer, params={"q": search}).json()
+        assert [row["id"] for row in buyers["items"]] == [str(item) for item in customer_ids[:2]]
+        last = client.get(directory, headers=viewer, params={
+            "q": search, "cursor": buyers["next_cursor"],
+        }).json()
+        assert [row["id"] for row in last["items"]] == [str(customer_ids[2])]
+        assert last["next_cursor"] is None
+    assert client.get(directory, headers=viewer, params={"q": "%x"}).json() == {
+        "items": [], "next_cursor": None,
+    }
+    foreign = f"/api/v1/businesses/{data['other']}/customers/search"
+    assert client.get(foreign, headers=viewer).status_code == 403
+    response = client.get(directory, headers=viewer, params={"cursor": data["other_customer"]})
+    assert response.status_code == 404
+    for invalid in ("x" * 121, "abc\x00def"):
+        assert client.get(directory, headers=viewer, params={"q": invalid}).status_code == 422
 
 
 def test_sessions_expire_revoke_and_use_current_membership(database, provisioned):
@@ -4162,6 +4298,98 @@ def test_standalone_cash_expected_revision_and_history(database, provisioned, bu
     ).json()["error"]["code"] == "OBLIGATION_CORRECTION_CONFLICT"
 
 
+def test_cash_obligation_registers_are_cursor_paged(database, provisioned, business_calendar):
+    admin, _ = database
+    business_calendar(date(2026, 12, 5))
+    setup = _setup_evaluated_order(admin, provisioned, opening_cash=400_000_000)
+    client, data = provisioned
+    headers = setup["owner_headers"]
+    root = f"/api/v1/businesses/{data['business']}"
+    created_ids = []
+    for index in range(27):
+        response = client.post(
+            root + "/cash-obligations",
+            headers=headers | {"Idempotency-Key": str(uuid4())},
+            json={
+                "direction": "out",
+                "amount_minor": str(10_000 + index),
+                "due_date": "2026-12-12",
+                "description": f"Test payable {index:02}",
+                "source": "Pagination test",
+            },
+        )
+        assert response.status_code == 201, response.text
+        created_ids.append(response.json()["id"])
+
+    correction = client.post(
+        f"{root}/cash-obligations/{created_ids[0]}/corrections",
+        headers=headers | {"Idempotency-Key": str(uuid4())},
+        json={
+            "direction": "out",
+            "amount_minor": "10000",
+            "due_date": "2027-01-16",
+            "description": "Corrected test payable",
+            "source": "Pagination test correction",
+            "reason": "Supplier confirmed the revised due date",
+        },
+    )
+    assert correction.status_code == 201, correction.text
+
+    history_path = root + "/cash-obligations/history"
+    history_pages = []
+    cursor = None
+    while True:
+        response = client.get(
+            history_path, headers=headers, params={"cursor": cursor} if cursor else {}
+        )
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert len(page["items"]) <= 25
+        history_pages.extend(page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    history_items = {entry["id"]: entry for entry in history_pages}
+    assert set(created_ids) <= set(history_items)
+    assert history_items[created_ids[0]]["superseded_by_reason"] == (
+        "Supplier confirmed the revised due date"
+    )
+    assert correction.json()["id"] in history_items
+    assert len(history_pages) == len(history_items)
+    assert all(
+        entry["superseded_by_reason"] is None
+        for entry in history_pages
+        if entry["id"] != created_ids[0]
+    )
+
+    obligations_path = root + "/obligations/search"
+    obligation_pages = []
+    cursor = None
+    while True:
+        response = client.get(
+            obligations_path, headers=headers, params={"cursor": cursor} if cursor else {}
+        )
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert len(page["items"]) <= 25
+        obligation_pages.extend(page["items"])
+        cursor = page["next_cursor"]
+        if cursor is None:
+            break
+    obligation_items = {entry["id"]: entry for entry in obligation_pages}
+    assert set(created_ids) - {created_ids[0]} <= set(obligation_items)
+    assert correction.json()["id"] in obligation_items
+    assert len(obligation_pages) == len(obligation_items)
+    assert obligation_pages == client.get(root + "/obligations", headers=headers).json()
+    filtered = client.get(
+        obligations_path, headers=headers, params={"order_id": str(uuid4())}
+    ).json()
+    assert filtered["items"] == []
+    assert client.get(
+        obligations_path, headers=headers, params={"cursor": str(uuid4())}
+    ).status_code == 404
+
+
 def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
     database, provisioned, business_calendar
 ):
@@ -4226,7 +4454,12 @@ def test_standalone_cash_posting_is_replayed_and_reversed_on_its_own_date(
         == 409
     )
     assert client.get(path, headers=viewer).json() == [reversed_posting, posting]
+    search = client.get(f"{path}/search", headers=viewer, params={"q": "LINE 19"})
+    assert search.json() == {"items": [posting | {"reversed": True}], "next_cursor": None}
+    search = client.get(f"{path}/search", headers=viewer, params={"q": "line 23"})
+    assert search.json() == {"items": [reversed_posting | {"reversed": False}], "next_cursor": None}
     review = client.get(f"{base}/orders/{setup['order']['id']}/review", headers=owner).json()
+    assert review["order"]["customer_name"] == "Customer"
     assert review["confirmed_snapshot"] is None
     order_path = f"{base}/orders/{setup['order']['id']}"
     confirmation = client.post(

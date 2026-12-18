@@ -100,3 +100,15 @@ test container afterward.
 For configuration names, role separation, secret handling, request-driven
 evaluation boundaries, rollback procedures, and remaining hosted checks, see the
 [standalone deployment runbook](../docs/appquest/DEPLOYMENT-RUNBOOK.md).
+
+## Account recovery mail
+
+Recovery is disabled by default. Set the five `ORDERFIT_MOBILE_ACCOUNT_MAIL_*`
+settings from [.env.example](.env.example) only after validating the sender with
+Resend. Set `ORIGIN` to the exact HTTPS Expo web origin. Use a stable high-entropy
+`TOKEN_KEY` shared across API workers and keep it in the runtime secret store.
+Changing that key invalidates pending link resolution and admission fingerprints.
+If delivery fails, disable account mail, preserve the database, and consult the
+[release recovery procedure](../docs/deployment/ec2.md#restore-service).
+Use the [local browser fixture](../docs/development.md#browser-regression-tests)
+to test with a synthetic mailbox. [Mobile recovery contract](../docs/contracts/mobile-account-recovery-v1.md)

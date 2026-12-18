@@ -1,6 +1,7 @@
 import os
+import re
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -29,10 +30,21 @@ class Settings(BaseSettings):
             "ALLOWED_ORIGINS",
         ),
     )
+    web_session_csrf_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
+    web_session_secure: bool = True
     on_render: bool = Field(default=False, validation_alias="RENDER")
+
+    @field_validator("web_session_csrf_key")
+    @classmethod
+    def validate_web_csrf_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", value.get_secret_value()):
+            raise ValueError("Web session CSRF key must be 32 random bytes encoded as hex")
+        return value
 
     @model_validator(mode="after")
     def validate_and_resolve_database_url(self) -> "Settings":
+        if self.on_render and not self.web_session_secure:
+            raise ValueError("Browser session cookies must use Secure on hosted deployments")
         candidate = self.database_url
         from_fallback = False
         if candidate is None:
@@ -56,6 +68,10 @@ class Settings(BaseSettings):
             return self
 
         if (url.host or "").lower().endswith(".neon.tech"):
+            if not self.web_session_secure:
+                raise ValueError(
+                    "Browser session cookies must use Secure with hosted Neon databases"
+                )
             if url.query.get("sslmode") != "verify-full":
                 raise ValueError("Neon connections require sslmode=verify-full")
 
