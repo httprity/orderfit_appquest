@@ -198,6 +198,7 @@ class CreateOrder(BaseModel):
 class OrderView(CreateOrder):
     id: UUID
     business_id: UUID
+    customer_name: str | None = Field(default=None, exclude_if=lambda value: value is None)
     currency: Literal["BDT"] = "BDT"
     status: Literal["draft", "confirmed", "accepted"] = "draft"
     version: int = 1
@@ -250,6 +251,11 @@ class CreateCustomer(BaseModel):
 class CustomerView(BaseModel):
     id: UUID
     name: str
+
+
+class CustomerPage(BaseModel):
+    items: list[CustomerView]
+    next_cursor: UUID | None
 
 
 class OpeningCashView(BaseModel):

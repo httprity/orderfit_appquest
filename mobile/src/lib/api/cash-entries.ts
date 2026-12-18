@@ -1,5 +1,5 @@
 import { cashForecastKey, cashObligationHistoryKey, cashPostingsKey } from '@/lib/api/cash-query-keys';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   clearCashCommand,
@@ -30,9 +30,14 @@ export type CashEntryCommand =
 
 export function useCashObligationHistory() {
   const b = useBusinessId();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: cashObligationHistoryKey(b),
-    queryFn: () => get<CashObligation[]>(`/businesses/${b}/cash-obligations`),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => get<Schema['CashObligationPage']>(
+      `/businesses/${b}/cash-obligations/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`,
+      signal,
+    ),
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
   });
 }
 

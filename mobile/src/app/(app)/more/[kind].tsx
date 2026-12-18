@@ -2,9 +2,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { AddBuyer } from '@/components/AddBuyer';
+import { RegisterResults, RegisterSearch, useRegisterSearch } from '@/components/RegisterSearch';
 import { Banner, Empty, List, Pill, QueryBoundary, Row, Screen } from '@/components/ui';
 import { isFeatureAvailable } from '@/lib/api/availability';
-import { canAudit, canWrite, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
+import { canAudit, canWrite, useCustomerSearch, useRecords, useRole, type RecordKind } from '@/lib/api/hooks';
 import { config } from '@/lib/config';
 import { usePrefs } from '@/lib/i18n';
 import { roleKey } from '@/lib/status';
@@ -20,20 +21,33 @@ export default function RecordsScreen() {
   const role = useRole();
   if ((k === 'audit' && !canAudit(role)) || (k === 'members' && role !== 'owner')) return <Screen title={t(k)} back><Banner tone="warn">{t('riskOnly')}</Banner></Screen>;
   if (!isFeatureAvailable(k, config.dataMode)) return <Screen title={t(k)} back><Banner tone="soft">{t('registerUnavailable')}</Banner></Screen>;
-  return <AvailableRecordsScreen k={k} />;
+  return k === 'customers' ? <CustomersScreen /> : <AvailableRecordsScreen k={k} />;
 }
 
-function AvailableRecordsScreen({ k }: { k: RecordKind }) {
+function CustomersScreen() {
   const { t } = usePrefs();
-  const q = useRecords(k);
   const role = useRole();
   const [addingBuyer, setAddingBuyer] = useState(false);
+  const search = useRegisterSearch();
+  const query = useCustomerSearch(search.query);
+  return (
+    <Screen title={t('customers')} back>
+      {canWrite(role) ? <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} /> : null}
+      <RegisterSearch label="searchCustomers" search={search} />
+      <RegisterResults query={query} search={search} more="loadMoreCustomers" empty={<Empty title={t('emptyCustomers')} />}>
+        {(items) => <List>{items.map(({ id, name }) => <Row key={id} icon="list" title={name} />)}</List>}
+      </RegisterResults>
+    </Screen>
+  );
+}
+
+function AvailableRecordsScreen({ k }: { k: Exclude<RecordKind, 'customers'> }) {
+  const { t } = usePrefs();
+  const q = useRecords(k);
 
   const view = (r: Rec) => {
     const o = r as Record<string, any>;
     switch (k) {
-      case 'customers':
-        return { title: String(o.name ?? ''), sub: undefined, right: undefined };
       case 'payees':
         return { title: String(o.payee?.name ?? ''), sub: undefined, right: undefined };
       case 'offers':
@@ -49,7 +63,6 @@ function AvailableRecordsScreen({ k }: { k: RecordKind }) {
 
   return (
     <Screen title={t(k)} back>
-      {k === 'customers' && canWrite(role) ? <AddBuyer open={addingBuyer} setOpen={setAddingBuyer} /> : null}
       <QueryBoundary q={q}>
         {(p) =>
           p.items.length === 0 ? (

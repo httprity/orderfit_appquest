@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header
 from sqlalchemy import text
 
 from orderfit_mobile.api.deps import Business
+from orderfit_mobile.api.search import SearchQuery
 from orderfit_mobile.contracts.evaluations import OrderCoverageRequirementView
 from orderfit_mobile.contracts.orders import (
     AcceptOrder,
@@ -12,6 +13,7 @@ from orderfit_mobile.contracts.orders import (
     ConfirmOrderInputs,
     CreateCustomer,
     CreateOrder,
+    CustomerPage,
     CustomerView,
     OrderAcceptanceView,
     OrderPage,
@@ -21,7 +23,7 @@ from orderfit_mobile.contracts.orders import (
     UpdateOrder,
 )
 from orderfit_mobile.errors import ApiError
-from orderfit_mobile.services.customers import create_customer
+from orderfit_mobile.services.customers import create_customer, search_customers
 from orderfit_mobile.services.evaluations import build_order_coverage_requirement
 from orderfit_mobile.services.order_acceptance import accept_order
 from orderfit_mobile.services.orders import (
@@ -50,6 +52,13 @@ def customers(scope: Business) -> list[CustomerView]:
     return [CustomerView.model_validate(row) for row in rows]
 
 
+@router.get("/customers/search", response_model=CustomerPage)
+def find_customers(
+    scope: Business, cursor: UUID | None = None, q: SearchQuery = None
+) -> CustomerPage:
+    return search_customers(scope.db, scope.business_id, cursor, q)
+
+
 @router.post("/customers", response_model=CustomerView, status_code=201)
 def save_customer(body: CreateCustomer, key: OrderKey, scope: Business) -> CustomerView:
     if scope.role not in {"owner", "risk_officer", "commercial_lead"}:
@@ -65,8 +74,8 @@ def save_draft(body: CreateOrder, key: OrderKey, scope: Business) -> OrderView:
 
 
 @router.get("/orders", response_model=OrderPage)
-def drafts(scope: Business, cursor: UUID | None = None) -> OrderPage:
-    return list_orders(scope.db, scope.business_id, cursor)
+def drafts(scope: Business, cursor: UUID | None = None, q: SearchQuery = None) -> OrderPage:
+    return list_orders(scope.db, scope.business_id, cursor, q)
 
 
 @router.get("/orders/{order_id}", response_model=OrderView)

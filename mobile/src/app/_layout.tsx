@@ -1,11 +1,12 @@
 import '../interaction.css';
-import {
-  HindSiliguri_400Regular,
-  HindSiliguri_500Medium,
-  HindSiliguri_600SemiBold,
-  HindSiliguri_700Bold,
-} from '@expo-google-fonts/hind-siliguri';
-import { Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
+import { HindSiliguri_400Regular } from '@expo-google-fonts/hind-siliguri/400Regular';
+import { HindSiliguri_500Medium } from '@expo-google-fonts/hind-siliguri/500Medium';
+import { HindSiliguri_600SemiBold } from '@expo-google-fonts/hind-siliguri/600SemiBold';
+import { HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri/700Bold';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -16,6 +17,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SessionProvider, useSession } from '@/lib/auth/session';
+import { ApiError, NetworkError } from '@/lib/api/client';
 import { PrefsProvider, usePrefs } from '@/lib/i18n';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
 
@@ -26,7 +28,14 @@ function Guarded() {
   const { colors, scheme } = usePrefs();
   const reduceMotion = useReducedMotion();
   const [client] = useState(() => {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15000 } } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: {
+        staleTime: 15_000,
+        retry: (failures, error) => failures === 0 &&
+          (error instanceof NetworkError || (error instanceof ApiError && [502, 503, 504].includes(error.status))),
+        retryDelay: () => 500 + Math.floor(Math.random() * 500),
+      } },
+    });
     queryClient.setQueryDefaults(['order-draft-attempt'], { gcTime: Infinity });
     queryClient.setQueryDefaults(['customer-create-attempt'], { gcTime: Infinity });
     return queryClient;
@@ -75,6 +84,9 @@ function Guarded() {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
+        <Stack.Screen name="auth/forgot-password" />
+        <Stack.Screen name="auth/reset-password" />
+        <Stack.Screen name="auth/verify-email" />
       </Stack>
     </QueryClientProvider>
   );

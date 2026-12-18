@@ -46,6 +46,7 @@ from orderfit_mobile.applink.status import (
     ApplinkTimeoutError,
     ApplinkTransportError,
 )
+from orderfit_mobile.http_transport import RefuseRedirects
 
 TResponse = TypeVar("TResponse", bound=BaseModel)
 
@@ -90,7 +91,7 @@ def _wire_text(raw: str | bytes) -> str:
     return json.dumps(_wire_safe(parsed), sort_keys=True)
 
 
-_NO_REDIRECT_SERVICES = frozenset(
+_DIRECT_SERVICES = frozenset(
     {
         ApplinkService.SMS_SEND,
         ApplinkService.CAAS_DEBIT,
@@ -98,11 +99,6 @@ _NO_REDIRECT_SERVICES = frozenset(
         ApplinkService.SUBSCRIPTION_CHARGING_INFO,
     }
 )
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 class ApplinkClient:
@@ -145,20 +141,14 @@ class ApplinkClient:
         try:
             if self._opener is not None:
                 resp = self._opener.open(req, timeout=self.settings.timeout_seconds)
-            elif service in _NO_REDIRECT_SERVICES:
-                # SMS, charging, and subscriber lookup must not follow a redirect onto another host.
-                opener = urllib.request.build_opener(
-                    urllib.request.ProxyHandler({}),
-                    _NoRedirect(),
-                    urllib.request.HTTPSHandler(context=self._ssl_context),
-                )
-                resp = opener.open(req, timeout=self.settings.timeout_seconds)
             else:
-                resp = urllib.request.urlopen(
-                    req,
-                    timeout=self.settings.timeout_seconds,
-                    context=self._ssl_context,
-                )
+                handlers = [
+                    RefuseRedirects(), urllib.request.HTTPSHandler(context=self._ssl_context),
+                ]
+                if service in _DIRECT_SERVICES:
+                    handlers.append(urllib.request.ProxyHandler({}))
+                opener = urllib.request.build_opener(*handlers)
+                resp = opener.open(req, timeout=self.settings.timeout_seconds)
             with resp:
                 http_status = getattr(resp, "status", None) or resp.getcode()
                 text = resp.read().decode("utf-8")

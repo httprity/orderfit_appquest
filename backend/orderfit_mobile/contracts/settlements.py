@@ -61,11 +61,21 @@ class CashPostingView(BaseModel):
     created_at: datetime
 
 
+class CashPostingSearchView(CashPostingView):
+    reversed: bool
+
+
+class CashPostingPage(BaseModel):
+    items: list[CashPostingSearchView]
+    next_cursor: UUID | None
+
+
 class SettlementView(BaseModel):
     id: UUID
     business_id: UUID
     obligation_id: UUID
     cash_posting_id: UUID
+    cash_posting_kind: PostingKind | None = None
     delta_minor: str
     effective_date: CalendarDate
     corrects_settlement_id: UUID | None = None
@@ -94,6 +104,11 @@ class ObligationSummaryView(BaseModel):
     forecast_reference_date: CalendarDate | None = None
     forecast_date: CalendarDate | None = None
     forecast_status: ObligationForecastStatus | None = None
+
+
+class ObligationSummaryPage(BaseModel):
+    items: list[ObligationSummaryView]
+    next_cursor: UUID | None
 
 
 class RecordSettlement(BaseModel):

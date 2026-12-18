@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
 
-import { Banner, Button, Empty, QueryBoundary, Screen } from '@/components/ui';
+import { Empty, Screen } from '@/components/ui';
 import { CompactAction } from '@/components/FinancialSummary';
 import { OrderList, OrderRow, type ChipVerdict } from '@/components/decision/kit';
 import { canWrite, useOrders, useRole } from '@/lib/api/hooks';
-import { useCustomerNames } from '@/lib/api/names';
+import { RegisterResults, RegisterSearch, useRegisterSearch } from '@/components/RegisterSearch';
 import { formatDay, formatMoney, localDigits } from '@/lib/format';
 import type { MobileOrderView } from '@/lib/api/orderfit';
 import { usePrefs } from '@/lib/i18n';
@@ -40,23 +40,22 @@ export function OrderRegister({ preview = false, onSelect }: { preview?: boolean
   const { t, lang } = usePrefs();
   const tx = useTx();
   const router = useRouter();
-  const drafts = useOrders();
-  const names = useCustomerNames();
+  const search = useRegisterSearch();
+  const drafts = useOrders(search.query);
   const role = useRole();
   return (
-    <QueryBoundary q={{ ...drafts, error: drafts.isFetchNextPageError ? null : drafts.error }}>
-      {({ pages }) => {
-        const items = preview ? pages[0].items.slice(0, 6) : pages.flatMap((page) => page.items);
-        if (items.length === 0) return <Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />;
-        return (
-          <>
+    <>
+      {!preview && <RegisterSearch label="searchOrders" search={search} />}
+      <RegisterResults query={drafts} search={search} more="loadMoreOrders" preview={preview ? 6 : undefined}
+        empty={<Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />}>
+        {(items) => (
             <OrderList>
               {items.map((draft) => {
                 const badge = orderBadge(draft);
                 return (
                   <OrderRow
                     key={draft.id}
-                    customer={names[draft.customer_id] || tx('Customer')}
+                    customer={draft.customer_name || tx('Customer')}
                     line={[draft.public_ref, localDigits(formatMoney(draft.order_value_minor, draft.currency), lang), draft.delivery_date ? tx('Delivery {date}', { date: formatDay(draft.delivery_date, lang, true) }) : null].filter(Boolean).join(' · ')}
                     verdict={badge.verdict}
                     chipLabel={badge.label ? tx(badge.label) : undefined}
@@ -65,13 +64,8 @@ export function OrderRegister({ preview = false, onSelect }: { preview?: boolean
                 );
               })}
             </OrderList>
-            {!preview && drafts.isFetchNextPageError ? <Banner tone="warn">{t('errorGeneric')}</Banner> : null}
-            {!preview && drafts.hasNextPage ? (
-              <Button label={t('loadMoreOrders')} busy={drafts.isFetchingNextPage} disabled={drafts.isFetching} onPress={() => void drafts.fetchNextPage()} />
-            ) : null}
-          </>
-        );
-      }}
-    </QueryBoundary>
+        )}
+      </RegisterResults>
+    </>
   );
 }

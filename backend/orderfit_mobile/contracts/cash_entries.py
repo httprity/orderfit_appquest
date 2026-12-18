@@ -38,6 +38,12 @@ class CashObligationView(RecordCashObligation):
     correction_reason: str | None
     recorded_by: UUID
     recorded_at: datetime
+    superseded_by_reason: str | None = None
+
+
+class CashObligationPage(BaseModel):
+    items: list[CashObligationView]
+    next_cursor: UUID | None
 
 
 class RecordCashPosting(RecordUnallocatedCash):

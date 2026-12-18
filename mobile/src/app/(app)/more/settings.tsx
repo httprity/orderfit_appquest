@@ -1,4 +1,5 @@
 import { BusinessSector } from '@/components/BusinessSector';
+import { AccountEmailSettings } from '@/components/AccountEmailSettings';
 import { cashForecastKey } from '@/lib/api/cash-query-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -45,6 +46,7 @@ export default function Settings() {
         <SettingsHeading title={t('appearance')} subtitle={t('appearanceSub')} icon="signal" />
         <Segmented variant="tiles" value={themePref} onChange={setThemePref} items={[{ key: 'system', label: t('system') }, { key: 'light', label: t('light') }, { key: 'dark', label: t('dark') }]} />
       </Card>
+      {!mockMode ? <AccountEmailSettings /> : null}
       <T style={{ fontFamily: fonts.textBold, fontSize: 17 }}>{t('businessRules')}</T>
       <BusinessSector />
       <CashSettingsSection />

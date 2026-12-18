@@ -1,9 +1,10 @@
 import { CompactAction } from '@/components/FinancialSummary';
 import { OrderList, OrderRow } from '@/components/decision/kit';
 import { StandaloneOrders } from '@/components/StandaloneOrders';
+import { RegisterSearch, useRegisterSearch } from '@/components/RegisterSearch';
 import { useRouter } from 'expo-router';
 
-import { Empty, Pill, QueryBoundary, Screen } from '@/components/ui';
+import { Empty, Loading, Pill, QueryBoundary, Screen } from '@/components/ui';
 import { useCustomerNames } from '@/lib/api/names';
 import { canWrite, useDeals, useEvaluation, useRole } from '@/lib/api/hooks';
 import type { DealView } from '@/lib/api/screen-types';
@@ -24,20 +25,25 @@ function MockOrders() {
   const q = useDeals();
   const role = useRole();
   const names = useCustomerNames();
+  const search = useRegisterSearch();
   return (
     <Screen title={t('orders')} right={canWrite(role) ? <CompactAction primary icon="plus" label={t('newCheck')} onPress={() => router.push('/deals/new')} /> : undefined}>
       <Pill tone="neutral">{t('demoData')}</Pill>
-      <QueryBoundary q={q}>
-        {(p) =>
-          p.items.length === 0 ? (
-            <Empty title={t('emptyOrders')} sub={canWrite(role) ? t('emptyOrdersSub') : undefined} />
+      <RegisterSearch label="searchOrders" search={search} />
+      {search.pending ? <Loading /> : <QueryBoundary q={q}>
+        {(p) => {
+          const term = search.query.toLowerCase();
+          const items = p.items.filter((order) => [order.public_ref, names[order.inputs.customer_id ?? '']]
+            .some((value) => value?.normalize('NFC').toLowerCase().includes(term)));
+          return items.length === 0 ? (
+            <Empty title={t(term ? 'noSearchResults' : 'emptyOrders')} sub={!term && canWrite(role) ? t('emptyOrdersSub') : undefined} />
           ) : (
             <OrderList>
-              {p.items.map((d) => <MockOrderRow key={d.id} deal={d} customer={names[d.inputs.customer_id ?? '']} />)}
+              {items.map((d) => <MockOrderRow key={d.id} deal={d} customer={names[d.inputs.customer_id ?? '']} />)}
             </OrderList>
-          )
-        }
-      </QueryBoundary>
+          );
+        }}
+      </QueryBoundary>}
     </Screen>
   );
 }

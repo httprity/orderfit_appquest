@@ -14,7 +14,7 @@ SHA is still not visible.
 | API docs | Hidden when `RENDER=true` (`/docs`, `/openapi.json` → 404) |
 | Render service | `orderfit-api`, Docker, Free plan, Singapore, branch `main` |
 | Blueprint build | `./backend/Dockerfile`, context `./backend`, `uvicorn orderfit_mobile.api.main:app` on `$PORT` |
-| Health check | `/health` |
+| Blueprint health check | `/ready` |
 | Database (intended) | Neon `orderfit_mobile` with `mobile_migrator` (operator) and `mobile_runtime` (API) |
 | Migration secret | `ORDERFIT_MOBILE_MIGRATION_URL` / legacy `DATABASE_URL_DIRECT` **never** on the web service |
 | Outbound IPs | Shared Render Singapore ranges unless a Dedicated IP add-on is purchased (`OPS-01` / `SD-04` still open) |
@@ -29,7 +29,7 @@ Schema changes (operator shell, never on the web service):
 ```text
 cd backend
 export ORDERFIT_MOBILE_MIGRATION_URL='postgresql+psycopg://mobile_migrator:...@<neon-direct>/orderfit_mobile?sslmode=verify-full&sslrootcert=system'
-uv run --locked alembic upgrade head
+uv run --locked alembic upgrade 0045_merge_mobile_heads
 unset ORDERFIT_MOBILE_MIGRATION_URL
 ```
 

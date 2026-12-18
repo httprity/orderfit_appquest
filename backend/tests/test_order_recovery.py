@@ -116,7 +116,7 @@ class _OrderCommandFakeDb:
                 return _FakeResult([dict(self.order)])
             return _FakeResult([])
 
-        if "FROM mobile.customer" in sql:
+        if sql.startswith("SELECT 1 FROM mobile.customer"):
             if p["business"] == self.business_id and p["customer"] == self.customer_id:
                 return _FakeResult([{"ok": 1}], scalar=1)
             return _FakeResult([], scalar=None)
@@ -150,7 +150,7 @@ class _OrderCommandFakeDb:
                         "input_version": self.order["input_version"] + 1,
                     }
                 )
-            return _FakeResult([dict(self.order)])
+            return _FakeResult([dict(self.order, customer_name="Synthetic buyer")])
 
         if "INSERT INTO mobile.audit_log" in sql:
             self.audits.append(p)
@@ -354,6 +354,15 @@ class _EvalFakeDb:
             if op is None or op["business_id"] != p["business"]:
                 return _FakeResult([])
             return _FakeResult([dict(op)])
+
+        if "LEFT JOIN LATERAL" in sql and "FROM mobile.evaluation_operation" in sql:
+            if p["business"] != self.business_id or p["order_id"] != self.order_id:
+                return _FakeResult([])
+            operations = [
+                dict(op) for op in self.operations.values() if op["order_id"] == self.order_id
+            ]
+            operations.sort(key=lambda row: (row["created_at"], row["id"]), reverse=True)
+            return _FakeResult(operations or [{"id": None}])
 
         if "FROM mobile.evaluation_operation" in sql and "AND order_id = :order_id" in sql:
             rows = [
