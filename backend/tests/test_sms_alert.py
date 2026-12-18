@@ -9,6 +9,7 @@ from hashlib import sha256
 from threading import Barrier
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from test_applink import CALLBACK_DELIVERY_TOKEN, DELIVERY_CALLBACK

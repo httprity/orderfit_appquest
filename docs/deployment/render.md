@@ -29,7 +29,7 @@ Schema changes (operator shell, never on the web service):
 ```text
 cd backend
 export ORDERFIT_MOBILE_MIGRATION_URL='postgresql+psycopg://mobile_migrator:...@<neon-direct>/orderfit_mobile?sslmode=verify-full&sslrootcert=system'
-uv run --locked alembic upgrade 0044_mobile_account_recovery
+uv run --locked alembic upgrade 0045_merge_mobile_heads
 unset ORDERFIT_MOBILE_MIGRATION_URL
 ```
 

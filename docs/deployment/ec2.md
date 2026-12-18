@@ -46,7 +46,7 @@ hosted dataset size. The index builds participate in the migration transaction.
 cd backend
 uv sync --locked
 uv run --locked alembic current
-uv run --locked alembic upgrade 0044_mobile_account_recovery
+uv run --locked alembic upgrade 0045_merge_mobile_heads
 uv run --locked alembic current
 unset ORDERFIT_MOBILE_MIGRATION_URL
 ```

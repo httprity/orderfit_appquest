@@ -70,6 +70,6 @@ def test_readiness_requires_the_current_register_and_recovery_schema():
             assert client.get("/health").status_code == 200
             assert client.get("/ready").status_code == 503
             upgrade_mobile_database(
-                admin.url.render_as_string(hide_password=False), "0044_mobile_account_recovery"
+                admin.url.render_as_string(hide_password=False), "0045_merge_mobile_heads"
             )
             assert client.get("/ready").status_code == 200

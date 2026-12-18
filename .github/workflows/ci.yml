@@ -76,8 +76,8 @@ jobs:
         run: |
           uv run --locked ruff check .
           head=$(uv run --locked alembic heads)
-          test "$head" = '0044_mobile_account_recovery (head)'
-          grep -Fq 'command: ["alembic", "upgrade", "0044_mobile_account_recovery"]' compose.yaml
+          test "$head" = '0045_merge_mobile_heads (head)'
+          grep -Fq 'command: ["alembic", "upgrade", "0045_merge_mobile_heads"]' compose.yaml
       - name: Check generated API contract
         run: |
           uv run --locked python -c "from orderfit_mobile.api.main import app; import json; from pathlib import Path; Path('.venv/mobile-openapi.json').write_text(json.dumps(app.openapi()), encoding='utf-8')"
@@ -151,7 +151,7 @@ jobs:
           docker exec -i -e ORDERFIT_MOBILE_MIGRATOR_PASSWORD -e ORDERFIT_MOBILE_RUNTIME_PASSWORD \
             "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U mobile_bootstrap -d orderfit_mobile < db/init.sql
           ORDERFIT_MOBILE_MIGRATION_URL="postgresql+psycopg://mobile_migrator:$ORDERFIT_MOBILE_MIGRATOR_PASSWORD@127.0.0.1:$PG_PORT/orderfit_mobile" \
-            uv run --locked alembic upgrade 0044_mobile_account_recovery
+            uv run --locked alembic upgrade 0045_merge_mobile_heads
           echo "ORDERFIT_MOBILE_DATABASE_URL=postgresql+psycopg://mobile_runtime:$ORDERFIT_MOBILE_RUNTIME_PASSWORD@127.0.0.1:$PG_PORT/orderfit_mobile" >> "$GITHUB_ENV"
       - name: Run browser regression tests against the restricted API
         env:

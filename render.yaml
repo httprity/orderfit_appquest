@@ -7,7 +7,7 @@
 #
 # Current AppQuest deployment intent: one Free web service, no worker.
 #   - Free web services have no pre-deploy step: run
-#     `uv run --locked alembic upgrade 0044_mobile_account_recovery` from an operator
+#     `uv run --locked alembic upgrade 0045_merge_mobile_heads` from an operator
 #     shell with ORDERFIT_MOBILE_MIGRATION_URL before deploying this revision.
 #   - ORDERFIT_MOBILE_MIGRATION_URL must never be set on the Render service.
 #   - /health is liveness. /ready is 200 only when the restricted mobile_runtime

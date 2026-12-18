@@ -231,6 +231,9 @@ def create_app(
                             SELECT to_regclass('mobile.account_mail') IS NOT NULL
                                 AND to_regclass('mobile.cash_posting_business_register_order')
                                     IS NOT NULL
+                                AND to_regprocedure(
+                                    'mobile.applink_status_reply_allowed(text)'
+                                ) IS NOT NULL
                                 AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)
                                 AND NOT pg_has_role(current_user, datdba, 'MEMBER')
                             FROM pg_catalog.pg_roles, pg_catalog.pg_database
