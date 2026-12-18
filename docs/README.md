@@ -1,7 +1,6 @@
 # Documentation
 
-Start with **[AppQuest 2.0](appquest/README.md)**. Read current contracts before
-historical reports.
+Start with **[AppQuest 2.0](appquest/README.md)** and the current contracts.
 
 | Guide | Purpose |
 |---|---|
@@ -16,7 +15,6 @@ historical reports.
 | [Financial semantics](architecture/orderfit/04-decision-engine-and-data-contracts.md) | Money, dates, ranking, bounds |
 | [Deployment](deployment/README.md) | Hosting options for the backend |
 | [AI evaluation](evaluation.md) | Mobile agent tests and evidence |
-| [Documentation archive](archive/README.md) | Dated release reports, handoffs, audits, and superseded plans |
 
 Do not move financial fixtures in `architecture/orderfit/fixtures/` or regenerate their
 goldens: backend tests read them.

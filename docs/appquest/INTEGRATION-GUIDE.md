@@ -12,10 +12,7 @@
   version-specific handoffs. Do not treat older test counts or "not integrated" statements
   as current checkout status.
 
-This is the one active integration document. Version handoffs and the
-`INTEGRATION-IMPACT-v0.4-v0.8.md` assessment are preserved under
-[`docs/archive/appquest/`](../archive/appquest/README.md) as provenance.
-Everything new is **additive**.
+This is the active integration document. Everything new is **additive**.
 
 Contents:
 1. Ownership and boundary
@@ -623,9 +620,7 @@ quality, or live-carrier behavior. Record current evidence with its date and env
 ## 11. Open items for the product owner
 
 1. **Revised fixtures and Ask v2 tests use the Normal target.**
-   - **Approved decision:** Downside by default (archived
-     [ENGINE-0.6.0 handoff](../archive/appquest/ENGINE-0.6.0-HANDOFF.md) and
-     [ENGINE-0.7.0 handoff](../archive/appquest/ENGINE-0.7.0-HANDOFF.md)).
+   - **Approved decision:** Downside by default.
      The engine follows `owner.target_scenario` from its input and has no built-in default, so
      no calculation conflicts with the decision.
    - **What doesn't match:** the reference inputs in

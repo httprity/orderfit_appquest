@@ -39,8 +39,8 @@ npm start
   in Expo Go. Allow inbound TCP 8081 and the API port on the private network
   if Windows Firewall blocks access.
 - Never put secrets in `EXPO_PUBLIC_*`: they are bundled into the app. Applink credentials live
-  only on the backend. See the [prototype review](../docs/appquest/MOBILE-DESIGN-REVIEW.md)
-  for verified behavior and live acceptance gaps.
+  only on the backend. See the [system design](../docs/appquest/SYSTEM-DESIGN.md)
+  for current boundaries and acceptance gaps.
 
 If the system drive is full, Metro fails with `ENOSPC`. Point its temp folder elsewhere, for
 example `set TMP=E:\banglalink\mobile\.tmp` (Windows) before `npm start`.

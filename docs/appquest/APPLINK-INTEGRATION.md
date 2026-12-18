@@ -312,7 +312,7 @@ All endpoints require a valid OrderFit `Authorization: Bearer <token>` session. 
 
 The mobile prototype keeps linking unavailable until a subscription price is disclosed.
 A one-off payment requires a separate amount and purpose before the first charge request.
-See [mobile prototype verification](MOBILE-DESIGN-REVIEW.md) for the current UI state.
+See the [system design](SYSTEM-DESIGN.md) for current boundaries and acceptance gaps.
 
 ## Recover an unresolved activation
 

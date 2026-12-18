@@ -591,4 +591,4 @@ dishonours. For inputs without dishonours:
 
 **Fixtures:** `fixtures/dishonour/` (14 files, D1–D6i).
 
-**Integration handoff:** [EN-07 handoff for BE-10](../../appquest/EN-07-BE10-HANDOFF.md).
+**Integration:** see the [integration guide](../../appquest/INTEGRATION-GUIDE.md).

@@ -1,8 +1,7 @@
 # EC2 release and recovery
 
-The checked-in client currently defaults to the EC2 API behind Caddy. Read the
-[AWS access record](../archive/applink/AWS-ACCESS-VERIFICATION.md) for the prior Sydney host
-verification. The [Render Blueprint](render.md) remains an alternate deployment.
+The checked-in client currently defaults to the EC2 API behind Caddy. The
+[Render Blueprint](render.md) remains an alternate deployment.
 Confirm which image and host are serving traffic before a release.
 
 ## Prepare the release

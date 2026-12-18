@@ -1,8 +1,8 @@
 # OrderFit AI agent (BE-09): architecture and local guide
 
 **Owner:** Samprity (Financial Engine & AI). **Code:** `backend/orderfit_mobile/agent/`.
-**Status:** standalone agent implemented and tested; not yet connected to an API route, the
-app or a deployed provider key. See [STATUS.md](STATUS.md) and [HANDOFF.md](HANDOFF.md).
+**Status:** this guide describes the original standalone agent. See the
+[integration guide](../INTEGRATION-GUIDE.md) for current integration status.
 
 > **Ask OrderFit v2** (order-specific, exact plans, English / Bangla / Banglish) is described in
 > [ASK-V2.md](ASK-V2.md). This page describes v1 (`run_what_if`), which is unchanged.
@@ -102,7 +102,7 @@ later replay; captures store a hash of the question, never the question text or 
 - Every proposed number must appear in the question (with explicit units only), so the
   model cannot invent a refund, reserve or delay.
 - The agent does not authenticate anyone. The route that calls it must enforce Bearer
-  auth, tenant scope and snapshot freshness (see [HANDOFF.md](HANDOFF.md)).
+  auth, tenant scope and snapshot freshness (see the [integration guide](../INTEGRATION-GUIDE.md)).
 
 ## Local development
 

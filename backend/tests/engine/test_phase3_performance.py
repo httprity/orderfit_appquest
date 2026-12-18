@@ -1,7 +1,6 @@
 """engine-0.8.0 performance on realistic and large business datasets.
 
-The limits are generous ceilings for a slow CI machine; the measured times are reported in
-ENGINE-0.8.0-HANDOFF.md (run with ``-s`` to print them)."""
+The limits are generous ceilings for a slow CI machine; run with ``-s`` to print timings."""
 
 import time
 from datetime import timedelta

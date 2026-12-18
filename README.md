@@ -186,7 +186,6 @@ flowchart TD
     Root --> Scripts[scripts/<br/>demo data tools]
     Root --> Render[render.yaml<br/>hosted API]
     Docs --> AppQuest[docs/appquest/<br/>AppQuest work]
-    Docs --> Archive[docs/archive/<br/>dated evidence]
 ```
 
 | Path | Purpose |
@@ -196,9 +195,8 @@ flowchart TD
 | [`docs/appquest/`](docs/appquest/) | Requirements, system design and integration contracts |
 | [`docs/architecture/orderfit/`](docs/architecture/orderfit/) | Financial semantics, requirements, architecture and ADRs |
 | [`docs/contracts/`](docs/contracts/) | HTTP, workflow, security and integration contracts |
-| [`docs/database/`](docs/database/) | Database design and audit records |
+| [`docs/database/`](docs/database/) | Database design |
 | [`docs/deployment/`](docs/deployment/) | Local, Render and PostgreSQL hosting guidance |
-| [`docs/archive/`](docs/archive/) | Dated reports and superseded handoffs retained for provenance |
 | [`scripts/`](scripts/) | Synthetic demo data and seeding tools |
 
 ## Features and boundaries
@@ -320,7 +318,6 @@ See [Development](docs/development.md) for complete setup and acceptance guidanc
 | [Development guide](docs/development.md) | Local setup and executable checks |
 | [Security model](docs/security/README.md) | Enforced boundaries and release limitations |
 | [Database design](docs/database/database.md) | Schema and historical/current database guidance |
-| [Documentation archive](docs/archive/README.md) | Dated release evidence and superseded plans |
 
 ## Team
 

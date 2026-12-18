@@ -1,8 +1,9 @@
 # EN-06 research: order-cancellation scenario
 
 **Status:** U1–U11 approved on 2026-11-26 with refinements to U4, U8 and U9 (section 12).
-Implemented at engine level in `engine-0.4.0` (section 12). Not integrated end to end:
-backend, contract and app work remain ([handoff](../../appquest/EN-06-BE-HANDOFF.md)).
+Implemented at engine level in `engine-0.4.0` (section 12). The original research predates
+end-to-end integration; consult the [integration guide](../../appquest/INTEGRATION-GUIDE.md)
+for current status.
 **Author:** Samprity (Financial Engine & AI), 2026-11-26.
 **Task:** EN-06: "Engine scenario drops the order's future receipts and keeps committed
 costs; independent test plus reference case" (`docs/appquest/tasks.json`).

@@ -48,7 +48,7 @@ It is a hypothesis for the 2026 Shenzhen International FinTech Competition, Inte
 
 ## 5. Reconciled requirements
 
-Priority: MUST (needed for the demo and the six deliverables), IF-TIME, DEFER. Rubric: TC task completion 40%, SC security and compliance 30%, IN innovation and interaction 30%. The scope was cut after the independent review (`_work/review-log.md`).
+Priority: MUST (needed for the demo and the six deliverables), IF-TIME, DEFER. Rubric: TC task completion 40%, SC security and compliance 30%, IN innovation and interaction 30%. The scope was cut after the independent review.
 
 | Id | Requirement | Priority | Rubric | Source |
 |---|---|---|---|---|

@@ -187,7 +187,7 @@ The result mapper also needs `business_id`, `deal_id`, `input_version`,
 | Work | Status |
 |---|---|
 | Engine port into `backend/orderfit_mobile/engine/` | done; byte-identical to legacy |
-| Engine unit, reference and boundary tests | done (115 engine tests); see the [archived migration report](../../archive/appquest/ENGINE-MIGRATION.md) |
+| Engine unit, reference and boundary tests | Historical record: 115 engine tests passed |
 | Independent audit cases H1–H8 | done (32 checks in `backend/tests/engine/test_audit_hand_cases.py`) |
 | Engine-level design and tests for P-01…P-13 fixes | can start; any output change ships as a new calculator version |
 | EN-06 / EN-07 engine scenario logic against `EngineInput` | can start; the snapshot fields follow |

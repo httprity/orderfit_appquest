@@ -3,8 +3,7 @@
 For the Expo app and its dedicated API, start with the [AppQuest system design](../../appquest/SYSTEM-DESIGN.md)
 and [mobile API contract](../../appquest/MOBILE-API.md). The
 [integration guide](../../appquest/INTEGRATION-GUIDE.md) is the current engine and AI
-integration handover. The [engine and AI completion report](../../archive/appquest/ENGINE-AI-V2-COMPLETION-REPORT.md)
-is retained only as a dated implementation snapshot.
+integration guide.
 
 The following guides cover the original web stack and its financial reference.
 The web stack uses a modular monolith, a separate durable worker, bounded AI
@@ -35,7 +34,6 @@ explicitly historical in the detailed guides. Old entities, providers, scope,
 deadlines, and “not built” statements do not describe the current checkout.
 
 - [Financial/source reconciliation and errata](_work/reconciliation.md)
-- [Adversarial review](_work/reviewer-output.md) and [accepted dispositions](_work/review-log.md)
 - [Image-only edge-case source transcription](_work/edgecase-transcription.md)
 - [Market research](_work/research-market.md), [technical research](_work/research-technical.md),
   and [competitive summary](02-competitive-research.md)

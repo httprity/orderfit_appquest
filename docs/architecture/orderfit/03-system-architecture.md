@@ -91,7 +91,7 @@ Part of the [OrderFit design set](README.md). Calculation semantics, entities an
 
 Evidence labels: `[R]` repo, `[W]` web (accessed 2026-10-14), `[I]` inference, `[A]` assumption, `[?]` unverified. At the design snapshot, nothing was built and no performance result existed. The only executed artefact is the reference calculation in [`fixtures/`](fixtures).
 
-**Revised after the independent review** (`_work/review-log.md`): the approval now binds the exact actions that run; execution is split into an *ask* phase and a *commit* phase; the model-visible strings are enumerated; the number check is slot-based; staged delivery, deferral and invoice-advance financing are deferred out of the MVP; Row-Level Security is hardening rather than a dependency; the reference engine is the starting point of the production engine.
+**Revised after the independent review:** the approval now binds the exact actions that run; execution is split into an *ask* phase and a *commit* phase; the model-visible strings are enumerated; the number check is slot-based; staged delivery, deferral and invoice-advance financing are deferred out of the MVP; Row-Level Security is hardening rather than a dependency; the reference engine is the starting point of the production engine.
 
 ## 1. Architecture decision
 

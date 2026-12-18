@@ -6,14 +6,12 @@ new mobile backend (`backend/orderfit_mobile/`). This document describes the cur
 implementation. It does not change it. Every finding names the code it comes from, and
 every external claim names the page it was read from.
 
-Later rules: explicit payment terms, missing versus zero costs, business policy, separated
-status and exact-plan evaluation (`engine-0.6.0`) are described in the
-[engine-0.6.0 handoff](../../archive/appquest/ENGINE-0.6.0-HANDOFF.md); the exact minimum advance, supplier
-adjustments, P-08 and hypothetical financing (`engine-0.7.0`) in the
-[engine-0.7.0 handoff](../../archive/appquest/ENGINE-0.7.0-HANDOFF.md); opening-cash semantics,
-settlement, event provenance, the business baseline, the baseline forecast, freshness and
-cost-overrun exposure (`engine-0.8.0`) in the
-[engine-0.8.0 handoff](../../archive/appquest/ENGINE-0.8.0-HANDOFF.md). This audit is not rewritten.
+Later versions added explicit payment terms, missing versus zero costs, business policy,
+separated status and exact-plan evaluation (`engine-0.6.0`); the exact minimum advance,
+supplier adjustments, P-08 and hypothetical financing (`engine-0.7.0`); and opening-cash
+semantics, settlement, event provenance, the business baseline, the baseline forecast,
+freshness and cost-overrun exposure (`engine-0.8.0`). This audit is not rewritten; see the
+[integration guide](../../appquest/INTEGRATION-GUIDE.md) for later behavior.
 
 | Status | Meaning in this document |
 |---|---|
